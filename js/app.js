@@ -5592,7 +5592,7 @@
     const cap = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.FocusLive;
     if (cap) {
       cap.start({ totalMs: running.total || 0, endsAt: running.paused ? Date.now() + running.pauseLeft : running.endsAt,
-        title: running.paused ? '⏸ الفوكس واقف' : '🎯 فوكس شغال',
+        title: (running.paused ? '⏸ ' : '🎯 ') + clock(remainingMs()) + ' left',
         body: (t ? tTitle(t) + ' · ' : '') + 'فاضل ' + left + ' دقيقة',
         paused: !!running.paused }).catch(() => {});
       return;
@@ -8724,6 +8724,12 @@
   (function () {
     const fl = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.FocusLive;
     if (!fl || !fl.addListener) return;
+    if (fl.consumeAction) fl.consumeAction().then(r => {
+      if (!r || !r.action || !running) return;
+      if (r.action === 'pause' && !running.paused) togglePause();
+      else if (r.action === 'resume' && running.paused) togglePause();
+      else if (r.action === 'stop') endFocus();
+    }).catch(() => {});
     fl.addListener('action', e => {
       if (!running) return;
       if (e.action === 'pause' && !running.paused) togglePause();
