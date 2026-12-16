@@ -8320,7 +8320,7 @@
       <header class="focus-top">
         ${distractionButtonMarkup()}
         <span class="focus-top-spacer"></span>
-        <button class="fround" data-fact="share" aria-label="Share this session">${icon('share')}</button>
+        <button class="fround" data-fact="share" aria-label="Share today's study">${icon('share')}</button>
         <button class="fround" data-fact="close" aria-label="Close focus">${icon('x')}</button>
       </header>
       <section class="focus-stage">
@@ -8378,7 +8378,7 @@
     <div class="focus-shell${done ? ' is-done' : paused ? ' is-paused' : ' is-running'}">
       <header class="focus-top">
         ${done ? '<span class="focus-top-spacer"></span>' : distractionButtonMarkup() + '<span class="focus-top-spacer"></span>'}
-        <button class="fround" data-fact="share" aria-label="Share this session">${icon('share')}</button>
+        <button class="fround" data-fact="share" aria-label="Share today's study">${icon('share')}</button>
         <button class="fround" data-fact="close" aria-label="Close focus">${icon('x')}</button>
       </header>
 
@@ -8409,33 +8409,59 @@
   }
 
 
-  /* ── share this session ──────────────────────────────────
-     A dark card in the focus screen's own clothes: the duck, the clock as it
-     stands, the task and how far through the block he is. Native share sheet
-     with the image file where the wrapper offers it, Web Share where the
-     browser does, and a plain download / text share underneath both. */
+  /* ── share today's study ─────────────────────────────────
+     A dark card in the focus screen's own clothes, but the number is the
+     whole day: every session written down today plus the stretch still
+     being sat, against the daily goal. Native share sheet with the image
+     file where the wrapper offers it, Web Share where the browser does,
+     and a plain download / text share underneath both. */
   let shareBusy = false;
-  function sessionShareState() {
-    const task = focusTaskRecord();
-    if (S.focusDone) {
-      const mins = Math.round((S.focusInfo && S.focusInfo.mins) || 0);
-      return { clockText: mins + 'm', cap: 'logged', pct: 100,
-        title: task ? tTitle(task) : 'Focus',
-        text: mins + ' min of focus done' + (task ? ' on ' + tTitle(task) : '') + " — where i'm at" };
+  function fmtDayTotal(mins) {
+    const n = Math.max(0, Math.round(Number(mins) || 0));
+    if (n < 60) return n + 'm';
+    const h = Math.floor(n / 60), r = n % 60;
+    return h + 'h' + (r ? ' ' + String(r).padStart(2, '0') + 'm' : '');
+  }
+  /* the unwritten stretch of a session running on the other device, clipped
+     to today the same way liveSegMin clips this device's */
+  function remoteLiveTodayMin() {
+    const l = store.live;
+    if (!l || running) return 0;
+    const delta = Math.max(0, liveElapsed(l) / 1000 - loggedSecsFor(l.id));
+    if (!delta) return 0;
+    const end = l.paused ? (Number(l.pausedAt) || Date.now()) : Date.now();
+    const from = Math.max(end - delta * 1000, dayStartOf(end));
+    return Math.max(0, (end - from) / 60000);
+  }
+  function todayShareState() {
+    const totalMin = Math.max(0, Math.round(studiedMin() + remoteLiveTodayMin()));
+    const goalMin = Math.max(1, goal());
+    const pct = Math.max(0, Math.min(100, totalMin / goalMin * 100));
+    const liveId = (running && running.liveId) || (store.live && store.live.id) || '';
+    let sessions = sessionsOn(TODAY).length;
+    if ((running || store.live) && liveId) {
+      const base = 's-' + liveId;
+      const written = sessionsOn(TODAY).some(x => {
+        const id = String((x && x.id) || '');
+        return id === base || id.indexOf(base + '-') === 0;
+      });
+      if (!written) sessions += 1;
     }
-    if (running) {
-      const left = remainingMs();
-      const total = running.total || 1;
-      const pct = Math.max(0, Math.min(100, (total - left) / total * 100));
-      return { clockText: clock(left), cap: running.paused ? 'paused' : 'left', pct,
-        title: task ? tTitle(task) : 'Focus',
-        text: clock(left) + ' left' + (task ? ' on ' + tTitle(task) : ' of focus') + " — where i'm at" };
-    }
-    const l = store.live || {};
-    const liveTask = l.taskId ? (store.tasks || []).find(t => t.id === l.taskId) : null;
-    const title = l.title || (liveTask ? tTitle(liveTask) : '') || 'Focus';
-    return { clockText: clock(liveLeft()), cap: 'left', pct: livePct(), title,
-      text: clock(liveLeft()) + ' left on ' + title + " — where i'm at" };
+    const total = fmtDayTotal(totalMin);
+    const goalDone = totalMin >= goalMin;
+    return {
+      totalMin, goalMin, pct, sessions, streak: streak(),
+      clockText: total,
+      cap: 'studied today',
+      goalText: goalDone
+        ? 'daily goal done · ' + fmtDayTotal(goalMin)
+        : total + ' of ' + fmtDayTotal(goalMin) + ' goal · ' + Math.round(pct) + '%',
+      statsText: sessions + (sessions === 1 ? ' session' : ' sessions')
+        + ' · ' + streak() + ' day streak',
+      dateText: shareDateLabel(),
+      text: total + ' studied today' + (goalDone ? ' · daily goal done' : '')
+        + " — where i'm at"
+    };
   }
 
   function blobToBase64(blob) {
@@ -8452,17 +8478,17 @@
     const fs = capPlugin('Filesystem');
     if (share && fs) {
       try {
-        const path = 'focus-session.png';
+        const path = 'focus-today.png';
         await fs.writeFile({ path, data: await blobToBase64(blob), directory: 'CACHE' });
         const uri = await fs.getUri({ path, directory: 'CACHE' });
-        await share.share({ title: "Where I'm At", text, files: [uri.uri], dialogTitle: 'Share this session' });
+        await share.share({ title: "Where I'm At", text, files: [uri.uri], dialogTitle: "Share today's study" });
         return;
       } catch (err) {
         if (err && /cancel|abort/i.test(String(err.message || err))) return;
         /* fall through to the web routes */
       }
     }
-    const file = new File([blob], 'focus-session.png', { type: 'image/png' });
+    const file = new File([blob], 'focus-today.png', { type: 'image/png' });
     if (navigator.canShare && navigator.canShare({ files: [file] }) && navigator.share) {
       try { await navigator.share({ files: [file], title: "Where I'm At", text }); return; }
       catch (err) { if (err && err.name === 'AbortError') return; }
@@ -8471,13 +8497,13 @@
       try { await navigator.share({ title: "Where I'm At", text }); return; }
       catch (err) { if (err && err.name === 'AbortError') return; }
     }
-    downloadBlob(blob, 'focus-session.png');
+    downloadBlob(blob, 'focus-today.png');
   }
 
-  function shareSessionCard() {
+  function shareTodayCard() {
     if (shareBusy) return;
     shareBusy = true;
-    const st = sessionShareState();
+    const st = todayShareState();
     const W = 900, H = 1350;
     const cv = document.createElement('canvas');
     cv.width = W; cv.height = H;
@@ -8490,6 +8516,9 @@
     g.fillStyle = glow; g.fillRect(0, 0, W, H);
     g.textAlign = 'center';
     const finish = () => {
+      g.fillStyle = 'rgba(230,245,238,.55)';
+      g.font = '600 26px Sora, system-ui, sans-serif';
+      g.fillText(st.dateText, W / 2, 120);
       g.fillStyle = 'rgba(230,245,238,.82)';
       g.font = '600 52px Caveat, "Segoe Script", cursive';
       g.fillText('uff... one more task.', W / 2, 640);
@@ -8510,11 +8539,12 @@
         if (g.roundRect) g.roundRect(bx, by, Math.max(8, bw * st.pct / 100), 8, 4); else g.rect(bx, by, bw * st.pct / 100, 8);
         g.fill();
       }
-      g.fillStyle = '#ffffff';
-      g.font = '700 42px Sora, system-ui, sans-serif';
-      let title = String(st.title || 'Focus');
-      while (title.length > 4 && g.measureText(title).width > W - 160) title = title.slice(0, -2).trim() + '…';
-      g.fillText(title, W / 2, 1005);
+      g.fillStyle = 'rgba(230,245,238,.75)';
+      g.font = '600 30px Sora, system-ui, sans-serif';
+      g.fillText(st.goalText, W / 2, 972);
+      g.fillStyle = 'rgba(230,245,238,.55)';
+      g.font = '600 28px Sora, system-ui, sans-serif';
+      g.fillText(st.statsText, W / 2, 1032);
       g.fillStyle = 'rgba(230,245,238,.55)';
       g.font = '600 44px Caveat, "Segoe Script", cursive';
       g.fillText("where i'm at.", W / 2, 1245);
@@ -9325,7 +9355,7 @@
   /* ── share today's focus ───────────────────────────────── */
   function shareStats() {
     const list = sessionsOn(TODAY);
-    const secs = list.reduce((a, x) => a + (Number(x.secs) || 0), 0);
+    const secs = Math.round((studiedMin() + remoteLiveTodayMin()) * 60);
     const tasks = tasksOn(TODAY);
     return {
       secs, sessions: list.length,
@@ -12366,7 +12396,7 @@
     else if (fact === 'end') endFocus();
     else if (fact === 'live-stop') { stopRemoteLive(); closeFocus(); }
     else if (fact === 'duck') boopDuck(act);
-    else if (fact === 'share') { shareSessionCard(); }
+    else if (fact === 'share') { shareTodayCard(); }
     else if (fact === 'again') {
       const id = S.focusInfo && S.focusInfo.taskId;
       S.focusDone = false;
