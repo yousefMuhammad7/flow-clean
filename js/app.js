@@ -5816,7 +5816,7 @@
     const cap = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.FocusLive;
     if (cap) {
       cap.start({ totalMs: running.total || 0, endsAt: running.paused ? Date.now() + running.pauseLeft : running.endsAt,
-        title: (running.paused ? '⏸ ' : '🎯 ') + clock(remainingMs()) + ' left',
+        title: (running.paused ? '⏸ ' : '') + clock(remainingMs()) + ' left',
         body: (t ? tTitle(t) + ' · ' : '') + 'فاضل ' + left + ' دقيقة',
         paused: !!running.paused }).catch(() => {});
       return;
