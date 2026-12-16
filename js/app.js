@@ -601,6 +601,8 @@
   /* the browser asks once, from the click that starts a session, so the two
      session notifications can actually appear later */
   function askSessionNotif() {
+    const ln0 = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.LocalNotifications;
+    if (ln0) { ln0.requestPermissions().catch(() => {}); return; }
     if (!real || inWrapper()) return;
     if (!('Notification' in window)) return;
     if (Notification.permission !== 'default') return;
@@ -5281,7 +5283,9 @@
      session, refreshed as the minutes pass, gone when the session ends */
   let liveNotifAt = 0;
   function liveFocusNotif(force) {
-    if (!running || !('Notification' in window) || Notification.permission !== 'granted') return;
+    if (!running) return;
+    const cap0 = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.FocusLive;
+    if (!cap0 && (!('Notification' in window) || Notification.permission !== 'granted')) return;
     if (!force && Date.now() - liveNotifAt < 30000) return;
     liveNotifAt = Date.now();
     const left = Math.max(0, Math.ceil(remainingMs() / 60000));
