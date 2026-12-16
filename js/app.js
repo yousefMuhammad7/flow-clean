@@ -5357,6 +5357,8 @@
         ? estSuggest(tTitle(t), t.est, t.tag, t.id, samples) : null;
       return `
       <li class="task${t.done ? ' done' : ''}" data-id="${esc(t.id)}">
+        <div class="swipe-action swipe-action-done" aria-hidden="true"><span class="swipe-action-in">${icon('check')}<b>Done</b></span></div>
+        <div class="swipe-action swipe-action-later" aria-hidden="true"><span class="swipe-action-in">${icon('cal')}<b>Tomorrow</b></span></div>
         <div class="task-row">
           <button class="tcheck" data-act="toggle"${proj ? ' disabled' : ''} aria-pressed="${t.done}" aria-label="${proj ? 'Planned for tomorrow' : (t.done ? 'Mark not done' : 'Mark done')}">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.2 4.2L19 6.8"/></svg>
@@ -5962,7 +5964,8 @@
     // The strip is a free horizontal scroller: dragging it never changes the
     // selected day. Only tapping a chip does that.
     const strip = $('#weekStrip');
-    if (!strip) return;
+    if (!strip || strip.dataset.wired) return;
+    strip.dataset.wired = '1';
     strip.addEventListener('touchmove', e => { e.stopPropagation(); }, { passive: true });
     let raf = 0;
     strip.addEventListener('scroll', () => {
@@ -11287,6 +11290,32 @@
     try { window.scrollTo(smooth ? { top: 0, behavior: 'smooth' } : { top: 0 }); }
     catch (e) { try { window.scrollTo(0, 0); } catch (e2) {} }
   }
+  /* Per-tab DOM cache: switching back to a tab whose markup has not
+     changed re-attaches the exact nodes that were on screen (images,
+     inner scroll, input state included) instead of rebuilding them
+     with innerHTML, which read as the page loading again. Markup is
+     regenerated every render and compared, so any data/state change
+     still produces fresh DOM. */
+  const viewNodeCache = new Map();
+  let renderedViewKey = null;
+  let renderedViewHtml = null;
+  function setViewHtml(key, html) {
+    const v = $('#view');
+    if (renderedViewKey === key && renderedViewHtml === html && v.childNodes.length) return false;
+    if (renderedViewKey && renderedViewKey !== key && v.childNodes.length) {
+      viewNodeCache.set(renderedViewKey, { html: renderedViewHtml, nodes: Array.from(v.childNodes) });
+    }
+    const cached = viewNodeCache.get(key);
+    if (cached && cached.html === html && cached.nodes.length) {
+      v.replaceChildren.apply(v, cached.nodes);
+    } else {
+      v.innerHTML = html;
+      viewNodeCache.delete(key);
+    }
+    renderedViewKey = key;
+    renderedViewHtml = html;
+    return true;
+  }
   function render() { renderBody(); paintClocks(); }
   function renderBody() {
     settleFreezes();
@@ -11298,14 +11327,12 @@
     /* leaving a tab parks its scroll (window + inner scrollers) under its
        name; coming back lands exactly there. Screen state already lives in
        S (filters, date, open subtasks), so nothing else is reset here. */
-    let navDir = 0;
     if (tabChanged && prevTab) {
       const inner = {};
       $$('#view .pills-scroll, #view [data-scroll-key]').forEach((el, i) => {
         inner[el.dataset.scrollKey || el.id || ('s' + i)] = { x: el.scrollLeft, y: el.scrollTop };
       });
       tabMemory.save(prevTab, keepY, inner);
-      navDir = tabDirection(prevTab, S.tab, REAL_TABS);
     }
     const targetY = tabChanged && prevTab ? tabMemory.get(S.tab).y : keepY;
     lastPushedTab = S.tab;
@@ -11336,23 +11363,15 @@
     wkPillX = onBefore ? Math.round(onBefore.getBoundingClientRect().left) : null;
     wkPrevAnchor = wkAnchor;
     if (wkBefore) wkScroll = wkBefore.scrollLeft;
-    $('#view').innerHTML = currentView();
-    if (tabChanged && prevTab) {
-      /* the view slides a few px in the direction of travel and fades;
-         the tabbar is fixed and never part of the animation. Reduce
-         motion (his switch or the phone's) makes it an instant swap. */
-      const v = $('#view');
+    /* instant, stable swap: no slide/fade on tab change (it read as a
+       reload), and unchanged tabs re-attach their cached DOM */
+    const viewChanged = setViewHtml(S.tab, currentView());
+    if (tabChanged && prevTab && viewChanged) {
       const savedInner = tabMemory.get(S.tab).inner || {};
       $$('#view .pills-scroll, #view [data-scroll-key]').forEach((el, i) => {
         const sv = savedInner[el.dataset.scrollKey || el.id || ('s' + i)];
         if (sv) { el.scrollLeft = sv.x || 0; el.scrollTop = sv.y || 0; }
       });
-      v.classList.remove('view-enter', 'nav-fwd', 'nav-back', 'nav-fade');
-      if (!prefersReduce()) {
-        void v.offsetWidth;
-        v.classList.add('view-enter', navDir > 0 ? 'nav-fwd' : navDir < 0 ? 'nav-back' : 'nav-fade');
-        setTimeout(() => v.classList.remove('view-enter', 'nav-fwd', 'nav-back', 'nav-fade'), 260);
-      }
     }
     if ((targetY > 0 || (tabChanged && prevTab)) && intent === scrollIntent) {
       const back = () => { if (intent === scrollIntent && Math.round(window.scrollY || 0) !== targetY) window.scrollTo(0, targetY); };
@@ -11363,13 +11382,13 @@
     if (restoreNeeded() && S.tab !== 'settings') {
       /* an empty store does not get a day around it: nothing here takes typing
          until he either brings the copy back or asks for an empty one */
-      $('#view').innerHTML = `<section class="block"><div class="restore-card empty-store">
+      setViewHtml(S.tab + ':restore', `<section class="block"><div class="restore-card empty-store">
         <b>Nothing on this device</b>
         <p>Your tasks, sessions and notes are on the phone that has them. This one has none, so it will not keep anything typed here.</p>
         <button type="button" class="btn-main" data-act="restore">Restore a backup</button>
         <button type="button" class="btn-ghost empty-fresh" data-act="start-fresh">Start fresh on this device</button>
         <span class="empty-note">Only if this is a new phone and the old copy is gone.</span>
-      </div></section>`;
+      </div></section>`);
     }
     if (S.tab === 'apps') syncTracker(false);
     if (S.tab === 'tasks' && !isDesk()) {
@@ -11417,12 +11436,6 @@
       if (tabChanged && !noPush) pushRoute(S.tab, h);
       else history.replaceState(Object.assign({}, history.state || {}, { flow: S.tab }), '', h);
     } catch (e) {}
-    if (tabChanged) {
-      const v = $('#view');
-      v.classList.remove('enter');
-      void v.offsetWidth;
-      v.classList.add('enter');
-    }
     if (newVer) reloadForUpdate();
     syncTaskMenu();
     syncSystemBars();
@@ -12589,7 +12602,7 @@
   document.querySelector('.tabbar').addEventListener('click', e => {
     const b = e.target.closest('.tab');
     if (!b) return;
-    haptic('selection');
+    /* no haptic on the tab bar: switching tabs stays silent */
     if (b.dataset.tab === S.tab && !S.sheet && !S.viewer) { pageTop(!prefersReduce()); return; }
     S.tab = b.dataset.tab;
     S.openMenu = null;
@@ -13505,13 +13518,28 @@
 
     /* ── task swipe / long-press / edge-back / pull-to-refresh ── */
     let g = null;
+    const swipeFace = row => row && row.querySelector('.task-row');
+    const paintSwipe = (row, dx, decision) => {
+      const progress = Math.min(1, Math.abs(dx) / 72);
+      row.style.setProperty('--swipe-progress', progress.toFixed(3));
+      row.classList.toggle('reveal-done', dx > 0);
+      row.classList.toggle('reveal-later', dx < 0);
+      row.classList.toggle('swipe-done', decision === 'done');
+      row.classList.toggle('swipe-later', decision === 'later');
+    };
+    const clearSwipe = row => {
+      row.classList.remove('swipe-done', 'swipe-later', 'reveal-done', 'reveal-later');
+      row.style.removeProperty('--swipe-progress');
+      row.style.removeProperty('--swipe-face-h');
+    };
     const snapRowBack = (row, vx) => {
-      row.classList.remove('swipe-done', 'swipe-later');
-      if (prefersReduce()) { row.style.transform = ''; row.classList.remove('swiping'); return; }
+      const face = swipeFace(row) || row;
+      clearSwipe(row);
+      if (prefersReduce()) { face.style.transform = ''; row.classList.remove('swiping'); return; }
       row.classList.add('snap');
-      row.style.transitionDuration = snapDuration(vx) + 'ms';
-      row.style.transform = '';
-      setTimeout(() => { row.classList.remove('snap', 'swiping'); row.style.transitionDuration = ''; }, snapDuration(vx) + 30);
+      face.style.transitionDuration = snapDuration(vx) + 'ms';
+      face.style.transform = '';
+      setTimeout(() => { row.classList.remove('snap', 'swiping'); face.style.transitionDuration = ''; }, snapDuration(vx) + 30);
     };
     view.addEventListener('pointerdown', e => {
       if ((e.pointerType === 'mouse' && e.button !== 0) || isSelectable(e.target)) return;
@@ -13556,6 +13584,8 @@
         if (g.row && Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.2) {
           g.mode = 'swipe';
           g.row.classList.add('swiping');
+          const face = swipeFace(g.row);
+          if (face) g.row.style.setProperty('--swipe-face-h', face.offsetHeight + 'px');
           g.row.querySelectorAll('.ripple-ink').forEach(n => n.remove());
           try { g.row.setPointerCapture(e.pointerId); } catch (err) {}
         } else if (g.pull && dy > 12 && dy > Math.abs(dx) * 1.4) {
@@ -13572,10 +13602,10 @@
       }
       if (g.mode === 'swipe') {
         const vx = trailVelocity(g.samples, now).vx;
-        g.row.style.transform = 'translateX(' + rubberBand(dx, 72, 52).toFixed(1) + 'px)';
+        const face = swipeFace(g.row) || g.row;
+        face.style.transform = 'translateX(' + rubberBand(dx, 72, 52).toFixed(1) + 'px)';
         const decision = swipeDecision(dx, vx);
-        g.row.classList.toggle('swipe-done', decision === 'done');
-        g.row.classList.toggle('swipe-later', decision === 'later');
+        paintSwipe(g.row, dx, decision);
         if (decision && decision !== g.crossed) haptic('selection');
         g.crossed = decision;
       }
@@ -13603,11 +13633,14 @@
             save(); render(); toast('Move undone');
           });
         };
-        if (prefersReduce() || !row.animate) { act(); return; }
-        /* carry the row out with the flick, then do the action */
+        const face = swipeFace(row) || row;
+        paintSwipe(row, dx, decision);
+        if (prefersReduce() || !face.animate) { act(); return; }
+        /* carry the card face out with the flick, leaving the action
+           label revealed behind it, then do the action */
         const to = (decision === 'done' ? 1 : -1) * Math.max(150, row.offsetWidth * 0.45);
-        const anim = row.animate(
-          [{ transform: row.style.transform || 'translateX(0px)', opacity: 1 },
+        const anim = face.animate(
+          [{ transform: face.style.transform || 'translateX(0px)', opacity: 1 },
            { transform: 'translateX(' + to + 'px)', opacity: 0.35 }],
           { duration: 175, easing: 'cubic-bezier(.22,1,.36,1)', fill: 'forwards' });
         let acted = false;

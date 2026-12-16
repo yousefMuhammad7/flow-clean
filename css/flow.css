@@ -5421,3 +5421,84 @@ html[data-motion="reduce"] .ptr.spinning .ptr-ring svg { animation-duration: 1.6
   .ctx-menu, .ctx-scrim { animation: none !important; }
   .sheet, .tabbar, #view.ptr-settle, .ptr.ptr-settle { transition: none !important; }
 }
+
+/* tab/page switches are instant and stable: no entrance animation
+   (the slide/fade read as the page loading again) */
+.view, #view, #view.view-enter, #view.enter > * { animation: none !important; }
+
+/* task swipe: the action is named behind the card before it commits.
+   The card face moves; the coloured backdrop stays put and fills in
+   with the drag, then goes solid once the threshold is crossed. */
+.task {
+  overflow: hidden;
+  isolation: isolate;
+  --swipe-progress: 0;
+}
+.task .task-row {
+  z-index: 1;
+  background: var(--surface);
+  border-radius: 17px;
+  will-change: transform;
+}
+.task.done .task-row { background: #f8fbf9; }
+html[data-theme="dark"] .task.done .task-row { background: var(--surface); }
+.task.swiping .task-row { transition: none; }
+.task.snap .task-row { transition: transform .24s cubic-bezier(.22,1,.36,1); }
+.swipe-action {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--swipe-face-h, 64px);
+  z-index: 0;
+  display: flex;
+  align-items: center;
+  opacity: 0;
+  pointer-events: none;
+  transition: background-color .16s ease, color .16s ease;
+}
+.swipe-action-in {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: 72px;
+  font: 700 12px/1.15 Sora, sans-serif;
+  letter-spacing: .01em;
+  opacity: calc(.3 + .7 * var(--swipe-progress));
+  transform: scale(calc(.84 + .24 * var(--swipe-progress)));
+}
+.swipe-action-in .ic { width: 20px; height: 20px; }
+.swipe-action-done {
+  justify-content: flex-start;
+  background: linear-gradient(90deg, var(--brand-tint), var(--brand-tint-2));
+  color: var(--brand-deep);
+}
+.swipe-action-later {
+  justify-content: flex-end;
+  background: linear-gradient(270deg, var(--amber-tint), var(--soft));
+  color: var(--amber);
+}
+.task.reveal-done .swipe-action-done,
+.task.reveal-later .swipe-action-later { opacity: 1; }
+.task.swipe-done .swipe-action-done {
+  background: var(--brand);
+  color: #fff;
+}
+.task.swipe-later .swipe-action-later {
+  background: var(--amber);
+  color: #fff;
+}
+html[data-theme="dark"] .task.swipe-done .swipe-action-done { color: #07110d; }
+html[data-theme="dark"] .task.swipe-later .swipe-action-later { color: #241708; }
+.task.swipe-done .swipe-action-in,
+.task.swipe-later .swipe-action-in {
+  opacity: 1;
+  transform: scale(1.12);
+}
+@media (prefers-reduced-motion: reduce) {
+  .swipe-action { transition: none; }
+  .task.snap .task-row { transition: none; }
+}
+.task.done .swipe-action { display: none; }
