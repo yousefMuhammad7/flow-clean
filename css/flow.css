@@ -1709,16 +1709,21 @@ body.menu-open { overflow: hidden; }
 .photo-btn .ph .ic { width: 22px; height: 22px; stroke-width: 1.8; }
 .chip.sm { height: 34px; padding: 0 12px; }
 
-/* ── focus mode ──────────────────────────────────────────── */
+/* ── focus mode ──────────────────────────────────────────────
+   One calm dark-green room whatever the app theme: the duck studying in the
+   middle, a handwritten line, the clock huge underneath, a hairline of
+   progress, and the controls pinned to the thumb zone. Share and close sit
+   top-right as quiet circles; the distraction log is one small bolt top-left. */
 .focusv {
   position: fixed;
   inset: 0;
   z-index: 55;
   overflow-y: auto;
   overscroll-behavior: contain;
+  color: #eef7f2;
   background:
-    radial-gradient(90% 42% at 50% 0%, #ffffff 0%, rgba(255, 255, 255, 0) 62%),
-    linear-gradient(180deg, #f3faf6 0%, var(--bg) 55%, #e9f1ed 100%);
+    radial-gradient(90% 40% at 50% 32%, rgba(99, 230, 190, .09) 0%, rgba(99, 230, 190, 0) 62%),
+    linear-gradient(180deg, #0a1a14 0%, #07120d 55%, #050d09 100%);
 }
 .focusv[hidden] { display: none; }
 .focus-shell {
@@ -1726,80 +1731,61 @@ body.menu-open { overflow: hidden; }
   max-width: 430px;
   min-height: 100dvh;
   margin: 0 auto;
-  padding: calc(env(safe-area-inset-top) + 14px) var(--pad) calc(22px + env(safe-area-inset-bottom));
+  padding: calc(env(safe-area-inset-top) + 14px) 22px calc(18px + env(safe-area-inset-bottom));
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
 }
 .focus-top { display: flex; align-items: center; gap: 10px; }
-.fclose {
-  width: 38px;
-  height: 38px;
+.focus-top-spacer { flex: 1; }
+.fround {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  flex: none;
   display: grid;
   place-items: center;
   padding: 0;
-  border: 1px solid var(--line);
+  border: 0;
   border-radius: 50%;
-  background: rgba(255, 255, 255, .78);
-  color: var(--ink);
+  background: rgba(255, 255, 255, .08);
+  color: #eef7f2;
   cursor: pointer;
+  transition: transform .12s var(--ease), background .15s;
 }
-.fclose .ic { width: 16px; height: 16px; stroke-width: 2.2; }
-.focus-mode {
-  margin: 0 auto;
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  height: 30px;
-  padding: 0 12px;
-  border: 1px solid var(--line);
+.fround:hover { background: rgba(255, 255, 255, .14); }
+.fround:active { transform: scale(.94); }
+.fround .ic { width: 19px; height: 19px; stroke-width: 2; }
+.distract-icon { color: rgba(238, 247, 242, .75); }
+.distract-count {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  display: grid;
+  place-items: center;
   border-radius: 999px;
-  background: var(--surface);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: .13em;
-  color: var(--ink-2);
+  background: var(--amber, #e8a33d);
+  color: #1c1408;
+  font-size: 10px;
+  font-weight: 800;
 }
-.focus-mode i {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--brand);
-  box-shadow: 0 0 0 3px var(--brand-tint);
-  animation: focusPulse 2.4s ease-in-out infinite;
-}
-.focus-live {
-  min-width: 38px;
-  text-align: right;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: .1em;
-  text-transform: uppercase;
-  color: var(--brand);
-}
-.focus-live.paused { color: var(--amber); }
-.focus-live.done { color: var(--brand-deep); }
 
 .focus-stage {
-  position: relative;
-  flex: 0 1 auto;
-  max-height: 300px;
-  margin-top: 14px;
+  flex: 1;
   display: flex;
-  overflow: hidden;
-  border: 1px solid #c8dff1;
-  border-radius: 28px;
-  background: #d9e8f7;
-  box-shadow: 0 26px 52px -40px rgba(41, 84, 116, .6);
+  align-items: flex-end;
+  justify-content: center;
+  min-height: 180px;
+  padding-top: 10px;
 }
 .focus-duck {
-  position: relative;
   width: 100%;
-  flex: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 10px 10px 0;
+  padding: 0;
   border: 0;
   background: none;
   font: inherit;
@@ -1811,56 +1797,28 @@ body.menu-open { overflow: hidden; }
   display: flex;
   align-items: center;
   justify-content: center;
-  flex: 1;
-  min-height: 0;
-  width: 100%;
+  width: min(78vw, 320px);
   animation: duckFloat 6.5s ease-in-out infinite;
 }
-.focus-video, .focus-poster {
+.focus-poster {
   width: 100%;
-  max-height: 100%;
   height: auto;
   object-fit: contain;
   display: block;
-  border-radius: 18px;
 }
 .focus-duck.boop .duck-media { animation: duckBoop .58s var(--ease); }
-.duck-tap {
-  position: absolute;
-  top: 19px;
-  right: 19px;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 5px 9px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, .82);
-  color: #486b82;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: .1em;
-  text-transform: uppercase;
-  pointer-events: none;
-  -webkit-backdrop-filter: blur(6px);
-  backdrop-filter: blur(6px);
-}
-.duck-tap::before {
-  content: "";
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: var(--brand);
-}
 .focus-whisper {
   display: block;
-  margin: 1px 0 9px;
+  margin-top: 14px;
   padding: 0 8px;
   font-family: var(--hand);
-  font-size: 21px;
+  font-size: 25px;
   font-weight: 600;
-  line-height: 1.12;
-  color: #486b82;
+  line-height: 1.1;
+  color: rgba(230, 245, 238, .82);
+  transition: opacity .19s ease;
 }
+.focus-whisper.whisper-out { opacity: 0; }
 @keyframes duckFloat {
   0%, 100% { transform: translateY(0) rotate(0deg); }
   50% { transform: translateY(-3px) rotate(-.35deg); }
@@ -1871,219 +1829,144 @@ body.menu-open { overflow: hidden; }
   58% { transform: scale(.985, 1.015) rotate(.7deg); }
   100% { transform: scale(1) rotate(0deg); }
 }
-.focus-spark {
-  position: absolute;
-  border-radius: 50%;
-  background: var(--mint);
-  opacity: 0;
-  animation: focusSpark 4.8s ease-in-out infinite;
-}
-@keyframes focusSpark {
-  0%, 100% { opacity: 0; transform: translateY(5px) scale(.65); }
-  45% { opacity: .55; transform: translateY(-4px) scale(1); }
-}
-@keyframes focusPulse {
-  0%, 100% { box-shadow: 0 0 0 3px var(--brand-tint); }
-  50% { box-shadow: 0 0 0 6px rgba(15, 159, 122, .1); }
-}
 
 .focus-time {
   display: flex;
   flex-direction: column;
   align-items: center;
-  margin-top: 12px;
+  margin-top: 26px;
 }
 .focus-clock {
-  font-size: 55px;
+  font-size: clamp(68px, 19vw, 86px);
   line-height: 1;
-  font-weight: 700;
-  letter-spacing: -.05em;
-  color: var(--night);
+  font-weight: 800;
+  letter-spacing: -.04em;
+  color: #fff;
   font-variant-numeric: tabular-nums;
 }
-.focus-clock small { font-size: 20px; font-weight: 700; letter-spacing: -.02em; margin-left: 2px; color: var(--muted); }
+.focus-clock small { font-size: 30px; font-weight: 700; letter-spacing: -.02em; margin-left: 3px; color: rgba(230, 245, 238, .66); }
 .focus-cap {
-  margin-top: 6px;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: .13em;
-  text-transform: uppercase;
-  color: var(--muted);
+  margin-top: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: .02em;
+  color: rgba(230, 245, 238, .66);
 }
+.is-paused .focus-cap { color: var(--amber, #e8a33d); }
 .focus-progress {
-  height: 7px;
-  margin-top: 12px;
+  height: 4px;
+  margin-top: 26px;
   overflow: hidden;
   border-radius: 99px;
-  background: #dbe7e1;
+  background: rgba(255, 255, 255, .16);
 }
 .focus-progress i {
   display: block;
   height: 100%;
   border-radius: 99px;
-  background: linear-gradient(90deg, var(--brand), var(--mint));
+  background: #63e6be;
   transition: width .35s linear;
 }
-
-.focus-task { margin-top: 17px; text-align: center; }
-.focus-kicker {
-  display: block;
+.focus-progress-meta {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 8px;
   font-size: 11px;
-  font-weight: 700;
-  letter-spacing: .14em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-.focus-task h2 {
-  margin: 6px 0 0;
-  font-size: 19px;
-  line-height: 1.34;
   font-weight: 600;
-  letter-spacing: -.02em;
-  color: var(--ink);
+  color: rgba(230, 245, 238, .45);
+  font-variant-numeric: tabular-nums;
+}
+
+.focus-task { margin-top: 20px; text-align: center; }
+.focus-task h2 {
+  margin: 0;
+  font-size: 17px;
+  line-height: 1.35;
+  font-weight: 700;
+  letter-spacing: -.01em;
+  color: #fff;
   overflow-wrap: anywhere;
 }
-.focus-task h2.hand {
+.focus-sub {
+  margin: 6px 0 0;
   font-family: var(--hand);
-  font-size: 32px;
-  font-weight: 700;
-  letter-spacing: .005em;
-  line-height: 1.02;
+  font-size: 23px;
+  font-weight: 600;
+  color: rgba(230, 245, 238, .75);
 }
 
 .fsubs {
-  margin-top: 15px;
+  margin-top: 16px;
   padding: 2px 14px;
-  border: 1px solid var(--line);
-  border-radius: 20px;
-  background: var(--surface);
+  border: 1px solid rgba(255, 255, 255, .1);
+  border-radius: 18px;
+  background: rgba(255, 255, 255, .05);
 }
 .fsub {
   display: flex;
   align-items: center;
   gap: 10px;
   padding: 10px 0;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid rgba(255, 255, 255, .08);
 }
 .fsub:last-child { border-bottom: 0; }
 .fsub .subcheck { width: 22px; height: 22px; }
-.fsub-t { flex: 1; min-width: 0; font-size: 12.5px; line-height: 1.35; font-weight: 500; overflow-wrap: anywhere; }
-.fsub.done .fsub-t { color: var(--muted); text-decoration: line-through; text-decoration-thickness: 1px; }
+.fsub-t { flex: 1; min-width: 0; font-size: 12.5px; line-height: 1.35; font-weight: 500; color: #eef7f2; overflow-wrap: anywhere; }
+.fsub.done .fsub-t { color: rgba(230, 245, 238, .45); text-decoration: line-through; text-decoration-thickness: 1px; }
 
-.focus-controls { display: flex; gap: 8px; margin-top: 16px; }
+.focus-controls { display: flex; gap: 10px; margin-top: auto; padding-top: 34px; }
 .focus-primary {
   flex: 1;
-  height: 52px;
+  height: 58px;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 9px;
   padding: 0 16px;
   border: 0;
-  border-radius: 16px;
-  background: var(--night);
+  border-radius: 18px;
+  background: rgba(255, 255, 255, .1);
   color: #fff;
-  font-size: 12.5px;
+  font-size: 15px;
   font-weight: 700;
   cursor: pointer;
-  transition: transform .12s var(--ease), background .18s;
+  transition: transform .12s var(--ease), background .15s;
 }
-.focus-primary:active { transform: scale(.99); }
-.focus-primary .ic { width: 16px; height: 16px; }
+.focus-primary:hover { background: rgba(255, 255, 255, .15); }
+.focus-primary:active { transform: scale(.985); }
+.focus-primary .ic { width: 17px; height: 17px; }
+.is-paused .focus-primary { background: #63e6be; color: #06231a; }
 .focus-secondary {
-  height: 52px;
+  min-width: 76px;
+  height: 58px;
   padding: 0 18px;
-  border: 1px solid var(--line);
-  border-radius: 16px;
-  background: var(--surface);
-  color: var(--ink);
-  font-size: 11.5px;
+  border: 0;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, .1);
+  color: #fff;
+  font-size: 15px;
   font-weight: 700;
   cursor: pointer;
+  transition: transform .12s var(--ease), background .15s;
 }
+.focus-secondary:hover { background: rgba(255, 255, 255, .15); }
+.focus-secondary:active { transform: scale(.97); }
 .focus-end {
   width: 100%;
-  height: 42px;
-  margin-top: 7px;
+  height: 46px;
+  margin-top: 8px;
   border: 0;
   background: none;
-  color: var(--muted);
-  font-size: 11.5px;
+  color: rgba(230, 245, 238, .72);
+  font-size: 14px;
   font-weight: 600;
   cursor: pointer;
 }
-.focus-end:hover { color: var(--coral); }
-.focus-foot {
-  margin: 12px 0 0;
-  padding-top: 0;
-  text-align: center;
-  font-family: var(--hand);
-  font-size: 21px;
-  font-weight: 600;
-  color: var(--muted);
-}
-.focus-share {
-  align-self: center;
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  height: 43px;
-  margin-top: 10px;
-  padding: 0 18px;
-  border: 1px solid #c9ebe0;
-  border-radius: 999px;
-  background: var(--brand-tint);
-  color: var(--brand-deep);
-  font-size: 11.5px;
-  font-weight: 700;
-  cursor: pointer;
-  transition: transform .12s var(--ease), background .15s, color .15s;
-}
-.focus-share .ic { width: 15px; height: 15px; stroke-width: 2; }
-.fshare {
-  width: 34px;
-  height: 34px;
-  flex: none;
-  display: grid;
-  place-items: center;
-  padding: 0;
-  border: 1px solid var(--line);
-  border-radius: 50%;
-  background: rgba(255, 255, 255, .78);
-  color: var(--ink-2);
-  cursor: pointer;
-}
-.fshare .ic { width: 15px; height: 15px; stroke-width: 2; }
-.fshare:active { transform: scale(.95); }
-.focus-share:hover { background: var(--brand); color: #fff; }
-.focus-share:active { transform: scale(.97); }
+.focus-end:hover { color: #fff; }
 
-/* ── the focus screen on dark ────────────────────────────
-   The screen used to paint a light gradient whatever the theme, so on Dark its
-   own type - which takes its colour from the theme - sat pale on pale. It now
-   paints a dark ground in the same family as the rest of the app, and the few
-   colours that were fixed for a light screen are set for this one. The duck
-   card keeps its own light surface, so the illustration is untouched. */
-html[data-theme="dark"] .focusv {
-  background:
-    radial-gradient(90% 42% at 50% 0%, #0e211b 0%, rgba(14, 33, 27, 0) 62%),
-    linear-gradient(180deg, #050a08 0%, var(--bg) 55%, #06100c 100%);
+@media (prefers-reduced-motion: reduce) {
+  .duck-media { animation: none; }
 }
-html[data-theme="dark"] .focus-clock { color: var(--ink); }
-html[data-theme="dark"] .focus-clock small { color: #b6cfc5; }
-html[data-theme="dark"] .focus-cap,
-html[data-theme="dark"] .focus-kicker { color: #b6cfc5; }
-html[data-theme="dark"] .focus-end { color: #b6cfc5; }
-html[data-theme="dark"] .focus-end:hover { color: var(--coral); }
-html[data-theme="dark"] .focus-foot { color: #c6ded4; }
-html[data-theme="dark"] .focus-progress { background: rgba(255, 255, 255, .14); }
-html[data-theme="dark"] .fclose,
-html[data-theme="dark"] .fshare { background: var(--surface); border-color: var(--line-2); color: var(--ink); }
-html[data-theme="dark"] .focus-mode { background: var(--surface); border-color: var(--line-2); color: var(--ink-2); }
-html[data-theme="dark"] .focus-primary { background: var(--brand-tint); color: #63c9a6; }
-html[data-theme="dark"] .focus-secondary { background: var(--surface); border-color: var(--line-2); color: var(--ink); }
-html[data-theme="dark"] .focus-share { background: var(--brand-tint); border-color: var(--line-2); color: var(--brand-deep); }
-html[data-theme="dark"] .fsubs { background: var(--surface); border-color: var(--line-2); }
 
 /* ── toast ───────────────────────────────────────────────── */
 .toast {
@@ -3587,9 +3470,7 @@ html[data-theme="dark"] .days-today,
 html[data-theme="dark"] .mh-toggle,
 html[data-theme="dark"] .sub-cancel,
 html[data-theme="dark"] .sh-x,
-html[data-theme="dark"] .sh-tog,
-html[data-theme="dark"] .fclose,
-html[data-theme="dark"] .fshare {
+html[data-theme="dark"] .sh-tog {
   background: #101d19 !important;
   border-color: var(--line-2) !important;
   color: var(--ink-2) !important;
@@ -3605,14 +3486,6 @@ html[data-theme="dark"] .name-row input:focus { background: #101d19 !important; 
 html[data-theme="dark"] .src-tab.on { background: #16261f !important; color: var(--brand-deep) !important; box-shadow: none !important; }
 html[data-theme="dark"] .sh-bubble { background: #10201a !important; border-color: var(--line-2) !important; color: var(--brand-deep) !important; }
 html[data-theme="dark"] .sh-bubble:after { background: #10201a !important; border-color: var(--line-2) !important; }
-html[data-theme="dark"] .duck-tap { background: #33453e !important; }
-
-/* the duck card on dark: the artwork's flat background is gone from the image,
-   so the card's own surface shows through, and the two lines on it take a colour
-   that reads on that surface */
-html[data-theme="dark"] .focus-stage { background: var(--surface); border-color: var(--line-2); }
-html[data-theme="dark"] .focus-whisper { color: #c6ded4; }
-html[data-theme="dark"] .duck-tap { color: #dff3ea; }
 
 /* ── wide screens (laptop): nav moves to the top of the column ──
    Same screens, same content. Only where the navigation sits changes. */
@@ -4143,19 +4016,6 @@ body.locked #liveBar{display:none}
 body[data-tab="settings"] .set-link{gap:8px}
 body[data-tab="settings"] .set-link .f-input{flex:1;min-width:0;font-size:12px}
 body[data-tab="settings"] .set-act.sm{width:auto;flex:0 0 auto;padding:8px 12px;font-size:13px}
-/* the session page's back link and foot line sit on the light end of the focus
-   gradient in both themes, so they take their own readable colours */
-.live-focus .focus-end {
-  height: 44px;
-  margin-top: 10px;
-  border: 1px solid var(--line-2);
-  border-radius: 14px;
-  background: var(--surface);
-  color: var(--ink-2);
-  font-size: 11.5px;
-  font-weight: 600;
-}
-.live-focus .focus-foot { color: #1d2b26; font-weight: 600; }
 @media (min-width:900px){#liveBar{bottom:22px}}
 /* motion off: the bar snaps instead of growing out of the bubble */
 html[data-motion="reduce"] #liveBar, html[data-motion="reduce"] #liveBar .lb-pill, html[data-motion="reduce"] #liveBar .lb-mini{transition:none !important}
@@ -4620,80 +4480,17 @@ img { max-width: 100%; }
 .task-title, .course-title, .set-lbl { overflow-wrap: anywhere; }
 :focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 
-/* ── Focus screen redesign: same duck, calmer hierarchy ──────
-   Duck card capped at ~32dvh, timer is the hero, progress reads
-   elapsed/total, paused state is unmistakable, controls pinned
-   to the bottom with Resume > +5 > End. */
-.focus-shell { justify-content: flex-start; padding-bottom: calc(18px + env(safe-area-inset-bottom)); }
-.focus-top { gap: 8px; }
-.focus-shell .fclose, .focus-shell .fshare { width: 40px; height: 40px; flex: none; }
-.focus-live {
-  display: inline-flex; align-items: center; gap: 6px;
-  min-width: 0; padding: 6px 10px; border-radius: 999px;
-  background: var(--brand-tint); color: var(--brand-deep);
-}
-.focus-live::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
-.focus-live.paused { background: #fdf0dd; color: #9a6414; }
-.focus-live.done { background: var(--brand-tint); color: var(--brand-deep); }
-.focus-stage {
-  flex: none;
-  height: min(32dvh, 272px);
-  max-height: min(32dvh, 272px);
-  margin-top: 16px;
-  border-radius: 24px;
-  box-shadow: 0 18px 38px -30px rgba(41, 84, 116, .55);
-}
-.focus-duck { padding: 8px 10px 0; }
-.duck-media { min-height: 0; }
-.focus-video, .focus-poster { max-height: 100%; object-fit: contain; }
-.duck-tap { top: 12px; right: 12px; padding: 4px 8px; font-size: 10px; opacity: .9; }
-.focus-whisper { margin: 0 0 8px; font-size: 18px; }
-.focus-time { margin-top: 20px; }
-.focus-clock { font-size: 64px; font-weight: 800; letter-spacing: -.045em; }
-.focus-cap {
-  margin-top: 8px; padding: 5px 12px; border-radius: 999px;
-  background: rgba(255,255,255,.65); color: var(--muted);
-}
-.focus-shell.is-paused .focus-cap { background: #fdf0dd; color: #9a6414; }
-.focus-shell.is-paused .focus-stage { filter: saturate(.82); }
-.focus-shell.is-paused .duck-media { animation: none; }
-.focus-progress { height: 8px; margin-top: 16px; }
-.focus-shell.is-paused .focus-progress i { background: linear-gradient(90deg, #e2a760, #f0c98a); }
-.focus-progress-meta {
-  display: flex; justify-content: space-between; margin-top: 7px;
-  font-size: 11px; font-weight: 600; color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
-.focus-task { margin-top: 18px; }
-.focus-task h2.hand { font-size: 29px; }
-.fsubs { margin-top: 14px; text-align: left; }
-.focus-controls { margin-top: auto; padding-top: 22px; gap: 10px; }
-.focus-primary { height: 56px; border-radius: 18px; font-size: 14px; }
-.focus-shell.is-paused .focus-primary { background: var(--brand); color: #fff; box-shadow: 0 12px 24px -14px rgba(15,159,122,.75); }
-.focus-secondary { height: 56px; min-width: 92px; border-radius: 18px; font-size: 13px; }
-.focus-end {
-  height: 46px; margin-top: 10px;
-  border: 1px solid var(--line); border-radius: 16px;
-  background: rgba(255,255,255,.55); color: var(--muted); font-size: 12.5px;
-}
-.focus-foot { margin-top: 14px; font-size: 18px; }
-.focus-share { margin-top: 12px; }
+/* short screens: the duck gives up height first, the clock stays the hero */
 @media (max-height: 720px) {
-  .focus-stage { height: min(26dvh, 220px); max-height: min(26dvh, 220px); margin-top: 12px; }
-  .focus-time { margin-top: 14px; }
-  .focus-clock { font-size: 52px; }
-  .focus-task { margin-top: 12px; }
-  .focus-task h2.hand { font-size: 25px; }
-  .focus-controls { padding-top: 14px; }
-  .focus-foot { display: none; }
+  .focus-stage { min-height: 120px; }
+  .duck-media { width: min(62vw, 240px); }
+  .focus-whisper { margin-top: 8px; font-size: 21px; }
+  .focus-time { margin-top: 16px; }
+  .focus-clock { font-size: clamp(54px, 16vw, 68px); }
+  .focus-progress { margin-top: 18px; }
+  .focus-task { margin-top: 14px; }
+  .focus-controls { padding-top: 18px; }
 }
-html[data-theme="dark"] .focus-live { background: var(--brand-tint); color: var(--brand-deep); }
-html[data-theme="dark"] .focus-live.paused { background: #3a2c14; color: #f0c98a; }
-html[data-theme="dark"] .focus-cap { background: rgba(255,255,255,.08); color: #b6cfc5; }
-html[data-theme="dark"] .focus-shell.is-paused .focus-cap { background: #3a2c14; color: #f0c98a; }
-html[data-theme="dark"] .focus-progress-meta { color: #b6cfc5; }
-html[data-theme="dark"] .focus-end { background: var(--surface); border-color: var(--line-2); color: #b6cfc5; }
-html[data-theme="dark"] .focus-shell.is-paused .focus-primary { background: var(--brand); color: #fff; }
 
 /* ── home improvements: today ring, next step, search, duck empty, pill tabbar ── */
 .today-row{display:flex;align-items:center;gap:9px;margin-top:10px}
@@ -4941,18 +4738,16 @@ html[data-theme="dark"] .note-badge.is-learning{color:#a5a7f2;background:rgba(82
 .flashcard .nb-example p{font-size:14.5px}
 
 /* ── distraction log ── */
-.distract-btn{align-self:center;margin-top:12px;min-height:40px;padding:0 18px;border:1px solid var(--line);border-radius:999px;background:rgba(255,255,255,.55);color:var(--muted);font:700 12.5px Sora,sans-serif;cursor:pointer}
-html[data-theme="dark"] .distract-btn{background:var(--surface);border-color:var(--line-2);color:#b6cfc5}
-.distract-panel{width:100%;margin-top:12px;padding:15px;border:1px solid var(--line);border-radius:19px;background:var(--surface);text-align:left}
-.distract-panel p{margin:0 0 11px;font:700 14px/1.35 Sora,sans-serif;color:var(--ink)}
-.distract-panel p small{display:block;margin-top:2px;font:500 11.5px Sora,sans-serif;color:var(--muted)}
+.distract-panel{width:100%;margin-top:16px;padding:15px;border:1px solid rgba(255,255,255,.1);border-radius:19px;background:rgba(255,255,255,.06);text-align:left}
+.distract-panel p{margin:0 0 11px;font:700 14px/1.35 Sora,sans-serif;color:#eef7f2}
+.distract-panel p small{display:block;margin-top:2px;font:500 11.5px Sora,sans-serif;color:rgba(230,245,238,.6)}
 .distract-chips{display:flex;flex-wrap:wrap;gap:7px}
-.distract-chip{min-height:40px;padding:0 15px;border:1px solid var(--line);border-radius:999px;background:var(--soft);color:var(--ink-2);font:700 12.5px Sora,sans-serif;cursor:pointer}
-.distract-chip.on{background:#13241e;border-color:#13241e;color:#63e6be}
-.distract-note{width:100%;height:46px;margin-top:11px;padding:0 13px;border:1px solid var(--line);border-radius:13px;background:var(--soft);color:var(--ink);font:500 16px Sora,sans-serif;outline:0}
+.distract-chip{min-height:40px;padding:0 15px;border:1px solid rgba(255,255,255,.14);border-radius:999px;background:rgba(255,255,255,.07);color:#eef7f2;font:700 12.5px Sora,sans-serif;cursor:pointer}
+.distract-chip.on{background:#63e6be;border-color:#63e6be;color:#06231a}
+.distract-note{width:100%;height:46px;margin-top:11px;padding:0 13px;border:1px solid rgba(255,255,255,.14);border-radius:13px;background:rgba(255,255,255,.07);color:#eef7f2;font:500 16px Sora,sans-serif;outline:0}
 .distract-note:focus{border-color:var(--brand)}
 .distract-acts{display:flex;gap:9px;margin-top:11px}
-.distract-cancel{flex:1;height:46px;border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--muted);font:700 13px Sora,sans-serif;cursor:pointer}
+.distract-cancel{flex:1;height:46px;border:1px solid rgba(255,255,255,.14);border-radius:14px;background:rgba(255,255,255,.07);color:rgba(230,245,238,.75);font:700 13px Sora,sans-serif;cursor:pointer}
 .distract-save{flex:2;height:46px;border:0;border-radius:14px;background:var(--brand);color:#fff;font:800 13.5px Sora,sans-serif;cursor:pointer}
 .distract-sum{display:flex;align-items:center;gap:11px;margin:12px 0 4px;padding:13px 14px;border:1px solid var(--line);border-radius:18px;background:var(--surface)}
 .ds-ico{display:grid;place-items:center;width:38px;height:38px;flex:none;border-radius:12px;background:var(--amber-tint);color:var(--amber)}

@@ -2958,7 +2958,7 @@
      light-coloured icons (for dark bars); a sheet or menu dims the page
      behind it, so the bars dim with it. Focus is near-black. */
   function barsForState(dark, focus, sheet) {
-    if (focus) return { statusColor: '#050A08', navColor: '#050A08', lightIcons: true };
+    if (focus) return { statusColor: '#0A1A14', navColor: '#050D09', lightIcons: true };
     if (dark) return sheet
       ? { statusColor: '#070E0B', navColor: '#070E0B', lightIcons: true }
       : { statusColor: '#0D1714', navColor: '#0D1714', lightIcons: true };
@@ -6630,11 +6630,14 @@
     if (!Array.isArray(store.distractions)) store.distractions = [];
     return store.distractions;
   }
-  function distractionPanelMarkup() {
+  function distractionButtonMarkup() {
     const todayN = distractions().filter(x => x && x.date === TODAY).length;
-    if (!S.distractOpen) {
-      return `<button type="button" class="distract-btn" data-fact="distract-open">Log distraction${todayN ? ' · ' + todayN + ' today' : ''}</button>`;
-    }
+    return `<button type="button" class="fround distract-icon" data-fact="distract-open" aria-label="Log distraction${todayN ? ' (' + todayN + ' today)' : ''}" title="Log distraction">
+      <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 4.5 13.5H11L9.5 22 19 10h-6.5L13 2z"/></svg>${todayN ? `<span class="distract-count">${todayN}</span>` : ''}
+    </button>`;
+  }
+  function distractionPanelMarkup() {
+    if (!S.distractOpen) return '';
     return `<div class="distract-panel" role="group" aria-label="Log a distraction">
         <p>What pulled you away? <small>The session keeps running.</small></p>
         <div class="distract-chips">${DISTRACT_REASONS.map(r =>
@@ -8254,13 +8257,12 @@
     return `
     <div class="focus-shell break-shell is-break">
       <header class="focus-top">
-        <button class="fclose" data-fact="break-skip" aria-label="Skip break">${icon('x')}</button>
-        <span class="focus-mode"><i></i>${long ? 'LONG BREAK' : 'SHORT BREAK'}</span>
-        <span class="focus-live">rest</span>
+        <span class="focus-top-spacer"></span>
+        <button class="fround" data-fact="break-skip" aria-label="Skip break">${icon('x')}</button>
       </header>
       <section class="focus-stage">
         <button type="button" class="focus-duck" data-fact="none" aria-label="On a break">
-          <span class="duck-media"><img class="focus-poster" src="assets/duck/6-duck-happy.svg" alt="The duck on a break, pen down"></span>
+          <span class="duck-media"><img class="focus-poster" src="assets/duck/duck-tired-alpha.webp" alt="The duck on a break, pen down"></span>
           <span class="focus-whisper">off the desk.</span>
         </button>
       </section>
@@ -8270,12 +8272,11 @@
       </div>
       <div class="focus-progress"><i id="breakBar" style="width:${pct}%"></i></div>
       <div class="focus-task">
-        <span class="focus-kicker">Step away</span>
-        <h2 class="hand">stand up, look out a window.</h2>
+        <h2>Break</h2>
+        <p class="focus-sub hand">stand up, look out a window.</p>
       </div>
       <div class="focus-controls"><button class="focus-primary" data-fact="break-end">${icon('play')}<span>Back to work</span></button></div>
       <button class="focus-end" data-fact="break-skip">Skip break</button>
-      <p class="focus-foot">${long ? 'the long one. you earned it.' : 'a short one. back soon.'}</p>
     </div>`;
   }
 
@@ -8317,14 +8318,15 @@
     return `
     <div class="focus-shell live-focus is-live">
       <header class="focus-top">
-        <button class="fclose" data-fact="close" aria-label="Close focus">${icon('x')}</button>
-        <span class="focus-mode"><i></i>FOCUS MODE</span>
-        <span class="focus-live live">live</span>
+        ${distractionButtonMarkup()}
+        <span class="focus-top-spacer"></span>
+        <button class="fround" data-fact="share" aria-label="Share this session">${icon('share')}</button>
+        <button class="fround" data-fact="close" aria-label="Close focus">${icon('x')}</button>
       </header>
       <section class="focus-stage">
         <div class="focus-duck">
-          <span class="duck-media"><img class="focus-poster" src="assets/duck/duck-tired.webp" alt="Duck studying at a desk"></span>
-          <span class="focus-whisper">the duck is studying too.</span>
+          <span class="duck-media"><img class="focus-poster" src="assets/duck/duck-tired-alpha.webp" alt="Duck studying at a desk"></span>
+          <span class="focus-whisper">uff... one more task.</span>
         </div>
       </section>
       <div class="focus-time">
@@ -8333,13 +8335,11 @@
       </div>
       <div class="focus-progress"><i id="liveFocusBar" style="width:${pct.toFixed(1)}%"></i></div>
       <div class="focus-task">
-        <span class="focus-kicker">Running on ${device}</span>
-        <h2 class="hand">${title || 'the session is going.'}</h2>
+        <h2 dir="auto">${title || 'Focus'}</h2>
       </div>
-      <div class="focus-controls"><button class="focus-primary" data-fact="live-stop">${icon('stop')}<span>Stop session</span></button></div>
       ${distractionPanelMarkup()}
+      <div class="focus-controls"><button class="focus-primary" data-fact="live-stop">${icon('stop')}<span>Stop session</span></button></div>
       <button class="focus-end" data-fact="close">Back to my tasks</button>
-      <p class="focus-foot">started on the phone. stopping it here stops it there too.</p>
     </div>`;
   }
 
@@ -8354,22 +8354,9 @@
     const pct = total ? Math.max(0, Math.min(100, (total - left) / total * 100)) : 0;
     const mins = done ? Math.round((S.focusInfo && S.focusInfo.mins) || 0) : Math.ceil(left / 60000);
     const paused = !!(running && running.paused);
-    const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const sparks = [[9, 42, 5, '0s'], [17, 62, 4, '1.6s'], [27, 30, 6, '3.1s'], [72, 36, 5, '.8s'], [81, 58, 4, '2.4s'], [64, 24, 4, '4.2s'], [46, 18, 5, '2.9s']]
-      .map(([l, t, s, d]) => `<span class="focus-spark" style="left:${l}%;top:${t}%;width:${s}px;height:${s}px;animation-delay:${d}"></span>`).join('');
-    /* the loop's background is baked into its frames, so on the dark theme the
-       card shows the transparent still instead: the duck keeps its own surface
-       instead of painting a pale box on a dark card. Light keeps the loop. */
-    const darkCard = document.documentElement.dataset.theme === 'dark';
-    const duck = (reduce || done || darkCard)
-      ? `<img class="focus-poster" src="assets/duck/duck-tired-alpha.webp" alt="Duck ${done ? 'done for today' : 'studying at a desk'}">`
-      : `<video class="focus-video" autoplay muted loop playsinline preload="metadata" poster="assets/duck/duck-tired.webp" aria-label="Duck studying at a desk">
-          <source src="assets/duck/duck-loop-light.webm" type="video/webm">
-          <source src="assets/duck/duck-loop-light.mp4" type="video/mp4">
-        </video>`;
-    const whisper = done ? 'done for today.'
-      : paused ? 'the duck is taking a breath.'
-      : 'the duck is studying too.';
+    const whisper = done ? 'finally done.'
+      : paused ? 'uff... paused.'
+      : 'uff... one more task.';
     const subs = (task && task.subs) || [];
     const subsMarkup = subs.length ? `<div class="fsubs">${subs.map(s => `
       <div class="fsub${s.done ? ' done' : ''}">
@@ -8379,55 +8366,172 @@
         <span class="fsub-t" dir="auto">${esc(en(s.title))}</span>
       </div>`).join('')}</div>` : '';
     const title = done ? 'Finally done.'
-      : task ? tTitle(task) : 'One thing at a time.';
-    const kicker = done ? 'Session logged'
-      : task ? 'Working on' : 'Free focus';
-    const live = done ? 'done' : paused ? 'paused' : 'live';
+      : task ? tTitle(task) : 'Focus';
     const nextBreak = breakPlan();
     const controls = done
       ? `<button class="focus-primary" data-fact="again">${icon('play')}<span>Another ${SESSION_MIN} min</span></button>
          <button class="focus-secondary" data-fact="break-start">${nextBreak.mins} min break</button>`
       : `<button class="focus-primary" data-fact="toggle" id="focusPause">${icon(paused ? 'play' : 'pause')}<span>${paused ? 'Resume' : 'Pause'}</span></button>
-         <button class="focus-secondary" data-fact="plus5">+5 min</button>`;
+         <button class="focus-secondary" data-fact="plus5" aria-label="Add five minutes">+5</button>`;
 
     return `
     <div class="focus-shell${done ? ' is-done' : paused ? ' is-paused' : ' is-running'}">
       <header class="focus-top">
-        <button class="fclose" data-fact="close" aria-label="Close focus">${icon('x')}</button>
-        <span class="focus-mode"><i></i>FOCUS MODE</span>
-        <span class="focus-live ${live}">${live}</span>
-        ${done ? '' : `<button class="fshare" data-fact="share" aria-label="Share this session">${icon('share')}</button>`}
+        ${done ? '<span class="focus-top-spacer"></span>' : distractionButtonMarkup() + '<span class="focus-top-spacer"></span>'}
+        <button class="fround" data-fact="share" aria-label="Share this session">${icon('share')}</button>
+        <button class="fround" data-fact="close" aria-label="Close focus">${icon('x')}</button>
       </header>
 
       <section class="focus-stage">
         <button type="button" class="focus-duck" data-fact="duck" aria-label="Tap the duck for a little encouragement">
-          ${sparks}
-          <span class="duck-media">${duck}</span>
-          <span class="duck-tap" aria-hidden="true">tap me</span>
+          <span class="duck-media"><img class="focus-poster" src="assets/duck/duck-tired-alpha.webp" alt="Duck ${done ? 'done for today' : 'studying at a desk'}"></span>
           <span class="focus-whisper" id="focusWhisper">${whisper}</span>
         </button>
       </section>
 
       <div class="focus-time">
         <b class="focus-clock" id="focusClock">${done ? mins + '<small>m</small>' : clock(left)}</b>
-        <span class="focus-cap" id="focusCap">${done ? 'logged today' : paused ? 'paused' : 'left in this block'}</span>
+        <span class="focus-cap" id="focusCap">${done ? 'logged' : paused ? 'paused' : 'left'}</span>
       </div>
       <div class="focus-progress" role="progressbar" aria-label="Session progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(pct)}"><i id="focusBar" style="width:${pct}%"></i></div>
       <div class="focus-progress-meta"><span id="focusElapsed">${clock(Math.max(0, total - left))} in</span><span id="focusTotal">${Math.round(total / 60000)} min block</span></div>
 
       <div class="focus-task">
-        <span class="focus-kicker">${kicker}</span>
-        <h2 id="focusTitle" class="${done || !task ? 'hand' : ''}" dir="auto">${esc(en(title))}</h2>
+        <h2 id="focusTitle" dir="auto">${esc(en(title))}</h2>
       </div>
 
       ${subsMarkup}
+      ${done ? '' : distractionPanelMarkup()}
 
       <div class="focus-controls">${controls}</div>
-      ${done ? '' : distractionPanelMarkup()}
       <button class="focus-end" data-fact="${done ? 'close' : 'end'}">${done ? 'Back to tasks' : 'End session'}</button>
-      <p class="focus-foot">${done ? mins + ' min in the bank.' : paused ? 'breathe. then back.' : 'stay with it.'}</p>
-      ${done ? `<button class="focus-share" data-fact="share">${icon('share')}<span>Share this win</span></button>` : ''}
     </div>`;
+  }
+
+
+  /* ── share this session ──────────────────────────────────
+     A dark card in the focus screen's own clothes: the duck, the clock as it
+     stands, the task and how far through the block he is. Native share sheet
+     with the image file where the wrapper offers it, Web Share where the
+     browser does, and a plain download / text share underneath both. */
+  let shareBusy = false;
+  function sessionShareState() {
+    const task = focusTaskRecord();
+    if (S.focusDone) {
+      const mins = Math.round((S.focusInfo && S.focusInfo.mins) || 0);
+      return { clockText: mins + 'm', cap: 'logged', pct: 100,
+        title: task ? tTitle(task) : 'Focus',
+        text: mins + ' min of focus done' + (task ? ' on ' + tTitle(task) : '') + " — where i'm at" };
+    }
+    if (running) {
+      const left = remainingMs();
+      const total = running.total || 1;
+      const pct = Math.max(0, Math.min(100, (total - left) / total * 100));
+      return { clockText: clock(left), cap: running.paused ? 'paused' : 'left', pct,
+        title: task ? tTitle(task) : 'Focus',
+        text: clock(left) + ' left' + (task ? ' on ' + tTitle(task) : ' of focus') + " — where i'm at" };
+    }
+    const l = store.live || {};
+    const liveTask = l.taskId ? (store.tasks || []).find(t => t.id === l.taskId) : null;
+    const title = l.title || (liveTask ? tTitle(liveTask) : '') || 'Focus';
+    return { clockText: clock(liveLeft()), cap: 'left', pct: livePct(), title,
+      text: clock(liveLeft()) + ' left on ' + title + " — where i'm at" };
+  }
+
+  function blobToBase64(blob) {
+    return new Promise((resolve, reject) => {
+      const r = new FileReader();
+      r.onload = () => resolve(String(r.result || '').split(',')[1] || '');
+      r.onerror = reject;
+      r.readAsDataURL(blob);
+    });
+  }
+
+  async function deliverShareImage(blob, text) {
+    const share = capPlugin('Share');
+    const fs = capPlugin('Filesystem');
+    if (share && fs) {
+      try {
+        const path = 'focus-session.png';
+        await fs.writeFile({ path, data: await blobToBase64(blob), directory: 'CACHE' });
+        const uri = await fs.getUri({ path, directory: 'CACHE' });
+        await share.share({ title: "Where I'm At", text, files: [uri.uri], dialogTitle: 'Share this session' });
+        return;
+      } catch (err) {
+        if (err && /cancel|abort/i.test(String(err.message || err))) return;
+        /* fall through to the web routes */
+      }
+    }
+    const file = new File([blob], 'focus-session.png', { type: 'image/png' });
+    if (navigator.canShare && navigator.canShare({ files: [file] }) && navigator.share) {
+      try { await navigator.share({ files: [file], title: "Where I'm At", text }); return; }
+      catch (err) { if (err && err.name === 'AbortError') return; }
+    }
+    if (navigator.share) {
+      try { await navigator.share({ title: "Where I'm At", text }); return; }
+      catch (err) { if (err && err.name === 'AbortError') return; }
+    }
+    downloadBlob(blob, 'focus-session.png');
+  }
+
+  function shareSessionCard() {
+    if (shareBusy) return;
+    shareBusy = true;
+    const st = sessionShareState();
+    const W = 900, H = 1350;
+    const cv = document.createElement('canvas');
+    cv.width = W; cv.height = H;
+    const g = cv.getContext('2d');
+    const grad = g.createLinearGradient(0, 0, 0, H);
+    grad.addColorStop(0, '#0a1a14'); grad.addColorStop(.55, '#07120d'); grad.addColorStop(1, '#050d09');
+    g.fillStyle = grad; g.fillRect(0, 0, W, H);
+    const glow = g.createRadialGradient(W / 2, 430, 40, W / 2, 430, 460);
+    glow.addColorStop(0, 'rgba(99,230,190,.14)'); glow.addColorStop(1, 'rgba(99,230,190,0)');
+    g.fillStyle = glow; g.fillRect(0, 0, W, H);
+    g.textAlign = 'center';
+    const finish = () => {
+      g.fillStyle = 'rgba(230,245,238,.82)';
+      g.font = '600 52px Caveat, "Segoe Script", cursive';
+      g.fillText('uff... one more task.', W / 2, 640);
+      g.fillStyle = '#ffffff';
+      g.font = '700 150px Sora, system-ui, sans-serif';
+      g.fillText(st.clockText, W / 2, 800);
+      g.fillStyle = 'rgba(230,245,238,.66)';
+      g.font = '600 30px Sora, system-ui, sans-serif';
+      g.fillText(st.cap, W / 2, 852);
+      const bx = 90, bw = W - 180, by = 905;
+      g.fillStyle = 'rgba(255,255,255,.16)';
+      g.beginPath();
+      if (g.roundRect) g.roundRect(bx, by, bw, 8, 4); else g.rect(bx, by, bw, 8);
+      g.fill();
+      if (st.pct > 0) {
+        g.fillStyle = '#63e6be';
+        g.beginPath();
+        if (g.roundRect) g.roundRect(bx, by, Math.max(8, bw * st.pct / 100), 8, 4); else g.rect(bx, by, bw * st.pct / 100, 8);
+        g.fill();
+      }
+      g.fillStyle = '#ffffff';
+      g.font = '700 42px Sora, system-ui, sans-serif';
+      let title = String(st.title || 'Focus');
+      while (title.length > 4 && g.measureText(title).width > W - 160) title = title.slice(0, -2).trim() + '…';
+      g.fillText(title, W / 2, 1005);
+      g.fillStyle = 'rgba(230,245,238,.55)';
+      g.font = '600 44px Caveat, "Segoe Script", cursive';
+      g.fillText("where i'm at.", W / 2, 1245);
+      cv.toBlob(blob => {
+        shareBusy = false;
+        if (!blob) { toast('Could not make the image'); return; }
+        deliverShareImage(blob, st.text);
+      }, 'image/png');
+    };
+    const img = new Image();
+    img.onload = () => {
+      const w = 640, h = Math.round(img.height * (w / img.width));
+      g.drawImage(img, (W - w) / 2, 300, w, h);
+      finish();
+    };
+    img.onerror = finish;
+    img.src = 'assets/duck/duck-tired-alpha.webp';
   }
 
   function renderFocus() { renderFocusBody(); paintClocks(); }
@@ -8502,7 +8606,7 @@
     const b = $('#focusPause');
     if (b) b.innerHTML = icon(paused ? 'play' : 'pause') + `<span>${paused ? 'Resume' : 'Pause'}</span>`;
     const cap = $('#focusCap');
-    if (cap) cap.textContent = paused ? 'paused' : 'left in this block';
+    if (cap) cap.textContent = paused ? 'paused' : 'left';
     const live = $('.focus-live');
     if (live) { live.textContent = paused ? 'paused' : 'live'; live.className = 'focus-live ' + (paused ? 'paused' : 'live'); }
     const shell = $('.focus-shell');
@@ -12262,7 +12366,7 @@
     else if (fact === 'end') endFocus();
     else if (fact === 'live-stop') { stopRemoteLive(); closeFocus(); }
     else if (fact === 'duck') boopDuck(act);
-    else if (fact === 'share') { openSheet('share', { mode2: 'duck' }); }
+    else if (fact === 'share') { shareSessionCard(); }
     else if (fact === 'again') {
       const id = S.focusInfo && S.focusInfo.taskId;
       S.focusDone = false;
