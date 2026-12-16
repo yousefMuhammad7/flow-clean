@@ -12149,4 +12149,18 @@
   if (breakRun) breakStateNotif();
 
   try { render(); } catch (e) { errLogAdd('render', (e && e.message) || e, '', 0, 0); paintSafeShell((e && e.message) || e); }
+
+  /* opening splash: fade out as soon as the first screen is drawn
+     (focus included, when a session is running) — no artificial delay */
+  (function dismissSplash() {
+    const sp = document.getElementById('splash');
+    if (!sp) return;
+    const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    requestAnimationFrame(() => {
+      sp.classList.add('done');
+      if (reduce) { sp.remove(); return; }
+      sp.addEventListener('transitionend', () => sp.remove(), { once: true });
+      setTimeout(() => sp.remove(), 600);
+    });
+  })();
 })();

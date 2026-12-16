@@ -4986,3 +4986,12 @@ html[data-theme="dark"] .distract-btn{background:var(--surface);border-color:var
 .toast.has-action{display:flex;align-items:center;gap:14px;pointer-events:auto;padding:11px 12px 11px 18px;white-space:normal;text-align:left}
 .toast-undo{flex:none;border:0;border-radius:999px;padding:8px 14px;background:rgba(99,230,190,.16);color:#63e6be;font:800 12.5px Sora,sans-serif;cursor:pointer}
 .toast-undo:active{background:rgba(99,230,190,.3)}
+
+/* ── opening splash: duck + handwritten wordmark, fades once ready ── */
+.splash{position:fixed;inset:0;z-index:200;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:24px;background:radial-gradient(130% 50% at 50% -8%,#f9fdfb 0%,rgba(249,253,251,0) 62%),var(--bg);transition:opacity .35s ease}
+.splash-duck{width:min(190px,52vw);height:auto}
+.splash-word{font-family:var(--hand);font-size:46px;font-weight:700;line-height:.9;letter-spacing:.005em;color:var(--ink);transform:rotate(-1.4deg)}
+.splash-word span{color:var(--brand)}
+.splash.done{opacity:0;pointer-events:none}
+html[data-theme="dark"] .splash{background:radial-gradient(130% 50% at 50% -8%,#0d1a15 0%,rgba(13,26,21,0) 62%),var(--bg)}
+@media (prefers-reduced-motion: reduce){.splash{transition:none}}

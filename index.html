@@ -14,7 +14,7 @@
 <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon-180.png">
 <link rel="manifest" href="manifest.json">
 <link rel="preload" href="assets/fonts/caveat.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="assets/duck/duck-tired.webp" as="image">
+<link rel="preload" href="assets/duck/duck-tired-alpha.webp" as="image">
 <script>
 try {
   var p = JSON.parse(localStorage.getItem('wia.v3.prefs') || '{}');
@@ -26,6 +26,20 @@ try {
 <link rel="stylesheet" href="css/flow.css?v=9-10">
 </head>
 <body data-sum="b">
+
+<div class="splash" id="splash" aria-hidden="true">
+  <img class="splash-duck" src="assets/duck/duck-tired-alpha.webp" alt="" width="720" height="323">
+  <div class="splash-word">where i'm at<span>.</span></div>
+</div>
+<script>
+  /* failsafe only: if app.js ever fails to boot, never trap the user
+     behind the splash. Normal dismissal happens in app.js right after
+     the first render, with no artificial delay. */
+  setTimeout(function () {
+    var sp = document.getElementById('splash');
+    if (sp) { sp.classList.add('done'); setTimeout(function () { sp.remove(); }, 600); }
+  }, 5000);
+</script>
 
 <svg class="sprite" aria-hidden="true" focusable="false">
   <symbol id="i-tasks" viewBox="0 0 24 24"><path d="M4.5 7.2l2.2 2.2 4-4.4"/><path d="M4.5 16.6l2.2 2.2 4-4.4"/><path d="M13.5 8h6M13.5 17.5h6"/></symbol>
@@ -112,7 +126,7 @@ try {
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script src="js/version.js"></script>
-<script src="js/app.js?v=37"></script>
+<script src="js/app.js?v=38"></script>
 <script>
   // In a browser tab Flow runs with no service worker, and this block takes one
   // back from devices that still have the old one registered. Inside the
