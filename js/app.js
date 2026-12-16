@@ -4828,15 +4828,18 @@
   function tomorrowMarkup() {
     if (S.date !== TODAY) return '';
     const p = tomorrowPlan();
-    const head = `<div class="block-head"><h2>Tomorrow</h2><span class="count">~${p.total} / ${p.goal} min</span></div>`;
-    if (!p.list.length) return `<section class="block">${head}<div class="tmr-card"><p class="tmr-sum">Nothing planned for tomorrow yet.</p></div></section>`;
+    const open = !!S.tmrOpen;
+    const line = `<button type="button" class="tmr-line${p.over ? ' over' : ''}" data-tmr-toggle aria-expanded="${open ? 'true' : 'false'}"><b>Tomorrow</b><span>${p.list.length ? p.list.length + ' task' + (p.list.length === 1 ? '' : 's') + ' · ~' + p.total + ' of ' + p.goal + ' min' + (p.over ? ' · overloaded' : '') : 'Nothing planned yet'}</span><i class="tmr-chev">${icon('chev')}</i></button>`;
+    if (!open) return `<section class="block block-compact">${line}</section>`;
+    const head = '';
+    if (!p.list.length) return `<section class="block block-compact">${line}</section>`;
     const verdict = p.over
       ? `<p class="tmr-warn">Overloaded by ~${p.total - p.goal} min. Move or drop something, or raise the goal.</p>`
       : `<p class="tmr-sum">${p.total === p.goal ? 'Exactly your goal.' : '~' + (p.goal - p.total) + ' min spare against your goal.'} Suggested order:</p>`;
     const rows = p.list.slice(0, 5).map((t, i) =>
       `<li><span class="tmr-n">${i + 1}</span><span class="tmr-t" dir="auto">${esc(tTitle(t))}</span><small>${p.estOf(t)}m</small></li>`).join('');
     const more = p.list.length > 5 ? `<p class="tmr-more">+ ${p.list.length - 5} more</p>` : '';
-    return `<section class="block">${head}<div class="tmr-card${p.over ? ' over' : ''}">${verdict}<ol class="tmr-order">${rows}</ol>${more}</div></section>`;
+    return `<section class="block block-compact">${line}<div class="tmr-card${p.over ? ' over' : ''}">${verdict}<ol class="tmr-order">${rows}</ol>${more}</div></section>`;
   }
 
   const DAY_TEMPLATES = [
@@ -4852,7 +4855,9 @@
       const mins = tpl.tasks.reduce((n, x) => n + x[1], 0);
       return `<button type="button" class="tpl-chip" data-day-template="${tpl.id}"><b>${esc(tpl.name)}</b><small>${tpl.tasks.length} tasks · ~${mins}m</small></button>`;
     }).join('');
-    return `<section class="block"><div class="block-head"><h2>Day templates</h2><span class="meta">one tap adds to today</span></div><div class="tpl-grid">${chips}</div></section>`;
+    const open = !!S.tplOpen;
+    const line = `<button type="button" class="tmr-line tpl-line" data-tpl-toggle aria-expanded="${open ? 'true' : 'false'}"><b>Day templates</b><span>CCNA · MCSA · Applications · Light</span><i class="tmr-chev">${icon('chev')}</i></button>`;
+    return `<section class="block block-compact">${line}${open ? `<div class="tpl-grid">${chips}</div>` : ''}</section>`;
   }
 
   function applyDayTemplate(id) {
@@ -5284,10 +5289,9 @@
     const canUndo = !!((store.lastPlan || S.lastPlan || []).length);
     /* the section always exists: its heading is the way to the full Missed page,
        and the batch actions only mean something when there are rows */
-    const open = !!store.missedOpen;
-    // collapsed shows the first two rows; expanding shows up to five, and anything
-    // beyond five is reached through the full Missed page.
-    const cap = open ? 5 : 2;
+    const open = !!S.missedOpen;
+    // collapsed is one header row only; expanding shows up to five.
+    const cap = open ? 5 : 0;
     const rows = list.slice(0, cap).map(t => `<div class="missed-row" data-missed="${esc(t.id)}">
         <span class="mr-main"><b dir="auto">${esc(tTitle(t))}</b><small>${esc(shortDate(t.date))}${t.tag && t.tag !== 'General' ? ' · ' + esc(t.tag) : ''}</small></span>
         <button type="button" class="mr-btn" data-act="bring" data-id="${esc(t.id)}">Bring to today</button>
@@ -5301,7 +5305,7 @@
           <button type="button" class="mh-toggle" data-act="missed-toggle" aria-expanded="${open ? 'true' : 'false'}" aria-label="${open ? 'Collapse missed tasks' : 'Expand missed tasks'}">${icon('chev')}</button>
         </span>
       </div>
-      ${list.length ? `<div class="list-card">
+      ${open && list.length ? `<div class="list-card">
         ${rows}
         ${more}
       </div>` : ''}
@@ -7125,7 +7129,7 @@
       </div>
       <button class="back-btn" data-nav="back" aria-label="Back">${icon('back')}<span>Back</span></button>
     </header>
-    ${list.length ? `<div class="list-card"><div class="list-stack">${list.map(x => {
+    ${open && list.length ? `<div class="list-card"><div class="list-stack">${list.map(x => {
       const t = x.taskId ? store.tasks.find(k => k.id === x.taskId) : null;
       return `<div class="hist-row">
         <span class="h-date">${esc(shortDate(dayOf(x.date) || TODAY))}</span>
@@ -11294,7 +11298,7 @@
       }
       if (act === 'open-tasks') { openSheet('opentasks'); return; }
       if (act === 'freezes') { openSheet('freezes'); return; }
-      if (act === 'missed-toggle') { store.missedOpen = !store.missedOpen; save(); render(); return; }
+      if (act === 'missed-toggle') { S.missedOpen = !S.missedOpen; render(); return; }
       if (act === 'missed-open') { S.tab = 'missed'; render(); pageTop(false); return; }
       if (act === 'missed-back') { S.tab = 'tasks'; render(); return; }
       if (act === 'freeze-day') {
@@ -11459,6 +11463,8 @@
 
     const tplBtn = e.target.closest('[data-day-template]');
     if (tplBtn) { applyDayTemplate(tplBtn.dataset.dayTemplate); return; }
+    if (e.target.closest('[data-tmr-toggle]')) { S.tmrOpen = !S.tmrOpen; render(); return; }
+    if (e.target.closest('[data-tpl-toggle]')) { S.tplOpen = !S.tplOpen; render(); return; }
     if (e.target.closest('[data-tomorrow-open]')) {
       S.date = tomorrowStr(); S.openMenu = null; S.openSubs = null;
       render(); pageTop(false); return;
