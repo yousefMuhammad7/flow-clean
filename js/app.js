@@ -2108,7 +2108,7 @@
   function liveAdopt() {
     const l = store.live;
     if (!l) {
-      if (running) { clearInterval(ticker); ticker = 0; running = null; renderFocus(); render(); }
+      if (running) { stopTicker(); running = null; renderFocus(); render(); }
       paintLive();
       return;
     }
@@ -2132,13 +2132,13 @@
     }
     /* this device's own record is its own clock: rebuild the run from it rather
        than leaving the same session in the corner while a run sits in memory */
-    if (liveOurs(l) && running) { clearInterval(ticker); ticker = 0; running = null; }
+    if (liveOurs(l) && running) { stopTicker(); running = null; }
     if (liveResume()) { render(); renderFocus(); return; }
     if (running) {
       const total = running.total;
       const elapsed = Math.min(total, total - remainingMs());
       const t0 = running.startedAt, tid = running.taskId;
-      clearInterval(ticker); ticker = 0;
+      stopTicker();
       running = null;
       logSession(tid, elapsed / 1000, '', t0);
     }
@@ -2167,8 +2167,7 @@
       loggedSecs: loggedSecsFor(l.id),
       segStart: l.paused ? 0 : Math.min(Date.now(), startedAt + (Number(l.pausedAccum) || 0) + loggedSecsFor(l.id) * 1000)
     };
-    clearInterval(ticker);
-    ticker = setInterval(updateTimer, 250);
+    startTicker();
     paintLive();
     updateTimer();
     /* the wrapper hears about a restored session, so a session that survived a
@@ -2384,6 +2383,7 @@
      the bar, the ring, the button and the focus page never disagree, and a pause
      freezes them all at the same number */
   function paintClocks() {
+    if (!running && !(store && store.live)) return;
     const l = store.live;
     const liveMs = l ? Math.max(0, liveLeft()) : 0;
     const localMs = running ? remainingMs() : 0;
@@ -2439,14 +2439,71 @@
   /* painted just after each wall-clock second, on every device, so two paired
      devices flip the same digit at the same moment instead of half a second apart */
   setTimeout(function tickClock() {
-    paintClocks();
-    sessionNotify();
+    /* nothing to paint and nobody to notify without a session: the chain
+       stays alive (cheap) so a session starting later is picked up, but the
+       DOM work only happens when a clock is actually on screen. A hidden
+       page still runs sessionNotify, which is how the desktop tab warns
+       about the last five minutes and the end. */
+    const hasSession = !!(running || (store && store.live));
+    if (hasSession && !document.hidden) paintClocks();
+    if (hasSession || Object.keys(sessSeen).length) sessionNotify();
     setTimeout(tickClock, 1000 - (Date.now() % 1000) + 8);
   }, 1000 - (Date.now() % 1000) + 8);
 
-  function save() {
-    // Flow never writes to wia.v1 or anything else the live app owns.
-    if (storeSource === 'empty') return;
+  /* the focus ticker: one aligned tick a second is all a mm:ss clock can
+     show. It pauses while the page is hidden (the native end alarm and the
+     break notification are already booked, and every figure is derived from
+     wall-clock endsAt, so resuming is just painting again) and an overdue
+     session or break is collected on the first tick back. */
+  let tickerWanted = false;
+  function stopTicker() {
+    tickerWanted = false;
+    clearTimeout(ticker);
+    ticker = 0;
+  }
+  function startTicker() {
+    tickerWanted = true;
+    clearTimeout(ticker);
+    ticker = 0;
+    if (document.hidden) return;
+    const step = () => {
+      /* schedule first: if this tick ends the session, stopTicker clears it */
+      ticker = setTimeout(step, 1000 - (Date.now() % 1000) + 8);
+      updateTimer();
+    };
+    ticker = setTimeout(step, 1000 - (Date.now() % 1000) + 8);
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      flushSave();
+      clearTimeout(ticker);
+      ticker = 0;
+      return;
+    }
+    if (tickerWanted && (running || breakRun)) {
+      startTicker();
+      updateTimer();
+      paintClocks();
+    }
+  });
+  window.addEventListener('pagehide', flushSave);
+  window.addEventListener('beforeunload', flushSave);
+
+  /* storeRev moves on every save() call, before any render that follows it,
+     so cached markup keyed on it can never outlive a change. The write
+     itself is coalesced: a burst of edits becomes one stringify+setItem
+     ~300 ms after the last one, flushed immediately when the page hides or
+     unloads. The side effects keep their old timing (each is already
+     debounced or throttled on its own, and all read the in-memory store). */
+  let storeRev = 0;
+  let saveTimer = 0;
+  let savePending = false;
+  function flushSave() {
+    clearTimeout(saveTimer);
+    saveTimer = 0;
+    if (!savePending) return;
+    savePending = false;
+    if (storeSource === 'empty' || !store) return;
     try { localStorage.setItem(real ? FLOW_KEY : DEMO_KEY, JSON.stringify(store)); }
     catch (e) {
       /* storage full (photos are dataURLs) — never fail silently */
@@ -2455,6 +2512,14 @@
         try { toast('Storage is full — the last change may not be saved. Remove some photos.'); } catch (e2) {}
       }
     }
+  }
+  function save() {
+    // Flow never writes to wia.v1 or anything else the live app owns.
+    if (storeSource === 'empty') return;
+    storeRev++;
+    savePending = true;
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(flushSave, 300);
     queueNativeSchedule();
     queueSync();
     writeWidgetSummary();
@@ -4579,6 +4644,8 @@
   let wkPillX = null;       // where the selected day sat on screen last render
   let wkSel = '';           // the day the row was last placed for
   let wkPrevAnchor = '';    // the window the previous render drew
+  let wkCacheKey = '';      // what the cached strip below was built for
+  let wkCacheHtml = '';
   const dayDiff = (a, b) => Math.round((b - a) / 86400000);
 
   function weekMarkup() {
@@ -4592,6 +4659,13 @@
       if (at < 14 || at > 166) start = addDays(base, -90);
     }
     wkAnchor = iso(start);
+    /* rebuilding 181 cells (each filtering every task and session) on every
+       home render was the priciest markup in the app. The strip only depends
+       on the window, the selected day, today, the day-start setting, whether
+       a session is running, and the store itself — and every store change
+       goes through save(), which bumps storeRev before the render. */
+    const cacheKey = [wkAnchor, S.date, TODAY, dayStartHour(), storeRev, running ? 1 : 0].join('|');
+    if (cacheKey === wkCacheKey && wkCacheHtml) return wkCacheHtml;
     const cells = [];
     for (let i = 0; i < 181; i++) {
       const d = addDays(start, i);
@@ -4608,7 +4682,8 @@
         <span class="dot ${st}"></span>
       </button>`);
     }
-    return `
+    wkCacheKey = cacheKey;
+    wkCacheHtml = `
     <section class="block">
       <div class="block-head days-head">
         <h2 class="days-month"><span id="weekMonth">${MONTH_FULL[base.getMonth()]}</span><small id="weekYear">${base.getFullYear()}</small></h2>
@@ -4625,6 +4700,7 @@
         <span><i class="planned"></i>Planned</span>
       </div>
     </section>`;
+    return wkCacheHtml;
   }
 
   function centerWeek() {
@@ -5820,7 +5896,7 @@
     const cap = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.FocusLive;
     if (cap) {
       cap.start({ totalMs: running.total || 0, endsAt: running.paused ? Date.now() + running.pauseLeft : running.endsAt,
-        title: (running.paused ? '⏸ ' : '') + clock(remainingMs()) + ' left',
+        title: running.paused ? 'paused' : clock(remainingMs()) + ' left',
         body: (t ? tTitle(t) + ' · ' : '') + 'فاضل ' + left + ' دقيقة',
         paused: !!running.paused }).catch(() => {});
       return;
@@ -6409,16 +6485,14 @@
     breakRun = { endsAt: Date.now() + plan.mins * 60000, total: plan.mins * 60000, kind: plan.kind };
     S.focusOpen = true;
     renderFocus();
-    clearInterval(ticker);
-    ticker = setInterval(updateTimer, 250);
+    startTicker();
     breakStateNotif();
   }
 
   function endBreak(finished) {
     breakRun = null;
     breakStateNotif();
-    clearInterval(ticker);
-    ticker = 0;
+    stopTicker();
     if (finished) playAlarm();
     renderFocus();
     render();
@@ -8318,8 +8392,7 @@
     duckTapIdx = 0;
     render();
     renderFocus();
-    clearInterval(ticker);
-    ticker = setInterval(updateTimer, 250);
+    startTicker();
     updateTimer();
     const t = running.taskId ? store.tasks.find(x => x.id === running.taskId) : null;
     nativeSession('studyStart', sessionPayload(t));
@@ -8342,8 +8415,7 @@
     const taskId = running.taskId;
     const logged = commitSegment(true);
     const mins = Math.max(0, Math.round((logged || elapsed / 1000) / 60));
-    clearInterval(ticker);
-    ticker = 0;
+    stopTicker();
     running = null;
     const lv = store.live;
     if (lv) { store.live = null; liveWrite(); }
