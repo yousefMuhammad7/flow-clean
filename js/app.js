@@ -142,6 +142,8 @@
     if (!Array.isArray(o.distractions)) o.distractions = [];
     o.distractions = o.distractions.filter(x => x && typeof x === 'object' && x.id);
     if (!o.weeklyReviews || typeof o.weeklyReviews !== 'object' || Array.isArray(o.weeklyReviews)) o.weeklyReviews = {};
+    if (!o.achievements || typeof o.achievements !== 'object' || Array.isArray(o.achievements)) o.achievements = {};
+    if (!o.achievements.earned || typeof o.achievements.earned !== 'object' || Array.isArray(o.achievements.earned)) o.achievements.earned = {};
     return o;
   }
 
@@ -1736,6 +1738,7 @@
     d.goalBy = store.goalBy || '';
     d.distractions = Array.isArray(store.distractions) ? store.distractions : [];
     d.weeklyReviews = (store.weeklyReviews && typeof store.weeklyReviews === 'object') ? store.weeklyReviews : {};
+    d.achievements = (store.achievements && typeof store.achievements === 'object') ? store.achievements : { earned: {} };
     return d;
   }
   function storeFromDoc(d) {
@@ -1759,7 +1762,8 @@
       live: d.live || null, liveU: Number(d.liveU) || 0,
       goalDay: d.goalDay || '', goalAt: Number(d.goalAt) || 0, goalMins: Number(d.goalMins) || 0, goalBy: d.goalBy || '',
       distractions: Array.isArray(d.distractions) ? d.distractions : [],
-      weeklyReviews: (d.weeklyReviews && typeof d.weeklyReviews === 'object' && !Array.isArray(d.weeklyReviews)) ? d.weeklyReviews : {}
+      weeklyReviews: (d.weeklyReviews && typeof d.weeklyReviews === 'object' && !Array.isArray(d.weeklyReviews)) ? d.weeklyReviews : {},
+      achievements: (d.achievements && typeof d.achievements === 'object' && !Array.isArray(d.achievements)) ? d.achievements : { earned: {} }
     });
   }
   function syncMerge(remote) {
@@ -1839,6 +1843,21 @@
         const mine = store.weeklyReviews[wk];
         if (!mine || (Number(r.u) || 0) > (Number(mine.u) || 0)) { store.weeklyReviews[wk] = r; changed = true; }
       });
+    }
+    if (remote.achievements && typeof remote.achievements === 'object' && !Array.isArray(remote.achievements)) {
+      if (!store.achievements || typeof store.achievements !== 'object') store.achievements = { earned: {} };
+      if (!store.achievements.earned || typeof store.achievements.earned !== 'object') store.achievements.earned = {};
+      const rEarn = (remote.achievements.earned && typeof remote.achievements.earned === 'object') ? remote.achievements.earned : {};
+      Object.keys(rEarn).forEach(k => {
+        const r = rEarn[k]; if (!r || typeof r !== 'object') return;
+        const mine = store.achievements.earned[k];
+        if (!mine) { store.achievements.earned[k] = r; changed = true; return; }
+        const rAt = Number(r.at) || 0, mAt = Number(mine.at) || 0;
+        if (rAt && (!mAt || rAt < mAt)) { mine.at = rAt; changed = true; }
+        if ((Number(r.u) || 0) > (Number(mine.u) || 0)) mine.u = Number(r.u) || 0;
+      });
+      if (remote.achievements.seeded && !store.achievements.seeded) { store.achievements.seeded = 1; changed = true; }
+      if ((Number(remote.achievements.u) || 0) > (Number(store.achievements.u) || 0)) store.achievements.u = Number(remote.achievements.u) || 0;
     }
     const rg = Number(remote.goalAt) || 0;
     if (rg > (Number(store.goalAt) || 0)) {
@@ -2580,6 +2599,7 @@
        (debounced, fixed ids, cancel-before-book so nothing stacks) */
     clearTimeout(smartNotifTimer);
     smartNotifTimer = setTimeout(() => { try { dailyStateNotifs(); } catch (e) {} }, 2500);
+    try { queueAchCheck(); } catch (e) {}
   }
 
   function loadPrefs() {
@@ -3192,7 +3212,7 @@
     goal: 7410, taskDue: 7420, course: 7421, overdue: 7422, streak: 7423, weekly: 7424,
     preSlot: 7430, away: 7433, progress: 7434, dayEnd: 7435, cheer: 7436,
     morning: 7440, noStudy: 7441, midday: 7442, dailyDue: 7443, appFollow: 7444,
-    nextStep: 7445, goalClose: 7446, tomorrow: 7447 };
+    nextStep: 7445, goalClose: 7446, tomorrow: 7447, achievement: 7450 };
   const SN_COPY = {
     start: [['🎯 يلا بينا', 'الجلسة بدأت، سيب الموبايل واقعد'], ['🎯 بدأنا', 'أول خمس دقايق وبعدها الدنيا بتمشي'], ['🎯 وقت القعدة', 'ركّز في حاجة واحدة بس']],
     half: [['⏳ نص الطريق', 'عدّيت النص، كمّل زي ما انت'], ['⏳ ماشي صح', 'النص الأول خلص، الباقي أسهل'], ['⏳ قربت', 'خد نفس وارجع بنفس التركيز']],
@@ -3217,7 +3237,8 @@
     appFollow: [['💼 متابعة تقديمات', ''], ['💼 فيه رد مستني', ''], ['💼 Follow-up النهاردة', ''], ['💼 متسيبش التقديم ينام', '']],
     nextStep: [['➡️ الخطوة الجاية', ''], ['➡️ نكمّل بإيه؟', ''], ['➡️ اللي بعده جاهز', ''], ['➡️ جلسة كمان؟', '']],
     goalClose: [['🎯 قربت أوي من الهدف', ''], ['🎯 فاضل حتة صغيرة', ''], ['🎯 الهدف على بعد جلسة', ''], ['🎯 آخر دفعة النهاردة', '']],
-    tomorrow: [['🌙 خطة بكرة', ''], ['🌙 بكرة شكله إيه؟', ''], ['🌙 جهّز بكرة من دلوقتي', ''], ['🌙 قبل ما تقفل اليوم', '']]
+    tomorrow: [['🌙 خطة بكرة', ''], ['🌙 بكرة شكله إيه؟', ''], ['🌙 جهّز بكرة من دلوقتي', ''], ['🌙 قبل ما تقفل اليوم', '']],
+    achievement: [['🏆 إنجاز جديد', ''], ['🏆 البطه فخورة بيك', ''], ['🏆 كسبت واحدة جديدة', '']]
   };
   function snPick(kind) {
     const pool = SN_COPY[kind] || SN_COPY.start;
@@ -6418,16 +6439,8 @@
       <button class="btn-ghost" data-nav="history">Session history</button>
     </div>
 
-    <div class="sec"><span class="sec-n">03</span>Achievements <span class="sec-count">${ach.got.length}/${ach.list.length}</span></div>
-    <div class="ach-card">
-      <div class="ach-badge">${icon('flame')}</div>
-      <div class="ach-main">
-        <b>${ach.next ? 'Next: ' + esc(ach.next.name) : 'Every badge earned'}</b>
-        <small>${ach.next ? Math.min(ach.next.have, ach.next.need) + ' / ' + ach.next.need + ' ' + esc(ach.next.unit) : ach.list.length + ' of ' + ach.list.length}</small>
-        <span class="ach-bar"><i style="width:${ach.next ? Math.min(100, Math.round(ach.next.have / ach.next.need * 100)) : 100}%"></i></span>
-      </div>
-      <button class="mini-save" data-nav="achievements">See all</button>
-    </div>
+    <div class="sec"><span class="sec-n">03</span>Achievements <span class="sec-count">${ach.earnedTiers}/${ach.totalTiers}</span></div>
+    ${achCardMarkup(ach)}
     <button class="week-link" data-nav="review">
       <span class="srl-ico">${icon('cal')}</span>
       <span class="srl-txt"><b>Week in numbers</b><small>Your week in hours, with a card to share</small></span>
@@ -6564,16 +6577,8 @@
       <button class="btn-ghost" data-nav="history">Session history</button>
     </div>
 
-    <div class="sec"><span class="sec-n">01</span>Achievements <span class="sec-count">${ach.got.length}/${ach.list.length}</span></div>
-    <div class="ach-card">
-      <div class="ach-badge">${icon('flame')}</div>
-      <div class="ach-main">
-        <b>${ach.next ? 'Next: ' + esc(ach.next.name) : 'Every badge earned'}</b>
-        <small>${ach.next ? Math.min(ach.next.have, ach.next.need) + ' / ' + ach.next.need + ' ' + esc(ach.next.unit) : ach.list.length + ' of ' + ach.list.length}</small>
-        <span class="ach-bar"><i style="width:${ach.next ? Math.min(100, Math.round(ach.next.have / ach.next.need * 100)) : 100}%"></i></span>
-      </div>
-      <button class="mini-save" data-nav="achievements">See all</button>
-    </div>
+    <div class="sec"><span class="sec-n">01</span>Achievements <span class="sec-count">${ach.earnedTiers}/${ach.totalTiers}</span></div>
+    ${achCardMarkup(ach)}
     <button class="week-link" data-nav="review">
       <span class="srl-ico">${icon('cal')}</span>
       <span class="srl-txt"><b>Week in numbers</b><small>Your week in hours, with a card to share</small></span>
@@ -6801,24 +6806,214 @@
   });
   window.addEventListener('scroll', () => { if (sumTipEl && !sumTipEl.hidden) sumTipEl.hidden = true; }, true);
 
+  /* ── achievements ──────────────────────────────────────────
+     Five categories from his actual life, three tiers each
+     (bronze / silver / gold) so nothing finishes in a week.
+     Earned tiers are recorded in store.achievements.earned with
+     the date they landed, so sync and backup carry them and a
+     tier once earned is never lost — the streak one reads the
+     longest run, not the current one. The first run seeds what
+     he already has silently (no date, no celebration); anything
+     crossed after that gets the duck. */
+  const ACH_TIERS = ['Bronze', 'Silver', 'Gold'];
+  const ACH_CATS = [
+    { id: 'study', name: 'Study', icon: 'play' },
+    { id: 'courses', name: 'Courses', icon: 'courses' },
+    { id: 'daily', name: 'Daily', icon: 'daily' },
+    { id: 'streak', name: 'Streak', icon: 'flame' },
+    { id: 'apps', name: 'Applications', icon: 'apps' }
+  ];
+  const achCat = id => ACH_CATS.find(c => c.id === id) || ACH_CATS[0];
+  const achEarned = () => {
+    const a = store && store.achievements;
+    return (a && a.earned && typeof a.earned === 'object') ? a.earned : {};
+  };
+
   function achievementsData() {
     const byDay = focusByDay();
-    const dayKeys = Object.keys(byDay);
-    const total = dayKeys.reduce((a, d) => a + byDay[d], 0);
+    const dayKeys = Object.keys(byDay).filter(d => byDay[d] > 0);
+    const totalMin = Math.round(dayKeys.reduce((a, d) => a + byDay[d], 0) / 60);
     const sessions = (store.sessions || []).length;
-    const done = store.tasks.filter(t => t.done).length;
-    const st = streak();
-    const list = [
-      { id: 'first', name: 'First session', have: sessions, need: 1, unit: 'sessions' },
-      { id: 'ten', name: 'Ten sessions', have: sessions, need: 10, unit: 'sessions' },
-      { id: 'hour', name: 'One hour focused', have: Math.round(total / 60), need: 60, unit: 'min' },
-      { id: 'fiveh', name: 'Five hours focused', have: Math.round(total / 60), need: 300, unit: 'min' },
-      { id: 'streak3', name: 'Three-day streak', have: st, need: 3, unit: 'days' },
-      { id: 'streak7', name: 'A full week streak', have: st, need: 7, unit: 'days' },
-      { id: 'tenTasks', name: 'Ten tasks done', have: done, need: 10, unit: 'tasks' },
-      { id: 'apps25', name: '25 applications', have: apps().length, need: 25, unit: 'apps' }
-    ].map(a => Object.assign(a, { got: a.have >= a.need }));
-    return { list, got: list.filter(a => a.got), next: list.find(a => !a.got) || null };
+    const doneTasks = store.tasks.filter(t => t.done);
+    const goalNeed = goal() * 60;
+    const goalDays = dayKeys.filter(d => byDay[d] >= goalNeed).length;
+
+    /* longest streak ever, from the same kept-day rule as the flame:
+       a session, a freeze, or every task ticked (3+ rows) */
+    const dayTasks = {};
+    store.tasks.forEach(t => {
+      if (!t || t.skipped || isDayMarker(t) || !t.date) return;
+      const e = dayTasks[t.date] || (dayTasks[t.date] = { n: 0, d: 0 });
+      e.n++; if (t.done) e.d++;
+    });
+    const keptDay = ds => (byDay[ds] || 0) > 0 || isFrozen(ds) ||
+      (!!dayTasks[ds] && dayTasks[ds].n >= 3 && dayTasks[ds].d === dayTasks[ds].n);
+    let longest = 0, run = 0;
+    for (let i = 729; i >= 0; i--) {
+      if (keptDay(iso(addDays(parseISO(TODAY), -i)))) { run++; if (run > longest) longest = run; }
+      else run = 0;
+    }
+
+    const cs = courses();
+    let bestPct = 0, bestTitle = '', itemsDone = 0, coursesDone = 0;
+    cs.forEach(c => {
+      const pct = coursePct(c);
+      if (pct > bestPct) { bestPct = pct; bestTitle = c.title || ''; }
+      if (pct >= 100) coursesDone++;
+      itemsDone += courseItems(c).filter(i => i.done).length;
+    });
+    /* full rotation days: all three daily sources ticked on one day */
+    const rotByDay = {};
+    doneTasks.forEach(t => {
+      const ds = t.doneDate || t.date;
+      if (!ds) return;
+      const tag = String(t.tag || '').toLowerCase();
+      const key = t.trackCourseId ? 'c:' + t.trackCourseId
+        : (tag === 'ccna' || tag === 'mcsa' || tag === 'book') ? tag : '';
+      if (!key) return;
+      (rotByDay[ds] || (rotByDay[ds] = new Set())).add(key);
+    });
+    const rotationDays = Object.values(rotByDay).filter(set => set.size >= 3).length;
+
+    const notes = dailyNotes();
+    const reviews = notes.reduce((a, it) => a + srOf(it).reviews, 0);
+    const mastered = notes.filter(it => srOf(it).interval >= 30).length;
+
+    const allApps = apps();
+    const interviews = allApps.filter(a => ['interview', 'offer'].includes(statusKey(a.status))).length;
+    const offers = allApps.filter(a => statusKey(a.status) === 'offer').length;
+    const followOk = allApps.filter(a => ['submitted', 'interview'].includes(statusKey(a.status)) && !appFollowDue(a)).length;
+
+    const defs = [
+      { id: 'sessions', cat: 'study', name: 'Focus sessions', sub: 'Sessions sat, start to finish', have: sessions, tiers: [1, 10, 50], unit: 'sessions' },
+      { id: 'focusTime', cat: 'study', name: 'Hours focused', sub: 'Total time in the chair', have: totalMin, tiers: [60, 600, 3000], unit: 'min', fmt: v => fmtDur(v * 60) },
+      { id: 'tasks', cat: 'study', name: 'Tasks done', sub: 'Everything you ticked off', have: doneTasks.length, tiers: [10, 50, 200], unit: 'tasks' },
+      { id: 'goalDays', cat: 'study', name: 'Goal days', sub: 'Days you hit the daily goal', have: goalDays, tiers: [1, 7, 30], unit: 'days' },
+      { id: 'coursePct', cat: 'courses', name: 'Course progress', sub: bestTitle ? 'Furthest along: ' + bestTitle : 'Your furthest course', have: bestPct, tiers: [25, 50, 100], unit: '%', fmt: v => v + '%' },
+      { id: 'videos', cat: 'courses', name: 'Lessons finished', sub: 'Videos and items ticked in courses', have: itemsDone, tiers: [10, 50, 150], unit: 'lessons' },
+      { id: 'coursesDone', cat: 'courses', name: 'Courses completed', sub: 'Taken all the way to 100%', have: coursesDone, tiers: [1, 2, 3], unit: 'courses' },
+      { id: 'rotation', cat: 'courses', name: 'Full rotation days', sub: 'All three daily sources done in one day', have: rotationDays, tiers: [1, 7, 30], unit: 'days' },
+      { id: 'reviews', cat: 'daily', name: 'Daily reviews', sub: 'Notes graded in review', have: reviews, tiers: [1, 50, 200], unit: 'reviews' },
+      { id: 'mastered', cat: 'daily', name: 'Notes mastered', sub: 'Notes on a 30-day review cycle or longer', have: mastered, tiers: [5, 25, 100], unit: 'notes' },
+      { id: 'notes', cat: 'daily', name: 'Notes saved', sub: 'Terms kept in Daily', have: notes.length, tiers: [10, 50, 100], unit: 'notes' },
+      { id: 'streak', cat: 'streak', name: 'Longest streak', sub: 'Best run ever — it never drops', have: longest, tiers: [3, 7, 30], unit: 'days' },
+      { id: 'activeDays', cat: 'streak', name: 'Active days', sub: 'Days with any focus logged', have: dayKeys.length, tiers: [7, 30, 100], unit: 'days' },
+      { id: 'apps', cat: 'apps', name: 'Applications sent', sub: 'Every application on the list', have: allApps.length, tiers: [10, 25, 50], unit: 'apps' },
+      { id: 'interviews', cat: 'apps', name: 'Interviews reached', sub: 'Applications that got you in the room', have: interviews, tiers: [1, 3, 10], unit: 'interviews' },
+      { id: 'offers', cat: 'apps', name: 'Offers', sub: 'The ones that said yes', have: offers, tiers: [1, 2, 3], unit: 'offers' },
+      { id: 'followOk', cat: 'apps', name: 'Follow-ups under control', sub: 'Live applications with nothing overdue', have: followOk, tiers: [5, 10, 25], unit: 'apps' }
+    ];
+
+    const earned = achEarned();
+    const list = defs.map(d => {
+      const met = d.tiers.filter(n => d.have >= n).length;
+      let recorded = 0;
+      d.tiers.forEach((n, i) => { if (earned[d.id + ':' + i]) recorded = i + 1; });
+      const level = Math.max(met, recorded);
+      const need = level < d.tiers.length ? d.tiers[level] : null;
+      const topAt = level > 0 && earned[d.id + ':' + (level - 1)] ? Number(earned[d.id + ':' + (level - 1)].at) || 0 : 0;
+      return Object.assign({}, d, {
+        met, level, need, got: level > 0, topAt,
+        ratio: need ? Math.min(1, d.have / need) : 1,
+        left: need ? Math.max(0, need - d.have) : 0
+      });
+    });
+    const earnedTiers = list.reduce((a, x) => a + x.level, 0);
+    const totalTiers = list.reduce((a, x) => a + x.tiers.length, 0);
+    /* nearest to earn: highest share of the next tier, then fewest to go */
+    const next = list.filter(x => x.need)
+      .sort((a, b) => (b.ratio - a.ratio) || (a.left - b.left))[0] || null;
+    return { list, got: list.filter(x => x.got), next, earnedTiers, totalTiers };
+  }
+
+  const achFmt = (a, v) => a.fmt ? a.fmt(v) : String(Math.round(v));
+
+  function achCardMarkup(ach) {
+    const n = ach.next;
+    const cat = n ? achCat(n.cat) : null;
+    return `<div class="ach-card">
+      <div class="ach-badge${cat ? ' ach-cat-' + cat.id : ''}">${icon(cat ? cat.icon : 'flame')}</div>
+      <div class="ach-main">
+        <b>${n ? 'Next: ' + esc(n.name) + ' · ' + ACH_TIERS[n.level] : 'Every tier earned'}</b>
+        <small>${n ? achFmt(n, Math.min(n.have, n.need)) + ' / ' + achFmt(n, n.need) + (n.fmt ? '' : ' ' + esc(n.unit)) + ' · ' + achFmt(n, n.left) + ' to go' : ach.earnedTiers + ' of ' + ach.totalTiers + ' tiers'}</small>
+        <span class="ach-bar${cat ? ' ach-cat-' + cat.id : ''}"><i style="width:${n ? Math.round(n.ratio * 100) : 100}%"></i></span>
+      </div>
+      <button class="mini-save" data-nav="achievements">See all</button>
+    </div>`;
+  }
+
+  /* earn check: runs after saves (debounced) and once after boot.
+     First run seeds silently; later crossings record the date and
+     celebrate. Recording calls save(), which queues one more check
+     that finds nothing new and stops. */
+  let achCheckTimer = 0;
+  function queueAchCheck() {
+    clearTimeout(achCheckTimer);
+    achCheckTimer = setTimeout(() => { try { checkAchievements(); } catch (e) {} }, 700);
+  }
+  function checkAchievements() {
+    if (!store || storeSource === 'empty') return;
+    if (!store.achievements || typeof store.achievements !== 'object') store.achievements = {};
+    const rec = store.achievements;
+    if (!rec.earned || typeof rec.earned !== 'object') rec.earned = {};
+    const data = achievementsData();
+    const fresh = [];
+    data.list.forEach(a => {
+      for (let i = 0; i < a.met; i++) {
+        const key = a.id + ':' + i;
+        if (rec.earned[key]) continue;
+        rec.earned[key] = { at: rec.seeded ? Date.now() : 0, u: Date.now() };
+        if (rec.seeded) fresh.push({ a, tier: i });
+      }
+    });
+    if (!rec.seeded) { rec.seeded = 1; rec.u = Date.now(); save(); return; }
+    if (!fresh.length) return;
+    rec.u = Date.now();
+    save();
+    if (document.hidden) {
+      const top = fresh[fresh.length - 1];
+      const body = fresh.length > 1
+        ? fresh.length + ' إنجازات جديدة، آخرها ' + top.a.name + ' · ' + ACH_TIERS[top.tier]
+        : top.a.name + ' · ' + ACH_TIERS[top.tier] + ' — البطه فخورة بيك';
+      try { snBook(SN.achievement, 'achievement', Date.now() + 8000, body, '#/achievements'); } catch (e) {}
+      try { showNotification('🏆 إنجاز جديد', body, 'achievement'); } catch (e) {}
+      return;
+    }
+    celebrateAchievements(fresh);
+    if (S.tab === 'profile' || S.tab === 'achievements') render();
+  }
+
+  let achCelebrating = false;
+  const achQueue = [];
+  function celebrateAchievements(fresh) {
+    if (fresh.length > 2) {
+      const top = fresh[fresh.length - 1];
+      achQueue.push({ title: fresh.length + ' new achievements', sub: 'Latest: ' + top.a.name + ' · ' + ACH_TIERS[top.tier] });
+    } else {
+      fresh.forEach(f => achQueue.push({ title: f.a.name + ' · ' + ACH_TIERS[f.tier], sub: f.a.sub }));
+    }
+    if (!achCelebrating) showNextAchCelebration();
+  }
+  function showNextAchCelebration() {
+    const item = achQueue.shift();
+    if (!item) { achCelebrating = false; return; }
+    achCelebrating = true;
+    const host = document.createElement('div');
+    host.className = 'ach-celebrate';
+    host.setAttribute('role', 'status');
+    host.innerHTML = `<img src="assets/duck/duck-tired-alpha.webp" alt="" aria-hidden="true">
+      <div><small>Achievement earned</small><b>${esc(item.title)}</b><span>${esc(item.sub)}</span></div>`;
+    document.body.appendChild(host);
+    try { buzz([90, 60, 90]); } catch (e) {}
+    try { burstConfetti(); } catch (e) {}
+    let gone = false;
+    const dismiss = () => {
+      if (gone) return; gone = true;
+      host.classList.add('done');
+      setTimeout(() => { host.remove(); showNextAchCelebration(); }, 320);
+    };
+    host.addEventListener('click', dismiss);
+    setTimeout(dismiss, 3600);
   }
 
   function weekBars(byDay) {
@@ -6877,21 +7072,47 @@
 
   function achievementsView() {
     const a = achievementsData();
+    const row = x => {
+      const cat = achCat(x.cat);
+      const tierPills = x.tiers.map((n, i) =>
+        `<span class="ach-tier t${i}${i < x.level ? ' on' : ''}" title="${ACH_TIERS[i]} · ${achFmt(x, n)}">${ACH_TIERS[i][0]}</span>`).join('');
+      const state = x.level >= 3
+        ? 'Gold earned' + (x.topAt ? ' · ' + shortDate(iso(new Date(x.topAt))) : '')
+        : x.level > 0
+          ? ACH_TIERS[x.level - 1] + ' earned' + (x.topAt ? ' · ' + shortDate(iso(new Date(x.topAt))) : '') + ' · next ' + ACH_TIERS[x.level]
+          : 'Next: ' + ACH_TIERS[0];
+      return `<div class="ach-row${x.got ? ' got' : ''}">
+        <span class="ach-ico ach-cat-${cat.id}">${icon(cat.icon)}</span>
+        <span class="ach-txt">
+          <b>${esc(x.name)}</b>
+          <small>${esc(x.sub)}</small>
+          <small class="ach-state">${esc(state)}</small>
+          <span class="ach-bar ach-cat-${cat.id}"><i style="width:${Math.round(x.ratio * 100)}%"></i></span>
+        </span>
+        <span class="ach-side">
+          <span class="ach-tiers">${tierPills}</span>
+          <small>${x.need ? achFmt(x, Math.min(x.have, x.need)) + ' / ' + achFmt(x, x.need) + (x.fmt ? '' : ' ' + esc(x.unit)) : achFmt(x, x.have) + (x.fmt ? '' : ' ' + esc(x.unit))}</small>
+        </span>
+      </div>`;
+    };
     return `
     <header class="page-head">
       <div>
         <h1>Achievements</h1>
-        <p class="head-sub">${a.got.length} of ${a.list.length} earned</p>
+        <p class="head-sub">${a.earnedTiers} of ${a.totalTiers} tiers earned</p>
       </div>
       <button class="back-btn" data-nav="back" aria-label="Back">${icon('back')}<span>Back</span></button>
     </header>
-    <div class="badge-grid">
-      ${a.list.map(x => `<div class="badge${x.got ? ' got' : ''}">
-        <span class="badge-dot">${x.got ? icon('check') : icon('flame')}</span>
-        <b>${esc(x.name)}</b>
-        <small>${Math.min(x.have, x.need)} / ${x.need} ${esc(x.unit)}</small>
-      </div>`).join('')}
-    </div>`;
+    ${a.next ? `<div class="ach-next">${achCardMarkup(a)}</div>` : ''}
+    ${ACH_CATS.map(cat => {
+      const rows = a.list.filter(x => x.cat === cat.id);
+      const got = rows.reduce((n, x) => n + x.level, 0);
+      const total = rows.reduce((n, x) => n + x.tiers.length, 0);
+      return `<div class="ach-group">
+        <div class="ach-gl">${esc(cat.name)} <span>${got}/${total}</span></div>
+        <div class="ach-list">${rows.map(row).join('')}</div>
+      </div>`;
+    }).join('')}`;
   }
 
   function historyView() {
@@ -12475,6 +12696,7 @@
   if (breakRun) breakStateNotif();
 
   try { render(); } catch (e) { errLogAdd('render', (e && e.message) || e, '', 0, 0); paintSafeShell((e && e.message) || e); }
+  setTimeout(() => { try { checkAchievements(); } catch (e) {} }, 1400);
 
   /* opening splash: duck + handwritten wordmark stays clearly visible
      for ~900ms minimum (250ms with reduced motion), then fades.

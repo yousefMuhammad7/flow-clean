@@ -5085,3 +5085,54 @@ html[data-theme="dark"] body[data-tab="settings"] .ms-wrap .switch.on i{backgrou
   body[data-tab="settings"] .ms-wrap .set-chips{max-width:58%}
   body[data-tab="settings"] .ms-wrap .s-chip{padding:0 11px}
 }
+
+/* ── achievements: five categories, bronze/silver/gold tiers,
+   calm grouped cards in the settings style ── */
+.ach-cat-study{--ach:#0f9f7a;--ach-tint:#e2f4ec}
+.ach-cat-courses{--ach:#5b6ee1;--ach-tint:#e8ebfb}
+.ach-cat-daily{--ach:#8b5cf6;--ach-tint:#f0eafd}
+.ach-cat-streak{--ach:#b9751c;--ach-tint:#f7ecd9}
+.ach-cat-apps{--ach:#d14d72;--ach-tint:#fbe7ee}
+.ach-badge[class*="ach-cat-"]{background:var(--ach-tint);color:var(--ach)}
+.ach-bar[class*="ach-cat-"] i{background:var(--ach)}
+.ach-next .ach-card{margin-bottom:6px}
+.ach-group{margin-top:30px}
+.ach-gl{margin:0 4px 12px;font-size:13px;font-weight:600;letter-spacing:.22em;color:#555a57;text-transform:uppercase}
+.ach-gl span{letter-spacing:.05em;color:#9aa09b;font-weight:600}
+.ach-list{border:1px solid #e3e5e3;border-radius:28px;background:#fff;overflow:hidden}
+.ach-row{position:relative;display:flex;gap:16px;align-items:flex-start;padding:20px 24px}
+.ach-row + .ach-row::before{content:"";position:absolute;top:0;left:24px;right:0;height:1px;background:#e7e9e7}
+.ach-row:not(.got) .ach-txt b{color:#555a57}
+.ach-ico{flex:none;display:grid;place-items:center;width:46px;height:46px;border-radius:50%;background:var(--ach-tint);color:var(--ach)}
+.ach-row:not(.got) .ach-ico{filter:grayscale(.55);opacity:.65}
+.ach-ico .ic{width:20px;height:20px}
+.ach-txt{flex:1;min-width:0}
+.ach-txt b{display:block;font-size:16px;font-weight:600;letter-spacing:-.15px;color:#1d1f1e}
+.ach-txt small{display:block;margin-top:3px;font-size:13px;line-height:1.4;color:#838884}
+.ach-txt .ach-state{font-weight:600;color:#6d736e}
+.ach-row.got .ach-state{color:var(--ach)}
+.ach-txt .ach-bar{margin-top:10px}
+.ach-side{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:8px}
+.ach-side small{font-size:12.5px;font-weight:600;color:#838884;white-space:nowrap}
+.ach-tiers{display:inline-flex;gap:4px}
+.ach-tier{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:#eceeed;color:#9aa09b;font-size:11px;font-weight:800}
+.ach-tier.on.t0{background:#e8c39a;color:#7c4a12}
+.ach-tier.on.t1{background:#d9dee6;color:#4c5a6e}
+.ach-tier.on.t2{background:#f6d67c;color:#7a5a00}
+.ach-celebrate{position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom,0px));z-index:180;display:flex;align-items:center;gap:14px;max-width:min(92vw,420px);padding:14px 20px 14px 16px;border:1px solid #e3e5e3;border-radius:24px;background:#fff;box-shadow:0 18px 44px rgba(20,40,32,.18);cursor:pointer;transform:translate(-50%,0);animation:ach-pop .38s cubic-bezier(.2,1.4,.4,1)}
+.ach-celebrate img{height:52px;width:auto;flex:none}
+.ach-celebrate small{display:block;font-size:11px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:#0f9f7a}
+.ach-celebrate b{display:block;margin-top:2px;font-size:16px;font-weight:700;color:#1d1f1e}
+.ach-celebrate span{display:block;margin-top:2px;font-size:13px;color:#838884}
+.ach-celebrate.done{opacity:0;transform:translate(-50%,10px);transition:opacity .3s,transform .3s}
+@keyframes ach-pop{from{opacity:0;transform:translate(-50%,22px) scale(.96)}to{opacity:1;transform:translate(-50%,0) scale(1)}}
+@media (prefers-reduced-motion:reduce){.ach-celebrate{animation:none}.ach-celebrate.done{transition:none}}
+html[data-theme="dark"] .ach-list{background:#101714;border-color:#22302a}
+html[data-theme="dark"] .ach-row + .ach-row::before{background:#22302a}
+html[data-theme="dark"] .ach-gl{color:#9db3a8}
+html[data-theme="dark"] .ach-txt b{color:#edf3ef}
+html[data-theme="dark"] .ach-row:not(.got) .ach-txt b{color:#9db3a8}
+html[data-theme="dark"] .ach-tier{background:#1b2721;color:#7d9186}
+html[data-theme="dark"] .ach-celebrate{background:#101714;border-color:#22302a}
+html[data-theme="dark"] .ach-celebrate b{color:#edf3ef}
+@media(max-width:430px){.ach-row{padding:18px 20px}.ach-row + .ach-row::before{left:20px}}
