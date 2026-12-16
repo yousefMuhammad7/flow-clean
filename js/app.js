@@ -4615,25 +4615,49 @@
     const hh = Math.floor(h.sleepMin / 60), mm = Math.round(h.sleepMin % 60);
     return { kind, suggest, line: 'Slept ' + hh + 'h' + (mm ? ' ' + mm + 'm' : '') + ' · ' + suggest + ' min sessions fit today' };
   }
-  function refreshHealth(force) {
+  function healthPlugin() {
     const hp = capPlugin('HealthState');
-    if (!hp || !hp.getState) return;
+    return hp && hp.getState && hp.requestHealthPermissions ? hp : null;
+  }
+  function healthNeedsConnect() {
+    /* Only prompt once getState has proved Health Connect is available on
+       this phone. On the web there is no plugin/state, so the open-tasks
+       pill stays exactly as before. */
+    return !!healthPlugin() && !!healthState && healthState.available === true &&
+      !healthState.granted;
+  }
+  function refreshHealth(force, afterConnect) {
+    const hp = healthPlugin();
+    if (!hp) return;
     if (!force && Date.now() - healthFetchedAt < 30 * 60000) return;
     healthFetchedAt = Date.now();
+    const before = healthState ? [healthState.available, healthState.granted, healthState.sleepMin].join('|') : '';
     hp.getState().then(r => {
       if (!r) return;
       healthState = r;
       try { localStorage.setItem('wia.health', JSON.stringify(r)); } catch (e) {}
-      if (r.granted && r.sleepMin) render();
+      const after = [r.available, r.granted, r.sleepMin].join('|');
+      if (after !== before || (r.granted && r.sleepMin)) render();
+      if (afterConnect && r.granted && !r.sleepMin) {
+        toast('Watch connected — no sleep data yet. Check Samsung Health sync to Health Connect.');
+      }
     }).catch(() => {});
   }
   function connectHealth() {
-    const hp = capPlugin('HealthState');
+    const hp = healthPlugin();
     if (!hp) { toast('Health Connect is only in the installed app'); return; }
     hp.requestHealthPermissions().then(r => {
-      if (r && r.granted) { toast('Watch connected'); refreshHealth(true); }
-      else toast('Allow sleep, steps and heart rate in Health Connect');
-    }).catch(() => toast('Could not open Health Connect'));
+      if (r && r.granted) { toast('Watch connected'); refreshHealth(true, true); return; }
+      if (r && r.available === false) {
+        healthState = Object.assign({}, healthState || {}, { available: false, granted: false });
+        try { localStorage.setItem('wia.health', JSON.stringify(healthState)); } catch (e) {}
+        render();
+        toast('Health Connect is not available — enable it and Samsung Health sync, then use Settings → Watch day state');
+        return;
+      }
+      toast('Not allowed yet — allow sleep, steps and heart rate in Health Connect, then tap Connect watch again');
+      refreshHealth(true);
+    }).catch(() => toast('Could not open Health Connect — try Settings → Watch day state'));
   }
 
   function heroMarkup(dateStr) {
@@ -4658,7 +4682,9 @@
     const isPaused = ctaRun && (showTimer ? !!running.paused : !!store.live.paused);
     const ctaClock = showTimer ? remainingMs() : liveLeft();
     const hd = isToday ? healthDay() : null;
+    const watchConnect = isToday && !hd && healthNeedsConnect();
     const note = hd ? hd.line
+      : watchConnect ? 'Connect watch'
       : !isToday ? 'Viewing ' + shortDate(dateStr)
       : !tasks.length ? 'Nothing planned yet'
       : open === 0 ? 'All tasks done'
@@ -4673,7 +4699,7 @@
         <div>
           <span class="hero-kicker">${kicker}</span>
           <p class="hero-say">${esc(l1)}<br><span>${esc(l2.replace(/\.$/, ''))}<i>.</i></span></p>
-          ${isToday && open > 0 && !hd ? `<button type="button" class="hero-note hero-note-btn" data-act="open-tasks">${esc(note)}</button>` : `<span class="hero-note">${esc(note)}</span>`}
+          ${watchConnect ? `<button type="button" class="hero-note hero-note-btn hero-watch-btn" data-act="connect-health" aria-label="Connect watch through Health Connect">${esc(note)}</button>` : isToday && open > 0 && !hd ? `<button type="button" class="hero-note hero-note-btn" data-act="open-tasks">${esc(note)}</button>` : `<span class="hero-note">${esc(note)}</span>`}
         </div>
         <button type="button" class="ring" data-act="goal-edit" aria-label="${studied} of ${g} minutes. Edit the daily goal">
           ${ringMarkup()}

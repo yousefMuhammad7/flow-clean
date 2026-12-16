@@ -3299,6 +3299,8 @@ body.kb-open .view { padding-bottom: calc(24px + var(--kb, 0px)); }
   cursor: pointer;
 }
 .hero-note-btn::after { content: ''; position: absolute; inset: -12px -10px; border-radius: 999px; }
+.hero-watch-btn { color: #b9f4df; box-shadow: inset 0 0 0 1px rgba(185, 244, 223, .38); }
+.hero-watch-btn:active { background: rgba(185, 244, 223, .16); }
 .chip.counter { cursor: pointer; }
 .sh-head { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
 .sh-title { font: 700 19px/1.2 Sora, sans-serif; color: var(--ink); }
