@@ -4412,7 +4412,7 @@ body:has(#focusv:not([hidden])) .view,body:has(#focusv:not([hidden])) .topbar,bo
 }
 
 /* ── speed / no-jump pack ────────────────────────────────── */
-html{scrollbar-gutter:stable}
+html{scrollbar-gutter:auto}
 .view{min-height:70vh}
 img{max-width:100%}
 .draft-photo img,.photo-thumb img{aspect-ratio:4/3;object-fit:cover;width:100%}
@@ -5348,3 +5348,7 @@ html[data-theme="dark"] .duck-room-item{background:rgba(255,255,255,.05)}
 html[data-motion="reduce"] .duck-inner,html[data-motion="reduce"] .duck-ov{transition:none;animation:none}
 @media (prefers-reduced-motion:reduce){.duck-inner,.duck-ov{transition:none;animation:none}.mood-goal .duck-inner{animation:none}}
 @media (max-width:380px){.hero-duck .duck-stage{flex-basis:150px;width:150px}.hero-duck-line{font-size:20px}}
+
+/* Native feel: no visible scrollbars anywhere (scrolling itself unchanged) */
+html,body,*{scrollbar-width:none!important;-ms-overflow-style:none!important}
+html::-webkit-scrollbar,body::-webkit-scrollbar,*::-webkit-scrollbar{display:none!important;width:0!important;height:0!important;background:transparent!important}
