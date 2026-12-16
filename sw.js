@@ -5,7 +5,7 @@
    (js/version.js, always from the network) reloads the page the moment it sees a
    build it is not running. It is registered only inside the installed shell,
    never in a browser tab. */
-const CACHE = 'wia-shell-v3';
+const CACHE = 'wia-shell-v4';
 const ASSETS = ['./', './index.html', './css/flow.css', './js/version.js', './js/app.js', './manifest.json', './assets/fonts/caveat.woff2', './assets/fonts/3-aref-ruqaa.woff2', './assets/duck/duck-tired.webp', './icons/icon-192.png', './icons/icon-512.png'];
 
 self.addEventListener('install', e => {
@@ -24,6 +24,7 @@ self.addEventListener('fetch', e => {
   let u;
   try { u = new URL(req.url); } catch (err) { return; }
   if (u.origin !== self.location.origin) return;   // the sync API is never cached
+  if (u.pathname.endsWith('/js/version.js')) return;  // version check must see the network
   const net = fetch(req).then(r => {
     if (r && r.ok) {
       const copy = r.clone();
