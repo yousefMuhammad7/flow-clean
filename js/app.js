@@ -2433,7 +2433,14 @@
   function save() {
     // Flow never writes to wia.v1 or anything else the live app owns.
     if (storeSource === 'empty') return;
-    try { localStorage.setItem(real ? FLOW_KEY : DEMO_KEY, JSON.stringify(store)); } catch (e) {}
+    try { localStorage.setItem(real ? FLOW_KEY : DEMO_KEY, JSON.stringify(store)); }
+    catch (e) {
+      /* storage full (photos are dataURLs) — never fail silently */
+      if (!save._warned || Date.now() - save._warned > 60000) {
+        save._warned = Date.now();
+        try { toast('Storage is full — the last change may not be saved. Remove some photos.'); } catch (e2) {}
+      }
+    }
     queueNativeSchedule();
     queueSync();
   }
@@ -3387,6 +3394,8 @@
   /* EN-END */
 
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  /* only http(s)/mailto links may reach an href; javascript:/data: etc. are dropped */
+  const safeUrl = u => { const t = String(u == null ? '' : u).trim(); return /^(https?:|mailto:)/i.test(t) ? t : ''; };
 
   const icon = id => `<svg class="ic" aria-hidden="true"><use href="#i-${id}"/></svg>`;
   const iconFor = kind => ({ task: 'tasks', app: 'apps', course: 'courses', draft: 'drafts', daily: 'daily' }[kind] || 'tasks');
@@ -5714,7 +5723,7 @@
           : `<div class="viewer-blank ${catClass(d.cat)}" aria-hidden="true"><span>${esc((d.name || '·').trim().charAt(0).toUpperCase() || '·')}</span></div>`}
         <span class="viewer-date">${esc(d.cat || 'Draft')} · ${stamp(d.at)}</span>
         <h1 class="viewer-title" id="viewerTitle" dir="auto">${esc(en(d.name) || head || 'Untitled')}</h1>
-        ${link ? `<a class="btn-main vopen" href="${esc(link)}" target="_blank" rel="noopener">${icon('link')}Open link</a>` : ''}
+        ${safeUrl(link) ? `<a class="btn-main vopen" href="${esc(safeUrl(link))}" target="_blank" rel="noopener">${icon('link')}Open link</a>` : ''}
         <div class="viewer-foot"><button class="btn-danger" data-vact="del-draft">Delete draft</button></div>
       </div>`;
     }
@@ -7441,7 +7450,7 @@
         <button class="ctask-check${i.done ? ' on' : ''}" data-course="${esc(c.id)}" data-course-item="${esc(i.id)}" aria-pressed="${i.done}" aria-label="${i.done ? 'Mark not done' : 'Mark done'}">${i.done ? icon('check') : ''}</button>
         <span class="ctask-t" dir="auto">${esc(en(i.title))}</span>
         <span class="ctask-acts">
-          <a class="ctask-ico" href="${esc(url)}" target="_blank" rel="noopener" aria-label="Open this video">${icon('link')}</a>
+          <a class="ctask-ico" href="${esc(safeUrl(url) || '#')}" target="_blank" rel="noopener" aria-label="Open this video">${icon('link')}</a>
           <button type="button" class="ctask-ico${taken ? ' taken' : ''}" data-course="${esc(c.id)}" data-course-item="${esc(i.id)}" data-item-task="1" aria-label="${taken ? 'Already in today\'s tasks' : 'Add to today\'s tasks'}" aria-pressed="${taken ? 'true' : 'false'}">${icon(taken ? 'check' : 'plus')}</button>
         </span>
       </li>`;
