@@ -601,7 +601,7 @@
   /* the browser asks once, from the click that starts a session, so the two
      session notifications can actually appear later */
   function askSessionNotif() {
-    if (!real || inWrapper() || !isDesk()) return;
+    if (!real || inWrapper()) return;
     if (!('Notification' in window)) return;
     if (Notification.permission !== 'default') return;
     try { Notification.requestPermission().catch(() => {}); } catch (e) {}
@@ -5277,6 +5277,32 @@
     }).catch(() => null);
   }
 
+  /* live focus notification: one persistent notification that follows the
+     session, refreshed as the minutes pass, gone when the session ends */
+  let liveNotifAt = 0;
+  function liveFocusNotif(force) {
+    if (!running || !('Notification' in window) || Notification.permission !== 'granted') return;
+    if (!force && Date.now() - liveNotifAt < 30000) return;
+    liveNotifAt = Date.now();
+    const left = Math.max(0, Math.ceil(remainingMs() / 60000));
+    const end = new Date(running.paused ? Date.now() + running.pauseLeft : running.endsAt);
+    const hh = String(end.getHours()).padStart(2, '0'), mm = String(end.getMinutes()).padStart(2, '0');
+    const t = running.taskId ? store.tasks.find(x => x.id === running.taskId) : null;
+    notifSW().then(reg => {
+      if (!reg || !reg.showNotification) return;
+      reg.showNotification(running.paused ? '⏸ الفوكس واقف' : '🎯 فوكس شغال', {
+        body: (t ? tTitle(t) + ' · ' : '') + 'فاضل ' + left + ' دقيقة · بينتهي ' + hh + ':' + mm,
+        tag: 'focus-live', renotify: false, silent: true,
+        icon: 'assets/duck/duck-tired.webp', badge: 'assets/duck/duck-tired.webp',
+        data: { url: './#/focus' }
+      });
+    }).catch(() => {});
+  }
+  function clearLiveNotif() {
+    liveNotifAt = 0;
+    notifSW().then(reg => reg && reg.getNotifications({ tag: 'focus-live' }))
+      .then(list => (list || []).forEach(n => n.close())).catch(() => {});
+  }
   function askPush() {
     if (!('Notification' in window)) { toast('This browser cannot show notifications'); return; }
     if (Notification.permission === 'granted') {
@@ -7735,10 +7761,12 @@
     const t = running.taskId ? store.tasks.find(x => x.id === running.taskId) : null;
     nativeSession('studyStart', sessionPayload(t));
     liveStart();
+    liveFocusNotif(true);
   }
 
   function collectSession() {
     if (!running) return { mins: 0, taskId: null, elapsed: 0, total: 0 };
+    clearLiveNotif();
     nativeSession('studyStop');
     const total = running.total;
     const elapsed = Math.min(total, total - remainingMs());
@@ -8167,6 +8195,7 @@
   }
   /* ── render ────────────────────────────────────────────── */
   function updateTimer() {
+    liveFocusNotif();
     if (breakRun) {
       const left = Math.max(0, breakRun.endsAt - Date.now());
       const c = $('#breakClock');
