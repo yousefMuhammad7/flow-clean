@@ -2738,7 +2738,7 @@
   }
   function streak() {
     let n = 0;
-    let d = new Date();
+    let d = parseISO(TODAY);
     const kept = ds => sessionsOn(ds).length > 0 || isFrozen(ds) || allTicked(ds);
     if (!kept(iso(d))) d = addDays(d, -1);
     for (let i = 0; i < 400; i++) {
@@ -8236,7 +8236,7 @@
      other side. */
   function logSession(taskId, secs, liveId, startedAt) {
     const total = Math.round(Number(secs) || 0);
-    if (!total || total < 60) return;
+    if (!total || total < 1) return;
     const startMs = Number(startedAt) || (Date.now() - total * 1000);
     const endMs = startMs + total * 1000;
     const edges = [startMs].concat(dayBoundsBetween(startMs, endMs), [endMs]);
@@ -8284,9 +8284,14 @@
   function commitSegment(final) {
     if (!running || running.paused || !running.segStart) return running ? (running.loggedSecs || 0) : 0;
     const now = Date.now();
-    running.loggedSecs = (running.loggedSecs || 0) + Math.max(0, (now - running.segStart) / 1000);
+    const segStart = running.segStart;
+    const segSecs = Math.max(0, (now - segStart) / 1000);
+    running.loggedSecs = (running.loggedSecs || 0) + segSecs;
     running.segStart = final ? 0 : now;
-    logSession(running.taskId, running.loggedSecs, running.liveId, running.startedAt);
+    /* log this stretch at its own wall-clock start, not as a continuous span
+       from session start: a pause across midnight must not move minutes
+       into the wrong day. logSession splits the stretch at day boundaries. */
+    logSession(running.taskId, segSecs, running.liveId ? running.liveId + '-' + segStart : '', segStart);
     return running.loggedSecs;
   }
 
