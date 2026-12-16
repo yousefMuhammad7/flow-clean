@@ -2512,6 +2512,7 @@
      debounced or throttled on its own, and all read the in-memory store). */
   let storeRev = 0;
   let saveTimer = 0;
+  let smartNotifTimer = 0;
   let savePending = false;
   function flushSave() {
     clearTimeout(saveTimer);
@@ -2538,6 +2539,10 @@
     queueNativeSchedule();
     queueSync();
     writeWidgetSummary();
+    /* smart notifications follow the real state: any change rebooks them
+       (debounced, fixed ids, cancel-before-book so nothing stacks) */
+    clearTimeout(smartNotifTimer);
+    smartNotifTimer = setTimeout(() => { try { dailyStateNotifs(); } catch (e) {} }, 2500);
   }
 
   function loadPrefs() {
@@ -3118,7 +3123,8 @@
      Wording rotates by day so the same situation never reads the same twice
      running. UI stays English; these lines are Egyptian Arabic. */
   const SN = { start: 7401, half: 7402, last5: 7403, paused: 7404, breakEnd: 7405,
-    goal: 7410, taskDue: 7420, course: 7421, overdue: 7422, streak: 7423, weekly: 7424 };
+    goal: 7410, taskDue: 7420, course: 7421, overdue: 7422, streak: 7423, weekly: 7424,
+    preSlot: 7430, away: 7433, progress: 7434, dayEnd: 7435, cheer: 7436 };
   const SN_COPY = {
     start: [['🎯 يلا بينا', 'الجلسة بدأت، سيب الموبايل واقعد'], ['🎯 بدأنا', 'أول خمس دقايق وبعدها الدنيا بتمشي'], ['🎯 وقت القعدة', 'ركّز في حاجة واحدة بس']],
     half: [['⏳ نص الطريق', 'عدّيت النص، كمّل زي ما انت'], ['⏳ ماشي صح', 'النص الأول خلص، الباقي أسهل'], ['⏳ قربت', 'خد نفس وارجع بنفس التركيز']],
@@ -3130,6 +3136,11 @@
     course: [['🎬 فيديو مستنيك', ''], ['🎬 كمّل الكورس', ''], ['🎬 الفيديو الجاي', '']],
     overdue: [['⏰ مهام متأخرة', ''], ['⏰ لسه في حاجات واقفة', ''], ['⏰ نخلّص القديم؟', '']],
     streak: [['🔥 السلسلة في خطر', 'لسه مفيش دقايق النهاردة، دقايق قليلة تحفظ السلسلة'], ['🔥 لسه فيه وقت', 'اقعد شوية النهاردة عشان السلسلة تفضل واقفة'], ['🔥 متضيّعش السلسلة', 'جلسة صغيرة النهاردة تكفي']],
+    preSlot: [['📚 قرب ميعاد المذاكرة', ''], ['📚 جهّز نفسك', ''], ['📚 ربع ساعة ونبدأ', '']],
+    away: [['👀 فينك النهارده؟', ''], ['👀 اليوم بيعدي', ''], ['👀 البطه بتدور عليك', '']],
+    progress: [['💪 ماشي كويس', ''], ['💪 كمّل على كده', ''], ['💪 قربت من الهدف', '']],
+    dayEnd: [['🌙 اليوم بيخلص', ''], ['🌙 آخر فرصة النهارده', ''], ['🌙 قبل ما اليوم يقفل', '']],
+    cheer: [['🦆 شغل حلو', ''], ['🦆 البطه مبسوطة', ''], ['🦆 دي القعدة الصح', '']],
     weekly: [['📊 ملخص الأسبوع', ''], ['📊 أسبوعك في سطر', ''], ['📊 حصاد الأسبوع', '']]
   };
   function snPick(kind) {
@@ -3155,8 +3166,8 @@
     if (!running) { snCancel([SN.start, SN.half, SN.last5, SN.paused]); return; }
     const t = running.taskId ? store.tasks.find(x => x.id === running.taskId) : null;
     const name = t ? tTitle(t) : '';
-    if (started) snBook(SN.start, 'start', Date.now() + 2000,
-      name ? name + ' · ' + Math.round(running.total / 60000) + ' دقيقة' : '', '#/focus');
+    if (started) { snCancel([SN.cheer]); snBook(SN.start, 'start', Date.now() + 2000,
+      name ? name + ' · ' + Math.round(running.total / 60000) + ' دقيقة' : '', '#/focus'); }
     if (running.paused) {
       snCancel([SN.half, SN.last5]);
       const since = Number(running.pausedAt) || Date.now();
@@ -3184,38 +3195,88 @@
     try {
       const slots = studySlots().slice().sort();
       const plan = planSlot();
-      const openToday = (store.tasks || []).filter(t => t && t.date === TODAY && !t.done && !t.skipped);
-      const overdue = (store.tasks || []).filter(t => t && t.date && t.date < TODAY && !t.done && !t.skipped);
-      /* morning: today's tasks, a few minutes after the first study slot */
-      const atTask = openToday.length ? slotToday(slots[0], 3) : 0;
-      if (atTask) snBook(SN.taskDue, 'taskDue', atTask,
-        openToday.length + (openToday.length === 1 ? ' مهمة النهاردة: ' : ' مهام النهاردة، أولها: ') + tTitle(openToday[0]), '#/tasks');
-      else snCancel([SN.taskDue]);
-      /* unfinished course video at the second slot, unless the goal is done */
+      const studied = studiedMin();
+      const goalLeft = Math.max(0, goal() - studied);
+      const openToday = (store.tasks || []).filter(t => t && t.date === TODAY && !t.done && !t.skipped && !isDayMarker(t));
+      const doneToday = (store.tasks || []).filter(t => t && t.done && dayOf(t.doneDate || t.date) === TODAY);
+      const overdue = (store.tasks || []).filter(t => t && t.date && t.date < TODAY && !t.done && !t.skipped && !isDayMarker(t));
       let courseBody = '';
       const cs = courses().filter(c => { const pc = coursePct(c); return pc > 0 && pc < 100; });
       for (let i = 0; i < cs.length && !courseBody; i++) {
         const next = courseItems(cs[i]).find(x => !x.done);
         if (next) courseBody = String(cs[i].title || '') + ' · ' + String(next.title || '');
       }
-      const atCourse = courseBody && minutesOn(TODAY) < goal() ? slotToday(slots[1] || slots[0], 3) : 0;
-      if (atCourse) snBook(SN.course, 'course', atCourse, courseBody.slice(0, 140), '#/courses');
+      const stateLine = () => {
+        const bits = [];
+        if (studied > 0) bits.push('ذاكرت ' + studied + ' دقيقة');
+        if (goalLeft > 0) bits.push('فاضل ' + goalLeft + ' على الهدف');
+        else bits.push('هدف النهاردة خلص');
+        if (openToday.length) bits.push(openToday.length + (openToday.length === 1 ? ' مهمة مفتوحة' : ' مهام مفتوحة'));
+        else if (doneToday.length) bits.push('مهام النهاردة خلصت');
+        return bits.join('، ');
+      };
+      /* quiet hours: daily nudges only land 07:00-22:30 */
+      const atHM = (h, m) => {
+        const d = new Date(); d.setHours(h, m, 0, 0);
+        const mins = h * 60 + m;
+        return (mins >= 420 && mins <= 1350 && d.getTime() > Date.now() + 60000) ? d.getTime() : 0;
+      };
+      const slotAt = (hhmm, plus) => { const hm = slotMinutes(hhmm); return atHM(hm[0], hm[1] + (plus || 0)); };
+
+      /* 15 minutes before each study slot, with the real state; the
+         repeating slot reminder itself stays as the safety net */
+      slots.forEach((slot, i) => {
+        const at = goalLeft > 0 ? slotAt(slot, -15) : 0;
+        if (at) snBook(SN.preSlot + i, 'preSlot', at,
+          'ميعاد ' + slot + ' قرب. ' + stateLine() + (courseBody ? '. الفيديو الجاي: ' + courseBody.slice(0, 80) : ''), '#/focus');
+        else snCancel([SN.preSlot + i]);
+      });
+      /* today's tasks a few minutes after the first slot */
+      const atTask = openToday.length ? slotAt(slots[0], 3) : 0;
+      if (atTask) snBook(SN.taskDue, 'taskDue', atTask,
+        openToday.length + (openToday.length === 1 ? ' مهمة النهاردة: ' : ' مهام النهاردة، أولها: ') + tTitle(openToday[0]) +
+        (doneToday.length ? '، وخلصت ' + doneToday.length : ''), '#/tasks');
+      else snCancel([SN.taskDue]);
+      /* unfinished course video at the second slot */
+      const atCourse = courseBody && goalLeft > 0 ? slotAt(slots[1] || slots[0], 3) : 0;
+      if (atCourse) snBook(SN.course, 'course', atCourse,
+        courseBody.slice(0, 110) + ' · ' + stateLine(), '#/courses');
       else snCancel([SN.course]);
-      /* overdue at the last study slot */
-      const atOver = overdue.length ? slotToday(slots[2] || slots[slots.length - 1], 3) : 0;
+      /* away check: no study at all well past the first slot */
+      const first = slotMinutes(slots[0]);
+      const awayMin = Math.min(Math.max(first[0] * 60 + first[1] + 150, 1050), 1260);
+      const atAway = studied <= 0 && !running ? atHM(Math.floor(awayMin / 60), awayMin % 60) : 0;
+      if (atAway) snBook(SN.away, 'away', atAway,
+        'لسه مفيش مذاكرة النهاردة. ' + stateLine() +
+        (streak() > 0 ? '، وسلسلة ' + streak() + ' يوم على المحك' : ''), '#/focus');
+      else snCancel([SN.away]);
+      /* evening progress: studied something, goal not reached yet */
+      const pm = slotMinutes(plan);
+      const progMin = Math.max(1020, pm[0] * 60 + pm[1] - 120);
+      const atProg = studied > 0 && goalLeft > 0 && !running ? atHM(Math.floor(progMin / 60), progMin % 60) : 0;
+      if (atProg) snBook(SN.progress, 'progress', atProg, stateLine() + '. جلسة واحدة وتقرب أوي', '#/focus');
+      else snCancel([SN.progress]);
+      /* overdue in the evening, never past quiet hours */
+      const lastSlot = slots[2] || slots[slots.length - 1];
+      const atOver = overdue.length ? (slotAt(lastSlot, 3) || atHM(21, 30)) : 0;
       if (atOver) snBook(SN.overdue, 'overdue', atOver,
         overdue.length + (overdue.length === 1 ? ' مهمة متأخرة: ' : ' مهام متأخرة، أقدمها: ') + tTitle(overdue[0]), '#/tasks');
       else snCancel([SN.overdue]);
-      /* streak at risk in the evening, only while today is still empty */
-      const atStreak = streak() > 0 && minutesOn(TODAY) <= 0 ? slotToday(plan, 3) : 0;
+      /* streak at risk at the evening plan, only while today is empty */
+      const atStreak = streak() > 0 && studied <= 0 ? slotAt(plan, 3) : 0;
       if (atStreak) snBook(SN.streak, 'streak', atStreak,
-        'سلسلة ' + streak() + ' يوم، ولسه مفيش دقايق النهاردة', '#/focus');
+        'سلسلة ' + streak() + ' يوم، ولسه مفيش دقايق النهاردة. جلسة صغيرة تحفظها', '#/focus');
       else snCancel([SN.streak]);
-      /* weekly summary on Sunday at the plan time; rebooked on every boot so
-         the numbers are as fresh as this device knows */
+      /* day ending at 22:15, only if something is still open */
+      const atEnd = (goalLeft > 0 || openToday.length || overdue.length) && !running ? atHM(22, 15) : 0;
+      if (atEnd) snBook(SN.dayEnd, 'dayEnd', atEnd,
+        stateLine() +
+        (overdue.length ? '، و' + overdue.length + ' متأخرة' : '') +
+        (streak() > 0 && studied <= 0 ? '، والسلسلة هتروح لو اليوم قفل كده' : ''), '#/focus');
+      else snCancel([SN.dayEnd]);
+      /* weekly summary on Sunday at the plan time */
       const sun = new Date();
       sun.setDate(sun.getDate() + ((7 - sun.getDay()) % 7));
-      const pm = slotMinutes(plan);
       sun.setHours(pm[0], pm[1] + 10, 0, 0);
       if (sun.getTime() <= Date.now() + 60000) sun.setDate(sun.getDate() + 7);
       let wkMin = 0, wkDone = 0;
@@ -3225,7 +3286,7 @@
         wkDone += (store.tasks || []).filter(t => t && t.done && dayOf(t.doneDate || t.date) === ds).length;
       }
       snBook(SN.weekly, 'weekly', sun.getTime(),
-        'الأسبوع ده: ' + wkMin + ' دقيقة فوكس، ' + wkDone + ' tasks done، سلسلة ' + streak() + ' يوم', '#/profile');
+        'الأسبوع ده: ' + wkMin + ' دقيقة فوكس، ' + wkDone + ' مهمة خلصت، سلسلة ' + streak() + ' يوم', '#/profile');
     } catch (e) {}
   }
 
@@ -8512,6 +8573,13 @@
     if (lv) { store.live = null; liveWrite(); }
     goalCheck();
     dailyStateNotifs();
+    if (mins >= 5 && studiedMin() < goal()) {
+      const left = Math.max(0, goal() - studiedMin());
+      const openN = (store.tasks || []).filter(t => t && t.date === TODAY && !t.done && !t.skipped).length;
+      snBook(SN.cheer, 'cheer', Date.now() + 3 * 60000,
+        'ذاكرت ' + studiedMin() + ' دقيقة النهاردة، فاضل ' + left + ' على الهدف' +
+        (openN ? ' و' + openN + (openN === 1 ? ' مهمة مفتوحة' : ' مهام مفتوحة') : '، والمهام خلصت'), '#/focus');
+    } else snCancel([SN.cheer]);
     return { mins, taskId, elapsed, total };
   }
 
