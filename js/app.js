@@ -3406,19 +3406,19 @@
         stateLine() +
         (overdue.length ? '، و' + overdue.length + ' متأخرة' : '') +
         (streak() > 0 && studied <= 0 ? '، والسلسلة هتروح لو اليوم قفل كده' : ''), '#/focus', 8);
-      /* weekly summary Sunday evening */
-      const sun = new Date();
-      sun.setDate(sun.getDate() + ((7 - sun.getDay()) % 7));
-      sun.setHours(21, 45, 0, 0);
-      if (sun.getTime() <= Date.now() + 60000) sun.setDate(sun.getDate() + 7);
+      /* weekly summary Friday night */
+      const fri = new Date();
+      fri.setDate(fri.getDate() + ((5 - fri.getDay() + 7) % 7));
+      fri.setHours(21, 45, 0, 0);
+      if (fri.getTime() <= Date.now() + 60000) fri.setDate(fri.getDate() + 7);
       let wkMin = 0, wkDone = 0;
       for (let i = 0; i < 7; i++) {
         const ds = iso(addDays(new Date(), -i));
         wkMin += minutesOn(ds);
         wkDone += (store.tasks || []).filter(t => t && t.done && dayOf(t.doneDate || t.date) === ds).length;
       }
-      cand.push({ id: SN.weekly, kind: 'weekly', at: sun.getTime(), prio: 8, open: '#/profile',
-        body: 'الأسبوع ده: ' + wkMin + ' دقيقة فوكس، ' + wkDone + ' مهمة خلصت، سلسلة ' + streak() + ' يوم' });
+      cand.push({ id: SN.weekly, kind: 'weekly', at: fri.getTime(), prio: 8, open: '#/profile',
+        body: 'أسبوعك لحد ليلة الجمعة: ' + wkMin + ' دقيقة فوكس، ' + wkDone + ' مهمة خلصت، سلسلة ' + streak() + ' يوم' });
 
       /* compete: highest priority first; drop anything within
          25 min of a kept one, or the same category within 3 hours.
@@ -6219,8 +6219,8 @@
   }
 
   /* ── weekly review ───────────────────────────────────────
-     Three quick answers, saved under the Monday of their week. Sunday gets
-     the full card; any other day it stays one small row until opened. */
+     Three quick answers, saved under the Monday of their week. Friday night
+     gets the full card; any other day it stays one small row until opened. */
   const weeklyKey = () => iso(mondayOf(TODAY));
   function weeklyEntry() {
     if (!store.weeklyReviews || typeof store.weeklyReviews !== 'object' || Array.isArray(store.weeklyReviews)) store.weeklyReviews = {};
@@ -6229,9 +6229,9 @@
   function weeklyReviewMarkup() {
     const wk = weeklyKey();
     const e = weeklyEntry() || {};
-    const sunday = parseISO(TODAY).getDay() === 0;
+    const friday = parseISO(TODAY).getDay() === 5;
     const has = !!(e.worked || e.change || e.priority);
-    const open = sunday || has || !!S.weeklyOpen;
+    const open = friday || has || !!S.weeklyOpen;
     if (!open) {
       return `<button type="button" class="weekly-row" data-weekly-toggle>
         <span class="srl-ico">${icon('cal')}</span>
@@ -6242,10 +6242,10 @@
     const taskMade = !!(e.priorityTaskId && (store.tasks || []).some(t => t && t.id === e.priorityTaskId));
     const field = (id, label, val, ph) => `<label class="weekly-field"><span>${label}</span>
       <textarea id="${id}" dir="auto" rows="2" maxlength="240" placeholder="${ph}">${esc(val || '')}</textarea></label>`;
-    return `<section class="weekly-card${sunday ? ' is-sunday' : ''}" aria-label="Weekly review">
+    return `<section class="weekly-card${friday ? ' is-friday' : ''}" aria-label="Weekly review">
       <div class="weekly-head">
-        <div><b>Weekly review</b><small>${sunday ? 'Sunday · close the week in three lines' : 'Week of ' + shortDate(wk)}</small></div>
-        ${sunday ? '<img class="weekly-duck" src="assets/duck/duck-tired-alpha.webp" alt="" aria-hidden="true">' : ''}
+        <div><b>Weekly review</b><small>${friday ? 'Friday night · close the week in three lines' : 'Week of ' + shortDate(wk)}</small></div>
+        ${friday ? '<img class="weekly-duck" src="assets/duck/duck-tired-alpha.webp" alt="" aria-hidden="true">' : ''}
       </div>
       ${field('weeklyWorked', 'What worked?', e.worked, 'One thing that actually helped')}
       ${field('weeklyChange', 'What will you change?', e.change, 'One small change, not five')}

@@ -4962,23 +4962,23 @@ html[data-theme="dark"] .distract-btn{background:var(--surface);border-color:var
 /* ── weekly review ── */
 .weekly-row{display:flex;align-items:center;gap:11px;width:100%;margin:12px 0 4px;padding:13px 14px;border:1px solid var(--line);border-radius:18px;background:var(--surface);font-family:inherit;text-align:left;cursor:pointer}
 .weekly-card{margin:12px 0 4px;padding:16px;border:1px solid var(--line);border-radius:20px;background:var(--surface)}
-.weekly-card.is-sunday{background:#13241e;border-color:#13241e;color:#eef3f0;box-shadow:0 24px 45px -24px rgba(19,36,30,.55)}
+.weekly-card.is-friday{background:#13241e;border-color:#13241e;color:#eef3f0;box-shadow:0 24px 45px -24px rgba(19,36,30,.55)}
 .weekly-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:13px}
 .weekly-head b{display:block;font:800 16px/1.2 Sora,sans-serif;letter-spacing:-.01em}
 .weekly-head small{display:block;margin-top:3px;font:500 12px Sora,sans-serif;color:var(--muted)}
-.weekly-card.is-sunday .weekly-head small{color:#b9cec4}
+.weekly-card.is-friday .weekly-head small{color:#b9cec4}
 .weekly-duck{width:56px;height:auto;flex:none}
 .weekly-field{display:block;margin-bottom:11px}
 .weekly-field span{display:block;margin-bottom:6px;font:700 12px Sora,sans-serif;color:var(--ink-2)}
-.weekly-card.is-sunday .weekly-field span{color:#cfe3d9}
+.weekly-card.is-friday .weekly-field span{color:#cfe3d9}
 .weekly-field textarea{width:100%;box-sizing:border-box;padding:11px 12px;border:1px solid var(--line);border-radius:13px;background:var(--soft);color:var(--ink);font:500 16px/1.45 Sora,sans-serif;resize:vertical;outline:0}
 .weekly-field textarea:focus{border-color:var(--brand)}
-.weekly-card.is-sunday .weekly-field textarea{background:rgba(255,255,255,.07);border-color:rgba(255,255,255,.16);color:#eef3f0}
+.weekly-card.is-friday .weekly-field textarea{background:rgba(255,255,255,.07);border-color:rgba(255,255,255,.16);color:#eef3f0}
 .weekly-acts{display:flex;gap:9px;margin-top:4px}
 .weekly-save{flex:1;height:47px;border:0;border-radius:14px;background:var(--brand);color:#fff;font:800 13.5px Sora,sans-serif;cursor:pointer}
-.weekly-card.is-sunday .weekly-save{background:#63e6be;color:#13241e}
+.weekly-card.is-friday .weekly-save{background:#63e6be;color:#13241e}
 .weekly-task{flex:1;height:47px;border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--ink-2);font:700 12.5px Sora,sans-serif;cursor:pointer}
-.weekly-card.is-sunday .weekly-task{background:transparent;border-color:rgba(255,255,255,.25);color:#eef3f0}
+.weekly-card.is-friday .weekly-task{background:transparent;border-color:rgba(255,255,255,.25);color:#eef3f0}
 .weekly-task:disabled{opacity:.45;cursor:default}
 
 /* ── undo toast ── */
