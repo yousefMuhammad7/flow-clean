@@ -2219,9 +2219,13 @@
     try { seen = localStorage.getItem(GOALNOTE_STORE) || ''; } catch (e) {}
     if (seen === stamp) return;
     const mins = Number(store.goalMins) || 0;
-    const title = 'Goal reached';
-    const by = String(store.goalBy || '');
-    const body = mins ? ('Reached ' + mins + ' min' + (by ? ' on the ' + by : '')) : 'Day goal done';
+    const title = '🏆 هدف النهاردة خلص';
+    const body = mins ? ('وصلت ' + mins + ' دقيقة النهاردة، الباقي زيادة') : 'حققت هدف النهاردة، شغل نضيف';
+    if (typeof snBook === 'function' && capPlugin('LocalNotifications')) {
+      snBook(7410, 'goal', Date.now() + 2000, body, '#/tasks');
+      try { localStorage.setItem(GOALNOTE_STORE, stamp); } catch (e) {}
+      return;
+    }
     const b = nativeBridge();
     if (b && typeof b.notify === 'function') {
       try { b.notify(title, body); }
@@ -2402,7 +2406,13 @@
       const fc = document.getElementById('focusClock');
       if (fc) put(fc, localClk);
       const fb = document.getElementById('focusBar');
-      if (fb && running.total) fb.style.width = (100 * (running.total - localMs) / running.total).toFixed(1) + '%';
+      if (fb && running.total) {
+        fb.style.width = (100 * (running.total - localMs) / running.total).toFixed(1) + '%';
+        const bar = fb.parentElement;
+        if (bar) bar.setAttribute('aria-valuenow', String(Math.round(100 * (running.total - localMs) / running.total)));
+        put(document.getElementById('focusElapsed'), clock(Math.max(0, running.total - localMs)) + ' in');
+        put(document.getElementById('focusTotal'), Math.round(running.total / 60000) + ' min block');
+      }
       /* the hero ring is the day against the goal, so it takes the live day
          figure, not the block's own countdown */
       if (S.date === TODAY && S.tab === 'tasks') {
@@ -3011,6 +3021,130 @@
       .then(() => ln.schedule({ notifications: items })).catch(() => {});
   }
 
+
+  /* ── state notifications ───────────────────────────────────
+     One fixed id per situation, always cancelled before it is rebooked, so a
+     state can never stack copies of itself. Session ones follow the running
+     clock (pause cancels halfway/last-5 and books the paused-too-long word,
+     resume rebooks them from the new endsAt, stop cancels the lot). Daily
+     ones ride the user's own study slots and evening plan time, offset a few
+     minutes so they never land on top of the repeating reminders, and are
+     rebooked on boot, on return to the app, after a session and when the
+     reminder times change — so a state that has passed cancels itself.
+     Wording rotates by day so the same situation never reads the same twice
+     running. UI stays English; these lines are Egyptian Arabic. */
+  const SN = { start: 7401, half: 7402, last5: 7403, paused: 7404, breakEnd: 7405,
+    goal: 7410, taskDue: 7420, course: 7421, overdue: 7422, streak: 7423, weekly: 7424 };
+  const SN_COPY = {
+    start: [['🎯 يلا بينا', 'الجلسة بدأت، سيب الموبايل واقعد'], ['🎯 بدأنا', 'أول خمس دقايق وبعدها الدنيا بتمشي'], ['🎯 وقت القعدة', 'ركّز في حاجة واحدة بس']],
+    half: [['⏳ نص الطريق', 'عدّيت النص، كمّل زي ما انت'], ['⏳ ماشي صح', 'النص الأول خلص، الباقي أسهل'], ['⏳ قربت', 'خد نفس وارجع بنفس التركيز']],
+    last5: [['🔔 فاضل خمس دقايق', 'آخر خمس دقايق وتخلص الجلسة'], ['🔔 قربت تخلص', 'خمس دقايق وتبقى خلصت'], ['🔔 آخر شوية', 'ركّز في آخر خمس دقايق']],
+    paused: [['⏸ لسه واقف؟', 'الجلسة واقفة من عشر دقايق، نكمّل ولا ننهي؟'], ['⏸ البطه مستنياك', 'عدّى عشر دقايق على الإيقاف، ارجع كمّل'], ['⏸ نرجع؟', 'الإيقاف طول شوية، دوس استكمال وكمّل']],
+    breakEnd: [['☕ البريك خلص', 'يلا نرجع، جلسة جديدة مستنياك'], ['☕ رجعنا', 'البريك انتهى، ابدأ على طول'], ['☕ كفاية راحة', 'وقت الشغل رجع، يلا بينا']],
+    goal: [['🏆 هدف النهاردة خلص', 'وصلت لهدفك، الباقي زيادة'], ['🏆 اليوم تم', 'حققت هدف النهاردة، شغل نضيف'], ['🏆 كفاية كده', 'الهدف اتحقق، تقدر ترتاح']],
+    taskDue: [['📌 مهام النهاردة', ''], ['📌 صباح الشغل', ''], ['📌 عندك شغل النهاردة', '']],
+    course: [['🎬 فيديو مستنيك', ''], ['🎬 كمّل الكورس', ''], ['🎬 الفيديو الجاي', '']],
+    overdue: [['⏰ مهام متأخرة', ''], ['⏰ لسه في حاجات واقفة', ''], ['⏰ نخلّص القديم؟', '']],
+    streak: [['🔥 السلسلة في خطر', 'لسه مفيش دقايق النهاردة، دقايق قليلة تحفظ السلسلة'], ['🔥 لسه فيه وقت', 'اقعد شوية النهاردة عشان السلسلة تفضل واقفة'], ['🔥 متضيّعش السلسلة', 'جلسة صغيرة النهاردة تكفي']],
+    weekly: [['📊 ملخص الأسبوع', ''], ['📊 أسبوعك في سطر', ''], ['📊 حصاد الأسبوع', '']]
+  };
+  function snPick(kind) {
+    const pool = SN_COPY[kind] || SN_COPY.start;
+    const day = Math.floor(Date.now() / 86400000);
+    return pool[Math.abs(day + (SN[kind] || 0)) % pool.length];
+  }
+  function snBook(id, kind, at, body, open) {
+    const ln = capPlugin('LocalNotifications');
+    if (!ln) return;
+    ln.cancel({ notifications: [{ id }] }).catch(() => {});
+    if (!at || at <= Date.now() + 5000) return;
+    const c = snPick(kind);
+    ln.schedule({ notifications: [{ id, title: c[0], body: body || c[1],
+      schedule: { at: new Date(at), allowWhileIdle: true },
+      sound: 'default', extra: { open: open || '#/tasks' } }] }).catch(() => {});
+  }
+  function snCancel(ids) {
+    const ln = capPlugin('LocalNotifications');
+    if (ln) ln.cancel({ notifications: ids.map(id => ({ id })) }).catch(() => {});
+  }
+  function sessionStateNotifs(started) {
+    if (!running) { snCancel([SN.start, SN.half, SN.last5, SN.paused]); return; }
+    const t = running.taskId ? store.tasks.find(x => x.id === running.taskId) : null;
+    const name = t ? tTitle(t) : '';
+    if (started) snBook(SN.start, 'start', Date.now() + 2000,
+      name ? name + ' · ' + Math.round(running.total / 60000) + ' دقيقة' : '', '#/focus');
+    if (running.paused) {
+      snCancel([SN.half, SN.last5]);
+      const since = Number(running.pausedAt) || Date.now();
+      snBook(SN.paused, 'paused', since + 10 * 60000, name, '#/focus');
+      return;
+    }
+    snCancel([SN.paused]);
+    const total = running.total || 0;
+    if (total >= 15 * 60000) {
+      snBook(SN.half, 'half', running.endsAt - total / 2, name, '#/focus');
+      snBook(SN.last5, 'last5', running.endsAt - 5 * 60000, name, '#/focus');
+    } else { snCancel([SN.half, SN.last5]); }
+  }
+  function breakStateNotif() {
+    if (!breakRun) { snCancel([SN.breakEnd]); return; }
+    snBook(SN.breakEnd, 'breakEnd', breakRun.endsAt, '', '#/focus');
+  }
+  function slotToday(hhmm, plusMin) {
+    const hm = slotMinutes(hhmm);
+    const d = new Date();
+    d.setHours(hm[0], hm[1] + (plusMin || 0), 0, 0);
+    return d.getTime() > Date.now() + 60000 ? d.getTime() : 0;
+  }
+  function dailyStateNotifs() {
+    try {
+      const slots = studySlots().slice().sort();
+      const plan = planSlot();
+      const openToday = (store.tasks || []).filter(t => t && t.date === TODAY && !t.done && !t.skipped);
+      const overdue = (store.tasks || []).filter(t => t && t.date && t.date < TODAY && !t.done && !t.skipped);
+      /* morning: today's tasks, a few minutes after the first study slot */
+      const atTask = openToday.length ? slotToday(slots[0], 3) : 0;
+      if (atTask) snBook(SN.taskDue, 'taskDue', atTask,
+        openToday.length + (openToday.length === 1 ? ' مهمة النهاردة: ' : ' مهام النهاردة، أولها: ') + tTitle(openToday[0]), '#/tasks');
+      else snCancel([SN.taskDue]);
+      /* unfinished course video at the second slot, unless the goal is done */
+      let courseBody = '';
+      const cs = courses().filter(c => { const pc = coursePct(c); return pc > 0 && pc < 100; });
+      for (let i = 0; i < cs.length && !courseBody; i++) {
+        const next = courseItems(cs[i]).find(x => !x.done);
+        if (next) courseBody = String(cs[i].title || '') + ' · ' + String(next.title || '');
+      }
+      const atCourse = courseBody && minutesOn(TODAY) < goal() ? slotToday(slots[1] || slots[0], 3) : 0;
+      if (atCourse) snBook(SN.course, 'course', atCourse, courseBody.slice(0, 140), '#/courses');
+      else snCancel([SN.course]);
+      /* overdue at the last study slot */
+      const atOver = overdue.length ? slotToday(slots[2] || slots[slots.length - 1], 3) : 0;
+      if (atOver) snBook(SN.overdue, 'overdue', atOver,
+        overdue.length + (overdue.length === 1 ? ' مهمة متأخرة: ' : ' مهام متأخرة، أقدمها: ') + tTitle(overdue[0]), '#/tasks');
+      else snCancel([SN.overdue]);
+      /* streak at risk in the evening, only while today is still empty */
+      const atStreak = streak() > 0 && minutesOn(TODAY) <= 0 ? slotToday(plan, 3) : 0;
+      if (atStreak) snBook(SN.streak, 'streak', atStreak,
+        'سلسلة ' + streak() + ' يوم، ولسه مفيش دقايق النهاردة', '#/focus');
+      else snCancel([SN.streak]);
+      /* weekly summary on Sunday at the plan time; rebooked on every boot so
+         the numbers are as fresh as this device knows */
+      const sun = new Date();
+      sun.setDate(sun.getDate() + ((7 - sun.getDay()) % 7));
+      const pm = slotMinutes(plan);
+      sun.setHours(pm[0], pm[1] + 10, 0, 0);
+      if (sun.getTime() <= Date.now() + 60000) sun.setDate(sun.getDate() + 7);
+      let wkMin = 0, wkDone = 0;
+      for (let i = 0; i < 7; i++) {
+        const ds = iso(addDays(new Date(), -i));
+        wkMin += minutesOn(ds);
+        wkDone += (store.tasks || []).filter(t => t && t.done && dayOf(t.doneDate || t.date) === ds).length;
+      }
+      snBook(SN.weekly, 'weekly', sun.getTime(),
+        'الأسبوع ده: ' + wkMin + ' دقيقة فوكس، ' + wkDone + ' مهمة خلصت، سلسلة ' + streak() + ' يوم', '#/profile');
+    } catch (e) {}
+  }
+
   function cancelFocusEnd() {
     const fl = capPlugin('FocusLive');
     if (fl && fl.cancelEnd) fl.cancelEnd().catch(() => {});
@@ -3430,7 +3564,9 @@
     openCourse: null,
     courseLoad: null,
     courseErr: null,
-    courseId: null
+    courseId: null,
+    searchOpen: false,
+    searchQ: ''
   };
   let prefs = loadPrefs();
   let running = null;
@@ -3802,8 +3938,9 @@
   }
 
   function emptyBlock(title, sub, actionLabel, addKind) {
-    return `<div class="empty">
-      <span class="empty-ico">${icon(addKind ? iconFor(addKind) : iconFor(S.tab === 'tasks' ? 'task' : S.tab))}</span>
+    const ducky = ['task','course','draft'].includes(addKind) || ['tasks','courses','drafts'].includes(S.tab);
+    return `<div class="empty${ducky ? ' empty-duck' : ''}">
+      ${ducky ? '<img class="empty-duck-img" src="assets/duck/duck-tired-alpha.webp" alt="" aria-hidden="true">' : `<span class="empty-ico">${icon(addKind ? iconFor(addKind) : iconFor(S.tab === 'tasks' ? 'task' : S.tab))}</span>`}
       <p class="empty-title">${esc(title)}</p>
       <p class="empty-sub">${esc(sub)}</p>
       ${addKind ? `<button class="btn-soft" data-add="${addKind}">${esc(actionLabel)}</button>` : ''}
@@ -3924,8 +4061,11 @@
     const top = isToday
       ? `<p class="day-top"><span class="dt-greet">${esc(greetingNow())}</span> <b class="dt-name">Yousef</b></p>`
       : `<h1>${d.getDate()} ${MONTH_FULL[d.getMonth()]}</h1>`;
+    const pct = isToday ? Math.round(Math.min(1, studiedMin() / Math.max(1, goal())) * 100) : 0;
     return `<header class="page-head day-head">
-      <div class="day-left">${top}</div>
+      <div class="day-left">${top}
+        ${isToday ? `<div class="today-row"><span class="today-ring" style="--p:${pct}" role="img" aria-label="Today ${pct}% of goal"><b>${pct}%</b></span><span class="today-lbl">Today</span><button type="button" class="home-search" data-act="global-search" aria-label="Search tasks, courses and drafts">${icon('search')}<span>Search</span></button></div>` : ''}
+      </div>
       ${quote ? `<p class="day-line" dir="rtl">${esc(quote)}</p>` : ''}
     </header>`;
   }
@@ -3985,6 +4125,41 @@
         ${icon('stop').replace('class="ic"', 'class="ic cta-stop"')}
         <span id="ctaLabel">${ctaRun ? (isPaused ? 'Paused · ' : 'Back to focus · ') + clock(ctaClock) : isToday ? 'Start ' + SESSION_MIN + ' min' : 'Back to today'}</span>
       </button>
+    </section>`;
+  }
+
+  function nextStepMarkup() {
+    if (S.date !== TODAY) return '';
+    const open = tasksOn(TODAY).filter(t => !t.done);
+    const course = sortedCourses().find(c => { const pc = coursePct(c); return pc > 0 && pc < 100; });
+    const title = open.length ? tTitle(open[0]) : course ? course.title : 'Plan the next thing';
+    const sub = open.length ? (open[0].est ? open[0].est + ' min · ' : '') + 'next open task'
+      : course ? coursePct(course) + '% · pick up the course' : 'Add one task and start small';
+    return `<section class="next-step">
+      <span class="ns-kicker">NEXT STEP</span>
+      <b dir="auto">${esc(title)}</b>
+      <span class="ns-sub">${esc(sub)}</span>
+      <button type="button" class="ns-start" data-act="start">${icon('play')}<span>${running || store.live ? 'Back to focus' : 'Start focus'}</span></button>
+    </section>`;
+  }
+
+  function searchMarkup() {
+    if (!S.searchOpen) return '';
+    const q = (S.searchQ || '').trim().toLowerCase();
+    const hit = txt => q && String(txt || '').toLowerCase().includes(q);
+    const rows = [];
+    if (q) {
+      (store.tasks || []).filter(t => hit(tTitle(t)) || hit(t.tag)).slice(0, 8)
+        .forEach(t => rows.push(`<button type="button" class="search-row" data-search-go="task:${esc(t.id)}"><span class="sr-kind">Task</span><b dir="auto">${esc(tTitle(t))}</b><small>${esc(t.date || '')}${t.done ? ' · done' : ''}</small></button>`));
+      sortedCourses().filter(c => hit(c.title)).slice(0, 6)
+        .forEach(c => rows.push(`<button type="button" class="search-row" data-search-go="course:${esc(c.id)}"><span class="sr-kind">Course</span><b dir="auto">${esc(c.title)}</b><small>${coursePct(c)}%</small></button>`));
+      sortedDrafts().filter(d => hit(d.name) || hit(d.cat)).slice(0, 6)
+        .forEach(d => rows.push(`<button type="button" class="search-row" data-search-go="draft:${esc(d.id)}"><span class="sr-kind">Draft</span><b dir="auto">${esc(en(d.name) || 'Untitled')}</b><small>${esc(d.cat || '')}</small></button>`));
+    }
+    return `<section class="global-search" role="search">
+      <div class="gs-bar">${icon('search')}<input id="globalSearch" type="search" dir="auto" autocomplete="off" placeholder="Search tasks, courses, drafts…" value="${esc(S.searchQ || '')}">
+      <button type="button" class="gs-x" data-act="search-close" aria-label="Close search">${icon('x')}</button></div>
+      ${q ? (rows.length ? `<div class="gs-list">${rows.join('')}</div>` : '<p class="gs-none">Nothing matches. Try another word.</p>') : '<p class="gs-none">Type to search everything.</p>'}
     </section>`;
   }
 
@@ -4605,7 +4780,7 @@
 
   function tasksView() {
     if (isDesk()) return deskView();
-    return tasksHead(S.date) + heroMarkup(S.date) + weekMarkup() + tasksMarkup(S.date);
+    return tasksHead(S.date) + searchMarkup() + heroMarkup(S.date) + nextStepMarkup() + weekMarkup() + tasksMarkup(S.date);
   }
 
   /* ── desktop: the timer page, ported from the old Where I'm At file ── */
@@ -6189,7 +6364,7 @@
     const pct = Math.max(0, Math.min(100, (total - left) / total * 100));
     const long = breakRun.kind === 'long';
     return `
-    <div class="focus-shell break-shell">
+    <div class="focus-shell break-shell is-break">
       <header class="focus-top">
         <button class="fclose" data-fact="break-skip" aria-label="Skip break">${icon('x')}</button>
         <span class="focus-mode"><i></i>${long ? 'LONG BREAK' : 'SHORT BREAK'}</span>
@@ -6232,10 +6407,12 @@
     renderFocus();
     clearInterval(ticker);
     ticker = setInterval(updateTimer, 250);
+    breakStateNotif();
   }
 
   function endBreak(finished) {
     breakRun = null;
+    breakStateNotif();
     clearInterval(ticker);
     ticker = 0;
     if (finished) playAlarm();
@@ -6252,7 +6429,7 @@
     const left = liveLeft();
     const pct = livePct();
     return `
-    <div class="focus-shell live-focus">
+    <div class="focus-shell live-focus is-live">
       <header class="focus-top">
         <button class="fclose" data-fact="close" aria-label="Close focus">${icon('x')}</button>
         <span class="focus-mode"><i></i>FOCUS MODE</span>
@@ -6327,7 +6504,7 @@
          <button class="focus-secondary" data-fact="plus5">+5 min</button>`;
 
     return `
-    <div class="focus-shell">
+    <div class="focus-shell${done ? ' is-done' : paused ? ' is-paused' : ' is-running'}">
       <header class="focus-top">
         <button class="fclose" data-fact="close" aria-label="Close focus">${icon('x')}</button>
         <span class="focus-mode"><i></i>FOCUS MODE</span>
@@ -6348,7 +6525,8 @@
         <b class="focus-clock" id="focusClock">${done ? mins + '<small>m</small>' : clock(left)}</b>
         <span class="focus-cap" id="focusCap">${done ? 'logged today' : paused ? 'paused' : 'left in this block'}</span>
       </div>
-      <div class="focus-progress"><i id="focusBar" style="width:${pct}%"></i></div>
+      <div class="focus-progress" role="progressbar" aria-label="Session progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(pct)}"><i id="focusBar" style="width:${pct}%"></i></div>
+      <div class="focus-progress-meta"><span id="focusElapsed">${clock(Math.max(0, total - left))} in</span><span id="focusTotal">${Math.round(total / 60000)} min block</span></div>
 
       <div class="focus-task">
         <span class="focus-kicker">${kicker}</span>
@@ -6398,6 +6576,7 @@
 
   function closeFocus() {
     breakRun = null;
+    if (typeof breakStateNotif === 'function') breakStateNotif();
     S.focusOpen = false;
     S.focusDone = false;
     S.focusInfo = null;
@@ -6434,6 +6613,8 @@
     if (cap) cap.textContent = paused ? 'paused' : 'left in this block';
     const live = $('.focus-live');
     if (live) { live.textContent = paused ? 'paused' : 'live'; live.className = 'focus-live ' + (paused ? 'paused' : 'live'); }
+    const shell = $('.focus-shell');
+    if (shell) { shell.classList.toggle('is-paused', paused); shell.classList.toggle('is-running', !paused); }
     const clockEl = $('#focusClock');
     if (clockEl) clockEl.textContent = clock(remainingMs());
   }
@@ -6450,8 +6631,10 @@
       nativeSession('studyStart', sessionPayload(running.taskId ? store.tasks.find(x => x.id === running.taskId) : null));
       livePauseState(false);
       scheduleFocusEnd();
+      sessionStateNotifs(false);
     } else {
       running.pauseLeft = Math.max(0, running.endsAt - Date.now());
+      running.pausedAt = Date.now();
       commitSegment(false);
       running.paused = true;
       syncFocusPause();
@@ -6459,6 +6642,7 @@
       nativeSession('studyPause');
       livePauseState(true);
       scheduleFocusEnd();
+      sessionStateNotifs(false);
     }
   }
 
@@ -6471,6 +6655,7 @@
     if (l && running.liveId && l.id === running.liveId) { l.totalMs = (Number(l.totalMs) || 0) + 5 * 60000; liveWrite(); }
     updateTimer();
     scheduleFocusEnd();
+    sessionStateNotifs(false);
     toast('5 more minutes');
   }
 
@@ -8133,11 +8318,14 @@
     liveFocusNotif(true);
     scheduleFocusEnd();
     scheduleReminders();
+    sessionStateNotifs(true);
+    dailyStateNotifs();
   }
 
   function collectSession() {
     if (!running) return { mins: 0, taskId: null, elapsed: 0, total: 0 };
     cancelFocusEnd();
+    snCancel([SN.start, SN.half, SN.last5, SN.paused]);
     clearLiveNotif();
     nativeSession('studyStop');
     const total = running.total;
@@ -8151,6 +8339,7 @@
     const lv = store.live;
     if (lv) { store.live = null; liveWrite(); }
     goalCheck();
+    dailyStateNotifs();
     return { mins, taskId, elapsed, total };
   }
 
@@ -9236,6 +9425,16 @@
     const cat = e.target.closest('[data-cat]');
     if (cat) { S.draftCat = cat.dataset.cat; render(); return; }
 
+    const sGo = e.target.closest('[data-search-go]');
+    if (sGo) {
+      const [kind, id] = sGo.dataset.searchGo.split(/:(.+)/).filter(Boolean);
+      S.searchOpen = false; S.searchQ = '';
+      if (kind === 'task') { const t = (store.tasks || []).find(x => x.id === id); if (t && t.date) S.date = t.date; S.tab = 'tasks'; render(); openTask(id); }
+      else if (kind === 'course') { S.courseId = id; S.tab = 'course'; render(); pageTop(true); }
+      else if (kind === 'draft') { S.tab = 'drafts'; render(); openViewer('draft', id); }
+      return;
+    }
+
     const appRow = e.target.closest('[data-app]');
     if (appRow) { openSheet('appView', { id: appRow.dataset.app }); return; }
 
@@ -9296,6 +9495,8 @@
         render();
         return;
       }
+      if (act === 'global-search') { S.searchOpen = true; render(); const i = $('#globalSearch'); if (i) i.focus(); return; }
+      if (act === 'search-close') { S.searchOpen = false; S.searchQ = ''; render(); return; }
       if (act === 'start') {
         if (S.date !== TODAY) { S.date = TODAY; S.tab = 'tasks'; render(); return; }
         if (running || store.live) openFocus(); else startTimer(null);
@@ -9342,14 +9543,14 @@
       const arr = studySlots();
       arr[Number(stEl.dataset.study)] = stEl.value;
       cfg.studyAt = arr;
-      save(); toast('Saved');
+      save(); scheduleReminders(); dailyStateNotifs(); toast('Saved');
       return;
     }
     const tm = e.target.closest('[data-time]');
     if (tm) {
       store.settings = store.settings || {};
       store.settings[tm.dataset.time] = tm.value;
-      save(); pingPush(); toast('Saved');
+      save(); pingPush(); scheduleReminders(); dailyStateNotifs(); toast('Saved');
       return;
     }
     if (e.target.id === 'restoreFile' && e.target.files && e.target.files[0]) {
@@ -9678,6 +9879,16 @@
     if (ci && e.key === 'Enter') { e.preventDefault(); addCourseItem(ci.dataset.courseInput); }
   });
 
+  $('#view').addEventListener('input', e => {
+    if (e.target.id === 'globalSearch') {
+      S.searchQ = e.target.value;
+      const pos = e.target.selectionStart;
+      render();
+      const i = $('#globalSearch');
+      if (i) { i.focus(); try { i.setSelectionRange(pos, pos); } catch (err) {} }
+    }
+  });
+
   $('#sheet').addEventListener('input', e => {
     if (S.sheet && S.sheet.kind === 'task') {
       if (e.target.id === 'taskTitle') { S.sheet.title = e.target.value; return; }
@@ -9929,6 +10140,7 @@
     if (document.hidden) return;
     reconcileMorning();
     checkEvening();
+    dailyStateNotifs();
     flowNativeSchedule();
     refreshFeed();
     if (syncLinked()) { syncNow(); syncWatch(); }
@@ -10394,6 +10606,10 @@
   autoBackup();
   wireShareIn();
   if (running && !running.paused) scheduleFocusEnd();
+  scheduleReminders();
+  dailyStateNotifs();
+  if (running) sessionStateNotifs(false);
+  if (breakRun) breakStateNotif();
 
   try { render(); } catch (e) { errLogAdd('render', (e && e.message) || e, '', 0, 0); paintSafeShell((e && e.message) || e); }
 })();

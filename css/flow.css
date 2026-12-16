@@ -4607,3 +4607,120 @@ body[data-tab="settings"] .set-lbl small{display:block;font-size:11.5px;color:va
 body[data-tab="settings"] .set-val{color:var(--muted);font-size:13px;text-align:right}
 body[data-tab="settings"] .data-row{min-height:52px}
 body[data-tab="settings"] .data-row .ic{color:#b9cdc3}
+
+/* Small polish pass: keyboard, touch targets, overflow */
+input, textarea, select { font-size: 16px; }
+.sheet { padding-bottom: calc(22px + env(safe-area-inset-bottom) + var(--kb, 0px)); }
+.sheet.dialog { overflow-y: auto; }
+button, [data-act], .chip, .tab { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+.sheet-x, .icon-btn, .row-act { min-width: 44px; min-height: 44px; }
+img { max-width: 100%; }
+.task-title, .course-title, .set-lbl { overflow-wrap: anywhere; }
+:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+
+/* ── Focus screen redesign: same duck, calmer hierarchy ──────
+   Duck card capped at ~32dvh, timer is the hero, progress reads
+   elapsed/total, paused state is unmistakable, controls pinned
+   to the bottom with Resume > +5 > End. */
+.focus-shell { justify-content: flex-start; padding-bottom: calc(18px + env(safe-area-inset-bottom)); }
+.focus-top { gap: 8px; }
+.focus-shell .fclose, .focus-shell .fshare { width: 40px; height: 40px; flex: none; }
+.focus-live {
+  display: inline-flex; align-items: center; gap: 6px;
+  min-width: 0; padding: 6px 10px; border-radius: 999px;
+  background: var(--brand-tint); color: var(--brand-deep);
+}
+.focus-live::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.focus-live.paused { background: #fdf0dd; color: #9a6414; }
+.focus-live.done { background: var(--brand-tint); color: var(--brand-deep); }
+.focus-stage {
+  flex: none;
+  height: min(32dvh, 272px);
+  max-height: min(32dvh, 272px);
+  margin-top: 16px;
+  border-radius: 24px;
+  box-shadow: 0 18px 38px -30px rgba(41, 84, 116, .55);
+}
+.focus-duck { padding: 8px 10px 0; }
+.duck-media { min-height: 0; }
+.focus-video, .focus-poster { max-height: 100%; object-fit: contain; }
+.duck-tap { top: 12px; right: 12px; padding: 4px 8px; font-size: 10px; opacity: .9; }
+.focus-whisper { margin: 0 0 8px; font-size: 18px; }
+.focus-time { margin-top: 20px; }
+.focus-clock { font-size: 64px; font-weight: 800; letter-spacing: -.045em; }
+.focus-cap {
+  margin-top: 8px; padding: 5px 12px; border-radius: 999px;
+  background: rgba(255,255,255,.65); color: var(--muted);
+}
+.focus-shell.is-paused .focus-cap { background: #fdf0dd; color: #9a6414; }
+.focus-shell.is-paused .focus-stage { filter: saturate(.82); }
+.focus-shell.is-paused .duck-media { animation: none; }
+.focus-progress { height: 8px; margin-top: 16px; }
+.focus-shell.is-paused .focus-progress i { background: linear-gradient(90deg, #e2a760, #f0c98a); }
+.focus-progress-meta {
+  display: flex; justify-content: space-between; margin-top: 7px;
+  font-size: 11px; font-weight: 600; color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.focus-task { margin-top: 18px; }
+.focus-task h2.hand { font-size: 29px; }
+.fsubs { margin-top: 14px; text-align: left; }
+.focus-controls { margin-top: auto; padding-top: 22px; gap: 10px; }
+.focus-primary { height: 56px; border-radius: 18px; font-size: 14px; }
+.focus-shell.is-paused .focus-primary { background: var(--brand); color: #fff; box-shadow: 0 12px 24px -14px rgba(15,159,122,.75); }
+.focus-secondary { height: 56px; min-width: 92px; border-radius: 18px; font-size: 13px; }
+.focus-end {
+  height: 46px; margin-top: 10px;
+  border: 1px solid var(--line); border-radius: 16px;
+  background: rgba(255,255,255,.55); color: var(--muted); font-size: 12.5px;
+}
+.focus-foot { margin-top: 14px; font-size: 18px; }
+.focus-share { margin-top: 12px; }
+@media (max-height: 720px) {
+  .focus-stage { height: min(26dvh, 220px); max-height: min(26dvh, 220px); margin-top: 12px; }
+  .focus-time { margin-top: 14px; }
+  .focus-clock { font-size: 52px; }
+  .focus-task { margin-top: 12px; }
+  .focus-task h2.hand { font-size: 25px; }
+  .focus-controls { padding-top: 14px; }
+  .focus-foot { display: none; }
+}
+html[data-theme="dark"] .focus-live { background: var(--brand-tint); color: var(--brand-deep); }
+html[data-theme="dark"] .focus-live.paused { background: #3a2c14; color: #f0c98a; }
+html[data-theme="dark"] .focus-cap { background: rgba(255,255,255,.08); color: #b6cfc5; }
+html[data-theme="dark"] .focus-shell.is-paused .focus-cap { background: #3a2c14; color: #f0c98a; }
+html[data-theme="dark"] .focus-progress-meta { color: #b6cfc5; }
+html[data-theme="dark"] .focus-end { background: var(--surface); border-color: var(--line-2); color: #b6cfc5; }
+html[data-theme="dark"] .focus-shell.is-paused .focus-primary { background: var(--brand); color: #fff; }
+
+/* ── home improvements: today ring, next step, search, duck empty, pill tabbar ── */
+.today-row{display:flex;align-items:center;gap:9px;margin-top:10px}
+.today-ring{--p:0;width:46px;height:46px;border-radius:50%;display:grid;place-items:center;flex:none;background:conic-gradient(var(--brand) calc(var(--p)*1%),var(--brand-tint) 0)}
+.today-ring b{width:36px;height:36px;border-radius:50%;background:var(--surface,#fff);display:grid;place-items:center;font-size:11px;color:var(--brand-deep)}
+.today-lbl{font-weight:800;font-size:17px;letter-spacing:-.02em}
+.home-search{margin-left:auto;display:flex;align-items:center;gap:6px;min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:999px;background:var(--surface,#fff);color:var(--muted);font:600 13px Sora,sans-serif;cursor:pointer}
+.home-search .ic{width:17px;height:17px}
+.next-step{background:#13241e;color:#eef3f0;border-radius:22px;padding:18px;margin:14px 0;display:flex;flex-direction:column;gap:5px;box-shadow:0 24px 45px -24px rgba(19,36,30,.55)}
+.ns-kicker{font-size:10px;font-weight:800;letter-spacing:.16em;color:#63e6be}
+.next-step b{font-size:20px;letter-spacing:-.02em;line-height:1.25}
+.ns-sub{color:#b9cec4;font-size:12.5px}
+.ns-start{margin-top:12px;min-height:50px;border:0;border-radius:15px;background:#63e6be;color:#13241e;font:800 14px Sora,sans-serif;display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer}
+.ns-start .ic{width:16px;height:16px}
+.global-search{background:var(--surface,#fff);border:1px solid var(--line);border-radius:20px;padding:12px;margin:12px 0}
+.gs-bar{display:flex;align-items:center;gap:8px;background:#eef3f0;border-radius:14px;padding:0 8px 0 13px;min-height:50px}
+.gs-bar .ic{width:18px;height:18px;color:var(--muted);flex:none}
+.gs-bar input{flex:1;min-width:0;border:0;background:none;outline:0;font:500 16px Sora,sans-serif;color:var(--ink)}
+.gs-x{width:44px;height:44px;border:0;background:none;color:var(--muted);cursor:pointer;display:grid;place-items:center}
+.gs-list{display:flex;flex-direction:column;margin-top:8px}
+.search-row{display:flex;align-items:center;gap:10px;min-height:52px;padding:8px 6px;border:0;border-top:1px solid var(--line);background:none;text-align:left;cursor:pointer;color:var(--ink);font-family:Sora,sans-serif}
+.search-row b{flex:1;min-width:0;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.search-row small{color:var(--muted);font-size:11.5px}
+.sr-kind{font-size:10px;font-weight:800;letter-spacing:.08em;color:var(--brand-deep);background:var(--brand-tint);border-radius:999px;padding:4px 8px;flex:none}
+.gs-none{color:var(--muted);font-size:13px;margin:12px 4px 4px}
+.empty-duck-img{width:118px;max-width:44vw;height:auto;display:block;margin:0 auto 8px}
+.tabbar{border-radius:999px !important;padding:7px}
+.tab{border-radius:999px}
+.tab.on{background:#13241e;color:#63e6be}
+html[data-theme="dark"] .today-ring b,html[data-theme="dark"] .home-search,html[data-theme="dark"] .global-search{background:#13241e}
+html[data-theme="dark"] .gs-bar{background:#0d1a15}
+html[data-theme="dark"] .tab.on{background:#63e6be;color:#13241e}
