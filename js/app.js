@@ -5864,6 +5864,7 @@
         <button class="data-row" data-act="sync-make"><span class="rt"><b>Add another device</b><small>Shows a link to paste on the other device</small></span>${icon('chev')}</button>
         <button class="data-row" data-act="sync-paste"><span class="rt"><b>Paste a link from another device</b><small>Use the link your other device made</small></span>${icon('chev')}</button>
         <button class="data-row" data-act="export"><span class="rt"><b>Save a copy</b><small>A file you can put back later</small></span>${icon('chev')}</button>
+        <button class="data-row" data-act="test-notif"><span class="rt"><b>Test focus notification</b><small>Checks the native bridge and shows the media notification for 1 minute</small></span></button>
         <button class="data-row" data-act="backup-now"><span class="rt"><b>Back up now</b><small>Writes WhereImAt-backup.json to Documents, same as the daily automatic one</small></span>${icon('chev')}</button>
         <button class="data-row" data-act="restore-auto"><span class="rt"><b>Restore the automatic backup</b><small>Reads WhereImAt-backup.json from Documents</small></span>${icon('chev')}</button>
         <button class="data-row" data-act="restore"><span class="rt"><b>Put a copy back</b><small>Pick a file you saved before</small></span>${icon('chev')}</button>
@@ -8900,6 +8901,16 @@
         return;
       }
       if (a === 'export') { exportStore(); return; }
+      if (a === 'test-notif') {
+        const cap = window.Capacitor;
+        const fl = cap && cap.Plugins && cap.Plugins.FocusLive;
+        if (!cap) { toast('No Capacitor bridge on this page'); return; }
+        if (!fl) { toast('Bridge ok, FocusLive plugin missing: ' + Object.keys(cap.Plugins || {}).join(',')); return; }
+        fl.start({ totalMs: 60000, endsAt: Date.now() + 60000, title: '🎯 فوكس شغال', body: 'اختبار الإشعار · فاضل دقيقة', paused: false })
+          .then(() => toast('Notification sent — check the shade'))
+          .catch(err => toast('FocusLive error: ' + (err && err.message || err)));
+        return;
+      }
       if (a === 'backup-now') { backupNow(true); return; }
       if (a === 'restore-auto') { restoreAutoBackup(); return; }
       if (a === 'restore') { restoreBackup(); return; }
