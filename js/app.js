@@ -2749,13 +2749,17 @@
   }
 
   function dayStatus(dateStr) {
-    const tasks = tasksOn(dateStr);
+    const tasks = tasksOn(dateStr).filter(t => t && !t.skipped && !isDayMarker(t));
     const min = minutesOn(dateStr);
     if (isFrozen(dateStr)) return 'frozen';
-    if (min > 0 || (tasks.length && tasks.every(t => t.done))) return 'done';
-    if (dateStr === TODAY && running) return 'planned';
-    if (dateStr < TODAY && tasks.length) return 'miss';
-    if (tasks.length) return 'planned';
+    if (dateStr > TODAY) return tasks.length ? 'planned' : '';
+    const allDone = tasks.length > 0 && tasks.every(t => t.done);
+    if (dateStr === TODAY) {
+      if (allDone || min > 0) return 'done';
+      return (tasks.length || running) ? 'planned' : '';
+    }
+    if (allDone || min > 0) return 'done';
+    if (tasks.length) return 'miss';
     return '';
   }
 
@@ -3141,7 +3145,7 @@
         wkDone += (store.tasks || []).filter(t => t && t.done && dayOf(t.doneDate || t.date) === ds).length;
       }
       snBook(SN.weekly, 'weekly', sun.getTime(),
-        'الأسبوع ده: ' + wkMin + ' دقيقة فوكس، ' + wkDone + ' مهمة خلصت، سلسلة ' + streak() + ' يوم', '#/profile');
+        'الأسبوع ده: ' + wkMin + ' دقيقة فوكس، ' + wkDone + ' tasks done، سلسلة ' + streak() + ' يوم', '#/profile');
     } catch (e) {}
   }
 
@@ -3199,31 +3203,31 @@
       if (i < 7) { focusNow += mins; doneNow += done; days.push({ ds, mins, done }); if (mins > maxMin) maxMin = mins; }
       else { focusPrev += mins; donePrev += done; }
     }
-    const AR_DOW = ['الأحد', 'الاتنين', 'التلات', 'الأربع', 'الخميس', 'الجمعة', 'السبت'];
+    const AR_DOW = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
     const diff = (now, prev, unit) => {
-      if (!prev && !now) return 'زي الأسبوع اللي فات';
-      if (!prev) return 'بداية جديدة الأسبوع ده';
+      if (!prev && !now) return 'Same as last week';
+      if (!prev) return 'New start this week';
       const pct = Math.round((now - prev) / prev * 100);
-      if (!pct) return 'زي الأسبوع اللي فات';
-      return (pct > 0 ? 'أكتر بـ ' + pct + '% ' : 'أقل بـ ' + Math.abs(pct) + '% ') + unit;
+      if (!pct) return 'Same as last week';
+      return (pct > 0 ? pct + '% more ' : Math.abs(pct) + '% less ') + unit;
     };
     return `
-    <div class="sec"><span class="sec-n">✦</span>أرقام الأسبوع</div>
-    <div class="week-card wk-stats" dir="rtl">
+    <div class="sec"><span class="sec-n">✦</span>Week in numbers</div>
+    <div class="week-card wk-stats" dir="ltr">
       <div class="wk-totals">
-        <div><b>${focusNow}</b><span>دقيقة فوكس آخر ٧ أيام</span><small>${diff(focusNow, focusPrev, 'من الأسبوع اللي فات')}</small></div>
-        <div><b>${doneNow}</b><span>مهمة خلصت</span><small>${diff(doneNow, donePrev, 'من الأسبوع اللي فات')}</small></div>
+        <div><b>${focusNow}</b><span>focus minutes, last 7 days</span><small>${diff(focusNow, focusPrev, 'than last week')}</small></div>
+        <div><b>${doneNow}</b><span>tasks done</span><small>${diff(doneNow, donePrev, 'than last week')}</small></div>
       </div>
       <div class="wk-bars">
         ${days.map(d => `
-        <span class="wk-col${d.ds === TODAY ? ' today' : ''}" title="${d.ds} · ${d.mins} دقيقة · ${d.done} مهمة">
+        <span class="wk-col${d.ds === TODAY ? ' today' : ''}" title="${d.ds} · ${d.mins} min · ${d.done} tasks">
           <b>${d.mins || ''}</b>
           <span class="wk-track"><i style="height:${maxMin ? Math.max(4, Math.round(d.mins / maxMin * 64)) : 4}px"></i></span>
           <small>${AR_DOW[parseISO(d.ds).getDay()]}</small>
           <em>${d.done ? '✓' + d.done : ''}</em>
         </span>`).join('')}
       </div>
-      <p>العمود = دقايق الفوكس في اليوم، و✓ = المهام اللي خلصت. الأسبوع اللي فات: ${focusPrev} دقيقة و${donePrev} مهمة.</p>
+      <p>Bar = focus minutes per day, ✓ = tasks done. Last week: ${focusPrev} min and ${donePrev} tasks.</p>
     </div>`;
   }
 
@@ -4066,7 +4070,7 @@
       <div class="day-left">${top}
         ${isToday ? `<div class="today-row"><span class="today-ring" style="--p:${pct}" role="img" aria-label="Today ${pct}% of goal"><b>${pct}%</b></span><span class="today-lbl">Today</span><button type="button" class="home-search" data-act="global-search" aria-label="Search tasks, courses and drafts">${icon('search')}<span>Search</span></button></div>` : ''}
       </div>
-      ${quote ? `<p class="day-line" dir="rtl">${esc(quote)}</p>` : ''}
+      ${quote ? `<p class="day-line" dir="ltr">${esc(quote)}</p>` : ''}
     </header>`;
   }
 
@@ -4566,7 +4570,7 @@
       </div>`;
   }
 
-  /* The strip is a window of 21 days that stays where it is while he moves
+  /* The strip is a window of 181 days that stays where it is while he moves
      between days: tapping another day moves the dark pill, not the row. The
      window only slides when the selected day reaches its edge, and when it
      does the scroll is compensated so nothing moves on screen. */
@@ -4580,16 +4584,16 @@
   function weekMarkup() {
     const base = parseISO(S.date);
     let start = wkAnchor ? parseISO(wkAnchor) : null;
-    if (!start) start = addDays(base, -10);
+    if (!start) start = addDays(base, -90);
     else {
       const at = dayDiff(start, base);
       /* slide the window a week when he walks to its edge, re-centre only when
          he jumps somewhere far. Either way the row does not move on screen. */
-      if (at < 3 || at > 17) start = (at < -4 || at > 24) ? addDays(base, -10) : addDays(start, at < 3 ? -7 : 7);
+      if (at < 14 || at > 166) start = addDays(base, -90);
     }
     wkAnchor = iso(start);
     const cells = [];
-    for (let i = 0; i < 21; i++) {
+    for (let i = 0; i < 181; i++) {
       const d = addDays(start, i);
       const ds = iso(d);
       const st = dayStatus(ds);
