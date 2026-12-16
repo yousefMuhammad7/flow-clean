@@ -2945,6 +2945,25 @@
       }]
     }).catch(() => {});
   }
+
+  /* daily reminder notifications, native: study slots + evening plan,
+     repeating every day even with the app closed */
+  function scheduleReminders() {
+    const ln = capPlugin('LocalNotifications');
+    if (!ln) return;
+    const items = [];
+    studySlots().forEach((slot, i) => {
+      const hm = slotMinutes(slot);
+      items.push({ id: 7200 + i, title: '📚 وقت المذاكرة', body: 'افتح Where I\'m At وابدأ جلسة فوكس',
+        schedule: { on: { hour: hm[0], minute: hm[1] }, allowWhileIdle: true }, extra: { open: '#/focus' } });
+    });
+    const pm = slotMinutes(planSlot());
+    items.push({ id: 7210, title: '🌙 خطة بكرة', body: 'راجع مهام النهاردة وجهّز بكرة',
+      schedule: { on: { hour: pm[0], minute: pm[1] }, allowWhileIdle: true }, extra: { open: '#/tasks' } });
+    ln.cancel({ notifications: items.map(x => ({ id: x.id })) }).catch(() => {})
+      .then(() => ln.schedule({ notifications: items })).catch(() => {});
+  }
+
   function cancelFocusEnd() {
     const ln = capPlugin('LocalNotifications');
     if (ln) ln.cancel({ notifications: [{ id: FOCUS_END_ID }] }).catch(() => {});
@@ -8069,6 +8088,7 @@
     liveStart();
     liveFocusNotif(true);
     scheduleFocusEnd();
+    scheduleReminders();
   }
 
   function collectSession() {
