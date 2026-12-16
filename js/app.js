@@ -8904,33 +8904,14 @@
       if (a === 'log-session') { openSheet('log'); return; }
       if (a === 'share-week') { shareWeek(); return; }
       if (a === 'push') { askPush(); return; }
-      if (a === 'test-notif') { testNotif(); return; }
-      if (a === 'ask-notif') {
-        const ab = nativeBridge();
-        if (!ab || typeof ab.askNotif !== 'function') { toast('The app cannot ask for this'); return; }
-        let out = null;
-        try { out = ab.askNotif(); } catch (e) { out = null; }
-        if (out === true) { toast('Notifications on'); try { render(); } catch (e) {} return; }
-        /* false means the dialog is up, not that it was refused: the wrapper
-           calls window.WiaNotifResult with the real answer */
-        toast('Allow it in the Android prompt');
-        setTimeout(() => { try { render(); } catch (e) {} }, 2500);
-        return;
-      }
-      if (a === 'notif-settings') {
-        const nb = nativeBridge();
-        if (nb && typeof nb.notifSettings === 'function') { try { nb.notifSettings(); } catch (e) {} }
-        return;
-      }
-      if (a === 'export') { exportStore(); return; }
       if (a === 'test-notif') {
-        const cap = window.Capacitor;
-        const fl = cap && cap.Plugins && cap.Plugins.FocusLive;
-        if (!cap) { toast('No Capacitor bridge on this page'); return; }
-        if (!fl) { toast('Bridge ok, FocusLive plugin missing: ' + Object.keys(cap.Plugins || {}).join(',')); return; }
-        fl.start({ totalMs: 60000, endsAt: Date.now() + 60000, title: '🎯 فوكس شغال', body: 'اختبار الإشعار · فاضل دقيقة', paused: false })
-          .then(() => toast('Notification sent — check the shade'))
-          .catch(err => toast('FocusLive error: ' + (err && err.message || err)));
+        const ln = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.LocalNotifications;
+        if (!ln) { toast('Native bridge not available yet'); return; }
+        ln.requestPermissions().then(() => ln.schedule({ notifications: [{
+          id: 7300, title: '🔔 تذكير تجريبي', body: 'إشعارات التذكير شغالة تمام',
+          schedule: { at: new Date(Date.now() + 3000), allowWhileIdle: true }, extra: { open: '#/tasks' }
+        }]})).then(() => toast('Test reminder in 3 seconds'))
+          .catch(err => toast('Error: ' + (err && err.message || err)));
         return;
       }
       if (a === 'backup-now') { backupNow(true); return; }
