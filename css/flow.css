@@ -4735,3 +4735,5 @@ html[data-theme="dark"] .tab.on{background:#63e6be;color:#13241e}
 .tabbar{animation:none!important;transition:none!important;transform:none!important}
 body.kb-open .tabbar{transform:translateY(130%)!important}
 .view-enter{animation:none!important}
+.sheet.dialog{padding-bottom:14px!important}
+body.kb-open .sheet.dialog{bottom:auto!important;top:max(16px,6dvh)!important;max-height:calc(100dvh - var(--kb,0px) - 32px)!important}
