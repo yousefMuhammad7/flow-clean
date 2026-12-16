@@ -3184,9 +3184,15 @@
      reminder times change — so a state that has passed cancels itself.
      Wording rotates by day so the same situation never reads the same twice
      running. UI stays English; these lines are Egyptian Arabic. */
+  /* one fixed id per category: morning/start, no-study, midday progress,
+     goal close, goal reached, course next video, Daily due/weak, tasks
+     due/overdue, application follow-up, streak risk, evening/tomorrow
+     plan, encouragement, break, paused-long, weekly */
   const SN = { start: 7401, half: 7402, last5: 7403, paused: 7404, breakEnd: 7405,
     goal: 7410, taskDue: 7420, course: 7421, overdue: 7422, streak: 7423, weekly: 7424,
-    preSlot: 7430, away: 7433, progress: 7434, dayEnd: 7435, cheer: 7436 };
+    preSlot: 7430, away: 7433, progress: 7434, dayEnd: 7435, cheer: 7436,
+    morning: 7440, noStudy: 7441, midday: 7442, dailyDue: 7443, appFollow: 7444,
+    nextStep: 7445, goalClose: 7446, tomorrow: 7447 };
   const SN_COPY = {
     start: [['🎯 يلا بينا', 'الجلسة بدأت، سيب الموبايل واقعد'], ['🎯 بدأنا', 'أول خمس دقايق وبعدها الدنيا بتمشي'], ['🎯 وقت القعدة', 'ركّز في حاجة واحدة بس']],
     half: [['⏳ نص الطريق', 'عدّيت النص، كمّل زي ما انت'], ['⏳ ماشي صح', 'النص الأول خلص، الباقي أسهل'], ['⏳ قربت', 'خد نفس وارجع بنفس التركيز']],
@@ -3203,7 +3209,15 @@
     progress: [['💪 ماشي كويس', ''], ['💪 كمّل على كده', ''], ['💪 قربت من الهدف', '']],
     dayEnd: [['🌙 اليوم بيخلص', ''], ['🌙 آخر فرصة النهارده', ''], ['🌙 قبل ما اليوم يقفل', '']],
     cheer: [['🦆 شغل حلو', ''], ['🦆 البطه مبسوطة', ''], ['🦆 دي القعدة الصح', '']],
-    weekly: [['📊 ملخص الأسبوع', ''], ['📊 أسبوعك في سطر', ''], ['📊 حصاد الأسبوع', '']]
+    weekly: [['📊 ملخص الأسبوع', ''], ['📊 أسبوعك في سطر', ''], ['📊 حصاد الأسبوع', ''], ['📊 أسبوعك عامل إيه؟', '']],
+    morning: [['☀️ صباح الشغل', ''], ['☀️ يوم جديد', ''], ['☀️ خطة النهاردة', ''], ['☀️ البطه صحيت', '']],
+    noStudy: [['👀 لسه مبدأناش', ''], ['👀 اليوم لسه في أوله', ''], ['👀 أول جلسة؟', ''], ['👀 نبدأ بحاجة صغيرة', '']],
+    midday: [['🕛 نص اليوم', ''], ['🕛 وصلنا لفين؟', ''], ['🕛 مراجعة سريعة', ''], ['🕛 لسه فيه وقت', '']],
+    dailyDue: [['🧠 مراجعة Daily', ''], ['🧠 ملحوظات مستنية', ''], ['🧠 متنساش اللي ذاكرته', ''], ['🧠 أضعف ملحوظة عندك', '']],
+    appFollow: [['💼 متابعة تقديمات', ''], ['💼 فيه رد مستني', ''], ['💼 Follow-up النهاردة', ''], ['💼 متسيبش التقديم ينام', '']],
+    nextStep: [['➡️ الخطوة الجاية', ''], ['➡️ نكمّل بإيه؟', ''], ['➡️ اللي بعده جاهز', ''], ['➡️ جلسة كمان؟', '']],
+    goalClose: [['🎯 قربت أوي من الهدف', ''], ['🎯 فاضل حتة صغيرة', ''], ['🎯 الهدف على بعد جلسة', ''], ['🎯 آخر دفعة النهاردة', '']],
+    tomorrow: [['🌙 خطة بكرة', ''], ['🌙 بكرة شكله إيه؟', ''], ['🌙 جهّز بكرة من دلوقتي', ''], ['🌙 قبل ما تقفل اليوم', '']]
   };
   function snPick(kind) {
     const pool = SN_COPY[kind] || SN_COPY.start;
@@ -3286,61 +3300,116 @@
       };
       const slotAt = (hhmm, plus) => { const hm = slotMinutes(hhmm); return atHM(hm[0], hm[1] + (plus || 0)); };
 
-      /* 15 minutes before each study slot, with the real state; the
-         repeating slot reminder itself stays as the safety net */
-      slots.forEach((slot, i) => {
-        const at = goalLeft > 0 ? slotAt(slot, -15) : 0;
-        if (at) snBook(SN.preSlot + i, 'preSlot', at,
-          'ميعاد ' + slot + ' قرب. ' + stateLine() + (courseBody ? '. الفيديو الجاي: ' + courseBody.slice(0, 80) : ''), '#/focus');
-        else snCancel([SN.preSlot + i]);
-      });
-      /* today's tasks a few minutes after the first slot */
-      const atTask = openToday.length ? slotAt(slots[0], 3) : 0;
-      if (atTask) snBook(SN.taskDue, 'taskDue', atTask,
-        openToday.length + (openToday.length === 1 ? ' مهمة النهاردة: ' : ' مهام النهاردة، أولها: ') + tTitle(openToday[0]) +
-        (doneToday.length ? '، وخلصت ' + doneToday.length : ''), '#/tasks');
-      else snCancel([SN.taskDue]);
-      /* unfinished course video at the second slot */
-      const atCourse = courseBody && goalLeft > 0 ? slotAt(slots[1] || slots[0], 3) : 0;
-      if (atCourse) snBook(SN.course, 'course', atCourse,
-        courseBody.slice(0, 110) + ' · ' + stateLine(), '#/courses');
-      else snCancel([SN.course]);
-      /* away check: no study at all well past the first slot */
-      const first = slotMinutes(slots[0]);
-      const awayMin = Math.min(Math.max(first[0] * 60 + first[1] + 150, 1050), 1260);
-      const atAway = studied <= 0 && !running ? atHM(Math.floor(awayMin / 60), awayMin % 60) : 0;
-      if (atAway) snBook(SN.away, 'away', atAway,
-        'لسه مفيش مذاكرة النهاردة. ' + stateLine() +
-        (streak() > 0 ? '، وسلسلة ' + streak() + ' يوم على المحك' : ''), '#/focus');
-      else snCancel([SN.away]);
-      /* evening progress: studied something, goal not reached yet */
+      /* ── category schedule ──────────────────────────────────
+         12-15 possible a day, every one condition-gated on the real
+         state and rebooked on any data change, so a state that has
+         passed cancels itself. Candidates compete: nothing lands
+         within 40 minutes of another daily category, and the same
+         category never repeats inside 3 hours — the more specific
+         category wins (goal-close replaces evening progress, the
+         afternoon next-step replaces the away check once he has
+         studied). Quiet hours 07:00-22:30 via atHM. Session
+         categories (start/half/last-5/paused/break/cheer/goal) ride
+         the running clock separately, above. */
       const pm = slotMinutes(plan);
-      const progMin = Math.max(1020, pm[0] * 60 + pm[1] - 120);
-      const atProg = studied > 0 && goalLeft > 0 && !running ? atHM(Math.floor(progMin / 60), progMin % 60) : 0;
-      if (atProg) snBook(SN.progress, 'progress', atProg, stateLine() + '. جلسة واحدة وتقرب أوي', '#/focus');
-      else snCancel([SN.progress]);
-      /* overdue in the evening, never past quiet hours */
-      const lastSlot = slots[2] || slots[slots.length - 1];
-      const atOver = overdue.length ? (slotAt(lastSlot, 3) || atHM(21, 30)) : 0;
-      if (atOver) snBook(SN.overdue, 'overdue', atOver,
-        overdue.length + (overdue.length === 1 ? ' مهمة متأخرة: ' : ' مهام متأخرة، أقدمها: ') + tTitle(overdue[0]), '#/tasks');
-      else snCancel([SN.overdue]);
-      /* streak at risk at the evening plan, only while today is empty */
-      const atStreak = streak() > 0 && studied <= 0 ? slotAt(plan, 3) : 0;
-      if (atStreak) snBook(SN.streak, 'streak', atStreak,
-        'سلسلة ' + streak() + ' يوم، ولسه مفيش دقايق النهاردة. جلسة صغيرة تحفظها', '#/focus');
-      else snCancel([SN.streak]);
-      /* day ending at 22:15, only if something is still open */
-      const atEnd = (goalLeft > 0 || openToday.length || overdue.length) && !running ? atHM(22, 15) : 0;
-      if (atEnd) snBook(SN.dayEnd, 'dayEnd', atEnd,
+      const cand = [];
+      const add = (id, kind, at, body, open, prio) => {
+        if (at) cand.push({ id, kind, at, body, open, prio: prio || 5 });
+      };
+      const dueList = (() => { try { return dueNotes(); } catch (e) { return []; } })();
+      const followList = (() => { try { return followDueApps(); } catch (e) { return []; } })();
+      const tmr = (() => { try { return tomorrowPlan(); } catch (e) { return null; } })();
+      const weakNote = dueList[0]
+        ? String((dueList[0].en && dueList[0].en.term) || dueList[0].title || '') : '';
+
+      /* 08:30 morning/start: the day in one line */
+      add(SN.morning, 'morning',
+        (goalLeft > 0 || openToday.length || courseBody) ? atHM(8, 30) : 0,
+        'هدف النهاردة ' + Math.round(goal()) + ' دقيقة' +
+        (openToday.length ? '، و' + openToday.length + (openToday.length === 1 ? ' مهمة مفتوحة أولها: ' : ' مهام مفتوحة أولها: ') + tTitle(openToday[0]) : '') +
+        (courseBody ? '. الفيديو الجاي: ' + courseBody.slice(0, 70) : '') +
+        (dueList.length ? '. و' + dueList.length + ' ملحوظة Daily للمراجعة' : ''),
+        '#/tasks', 4);
+      /* 09:30 tasks due today */
+      add(SN.taskDue, 'taskDue', openToday.length ? atHM(9, 30) : 0,
+        openToday.length + (openToday.length === 1 ? ' مهمة النهاردة: ' : ' مهام النهاردة، أولها: ') + tTitle(openToday[0]) +
+        (doneToday.length ? '، وخلصت ' + doneToday.length : ''), '#/tasks', 5);
+      /* 10:30 no study yet */
+      add(SN.noStudy, 'noStudy', studied <= 0 && !running && goalLeft > 0 ? atHM(10, 30) : 0,
+        'لسه مفيش دقايق النهاردة، وهدفك ' + Math.round(goal()) + ' دقيقة. جلسة صغيرة تفتح اليوم' +
+        (courseBody ? '. ابدأ بـ: ' + courseBody.slice(0, 70) : ''), '#/focus', 6);
+      /* 11:30 overdue tasks */
+      add(SN.overdue, 'overdue', overdue.length ? atHM(11, 30) : 0,
+        overdue.length + (overdue.length === 1 ? ' مهمة متأخرة: ' : ' مهام متأخرة، أقدمها: ') + tTitle(overdue[0]) +
+        '. خلّص واحدة بس وخفف الحمل', '#/tasks', 6);
+      /* 12:30 midday progress */
+      add(SN.midday, 'midday', goalLeft > 0 && !running ? atHM(12, 30) : 0,
+        stateLine() + (studied > 0 ? '. ماشي، كمّل على نفس الإيقاع' : '. لسه اليوم مفتوح، ابدأ بجلسة واحدة'),
+        '#/focus', 5);
+      /* 13:30 Daily due/weak review */
+      add(SN.dailyDue, 'dailyDue', dueList.length ? atHM(13, 30) : 0,
+        dueList.length + (dueList.length === 1 ? ' ملحوظة مستنية المراجعة' : ' ملحوظات مستنية المراجعة') +
+        (weakNote ? '، أضعفها: ' + weakNote.slice(0, 60) : '') + '. خمس دقايق تثبّتها',
+        '#/daily', 6);
+      /* 14:30 application follow-up due */
+      add(SN.appFollow, 'appFollow', followList.length ? atHM(14, 30) : 0,
+        followList.length + (followList.length === 1 ? ' تقديم مستني متابعة: ' : ' تقديمات مستنية متابعة، أولها: ') +
+        String(followList[0].title || followList[0].sub || '') +
+        '، بقاله ' + appWaitDays(followList[0]) + ' يوم من غير رد', '#/apps', 7);
+      /* 15 min before each study slot (the repeating slot reminder
+         itself stays as the safety net) */
+      slots.forEach((slot, i) => {
+        add(SN.preSlot + i, 'preSlot', goalLeft > 0 ? slotAt(slot, -15) : 0,
+          'ميعاد ' + slot + ' قرب. ' + stateLine() +
+          (courseBody ? '. الفيديو الجاي: ' + courseBody.slice(0, 80) : ''), '#/focus', 8);
+      });
+      /* 17:15 afternoon: away check if nothing yet, else next step */
+      if (studied <= 0 && !running) {
+        add(SN.away, 'away', atHM(17, 15),
+          'لسه مفيش مذاكرة النهاردة. ' + stateLine() +
+          (streak() > 0 ? '، وسلسلة ' + streak() + ' يوم على المحك' : ''), '#/focus', 7);
+      } else if (goalLeft > 0 && (courseBody || openToday.length)) {
+        add(SN.nextStep, 'nextStep', atHM(17, 15),
+          stateLine() + '. اللي بعده: ' +
+          (courseBody ? courseBody.slice(0, 80) : tTitle(openToday[0])), '#/focus', 6);
+      }
+      /* 18:30 streak risk earlier (nothing studied) or evening
+         progress (studied, goal open) — mutually exclusive */
+      if (streak() > 0 && studied <= 0) {
+        add(SN.streak, 'streak', atHM(18, 30),
+          'سلسلة ' + streak() + ' يوم، ولسه مفيش دقايق النهاردة. جلسة صغيرة تحفظها', '#/focus', 9);
+      } else if (studied > 0 && goalLeft > 45 && !running) {
+        add(SN.progress, 'progress', atHM(18, 30),
+          stateLine() + '. جلسة واحدة وتقرب أوي', '#/focus', 6);
+      }
+      /* 19:00 goal close: within one short session of the goal;
+         replaces evening progress because it is more specific */
+      add(SN.goalClose, 'goalClose',
+        studied > 0 && goalLeft > 0 && goalLeft <= 45 && !running ? atHM(19, 0) : 0,
+        'ذاكرت ' + studied + ' دقيقة وفاضل ' + goalLeft + ' بس على هدف النهاردة. جلسة واحدة وتقفل اليوم',
+        '#/focus', 9);
+      /* 20:35 course next video, after the second slot */
+      add(SN.course, 'course', courseBody && goalLeft > 0 ? atHM(20, 35) : 0,
+        courseBody.slice(0, 110) + ' · ' + stateLine(), '#/courses', 7);
+      /* 21:15 evening/tomorrow plan */
+      add(SN.tomorrow, 'tomorrow', atHM(21, 15),
+        !tmr || !tmr.list.length
+          ? 'بكرة لسه فاضي. حط أول مهمة دلوقتي واصحى عارف هتعمل إيه'
+          : 'بكرة ' + tmr.list.length + (tmr.list.length === 1 ? ' مهمة' : ' مهام') +
+            '، حوالي ' + tmr.total + ' من ' + tmr.goal + ' دقيقة' +
+            (tmr.over ? '، محمّل زيادة بـ' + (tmr.total - tmr.goal) + ' دقيقة' : '') +
+            '. تبدأ بـ: ' + tTitle(tmr.list[0]),
+        '#/tasks', 7);
+      /* 22:15 day ending, only if something is still open */
+      add(SN.dayEnd, 'dayEnd',
+        (goalLeft > 0 || openToday.length || overdue.length) && !running ? atHM(22, 15) : 0,
         stateLine() +
         (overdue.length ? '، و' + overdue.length + ' متأخرة' : '') +
-        (streak() > 0 && studied <= 0 ? '، والسلسلة هتروح لو اليوم قفل كده' : ''), '#/focus');
-      else snCancel([SN.dayEnd]);
-      /* weekly summary on Sunday at the plan time */
+        (streak() > 0 && studied <= 0 ? '، والسلسلة هتروح لو اليوم قفل كده' : ''), '#/focus', 8);
+      /* weekly summary Sunday evening */
       const sun = new Date();
       sun.setDate(sun.getDate() + ((7 - sun.getDay()) % 7));
-      sun.setHours(pm[0], pm[1] + 10, 0, 0);
+      sun.setHours(21, 45, 0, 0);
       if (sun.getTime() <= Date.now() + 60000) sun.setDate(sun.getDate() + 7);
       let wkMin = 0, wkDone = 0;
       for (let i = 0; i < 7; i++) {
@@ -3348,8 +3417,26 @@
         wkMin += minutesOn(ds);
         wkDone += (store.tasks || []).filter(t => t && t.done && dayOf(t.doneDate || t.date) === ds).length;
       }
-      snBook(SN.weekly, 'weekly', sun.getTime(),
-        'الأسبوع ده: ' + wkMin + ' دقيقة فوكس، ' + wkDone + ' مهمة خلصت، سلسلة ' + streak() + ' يوم', '#/profile');
+      cand.push({ id: SN.weekly, kind: 'weekly', at: sun.getTime(), prio: 8, open: '#/profile',
+        body: 'الأسبوع ده: ' + wkMin + ' دقيقة فوكس، ' + wkDone + ' مهمة خلصت، سلسلة ' + streak() + ' يوم' });
+
+      /* compete: highest priority first; drop anything within
+         25 min of a kept one, or the same category within 3 hours.
+         Everything not kept is cancelled, so stale states die. */
+      const kept = [];
+      cand.slice().sort((a, b) => b.prio - a.prio || a.at - b.at).forEach(c => {
+        const clash = kept.some(k =>
+          Math.abs(k.at - c.at) < 25 * 60000 ||
+          (k.kind === c.kind && Math.abs(k.at - c.at) < 3 * 3600000));
+        if (!clash) kept.push(c);
+      });
+      const keptIds = {};
+      kept.forEach(c => { keptIds[c.id] = 1; snBook(c.id, c.kind, c.at, c.body, c.open); });
+      [SN.morning, SN.taskDue, SN.noStudy, SN.overdue, SN.midday, SN.dailyDue,
+       SN.appFollow, SN.preSlot, SN.preSlot + 1, SN.preSlot + 2, SN.away,
+       SN.nextStep, SN.streak, SN.progress, SN.goalClose, SN.course,
+       SN.tomorrow, SN.dayEnd]
+        .forEach(id => { if (!keptIds[id]) snCancel([id]); });
     } catch (e) {}
   }
 
@@ -7193,7 +7280,7 @@
         <div class="set-line"><span class="set-lbl">Study item 3</span><span class="set-num set-time"><input type="time" value="${esc(study[2])}" data-study="2"></span></div>
         <div class="set-line"><span class="set-lbl">Daily plan</span><span class="set-num set-time"><input type="time" value="${esc(st.eveningAt || '21:00')}" data-time="eveningAt"></span></div>
       </div>
-      <p class="ms-foot">At each study slot, your weakest Daily note — the one due for review or forgotten most — arrives as its own notification. The daily plan looks back on the day. Every hour from 4 PM to 6 AM one line reads the day; nothing arrives from 6 AM to 4 PM. All of it fires from the installed app${wrap ? ' as Android notifications' : ''}.</p>
+      <p class="ms-foot">Smart notifications by category through the day — morning plan, no-study check, midday progress, Daily review, application follow-ups, streak risk, tomorrow plan and more — each only when your real state calls for it, never in quiet hours (10:30 PM–7 AM). All of it fires from the installed app${wrap ? ' as Android notifications' : ''}.</p>
     </div>
 
     <div class="ms-g">
