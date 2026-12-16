@@ -606,6 +606,8 @@
     if (!real || inWrapper()) return;
     if (!('Notification' in window)) return;
     if (Notification.permission !== 'default') return;
+    const ln = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.LocalNotifications;
+    if (ln) { ln.requestPermissions().catch(() => {}); return; }
     try { Notification.requestPermission().catch(() => {}); } catch (e) {}
   }
   function sessionNotify() {
@@ -5292,6 +5294,14 @@
     const end = new Date(running.paused ? Date.now() + running.pauseLeft : running.endsAt);
     const hh = String(end.getHours()).padStart(2, '0'), mm = String(end.getMinutes()).padStart(2, '0');
     const t = running.taskId ? store.tasks.find(x => x.id === running.taskId) : null;
+    const cap = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.FocusLive;
+    if (cap) {
+      cap.start({ endsAt: running.paused ? Date.now() + running.pauseLeft : running.endsAt,
+        title: running.paused ? '⏸ الفوكس واقف' : '🎯 فوكس شغال',
+        body: (t ? tTitle(t) + ' · ' : '') + 'فاضل ' + left + ' دقيقة',
+        paused: !!running.paused }).catch(() => {});
+      return;
+    }
     notifSW().then(reg => {
       if (!reg || !reg.showNotification) return;
       reg.showNotification(running.paused ? '⏸ الفوكس واقف' : '🎯 فوكس شغال', {
@@ -5304,6 +5314,8 @@
   }
   function clearLiveNotif() {
     liveNotifAt = 0;
+    const cap = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.FocusLive;
+    if (cap) { cap.stop().catch(() => {}); return; }
     notifSW().then(reg => reg && reg.getNotifications({ tag: 'focus-live' }))
       .then(list => (list || []).forEach(n => n.close())).catch(() => {});
   }
