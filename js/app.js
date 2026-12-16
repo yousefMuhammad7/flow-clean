@@ -3401,7 +3401,7 @@
   /* page change as a view transition where the browser supports it */
   function navRender() {
     if (document.startViewTransition && !reduceMotion()) {
-      try { document.startViewTransition(() => render()); return; } catch (e) {}
+      try { document.documentElement.classList.add('vt'); document.startViewTransition(() => render()); return; } catch (e) {}
     }
     render();
   }
@@ -8489,7 +8489,7 @@
       }
       S.tab = nav;
       navRender();
-      pageTop(true);
+      pageTop(false);
       return;
     }
 
@@ -9332,7 +9332,7 @@
     if (S.sheet) closeSheet();
     if (S.viewer) { S.viewer = null; renderViewer(); }
     navRender();
-    pageTop(true);
+    pageTop(false);
   });
 
   $('#scrim').addEventListener('click', closeSheet);

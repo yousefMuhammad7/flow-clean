@@ -4529,10 +4529,10 @@ body[data-tab="settings"] .ms-wrap .set-act { display: block; width: 100%; text-
 .offline-ico[hidden] { display: none; }
 
 /* ── motion pack ─────────────────────────────────────────── */
-::view-transition-old(root){animation:vtOut .18s ease both}
-::view-transition-new(root){animation:vtIn .26s cubic-bezier(.3,.8,.4,1) both}
-@keyframes vtOut{to{opacity:0;transform:translateY(-6px)}}
-@keyframes vtIn{from{opacity:0;transform:translateY(10px)}}
+::view-transition-old(root){animation:vtOut .14s ease both}
+::view-transition-new(root){animation:vtIn .2s cubic-bezier(.3,.8,.4,1) both}
+@keyframes vtOut{to{opacity:0}}
+@keyframes vtIn{from{opacity:0;transform:translateY(4px)}}
 .skel{padding:22px 4px;display:grid;gap:14px;justify-items:center}
 .skel-ring{width:150px;height:150px;border-radius:50%;border:14px solid var(--line,#e6e2d8);opacity:.55;animation:skelPulse 1.2s ease-in-out infinite}
 .skel-line{height:14px;border-radius:7px;background:var(--line,#e6e2d8);opacity:.55;animation:skelPulse 1.2s ease-in-out infinite}
@@ -4569,3 +4569,5 @@ button,a{touch-action:manipulation}
 
 /* no browser pull-to-refresh spinner — it gives away the web shell */
 html,body{overscroll-behavior:none}
+
+html.vt #view.enter > *{animation:none}
