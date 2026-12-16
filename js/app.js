@@ -3400,9 +3400,8 @@
   const buzz = ms => { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) {} };
   /* page change as a view transition where the browser supports it */
   function navRender() {
-    if (document.startViewTransition && !reduceMotion()) {
-      try { document.documentElement.classList.add('vt'); document.startViewTransition(() => render()); return; } catch (e) {}
-    }
+    /* instant tab switch like a native app; the view-transition snapshot
+       made the whole screen shake on the phone */
     render();
   }
   /* numbers climb to their value instead of appearing */
