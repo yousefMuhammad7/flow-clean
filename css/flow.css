@@ -4548,3 +4548,9 @@ body:has(#focusv:not([hidden])) .view,body:has(#focusv:not([hidden])) .topbar,bo
   ::view-transition-old(root),::view-transition-new(root),.skel-ring,.skel-line,.skel-card,.task.just-done{animation:none!important}
   .view,.topbar,.tabbar{transition:none}
 }
+
+/* ── speed / no-jump pack ────────────────────────────────── */
+html{scrollbar-gutter:stable}
+.view{min-height:70vh}
+img{max-width:100%}
+.draft-photo img,.photo-thumb img{aspect-ratio:4/3;object-fit:cover;width:100%}

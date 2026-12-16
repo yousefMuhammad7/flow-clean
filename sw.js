@@ -5,7 +5,7 @@
    (js/version.js, always from the network) reloads the page the moment it sees a
    build it is not running. It is registered only inside the installed shell,
    never in a browser tab. */
-const CACHE = 'wia-shell-v2';
+const CACHE = 'wia-shell-v3';
 const ASSETS = ['./', './index.html', './css/flow.css', './js/version.js', './js/app.js', './manifest.json', './assets/fonts/caveat.woff2', './assets/fonts/3-aref-ruqaa.woff2', './assets/duck/duck-tired.webp', './icons/icon-192.png', './icons/icon-512.png'];
 
 self.addEventListener('install', e => {
@@ -33,10 +33,26 @@ self.addEventListener('fetch', e => {
   });
   e.respondWith((async () => {
     const cache = await caches.open(CACHE);
-    const hit = await cache.match(req);
+    const hit = await cache.match(req, { ignoreSearch: true });
     if (hit) { e.waitUntil(net.catch(() => {})); return hit; }
     try { return await net; } catch (err) {}
     const fallback = await cache.match('./index.html');
     return fallback || Response.error();
   })());
+});
+
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  e.waitUntil((async () => {
+    const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const c of all) { if ('focus' in c) { try { return await c.focus(); } catch (err) {} } }
+    return self.clients.openWindow('./');
+  })());
+});
+self.addEventListener('push', e => {
+  e.waitUntil(self.registration.showNotification('Nothing logged today', {
+    body: 'A small block now beats a blank day. Even 10 minutes counts.',
+    tag: 'flow-evening', renotify: true,
+    icon: 'assets/duck/duck-tired.webp', badge: 'assets/duck/duck-tired.webp'
+  }));
 });

@@ -5202,7 +5202,7 @@
 
   function notifSW() {
     if (!('serviceWorker' in navigator)) return Promise.resolve(null);
-    return navigator.serviceWorker.register('2-sw-notify.js')
+    return navigator.serviceWorker.register('sw.js')
       .then(() => navigator.serviceWorker.ready)
       .catch(() => null);
   }
@@ -7065,13 +7065,15 @@
     reader.onload = () => {
       const img = new Image();
       img.onload = () => {
-        const max = 900;
+        const max = 720;
         const scale = Math.min(1, max / Math.max(img.width, img.height));
         const canvas = document.createElement('canvas');
         canvas.width = Math.round(img.width * scale);
         canvas.height = Math.round(img.height * scale);
         canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
-        done(canvas.toDataURL('image/jpeg', 0.72));
+        let out = canvas.toDataURL('image/webp', 0.68);
+        if (out.indexOf('data:image/webp') !== 0) out = canvas.toDataURL('image/jpeg', 0.68);
+        done(out);
       };
       img.onerror = () => done(null);
       img.src = reader.result;
