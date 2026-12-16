@@ -4554,3 +4554,12 @@ html{scrollbar-gutter:stable}
 .view{min-height:70vh}
 img{max-width:100%}
 .draft-photo img,.photo-thumb img{aspect-ratio:4/3;object-fit:cover;width:100%}
+
+/* ── native pack ─────────────────────────────────────────── */
+*{-webkit-tap-highlight-color:transparent}
+button,a{touch-action:manipulation}
+.task{transition:transform .18s ease;will-change:transform}
+.task.swipe-done{background:rgba(46,160,90,.14)}
+.task.swipe-later{background:rgba(230,160,40,.16)}
+.sheet{transition:transform .22s ease}
+.tab{min-height:52px}

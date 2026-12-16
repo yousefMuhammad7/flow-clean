@@ -9867,5 +9867,71 @@
         + '<button class="btn-main" data-act="reload">Reload</button></div></div>';
     } catch (e) {}
   }
+
+  /* ── native pack: touch gestures ───────────────────────── */
+  (function nativePack() {
+    let sx = 0, sy = 0, row = null, longTimer = null, sheetY = null, edge = false, pulling = false;
+    const view = $('#view');
+    view.addEventListener('touchstart', e => {
+      const t = e.touches[0]; sx = t.clientX; sy = t.clientY;
+      edge = sx < 24; pulling = window.scrollY <= 0;
+      row = e.target.closest('.task');
+      if (row) {
+        const id = row.dataset.id;
+        longTimer = setTimeout(() => { buzz(18); S.openMenu = id; render(); }, 520);
+      }
+    }, { passive: true });
+    view.addEventListener('touchmove', e => {
+      const t = e.touches[0], dx = t.clientX - sx, dy = t.clientY - sy;
+      if (Math.abs(dx) > 12 || Math.abs(dy) > 12) { clearTimeout(longTimer); }
+      if (row && Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > 8) {
+        row.style.transform = 'translateX(' + Math.max(-110, Math.min(110, dx)) + 'px)';
+        row.classList.toggle('swipe-done', dx > 64);
+        row.classList.toggle('swipe-later', dx < -64);
+      }
+    }, { passive: true });
+    view.addEventListener('touchend', e => {
+      clearTimeout(longTimer);
+      const t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy;
+      if (edge && dx > 80 && Math.abs(dy) < 60) { goBack(); row = null; return; }
+      if (row) {
+        const id = row.dataset.id;
+        row.style.transform = ''; row.classList.remove('swipe-done', 'swipe-later');
+        const task = store.tasks.find(x => x.id === id);
+        if (task && dx > 72 && !task.done) toggleTask(id);
+        else if (task && dx < -72 && !task.done) {
+          task.date = iso(addDays(parseISO(TODAY), 1)); task.u = Date.now();
+          buzz(10); save(); render(); toast('Moved to tomorrow');
+        }
+        row = null; return;
+      }
+      if (pulling && dy > 90 && Math.abs(dx) < 50) { buzz(10); render(); toast('Up to date'); }
+    }, { passive: true });
+    const sheet = $('#sheet');
+    sheet.addEventListener('touchstart', e => { sheetY = e.touches[0].clientY; }, { passive: true });
+    sheet.addEventListener('touchmove', e => {
+      if (sheetY == null) return;
+      const dy = e.touches[0].clientY - sheetY;
+      if (dy > 0 && sheet.scrollTop <= 0) sheet.style.transform = 'translateY(' + dy + 'px)';
+    }, { passive: true });
+    sheet.addEventListener('touchend', e => {
+      const dy = e.changedTouches[0].clientY - (sheetY || 0);
+      sheet.style.transform = ''; sheetY = null;
+      if (dy > 110) closeSheet();
+    }, { passive: true });
+    /* shared in from another app -> lands in drafts */
+    try {
+      const q = new URLSearchParams(location.search);
+      const shared = [q.get('shared_title'), q.get('shared_text'), q.get('shared_url')].filter(Boolean).join(' ').trim();
+      if (shared) {
+        const link = (shared.match(/https?:\/\/\S+/) || [null])[0];
+        drafts().push({ id: uid(), name: shared.slice(0, 80), cat: 'Buy later', at: Date.now(), src: null, link });
+        save(); S.tab = 'drafts';
+        history.replaceState(null, '', location.pathname + '#/drafts');
+        setTimeout(() => toast('Saved to drafts'), 600);
+      }
+    } catch (e) {}
+  })();
+
   try { render(); } catch (e) { errLogAdd('render', (e && e.message) || e, '', 0, 0); paintSafeShell((e && e.message) || e); }
 })();
