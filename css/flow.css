@@ -4995,3 +4995,19 @@ html[data-theme="dark"] .distract-btn{background:var(--surface);border-color:var
 .splash.done{opacity:0;pointer-events:none}
 html[data-theme="dark"] .splash{background:radial-gradient(130% 50% at 50% -8%,#0d1a15 0%,rgba(13,26,21,0) 62%),var(--bg)}
 @media (prefers-reduced-motion: reduce){.splash{transition:none}}
+
+/* daily rotation selection, chosen from Courses */
+.track-note{display:flex;flex-direction:column;gap:2px;margin:10px 0;padding:11px 13px;border:1px solid var(--line);border-radius:14px;background:var(--soft)}
+.track-note b{font-size:12.5px;color:var(--ink)}
+.track-note span{font-size:11.5px;line-height:1.45;color:var(--muted)}
+.course-main{flex:1;min-width:0;display:flex;align-items:center;gap:11px;padding:0;border:0;background:none;text-align:left;color:inherit;cursor:pointer;font:inherit}
+.course-row.in-track{outline:1.5px solid var(--brand);outline-offset:-1.5px}
+.track-state{color:var(--brand-deep)!important;font-weight:700!important}
+.track-state.finished{color:var(--muted)!important}
+.track-toggle{flex:none;min-height:36px;padding:0 11px;border:1px solid var(--line);border-radius:999px;background:var(--surface,#fff);color:var(--muted);font:inherit;font-size:11.5px;font-weight:700;cursor:pointer}
+.track-toggle.on{background:var(--brand-tint);border-color:var(--brand);color:var(--brand-deep)}
+.track-toggle.wide{min-height:40px;padding:0 16px}
+.track-detail{display:flex;align-items:center;gap:12px;margin-top:12px;padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--soft)}
+.track-detail span{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.track-detail b{font-size:12.5px;color:var(--ink)}
+.track-detail small{font-size:11.5px;line-height:1.45;color:var(--muted)}

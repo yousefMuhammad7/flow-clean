@@ -5750,20 +5750,28 @@
       <span class="continue-bar"><i style="width:${coursePct(featured)}%"></i></span>
     </button>` : '';
 
+    const tracks = selectedTrackCourses();
+    const trackNote = total ? `<section class="track-note"><b>Daily rotation · ${tracks.length}/3</b><span>${tracks.length ? tracks.map(c => esc(trackLabel(c)) + (courseFinished(c) ? ' (finished)' : '')).join(' · ') : 'Choose up to three sources.'} One task from each source every day; unfinished work rolls to tomorrow.</span></section>` : '';
     const listMarkup = list.length ? `<div class="list-card"><div class="list-stack">` + list.map(c => {
       const type = c.type || 'video';
       const p = coursePct(c);
-      return `<button class="course-row" data-course="${esc(c.id)}">
-        <span class="type-ico ${type}">${icon(type === 'book' ? 'book' : type === 'path' ? 'path' : 'video')}</span>
-        <span class="cbody">
-          <b dir="auto">${esc(c.title)}</b>
-          ${courseLine(c) ? `<small dir="auto">${esc(courseLine(c))}</small>` : ''}
-          ${courseForecast(c) ? `<small class="course-fc">${esc(courseForecast(c))}</small>` : ''}
-          <span class="bar"><i style="width:${p}%"></i></span>
-        </span>
-        <span class="cpct${p >= 100 ? ' done' : ''}">${p >= 100 ? 'Done' : p + '%'}</span>
-        <span class="cchev">${icon('chev')}</span>
-      </button>`;
+      const inTrack = !!c.dailyTrack;
+      const finished = courseFinished(c);
+      return `<div class="course-row${inTrack ? ' in-track' : ''}">
+        <button type="button" class="course-main" data-course="${esc(c.id)}">
+          <span class="type-ico ${type}">${icon(type === 'book' ? 'book' : type === 'path' ? 'path' : 'video')}</span>
+          <span class="cbody">
+            <b dir="auto">${esc(c.title)}</b>
+            ${courseLine(c) ? `<small dir="auto">${esc(courseLine(c))}</small>` : ''}
+            ${inTrack ? `<small class="track-state">${finished ? 'Finished · choose a replacement' : 'In daily rotation · ' + esc(trackLabel(c))}</small>` : (finished ? '<small class="track-state finished">Finished</small>' : '')}
+            ${courseForecast(c) ? `<small class="course-fc">${esc(courseForecast(c))}</small>` : ''}
+            <span class="bar"><i style="width:${p}%"></i></span>
+          </span>
+          <span class="cpct${p >= 100 ? ' done' : ''}">${p >= 100 ? 'Done' : p + '%'}</span>
+          <span class="cchev">${icon('chev')}</span>
+        </button>
+        <button type="button" class="track-toggle${inTrack ? ' on' : ''}" data-track-toggle="${esc(c.id)}" aria-pressed="${inTrack}" aria-label="${inTrack ? 'Remove from' : 'Add to'} daily rotation">${inTrack ? 'Daily ✓' : '+ Daily'}</button>
+      </div>`;
     }).join('') + `</div></div>`
       : emptyBlock(total ? 'Nothing in this shelf' : 'The shelf is empty',
           total ? 'No courses of this type yet.' : 'Add the first course you are working through.',
@@ -5771,6 +5779,7 @@
 
     return pageHead('Courses', total ? `${active} in progress · ${avg}% average` : 'Books, videos, and paths', 'course', 'Add course')
       + featureMarkup
+      + trackNote
       + (total ? `<div class="pills-wrap">${railChips([{ value: 'all', label: 'All' }, { value: 'video', label: 'Videos' }, { value: 'book', label: 'Books' }, { value: 'path', label: 'Paths' }], S.courseFilter, 'ctype')}</div>` : '')
       + listMarkup;
   }
@@ -9146,7 +9155,8 @@
       const a = Number(rg[1]), b = Number(rg[2]);
       if (b >= a) {
         const pages = b - a + 1;
-        const book = list.filter(c => c && Number(c.pagesTotal) > 0)[0]
+        const book = list.filter(c => c && t.trackCourseId && String(c.id) === String(t.trackCourseId))[0]
+          || list.filter(c => c && Number(c.pagesTotal) > 0)[0]
           || list.filter(c => c && /^book\b/i.test(String(c.title || '')))[0];
         if (book) {
           const total = Number(book.pagesTotal) || 0;
@@ -9341,8 +9351,9 @@
     const title = en(it.title) || it.title || 'Video';
     store.tasks = Array.isArray(store.tasks) ? store.tasks : [];
     const rec = {
-      id: uid(), title, tag: shortTag(c.title), date: TODAY, notes: '',
-      done: false, subs: [], prio: 'medium', est: 25, created: Date.now(), u: Date.now()
+      id: uid(), title, tag: c.dailyTrack ? trackLabel(c) : shortTag(c.title), date: TODAY, notes: '',
+      done: false, subs: [], prio: 'medium', est: 25, created: Date.now(), u: Date.now(),
+      trackCourseId: c.id, trackItemId: it.id, trackKey: trackLabel(c).toLowerCase()
     };
     store.tasks.push(rec);
     it.taskId = rec.id;
@@ -9465,6 +9476,10 @@
         <span class="cpct">${p}%</span>
       </div>
       ${courseForecast(c) ? `<p class="citem-note course-fc-note">${esc(courseForecast(c))}</p>` : ''}
+      <div class="track-detail">
+        <span><b>${c.dailyTrack ? (courseFinished(c) ? 'Finished daily source' : 'In daily rotation') : 'Daily rotation'}</b><small>${c.dailyTrack ? (courseFinished(c) ? 'Pick another course from Courses to replace it.' : 'One ' + esc(trackLabel(c)) + ' task every day. Unfinished rolls to tomorrow.') : 'Add this as one of your three parallel daily sources.'}</small></span>
+        <button type="button" class="track-toggle wide${c.dailyTrack ? ' on' : ''}" data-track-toggle="${esc(c.id)}" aria-pressed="${!!c.dailyTrack}">${c.dailyTrack ? 'Daily ✓' : '+ Daily track'}</button>
+      </div>
     </section>
     <section class="block">
       <div class="block-head"><h2>${pagesTotal > 0 ? 'Pages' : 'Videos'}</h2><span class="count">${pagesTotal > 0 ? coursePct(c) + '%' : doneN + ' / ' + items.length}</span></div>
@@ -9542,6 +9557,7 @@
       }
     }
     S.openCourse = c.id;
+    if (c.dailyTrack) ensureDailyTracks();
     save(); render();
   }
 
@@ -9590,6 +9606,12 @@
   function deleteTask(id) {
     const at = store.tasks.findIndex(x => x.id === id);
     const gone = at >= 0 ? cloneSnap(store.tasks[at]) : null;
+    const trackCourse = gone ? trackCourseForTask(gone) : null;
+    if (trackCourse && gone.date === TODAY) {
+      store.settings = store.settings || {};
+      store.settings.dailyTrackSkip = store.settings.dailyTrackSkip || {};
+      store.settings.dailyTrackSkip[String(trackCourse.id)] = TODAY;
+    }
     store.tasks = store.tasks.filter(x => x.id !== id);
     store.del = store.del || {};
     store.del[id] = Date.now();
@@ -9602,6 +9624,7 @@
         store.tasks.splice(Math.min(at, store.tasks.length), 0, gone);
       }
       if (store.del) delete store.del[id];
+      if (trackCourse && store.settings && store.settings.dailyTrackSkip) delete store.settings.dailyTrackSkip[String(trackCourse.id)];
       save(); render(); toast('Task restored');
     });
     else toast('Task deleted');
@@ -9982,85 +10005,79 @@
       src: 'plan3', feedId: '', u: Date.now()
     });
   }
-  /* tomorrow, as a projection: what the next day will hold given what is ticked
-     today. Never a stored row, so it can never become a third day or a second
-     row for the same source, and it is rebuilt on every render, so ticking the
-     book today moves tomorrow's book block at once. */
-  function projectedFor(d) {
-    const prev = iso(addDays(parseISO(d), -1));
-    return SOURCES.map(def => {
-      const mine = (store.tasks || []).filter(t => t && !t.skipped && srcOf(t) === def.key);
-      const open = mine.filter(t => t.date === prev && !t.done)[0];
-      if (open) {
-        return Object.assign({}, open, { id: 'proj-' + def.key, date: d, done: false, proj: true, subs: open.subs || [] });
-      }
-      const n = srcNext(def.key);
-      return {
-        id: 'proj-' + def.key, title: sourceTitle(def.key, n), tag: def.name, date: d,
-        notes: '', done: false, subs: [], prio: 'medium', est: def.key === 'book' ? 25 : 60,
-        kind: '', link: '', proj: true
-      };
-    });
+  /* ── daily rotation: up to three parallel sources, chosen in Courses ──
+     Selection lives on the course record (dailyTrack = 1..3), so it syncs and
+     backs up with the course itself. CCNA / the book / MCSA are preselected
+     once, only when they can be identified; after that the choice is his and
+     is never re-imposed. Each selected source holds exactly one task on the
+     day: unfinished rolls forward unchanged, finished advances to the next
+     unfinished item/range tomorrow, and a finished source stays visible in
+     Courses until he replaces it there. */
+  function trackSettings() {
+    store.settings = store.settings || {};
+    if (!store.settings.dailyTrackSkip || typeof store.settings.dailyTrackSkip !== 'object') store.settings.dailyTrackSkip = {};
+    return store.settings;
   }
-  const ROLL_V = 2;   // bump this when the roll's rules change, so it runs once more
-  function rollSources() {
-    if (String(store.reconDay || '') === TODAY && Number(store.rollV || 0) === ROLL_V) return 0;
-    const prev = iso(addDays(parseISO(TODAY), -1));
-    if (!store.src || typeof store.src !== 'object') store.src = {};
-    if (!store.del || typeof store.del !== 'object') store.del = {};
-    let moved = 0;
-    /* a projection is never a stored row. Anything this app wrote onto a day
-       before that day arrived is dropped here, with a tombstone, so it cannot
-       pass for today's plan. A row he typed himself is never in this set. */
-    const early = (store.tasks || []).filter(t => t && t.date > TODAY && srcOf(t)
-      && (String(t.src) === 'plan2' || String(t.src) === 'plan3'));
-    if (early.length) {
-      const goneEarly = {};
-      early.forEach(t => { goneEarly[String(t.id)] = 1; store.del[String(t.id)] = Date.now(); });
-      store.tasks = (store.tasks || []).filter(t => !goneEarly[String(t && t.id)]);
-      moved += early.length;
-    }
-    SOURCES.forEach(def => {
-      const mine = (store.tasks || []).filter(t => t && !t.skipped && srcOf(t) === def.key);
-      const onPrev = mine.filter(t => t.date === prev);
-      const onToday = mine.filter(t => t.date === TODAY);
-      const openPrev = onPrev.filter(t => !t.done)[0];
-      /* he finished nothing, so yesterday's row carries. A row this app wrote
-         onto today ahead of time is the advance that should not have happened:
-         it goes, and the carried row takes its place. A row he typed himself
-         wins: nothing of his is moved or removed, and yesterday's row stays. */
-      if (openPrev && onToday.length) {
-        const ahead = onToday.filter(t => String(t.src) === 'plan2' || String(t.src) === 'plan3');
-        if (!ahead.length || ahead.length !== onToday.length) return;
-        const goneAhead = {};
-        ahead.forEach(t => { goneAhead[String(t.id)] = 1; store.del[String(t.id)] = Date.now(); });
-        store.tasks = (store.tasks || []).filter(t => !goneAhead[String(t && t.id)]);
-        openPrev.date = TODAY;
-        openPrev.u = Date.now();
-        moved++;
-        return;
-      }
-      if (onToday.length) return;   // one row per source per day
-      if (!onPrev.length) { if (!takeParked(def.key)) addSourceRow(def.key, TODAY); return; }
-      const done = onPrev.filter(t => t.done)[0];
-      if (done) { if (!takeParked(def.key)) addSourceRow(def.key, TODAY); return; }
-      const row = onPrev[0];
-      row.date = TODAY;
-      row.u = Date.now();
-      moved++;
-    });
-    store.reconDay = TODAY;
-    store.rollV = ROLL_V;
-    const gone = expireOld();
-    save();
-    return moved + gone;
+  function courseText(c) {
+    return (String((c && c.title) || '') + ' ' + String((c && c.sub) || '')).toLowerCase();
   }
-  /* one row per source on today, and no more. The extras are parked, never
-     deleted: the row keeps its id and everything it holds and loses only its
-     day, so it leaves every day view and still travels with sync. The oldest
-     unfinished row of a source keeps today, because that is the item he still
-     owes; the newer one is the row the plan wrote ahead of time. A row he pulls
-     back himself is pinned, and this never parks it again. */
+  function isBookCourse(c) {
+    return Number(c && c.pagesTotal) > 0 || (c && c.type === 'book') || /^book\b/i.test(String((c && c.title) || ''));
+  }
+  function legacyKeyOfCourse(c) {
+    const text = courseText(c);
+    if (/\bccna\b/.test(text)) return 'ccna';
+    if (/\bmcsa\b/.test(text) || /windows server/.test(text)) return 'mcsa';
+    if (isBookCourse(c)) return 'book';
+    return '';
+  }
+  function trackLabel(c) {
+    const key = legacyKeyOfCourse(c);
+    if (key === 'ccna') return 'CCNA';
+    if (key === 'mcsa') return 'MCSA';
+    if (key === 'book') return 'Book';
+    return shortTag((c && c.title) || 'Course');
+  }
+  function detectTrackCourse(key, used) {
+    const list = courses().filter(c => c && !used[String(c.id)]);
+    if (key === 'ccna') return list.find(c => /\bccna\b/.test(courseText(c))) || null;
+    if (key === 'mcsa') return list.find(c => /\bmcsa\b/.test(courseText(c)))
+      || list.find(c => /windows server/.test(courseText(c))) || null;
+    return list.find(c => Number(c.pagesTotal) > 0)
+      || list.find(c => c.type === 'book')
+      || list.find(c => /^book\b/i.test(String(c.title || ''))) || null;
+  }
+  function initDailyTracks() {
+    const st = trackSettings();
+    if (st.dailyTracksInit) return false;
+    st.dailyTracksInit = true;
+    if (courses().some(c => c && c.dailyTrack)) return true;
+    const used = {};
+    let order = 0;
+    ['ccna', 'book', 'mcsa'].forEach(key => {
+      const c = detectTrackCourse(key, used);
+      if (!c) return;
+      used[String(c.id)] = 1;
+      c.dailyTrack = ++order;
+      c.u = Date.now();
+    });
+    return true;
+  }
+  function selectedTrackCourses() {
+    initDailyTracks();
+    return courses().filter(c => c && c.dailyTrack)
+      .sort((a, b) => (Number(a.dailyTrack) || 99) - (Number(b.dailyTrack) || 99)
+        || String(a.title || '').localeCompare(String(b.title || '')))
+      .slice(0, 3);
+  }
+  function courseFinished(c) {
+    if (!c) return false;
+    const pagesTotal = Number(c.pagesTotal) || 0;
+    if (pagesTotal > 0) return (Number(c.pagesDone) || 0) >= pagesTotal;
+    const items = courseItems(c);
+    if (items.length) return items.every(i => i.done);
+    return (Number(c.progress) || 0) >= 100;
+  }
   function srcNum(t) {
     const key = srcOf(t);
     if (!key) return 0;
@@ -10069,56 +10086,242 @@
     if (!m) return 0;
     return Number(key === 'book' ? m[2] : m[1]) || 0;
   }
-  /* his rule, restated Dec 16: three sources run in parallel, one row each on
-     the day, and a source only moves on to its next item once the one it holds
-     is ticked. So the row he still owes is the one that stays on today, and
-     anything newer for that source is ahead of it and comes out of the day.
-     Nothing is deleted: the row keeps its id and its contents and loses only
-     its day, with a newer timestamp. That is the move the rest of the app
-     already makes, and it is what carries the change across sync, so the other
-     device cannot put the row back on today.
-     A parked row is not missed work and is not shown anywhere: it is back in
-     its source's own queue, and takeParked() brings it out on the day its
-     predecessor is ticked, oldest first. */
-  function parkOverflow() {
-    let n = 0;
-    SOURCES.forEach(def => {
-      const mine = (store.tasks || []).filter(t => t && !t.skipped && !t.pinned && srcOf(t) === def.key);
-      const open = mine.filter(t => !t.done).sort((a, b) => srcNum(a) - srcNum(b));
-      if (!open.length) return;
-      const keep = open[0];
-      if (keep.date !== TODAY) { keep.date = TODAY; keep.u = Date.now(); n++; }
-      open.slice(1).forEach(t => {
-        if (t.date !== TODAY) return;
-        t.parked = Date.now();
-        t.parkedFrom = TODAY;
-        t.date = '';
-        t.u = Date.now();
-        n++;
+  function trackCourseForTask(t) {
+    if (!t) return null;
+    if (t.trackCourseId) return courses().find(c => String(c.id) === String(t.trackCourseId)) || null;
+    const linked = courses().find(c => courseItems(c).some(i => i.taskId && String(i.taskId) === String(t.id)));
+    if (linked) return linked;
+    const key = srcOf(t);
+    if (key) return selectedTrackCourses().find(c => legacyKeyOfCourse(c) === key) || null;
+    return null;
+  }
+  function trackTasksFor(c) {
+    const key = legacyKeyOfCourse(c);
+    const itemTaskIds = {};
+    courseItems(c).forEach(i => { if (i.taskId) itemTaskIds[String(i.taskId)] = i; });
+    return (store.tasks || []).filter(t => t && !t.skipped && (
+      (t.trackCourseId && String(t.trackCourseId) === String(c.id))
+      || itemTaskIds[String(t.id)]
+      || (!t.trackCourseId && key && srcOf(t) === key)
+    ));
+  }
+  function adoptTrackTasks(c, mine) {
+    let changed = 0;
+    mine.forEach(t => {
+      const item = courseItems(c).find(i => i.taskId && String(i.taskId) === String(t.id));
+      if (String(t.trackCourseId || '') !== String(c.id)) { t.trackCourseId = c.id; changed++; }
+      if (item && String(t.trackItemId || '') !== String(item.id)) { t.trackItemId = item.id; changed++; }
+      const label = trackLabel(c);
+      if (t.tag !== label) { t.tag = label; changed++; }
+      if (t.trackKey !== label.toLowerCase()) { t.trackKey = label.toLowerCase(); changed++; }
+      if (changed) t.u = Date.now();
+    });
+    return changed;
+  }
+  function nextTrackUnit(c, mine) {
+    if (courseFinished(c)) return null;
+    const pagesTotal = Number(c.pagesTotal) || 0;
+    if (pagesTotal > 0) {
+      const start = Math.min(pagesTotal, (Number(c.pagesDone) || 0) + 1);
+      const end = Math.min(pagesTotal, start + BOOK_BLOCK - 1);
+      return { item: null, title: 'Book p.' + start + '-' + end, est: 25 };
+    }
+    const items = courseItems(c);
+    if (items.length) {
+      /* a legacy numbered row (CCNA video 21) is the position even when the
+         playlist ticks were never kept: the next item is the one after it */
+      const key = legacyKeyOfCourse(c);
+      const legacyHigh = (key === 'ccna' || key === 'mcsa')
+        ? Math.max(0, ...mine.map(t => srcNum(t))) : 0;
+      for (let idx = Math.min(legacyHigh, items.length); idx < items.length; idx++) {
+        if (items[idx].done) continue;
+        const name = en(items[idx].title) || items[idx].title;
+        const title = (key === 'ccna' || key === 'mcsa')
+          ? trackLabel(c) + ' video ' + (idx + 1) + ' — ' + name : name;
+        return { item: items[idx], title, est: 45 };
+      }
+      return null;
+    }
+    const key = legacyKeyOfCourse(c);
+    if (key) {
+      const n = srcNext(key);
+      return { item: null, title: sourceTitle(key, n), est: key === 'book' ? 25 : 60, legacy: key, n };
+    }
+    return { item: null, title: 'Continue ' + (en(c.title) || c.title || 'course'), est: 45 };
+  }
+  function parkTrackTask(t) {
+    if (!t || t.done || t.pinned || t.parked) return 0;
+    t.parked = Date.now();
+    t.parkedFrom = t.date || TODAY;
+    t.date = '';
+    t.u = Date.now();
+    return 1;
+  }
+  function ensureDailyTracks() {
+    let changed = initDailyTracks() ? 1 : 0;
+    const st = trackSettings();
+    Object.keys(st.dailyTrackSkip).forEach(id => {
+      if (st.dailyTrackSkip[id] < TODAY) { delete st.dailyTrackSkip[id]; changed++; }
+    });
+    selectedTrackCourses().forEach(c => {
+      const mine = trackTasksFor(c);
+      changed += adoptTrackTasks(c, mine);
+      /* keep the two ticks in step before deciding what today holds */
+      mine.forEach(t => {
+        const item = courseItems(c).find(i => String(i.id) === String(t.trackItemId || '')
+          || (i.taskId && String(i.taskId) === String(t.id)));
+        if (item && item.done && !t.done) {
+          t.done = true;
+          t.doneDate = item.doneAt ? iso(new Date(item.doneAt)) : TODAY;
+          t.u = Date.now(); changed++;
+        } else if (item && t.done && !item.done) {
+          item.done = true; item.doneAt = Date.now(); c.u = Date.now(); changed++;
+        }
+      });
+      const today = mine.filter(t => t.date === TODAY);
+      if (today.length) {
+        /* one row per source on the day: a done row plus an open extra parks
+           the extra; several open rows keep the earliest and park the rest */
+        const open = today.filter(t => !t.done)
+          .sort((a, b) => (Number(a.created) || 0) - (Number(b.created) || 0));
+        const keep = today.some(t => t.done) ? null : open[0];
+        open.forEach(t => { if (t !== keep) changed += parkTrackTask(t); });
+        return;
+      }
+      if (st.dailyTrackSkip[String(c.id)] === TODAY) return;
+      if (mine.some(t => !t.done && t.date && t.date > TODAY)) return; /* he moved it himself */
+      const pastOpen = mine.filter(t => !t.done && t.date && t.date < TODAY)
+        .sort((a, b) => String(a.date).localeCompare(String(b.date))
+          || (Number(a.created) || 0) - (Number(b.created) || 0));
+      if (pastOpen.length) {
+        const row = pastOpen[0];
+        row.date = TODAY;
+        delete row.parked; delete row.parkedFrom;
+        row.u = Date.now(); changed++;
+        pastOpen.slice(1).forEach(t => { changed += parkTrackTask(t); });
+        return;
+      }
+      const parked = mine.filter(t => !t.done && (t.parked || !t.date))
+        .sort((a, b) => (Number(a.created) || 0) - (Number(b.created) || 0));
+      if (parked.length) {
+        const row = parked[0];
+        row.date = TODAY;
+        delete row.parked; delete row.parkedFrom;
+        row.u = Date.now(); changed++;
+        return;
+      }
+      const unit = nextTrackUnit(c, mine);
+      if (!unit) return;
+      if (unit.legacy) {
+        if (!store.src || typeof store.src !== 'object') store.src = {};
+        store.src[unit.legacy] = unit.legacy === 'book' ? unit.n + BOOK_BLOCK : unit.n + 1;
+      }
+      const rec = {
+        id: uid(), title: unit.title, tag: trackLabel(c), date: TODAY, notes: '',
+        done: false, subs: [], prio: 'medium', est: unit.est, kind: 'course', link: '',
+        time: '', remind: 'off', repeat: 'never', repeatDays: [], repeatStart: '',
+        repeatEnd: '', src: 'daily-track', feedId: '', created: Date.now(), u: Date.now(),
+        trackCourseId: c.id, trackItemId: unit.item ? unit.item.id : '',
+        trackKey: trackLabel(c).toLowerCase()
+      };
+      store.tasks = Array.isArray(store.tasks) ? store.tasks : [];
+      store.tasks.push(rec);
+      if (unit.item) { unit.item.taskId = rec.id; c.u = Date.now(); }
+      changed++;
+    });
+    return changed;
+  }
+  function toggleDailyTrack(courseId) {
+    initDailyTracks();
+    const c = courses().find(x => String(x.id) === String(courseId));
+    if (!c) return;
+    const selected = selectedTrackCourses();
+    if (c.dailyTrack) {
+      delete c.dailyTrack;
+      c.u = Date.now();
+      selectedTrackCourses().forEach((x, i) => { x.dailyTrack = i + 1; });
+      save(); render(); toast(trackLabel(c) + ' removed from daily rotation');
+      return;
+    }
+    let replaced = null;
+    if (selected.length >= 3) {
+      replaced = selected.find(x => courseFinished(x)) || null;
+      if (!replaced) {
+        toast('Daily rotation is full (3) — remove one in Courses first');
+        return;
+      }
+      delete replaced.dailyTrack;
+      replaced.u = Date.now();
+    }
+    c.dailyTrack = selectedTrackCourses().length + 1;
+    c.u = Date.now();
+    const st = trackSettings();
+    delete st.dailyTrackSkip[String(c.id)];
+    ensureDailyTracks();
+    save(); render();
+    toast(replaced
+      ? trackLabel(c) + ' replaced ' + trackLabel(replaced) + ' in daily rotation'
+      : trackLabel(c) + ' added to daily rotation');
+  }
+  /* tomorrow, as a projection of the rotation: an unfinished source carries
+     its row, a finished one shows its next item, a finished source shows
+     nothing until it is replaced in Courses. Never a stored row. */
+  function projectedFor(d) {
+    if (d !== iso(addDays(parseISO(TODAY), 1))) return [];
+    const out = [];
+    selectedTrackCourses().forEach(c => {
+      const mine = trackTasksFor(c);
+      const future = mine.filter(t => !t.done && t.date === d)[0];
+      if (future) { out.push(Object.assign({}, future, { proj: true })); return; }
+      const todayOpen = mine.filter(t => t.date === TODAY && !t.done)[0];
+      if (todayOpen) {
+        out.push(Object.assign({}, todayOpen, { id: 'proj-' + c.id, date: d, done: false, proj: true }));
+        return;
+      }
+      const pastOpen = mine.filter(t => !t.done && t.date && t.date < TODAY)[0];
+      if (pastOpen) {
+        out.push(Object.assign({}, pastOpen, { id: 'proj-' + c.id, date: d, done: false, proj: true }));
+        return;
+      }
+      const unit = nextTrackUnit(c, mine);
+      if (!unit) return;
+      out.push({
+        id: 'proj-' + c.id, title: unit.title, tag: trackLabel(c), date: d,
+        notes: '', done: false, subs: [], prio: 'medium', est: unit.est,
+        kind: 'course', link: '', proj: true, trackCourseId: c.id
       });
     });
-    return n;
+    return out;
   }
-  /* when a source finally moves on, the row it already has for that item comes
-     back rather than a new one being written, so nothing is duplicated */
-  function takeParked(key) {
-    const rows = (store.tasks || []).filter(t => t && t.parked && !t.done && srcOf(t) === key)
-      .sort((a, b) => srcNum(a) - srcNum(b));
-    if (!rows.length) return false;
-    const t = rows[0];
-    t.date = TODAY; delete t.parked; delete t.parkedFrom; t.u = Date.now();
-    return true;
-  }
-  function reconcileMorning() {
-    const parked = parkOverflow();
-    if (String(store.reconDay || '') === TODAY && Number(store.rollV || 0) === ROLL_V) {
-      if (parked) save();
-      return parked;
-    }
-    const moved = rollSources();
+  const ROLL_V = 3;   // bump this when the roll's rules change, so it runs once more
+  function rollSources() {
+    const changed = ensureDailyTracks();
+    store.reconDay = TODAY;
+    store.rollV = ROLL_V;
     const gone = expireOld();
     save();
-    return moved + gone + parked;
+    return changed + gone;
+  }
+  function parkOverflow() { return ensureDailyTracks(); }
+  function takeParked(key) {
+    const c = selectedTrackCourses().find(x => legacyKeyOfCourse(x) === key);
+    if (!c) return false;
+    const before = (store.tasks || []).filter(t => t && t.date === TODAY && String(t.trackCourseId || '') === String(c.id)).length;
+    ensureDailyTracks();
+    return (store.tasks || []).filter(t => t && t.date === TODAY && String(t.trackCourseId || '') === String(c.id)).length > before;
+  }
+  function reconcileMorning() {
+    const wasToday = TODAY;
+    recomputeToday();
+    if (S.date === wasToday) S.date = TODAY;
+    const changed = ensureDailyTracks();
+    const gone = expireOld();
+    if (changed || gone || String(store.reconDay || '') !== TODAY || Number(store.rollV || 0) !== ROLL_V) {
+      store.reconDay = TODAY;
+      store.rollV = ROLL_V;
+      save();
+    }
+    return changed + gone;
   }
   /* ── a line from his worker becomes today's task ─────────
      the same list already writes the notification cards. A line never seen
@@ -10943,6 +11146,9 @@
     if (appRow) { openSheet('appView', { id: appRow.dataset.app }); return; }
 
 
+    const trackToggle = e.target.closest('[data-track-toggle]');
+    if (trackToggle) { toggleDailyTrack(trackToggle.dataset.trackToggle); return; }
+
     const cFetch = e.target.closest('[data-course-fetch]');
     if (cFetch) { loadPlaylist(cFetch.dataset.courseFetch); return; }
 
@@ -11762,11 +11968,11 @@
   // index.html unregisters every other worker on load; register just after it settles
   if ('Notification' in window && Notification.permission === 'granted') setTimeout(() => { notifSW(); subscribePush(); }, 1500);
   checkEvening();
-  setInterval(checkEvening, 300000);
+  setInterval(() => { if (reconcileMorning()) render(); checkEvening(); }, 300000);
   setTimeout(() => { syncOldApp(false); }, 0);
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) return;
-    reconcileMorning();
+    if (reconcileMorning()) render();
     checkEvening();
     dailyStateNotifs();
     flowNativeSchedule();
@@ -12130,11 +12336,7 @@
         ahead.forEach(t => { ids[String(t.id)] = 1; store.del[String(t.id)] = Date.now(); });
         store.tasks = (store.tasks || []).filter(t => !ids[String(t && t.id)]);
       }
-      SOURCES.forEach(def => {
-        const mine = (store.tasks || []).filter(t => t && !t.skipped && srcOf(t) === def.key);
-        if (mine.some(t => t.date === TODAY)) return;
-        addSourceRow(def.key, TODAY);
-      });
+      ensureDailyTracks();
       store.reconDay = TODAY;
       save();
       localStorage.setItem(SRC_ONCE, String(Date.now()));
