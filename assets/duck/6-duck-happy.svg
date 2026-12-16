@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 323" width="720" height="323" role="img" aria-label="The duck taking a break, happy, pen put down">
+  <rect width="720" height="323" fill="#D7E7F6"/>
+
+  <!-- book stack, left -->
+  <g stroke="#000" stroke-width="6" stroke-linejoin="round" stroke-linecap="round">
+    <rect x="36" y="252" width="132" height="34" rx="9" fill="#C4B392"/>
+    <rect x="46" y="218" width="128" height="34" rx="9" fill="#266B4B"/>
+    <rect x="56" y="184" width="122" height="34" rx="9" fill="#2F5FA8"/>
+    <path d="M70 232 h80 M80 198 h74" stroke="#000" stroke-width="4" opacity=".35"/>
+  </g>
+
+  <!-- mug, right -->
+  <g stroke="#000" stroke-width="6" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M636 226 h14 a22 22 0 0 1 0 44 h-14" fill="none"/>
+    <path d="M600 214 h56 v64 a16 16 0 0 1 -16 16 h-24 a16 16 0 0 1 -16 -16 z" fill="#F2C034"/>
+    <ellipse cx="628" cy="216" rx="28" ry="9" fill="#2A2622" stroke="#000" stroke-width="5"/>
+    <path d="M614 196 c 6 -12 -6 -18 0 -30 M634 198 c 6 -12 -6 -18 0 -30" fill="none" stroke-width="5"/>
+  </g>
+
+  <!-- duck body -->
+  <g stroke="#000" stroke-width="7" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M352 56 C 430 56 468 100 468 138 C 504 148 528 180 528 218 C 528 274 470 302 352 302 C 234 302 176 274 176 218 C 176 180 200 148 236 138 C 236 100 274 56 352 56 Z" fill="#EFE6D2"/>
+
+    <!-- feet, resting out front -->
+    <path d="M262 274 c -18 4 -30 16 -30 26 c 0 8 10 12 26 10 l 52 -6 c 12 -2 16 -12 6 -18 z" fill="#EB6D1E"/>
+    <path d="M442 274 c 18 4 30 16 30 26 c 0 8 -10 12 -26 10 l -52 -6 c -12 -2 -16 -12 -6 -18 z" fill="#EB6D1E"/>
+
+    <!-- wings, relaxed at the sides -->
+    <path d="M236 176 c -26 8 -40 40 -34 70 c 4 22 24 30 40 20 c 14 -9 16 -30 10 -52 c -4 -16 -8 -30 -16 -38 z" fill="#EFE6D2"/>
+    <path d="M470 176 c 26 8 40 40 34 70 c -4 22 -24 30 -40 20 c -14 -9 -16 -30 -10 -52 c 4 -16 8 -30 16 -38 z" fill="#EFE6D2"/>
+
+    <!-- open book in front -->
+    <path d="M352 302 c -34 -22 -78 -26 -112 -20 c -6 1 -10 -3 -10 -9 v -34 c 0 -6 4 -9 10 -9 c 34 -6 78 -2 112 18 z" fill="#FFFDF7"/>
+    <path d="M352 302 c 34 -22 78 -26 112 -20 c 6 1 10 -3 10 -9 v -34 c 0 -6 -4 -9 -10 -9 c -34 -6 -78 -2 -112 18 z" fill="#FFFDF7"/>
+    <path d="M352 248 v 54" stroke-width="6"/>
+    <path d="M268 258 c 22 0 44 4 62 12 M436 258 c -22 0 -44 4 -62 12" stroke-width="4" opacity=".45" fill="none"/>
+
+    <!-- pen, put down on the right page -->
+    <g transform="rotate(-14 412 276)">
+      <rect x="372" y="268" width="76" height="15" rx="7" fill="#EB6D1E" stroke-width="5"/>
+      <path d="M448 275 l 18 -5 l 0 11 z" fill="#2A2622" stroke-width="4"/>
+      <path d="M384 275 h 22" stroke-width="4" opacity=".5"/>
+    </g>
+
+    <!-- beak, smiling -->
+    <path d="M296 182 c 0 -22 26 -38 56 -38 c 30 0 56 16 56 38 c 0 11 -8 19 -18 21 c -12 14 -30 20 -38 20 c -8 0 -26 -6 -38 -20 c -10 -2 -18 -10 -18 -21 z" fill="#EB6D1E"/>
+    <path d="M320 200 c 14 10 50 10 64 0" stroke-width="4" fill="none" opacity=".7"/>
+    <ellipse cx="328" cy="168" rx="5" ry="4" fill="#2A2622" stroke="none"/>
+
+    <!-- happy closed eyes -->
+    <path d="M290 146 q 17 -21 34 0" fill="none" stroke-width="7"/>
+    <path d="M380 146 q 17 -21 34 0" fill="none" stroke-width="7"/>
+
+    <!-- little sparkle -->
+    <path d="M486 116 l 6 14 l 14 6 l -14 6 l -6 14 l -6 -14 l -14 -6 l 14 -6 z" fill="#EFE6D2" stroke-width="5"/>
+  </g>
+</svg>
