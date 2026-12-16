@@ -6764,6 +6764,7 @@
       nativeSession('studyResume');
       nativeSession('studyStart', sessionPayload(running.taskId ? store.tasks.find(x => x.id === running.taskId) : null));
       livePauseState(false);
+      liveFocusNotif(true);
       scheduleFocusEnd();
       sessionStateNotifs(false);
     } else {
@@ -6782,6 +6783,7 @@
       render();
       nativeSession('studyPause');
       livePauseState(true);
+      liveFocusNotif(true);
       scheduleFocusEnd();
       sessionStateNotifs(false);
     }
@@ -6795,6 +6797,7 @@
     const l = store.live;
     if (l && running.liveId && l.id === running.liveId) { l.totalMs = (Number(l.totalMs) || 0) + 5 * 60000; liveWrite(); }
     updateTimer();
+    liveFocusNotif(true);
     scheduleFocusEnd();
     sessionStateNotifs(false);
     toast('5 more minutes');
