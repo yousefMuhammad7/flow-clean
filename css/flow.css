@@ -5013,3 +5013,75 @@ html[data-theme="dark"] .splash{background:radial-gradient(130% 50% at 50% -8%,#
 .track-detail span{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
 .track-detail b{font-size:12.5px;color:var(--ink)}
 .track-detail small{font-size:11.5px;line-height:1.45;color:var(--muted)}
+
+/* ── Settings, quoted from his reference: grouped white cards, spaced
+   uppercase labels, gray value pills, black toggles, calm air ── */
+body[data-tab="settings"] .ms-head h1{font-size:38px;font-weight:800;letter-spacing:-1.2px}
+body[data-tab="settings"] .ms-sub{font-size:13.5px;color:#8a8f8c}
+body[data-tab="settings"] .back-btn{width:52px;height:52px;padding:0;border:0;border-radius:50%;background:#eceeed;color:#222;justify-content:center}
+body[data-tab="settings"] .back-btn span{display:none}
+body[data-tab="settings"] .ms-g{margin-top:34px}
+body[data-tab="settings"] .ms-gl{margin:0 4px 12px;font-size:13px;font-weight:600;letter-spacing:.22em;color:#555a57;text-transform:uppercase}
+body[data-tab="settings"] .ms-gw{display:none}
+body[data-tab="settings"] .ms-wrap .set-card{padding:6px 0;border:1px solid #e3e5e3;border-radius:28px;background:#fff;box-shadow:none;overflow:hidden}
+body[data-tab="settings"] .ms-wrap .set-card>*+*::before{left:24px;right:0;background:#e7e9e7}
+body[data-tab="settings"] .ms-wrap .set-line,
+body[data-tab="settings"] .ms-wrap .set-toggle,
+body[data-tab="settings"] .ms-wrap .data-row{min-height:76px;padding:20px 24px;gap:18px}
+body[data-tab="settings"] .ms-wrap .set-lbl,
+body[data-tab="settings"] .ms-wrap .set-txt b,
+body[data-tab="settings"] .ms-wrap .data-row .rt b,
+body[data-tab="settings"] .ms-wrap .data-line b{font-size:16px;font-weight:500;letter-spacing:-.15px;color:#1d1f1e}
+body[data-tab="settings"] .ms-wrap .set-lbl small,
+body[data-tab="settings"] .ms-wrap .set-txt small,
+body[data-tab="settings"] .ms-wrap .data-row .rt small,
+body[data-tab="settings"] .ms-wrap .data-sub{margin-top:5px;font-size:13.5px;font-weight:400;line-height:1.4;color:#838884}
+body[data-tab="settings"] .ms-wrap .set-num{display:inline-flex;align-items:center;gap:7px;min-height:52px;padding:0 18px;border:0;border-radius:999px;background:#eceeed}
+body[data-tab="settings"] .ms-wrap .set-num::after{content:"↕";font-size:13px;font-weight:600;color:#777d79}
+body[data-tab="settings"] .ms-wrap .set-num input{width:42px;font-size:16px;font-weight:500;color:#222;text-align:center}
+body[data-tab="settings"] .ms-wrap .set-num i{font-size:13px;color:#777d79}
+body[data-tab="settings"] .ms-wrap .set-time input{width:76px}
+body[data-tab="settings"] .ms-wrap .set-val{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:999px;background:#eceeed;font-size:14px;font-weight:500;color:#333;text-align:center}
+body[data-tab="settings"] .ms-wrap .set-chips{display:inline-flex;flex-wrap:nowrap;gap:2px;padding:4px;border-radius:999px;background:#eceeed;box-shadow:none}
+body[data-tab="settings"] .ms-wrap .s-chip{min-height:42px;padding:0 15px;border:0;border-radius:999px;background:transparent;font-size:13.5px;font-weight:600;color:#666c68}
+body[data-tab="settings"] .ms-wrap .s-chip.on{background:#171918;color:#fff;box-shadow:none}
+body[data-tab="settings"] .ms-wrap .switch{width:64px;height:38px;flex:none;border-radius:999px;background:#d8dbd8;box-shadow:none}
+body[data-tab="settings"] .ms-wrap .switch i{width:32px;height:32px;background:#fff;box-shadow:none}
+body[data-tab="settings"] .ms-wrap .switch.on{background:#171918}
+body[data-tab="settings"] .ms-wrap .switch.on i{transform:translateX(26px)}
+body[data-tab="settings"] .ms-wrap .ghost-row.tight{padding:16px 24px 20px;gap:9px}
+body[data-tab="settings"] .ms-wrap .ghost-row .btn-ghost,
+body[data-tab="settings"] .ms-wrap .set-line .btn-ghost{min-height:48px;padding:0 18px;border:0;border-radius:999px;background:#eceeed;color:#222;font-size:13.5px;font-weight:600}
+body[data-tab="settings"] .ms-wrap .set-hint{padding:0 24px 18px;font-size:12.5px;color:#838884}
+body[data-tab="settings"] .ms-wrap .data-status{padding:22px 24px 18px}
+body[data-tab="settings"] .ms-wrap .data-row .ic{width:18px;height:18px;color:#9aa09b;opacity:1}
+body[data-tab="settings"] .ms-wrap .data-field{padding:18px 24px}
+body[data-tab="settings"] .ms-wrap .data-foot{padding:2px 24px 18px}
+body[data-tab="settings"] .ms-wrap .set-act{padding:18px 24px;font-size:15px}
+body[data-tab="settings"] .ms-foot{margin:12px 6px 0;font-size:12.5px;color:#838884}
+body[data-tab="settings"] .ms-quiet .set-card{background:#fff}
+html[data-theme="dark"] body[data-tab="settings"] .ms-wrap .set-card{background:#101714;border-color:#22302a}
+html[data-theme="dark"] body[data-tab="settings"] .ms-wrap .set-card>*+*::before{background:#22302a}
+html[data-theme="dark"] body[data-tab="settings"] .ms-gl{color:#9db3a8}
+html[data-theme="dark"] body[data-tab="settings"] .ms-wrap .set-lbl,
+html[data-theme="dark"] body[data-tab="settings"] .ms-wrap .set-txt b,
+html[data-theme="dark"] body[data-tab="settings"] .ms-wrap .data-row .rt b,
+html[data-theme="dark"] body[data-tab="settings"] .ms-wrap .data-line b{color:#edf3ef}
+html[data-theme="dark"] body[data-tab="settings"] .ms-wrap .set-num,
+html[data-theme="dark"] body[data-tab="settings"] .ms-wrap .set-val,
+html[data-theme="dark"] body[data-tab="settings"] .ms-wrap .set-chips,
+html[data-theme="dark"] body[data-tab="settings"] .ms-wrap .ghost-row .btn-ghost,
+html[data-theme="dark"] body[data-tab="settings"] .ms-wrap .set-line .btn-ghost,
+html[data-theme="dark"] body[data-tab="settings"] .back-btn{background:#1b2721;color:#edf3ef}
+html[data-theme="dark"] body[data-tab="settings"] .ms-wrap .set-num input{color:#edf3ef}
+html[data-theme="dark"] body[data-tab="settings"] .ms-wrap .s-chip.on{background:#edf3ef;color:#101714}
+html[data-theme="dark"] body[data-tab="settings"] .ms-wrap .switch{background:#2a3a32}
+html[data-theme="dark"] body[data-tab="settings"] .ms-wrap .switch.on{background:#edf3ef}
+html[data-theme="dark"] body[data-tab="settings"] .ms-wrap .switch.on i{background:#101714}
+@media(max-width:430px){
+  body[data-tab="settings"] .ms-wrap .set-line,
+  body[data-tab="settings"] .ms-wrap .set-toggle,
+  body[data-tab="settings"] .ms-wrap .data-row{padding:18px 20px}
+  body[data-tab="settings"] .ms-wrap .set-chips{max-width:58%}
+  body[data-tab="settings"] .ms-wrap .s-chip{padding:0 11px}
+}

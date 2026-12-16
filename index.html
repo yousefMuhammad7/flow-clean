@@ -32,6 +32,7 @@ try {
   <div class="splash-word">where i'm at<span>.</span></div>
 </div>
 <script>
+  window.__splashAt = (window.performance && performance.now) ? performance.now() : Date.now();
   /* failsafe only: if app.js ever fails to boot, never trap the user
      behind the splash. Normal dismissal happens in app.js right after
      the first render, with no artificial delay. */
@@ -126,7 +127,7 @@ try {
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script src="js/version.js"></script>
-<script src="js/app.js?v=44"></script>
+<script src="js/app.js?v=45"></script>
 <script>
   // In a browser tab Flow runs with no service worker, and this block takes one
   // back from devices that still have the old one registered. Inside the

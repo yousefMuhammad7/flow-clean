@@ -7263,19 +7263,19 @@
       <p class="ms-gw">How long a session runs, and what a good day counts as.</p>
       <div class="set-card">
         <div class="set-line">
-          <span class="set-lbl">Session length</span>
+          <span class="set-lbl">Session length<small>One focus block</small></span>
           <span class="set-num"><input type="number" inputmode="numeric" min="5" max="120" step="5" value="${block}" data-num="sessionMin"><i>min</i></span>
         </div>
         <div class="set-line">
-          <span class="set-lbl">Daily goal</span>
+          <span class="set-lbl">Daily goal<small>What counts as a good day</small></span>
           <span class="set-num"><input type="number" inputmode="numeric" min="10" max="720" step="10" value="${goal}" data-num="dayGoalMin"><i>min</i></span>
         </div>
         <div class="set-line">
-          <span class="set-lbl">Short break</span>
+          <span class="set-lbl">Short break<small>Between sessions</small></span>
           <span class="set-num"><input type="number" inputmode="numeric" min="1" max="30" step="1" value="${shortB}" data-num="shortBreakMin"><i>min</i></span>
         </div>
         <div class="set-line">
-          <span class="set-lbl">Long break</span>
+          <span class="set-lbl">Long break<small>After every fourth session</small></span>
           <span class="set-num"><input type="number" inputmode="numeric" min="5" max="60" step="5" value="${longB}" data-num="longBreakMin"><i>min</i></span>
         </div>
         <button class="set-toggle" data-cfg="alarmOn" data-val="${st.alarmOn ? 0 : 1}" role="switch" aria-checked="${!!st.alarmOn}">
@@ -7284,7 +7284,7 @@
         </button>
         <div class="set-line"><span class="set-lbl">Day starts<small>What still counts as last night</small></span><span class="set-chips">${chip('data-cfg', 'dayStartHour', 0, dayStart, 'Midnight')}${chip('data-cfg', 'dayStartHour', 6, dayStart, '6 AM')}</span></div>
         <div class="set-line">
-          <span class="set-lbl">Streak freezes</span>
+          <span class="set-lbl">Streak freezes<small>Saves a missed day</small></span>
           <span class="set-val">${freezesLeft} left</span>
         </div>
         <div class="set-line">
@@ -7300,7 +7300,7 @@
       <p class="ms-gw">What arrives on your phone, and when.</p>
       <div class="set-card">
         <div class="set-line">
-          <span class="set-lbl">Notifications</span>
+          <span class="set-lbl">Notifications<small>Smart reminders through the day</small></span>
           <span class="set-val">${esc(notifState())}</span>
         </div>
         <div class="ghost-row tight">
@@ -7310,10 +7310,10 @@
           ${setBtn}
         </div>
         <p class="set-hint">${esc(notifHint)}</p>
-        <div class="set-line"><span class="set-lbl">Study item 1</span><span class="set-num set-time"><input type="time" value="${esc(study[0])}" data-study="0"></span></div>
-        <div class="set-line"><span class="set-lbl">Study item 2</span><span class="set-num set-time"><input type="time" value="${esc(study[1])}" data-study="1"></span></div>
-        <div class="set-line"><span class="set-lbl">Study item 3</span><span class="set-num set-time"><input type="time" value="${esc(study[2])}" data-study="2"></span></div>
-        <div class="set-line"><span class="set-lbl">Daily plan</span><span class="set-num set-time"><input type="time" value="${esc(st.eveningAt || '21:00')}" data-time="eveningAt"></span></div>
+        <div class="set-line"><span class="set-lbl">Study item 1<small>First daily reminder</small></span><span class="set-num set-time"><input type="time" value="${esc(study[0])}" data-study="0"></span></div>
+        <div class="set-line"><span class="set-lbl">Study item 2<small>Second daily reminder</small></span><span class="set-num set-time"><input type="time" value="${esc(study[1])}" data-study="1"></span></div>
+        <div class="set-line"><span class="set-lbl">Study item 3<small>Third daily reminder</small></span><span class="set-num set-time"><input type="time" value="${esc(study[2])}" data-study="2"></span></div>
+        <div class="set-line"><span class="set-lbl">Daily plan<small>Evening plan reminder</small></span><span class="set-num set-time"><input type="time" value="${esc(st.eveningAt || '21:00')}" data-time="eveningAt"></span></div>
       </div>
       <p class="ms-foot">Smart notifications by category through the day — morning plan, no-study check, midday progress, Daily review, application follow-ups, streak risk, tomorrow plan and more — each only when your real state calls for it, never in quiet hours (10:30 PM–7 AM). All of it fires from the installed app${wrap ? ' as Android notifications' : ''}.</p>
     </div>
@@ -7322,9 +7322,9 @@
       <p class="ms-gl">APPEARANCE</p>
       <p class="ms-gw">Only this device. Nothing here syncs.</p>
       <div class="set-card">
-        <div class="set-line"><span class="set-lbl">Theme</span><span class="set-chips">${chip('data-pref', 'theme', 'light', themeMode(), 'Light')}${chip('data-pref', 'theme', 'dark', themeMode(), 'Dark')}${chip('data-pref', 'theme', 'auto', themeMode(), 'Auto')}</span></div>
-        <div class="set-line"><span class="set-lbl">Font</span><span class="set-chips">${chip('data-pref', 'font', 'hand', prefs.font, 'Hand')}${chip('data-pref', 'font', 'clean', prefs.font, 'Clean')}${chip('data-pref', 'font', 'plain', prefs.font, 'Plain')}</span></div>
-        <div class="set-line"><span class="set-lbl">Text size</span><span class="set-chips">${chip('data-pref', 'textSize', 's', prefs.textSize, 'S')}${chip('data-pref', 'textSize', 'm', prefs.textSize, 'M')}${chip('data-pref', 'textSize', 'l', prefs.textSize, 'L')}</span></div>
+        <div class="set-line"><span class="set-lbl">Theme<small>Only this device</small></span><span class="set-chips">${chip('data-pref', 'theme', 'light', themeMode(), 'Light')}${chip('data-pref', 'theme', 'dark', themeMode(), 'Dark')}${chip('data-pref', 'theme', 'auto', themeMode(), 'Auto')}</span></div>
+        <div class="set-line"><span class="set-lbl">Font<small>How the app reads</small></span><span class="set-chips">${chip('data-pref', 'font', 'hand', prefs.font, 'Hand')}${chip('data-pref', 'font', 'clean', prefs.font, 'Clean')}${chip('data-pref', 'font', 'plain', prefs.font, 'Plain')}</span></div>
+        <div class="set-line"><span class="set-lbl">Text size<small>Comfortable reading</small></span><span class="set-chips">${chip('data-pref', 'textSize', 's', prefs.textSize, 'S')}${chip('data-pref', 'textSize', 'm', prefs.textSize, 'M')}${chip('data-pref', 'textSize', 'l', prefs.textSize, 'L')}</span></div>
         ${iconRow()}
         <button class="set-toggle" data-pref="motion" role="switch" aria-checked="${prefs.motion}">
           <span class="set-txt"><b>Reduce motion</b><small>${prefs.motion ? 'On · calm' : 'Off · duck moves'}</small></span>
@@ -12476,17 +12476,25 @@
 
   try { render(); } catch (e) { errLogAdd('render', (e && e.message) || e, '', 0, 0); paintSafeShell((e && e.message) || e); }
 
-  /* opening splash: fade out as soon as the first screen is drawn
-     (focus included, when a session is running) — no artificial delay */
+  /* opening splash: duck + handwritten wordmark stays clearly visible
+     for ~900ms minimum (250ms with reduced motion), then fades.
+     The native splash used to cover the first 600ms while this faded
+     instantly, so it was never seen. */
   (function dismissSplash() {
     const sp = document.getElementById('splash');
     if (!sp) return;
     const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    requestAnimationFrame(() => {
-      sp.classList.add('done');
-      if (reduce) { sp.remove(); return; }
-      sp.addEventListener('transitionend', () => sp.remove(), { once: true });
-      setTimeout(() => sp.remove(), 600);
-    });
+    const minMs = reduce ? 250 : 900;
+    const started = window.__splashAt || 0;
+    const now = (window.performance && performance.now) ? performance.now() : Date.now();
+    const wait = Math.max(0, minMs - (now - started));
+    setTimeout(() => {
+      requestAnimationFrame(() => {
+        sp.classList.add('done');
+        if (reduce) { sp.remove(); return; }
+        sp.addEventListener('transitionend', () => sp.remove(), { once: true });
+        setTimeout(() => sp.remove(), 600);
+      });
+    }, wait);
   })();
 })();
