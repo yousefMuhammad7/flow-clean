@@ -4582,3 +4582,17 @@ html.vt #view.enter > *{animation:none}
 button, .task, [role="button"] { -webkit-tap-highlight-color: transparent; }
 button:active, [role="button"]:active { transform: scale(.97); }
 @media (prefers-reduced-motion: reduce) { .view-enter { animation: none; } }
+
+/* weekly numbers card (profile) */
+.wk-stats .wk-totals { display: flex; gap: 18px; margin-top: 4px; }
+.wk-stats .wk-totals b { display: block; font-size: 22px; font-weight: 700; letter-spacing: -.03em; color: var(--ink); }
+.wk-stats .wk-totals span { display: block; margin-top: 2px; font-size: 11px; font-weight: 600; color: var(--muted); }
+.wk-stats .wk-totals small { display: block; margin-top: 2px; font-size: 11px; font-weight: 600; color: var(--brand); }
+.wk-bars { display: flex; align-items: flex-end; gap: 6px; margin-top: 14px; }
+.wk-col { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 0; }
+.wk-col b { font-size: 10px; font-weight: 700; color: var(--muted); min-height: 12px; }
+.wk-track { display: flex; align-items: flex-end; height: 68px; width: 100%; max-width: 34px; }
+.wk-track i { display: block; width: 100%; border-radius: 6px 6px 3px 3px; background: var(--soft); }
+.wk-col.today .wk-track i { background: var(--brand); }
+.wk-col small { font-size: 10px; font-weight: 600; color: var(--faint); white-space: nowrap; }
+.wk-col em { font-size: 10px; font-style: normal; font-weight: 700; color: var(--brand); min-height: 12px; }

@@ -2447,6 +2447,7 @@
     }
     queueNativeSchedule();
     queueSync();
+    writeWidgetSummary();
   }
 
   function loadPrefs() {
@@ -2464,6 +2465,8 @@
         if (['hand', 'clean', 'plain'].includes(o.font)) base.font = o.font;
         if (['s', 'm', 'l'].includes(o.textSize)) base.textSize = o.textSize;
         base.motion = !!o.motion;
+        if (typeof o.lastBackup === 'string') base.lastBackup = o.lastBackup;
+        if (typeof o.lastAutoBackup === 'string') base.lastAutoBackup = o.lastAutoBackup;
         if (o.about && typeof o.about === 'object') base.about = Object.assign(base.about, o.about);
       }
     } catch (e) {}
@@ -2752,6 +2755,275 @@
   const courses = () => items().courses || [];
   const dailyItems = () => items().daily || [];
   const drafts = () => store.drafts || [];
+
+
+  /* ── native pack 2 ────────────────────────────────────────
+     home-screen widget summary, automatic backup file, draft photos in
+     IndexedDB, a native alarm for the end of a focus session, text shared
+     in from other apps, and the weekly numbers card. Every native call is
+     guarded: on the plain web page each piece quietly does nothing or
+     falls back to the browser way. */
+  const capPlugin = name => (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins[name]) || null;
+
+  /* 1. widget: a tiny summary the Android widget reads from the
+     CapacitorStorage shared-prefs file (key wia.widget) */
+  let widgetAt = 0;
+  function writeWidgetSummary() {
+    const pref = capPlugin('Preferences');
+    if (!pref || !store) return;
+    if (Date.now() - widgetAt < 1500) return;
+    widgetAt = Date.now();
+    try {
+      const list = tasksOn(TODAY).filter(t => t && !t.skipped && !isDayMarker(t));
+      const done = list.filter(t => t.done).length;
+      const next = list.find(t => !t.done);
+      const summary = { date: TODAY, done, total: list.length, next: next ? tTitle(next) : '', at: Date.now() };
+      pref.set({ key: 'wia.widget', value: JSON.stringify(summary) }).catch(() => {});
+    } catch (e) {}
+  }
+
+  /* 2. automatic backup: one JSON file in Documents, refreshed once a day.
+     The manual buttons live in Settings > Your data. */
+  function backupText() {
+    return JSON.stringify({
+      app: "where i'm at", format: 'wia-export', version: 1,
+      exportedAt: new Date().toISOString(), data: store
+    }, null, 2);
+  }
+  async function backupNow(manual) {
+    const fs = capPlugin('Filesystem');
+    if (!fs) { if (manual) exportStore(); return false; }
+    try {
+      await fs.writeFile({ path: 'WhereImAt-backup.json', data: backupText(), directory: 'DOCUMENTS', encoding: 'utf8' });
+      prefs.lastAutoBackup = TODAY;
+      prefs.lastBackup = new Date().toISOString();
+      savePrefs();
+      if (manual) { toast('Backup saved to Documents'); if (S.tab === 'settings') render(); }
+      return true;
+    } catch (e) {
+      if (manual) toast('Could not save the backup file');
+      return false;
+    }
+  }
+  function autoBackup() {
+    if (!real || storeSource === 'empty') return;
+    if (prefs.lastAutoBackup === TODAY) return;
+    backupNow(false);
+  }
+  async function restoreAutoBackup() {
+    const fs = capPlugin('Filesystem');
+    if (!fs) { toast('The automatic backup lives in the installed app'); return; }
+    try {
+      const r = await fs.readFile({ path: 'WhereImAt-backup.json', directory: 'DOCUMENTS', encoding: 'utf8' });
+      const text = typeof r.data === 'string' ? r.data : '';
+      if (!text) { toast('That backup file is empty'); return; }
+      askConfirm({
+        title: 'Restore the automatic backup?',
+        body: 'This replaces everything on this device with the copy saved in Documents. Nothing is deleted from your other copy.',
+        ok: 'Restore it', cancel: 'Not now',
+        run: () => applyRestoreText(text)
+      });
+    } catch (e) { toast('No automatic backup file found yet'); }
+  }
+
+  /* 3. draft photos live in IndexedDB as blobs; the store keeps only an
+     "idb:<key>" reference, so localStorage stays small. Old dataURL photos
+     are migrated on load; if anything fails the dataURL stays put. */
+  const photoUrls = {};
+  let idbPromise = null;
+  function idbOpen() {
+    if (!('indexedDB' in window)) return Promise.reject(new Error('no idb'));
+    if (!idbPromise) {
+      idbPromise = new Promise((resolve, reject) => {
+        const req = indexedDB.open('wia-photos', 1);
+        req.onupgradeneeded = () => { req.result.createObjectStore('photos'); };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+    return idbPromise;
+  }
+  function idbTx(mode, fn) {
+    return idbOpen().then(db => new Promise((resolve, reject) => {
+      const tx = db.transaction('photos', mode);
+      const req = fn(tx.objectStore('photos'));
+      tx.oncomplete = () => resolve(req && req.result);
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error);
+    }));
+  }
+  const idbPut = (key, blob) => idbTx('readwrite', st => st.put(blob, key));
+  const idbGet = key => idbTx('readonly', st => st.get(key));
+  const idbDel = key => idbTx('readwrite', st => st.delete(key)).catch(() => {});
+  function dataUrlToBlob(dataUrl) {
+    const parts = String(dataUrl).split(',');
+    const mime = (parts[0].match(/data:([^;]+)/) || [])[1] || 'image/jpeg';
+    const bin = atob(parts[1] || '');
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new Blob([bytes], { type: mime });
+  }
+  /* what an <img> should show for a draft: the object URL once loaded,
+     the old dataURL until migration, '' while the blob is on its way */
+  function draftImg(d) {
+    const src = d && d.src;
+    if (!src) return '';
+    if (String(src).indexOf('idb:') === 0) return photoUrls[src.slice(4)] || '';
+    return src;
+  }
+  function loadPhotoUrls() {
+    const refs = drafts().filter(d => d && String(d.src || '').indexOf('idb:') === 0);
+    if (!refs.length) return Promise.resolve(false);
+    return Promise.all(refs.map(d => {
+      const key = d.src.slice(4);
+      if (photoUrls[key]) return Promise.resolve(false);
+      return idbGet(key).then(blob => {
+        if (blob) { photoUrls[key] = URL.createObjectURL(blob); return true; }
+        return false;
+      }).catch(() => false);
+    })).then(list => list.some(Boolean));
+  }
+  async function migratePhotos() {
+    let changed = false;
+    for (const d of drafts()) {
+      if (!d || typeof d.src !== 'string' || d.src.indexOf('data:image') !== 0) continue;
+      try {
+        const key = 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+        await idbPut(key, dataUrlToBlob(d.src));
+        const check = await idbGet(key);
+        if (!check) continue;              // not safely stored: keep the dataURL
+        d.src = 'idb:' + key;
+        changed = true;
+      } catch (e) { /* keep the old dataURL, try again next open */ }
+    }
+    if (changed) save();
+    const loaded = await loadPhotoUrls().catch(() => false);
+    if (changed || loaded) { render(); renderViewer(); }
+  }
+  /* a fresh photo from the sheet: into IndexedDB, reference back.
+     Falls back to the dataURL itself if IndexedDB refuses. */
+  function storePhoto(dataUrl) {
+    if (!dataUrl || String(dataUrl).indexOf('data:image') !== 0) return Promise.resolve(dataUrl || null);
+    const key = 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+    return idbPut(key, dataUrlToBlob(dataUrl))
+      .then(() => idbGet(key))
+      .then(blob => {
+        if (!blob) return dataUrl;
+        photoUrls[key] = URL.createObjectURL(blob);
+        return 'idb:' + key;
+      })
+      .catch(() => dataUrl);
+  }
+  function dropPhoto(src) {
+    if (src && String(src).indexOf('idb:') === 0) {
+      const key = src.slice(4);
+      if (photoUrls[key]) { URL.revokeObjectURL(photoUrls[key]); delete photoUrls[key]; }
+      idbDel(key);
+    }
+  }
+
+  /* 4. the end of a focus session rings even with the app closed:
+     a LocalNotification booked for endsAt, moved on pause/resume/+5,
+     cancelled when the session ends by hand. */
+  const FOCUS_END_ID = 7102;
+  function scheduleFocusEnd() {
+    const ln = capPlugin('LocalNotifications');
+    if (!ln || !running) return;
+    ln.cancel({ notifications: [{ id: FOCUS_END_ID }] }).catch(() => {});
+    if (running.paused) return;
+    const at = running.endsAt;
+    if (!at || at <= Date.now()) return;
+    const t = running.taskId ? store.tasks.find(x => x.id === running.taskId) : null;
+    ln.schedule({
+      notifications: [{
+        id: FOCUS_END_ID,
+        title: '🎯 الفوكس خلص',
+        body: t ? tTitle(t) : 'الجلسة خلصت، خد بريك',
+        schedule: { at: new Date(at), allowWhileIdle: true },
+        sound: 'default',
+        extra: { open: '#/focus' }
+      }]
+    }).catch(() => {});
+  }
+  function cancelFocusEnd() {
+    const ln = capPlugin('LocalNotifications');
+    if (ln) ln.cancel({ notifications: [{ id: FOCUS_END_ID }] }).catch(() => {});
+  }
+
+  /* 6. text shared in from another app (native ACTION_SEND via the
+     ShareIn plugin, or an appUrlOpen deep link) lands in drafts */
+  function saveSharedText(raw) {
+    const shared = String(raw || '').trim();
+    if (!shared) return;
+    const link = (shared.match(/https?:\/\/\S+/) || [null])[0];
+    const name = shared.replace(link || '', '').trim().slice(0, 80) || (link ? hostOf(link) : shared.slice(0, 80));
+    drafts().push({ id: uid(), name, cat: 'Buy later', at: Date.now(), src: null, link });
+    save();
+    S.tab = 'drafts';
+    render();
+    toast('Saved to drafts');
+  }
+  function wireShareIn() {
+    const sh = capPlugin('ShareIn');
+    if (sh) {
+      if (sh.addListener) sh.addListener('shared', e => saveSharedText(e && e.text));
+      if (sh.getShared) sh.getShared().then(r => { if (r && r.text) saveSharedText(r.text); }).catch(() => {});
+    }
+    const app = capPlugin('App');
+    if (app) {
+      const openUrl = url => {
+        const h = (String(url || '').split('#/')[1] || '').split(/[?/]/)[0];
+        if (h === 'focus') { if (running) openFocus(); else startTimer(null); }
+        else if (h === 'new') openSheet('task');
+        else if (ROUTES.includes(h)) { S.tab = h; render(); }
+      };
+      if (app.addListener) app.addListener('appUrlOpen', e => openUrl(e && e.url));
+      /* cold start from a shortcut or the widget: the launch URL carries it */
+      if (app.getLaunchUrl) app.getLaunchUrl().then(r => { if (r && r.url) openUrl(r.url); }).catch(() => {});
+    }
+  }
+
+  /* 7. weekly numbers: focus minutes and finished tasks per day,
+     last 7 days against the 7 before them */
+  function weeklyStatsCard() {
+    const byDay = focusByDay();
+    const doneOn = ds => (store.tasks || []).filter(t => t.done && dayOf(t.doneDate || t.date) === ds).length;
+    const days = [];
+    let focusNow = 0, focusPrev = 0, doneNow = 0, donePrev = 0, maxMin = 0;
+    for (let i = 13; i >= 0; i--) {
+      const ds = iso(addDays(parseISO(TODAY), -i));
+      const mins = Math.round((byDay[ds] || 0) / 60);
+      const done = doneOn(ds);
+      if (i < 7) { focusNow += mins; doneNow += done; days.push({ ds, mins, done }); if (mins > maxMin) maxMin = mins; }
+      else { focusPrev += mins; donePrev += done; }
+    }
+    const AR_DOW = ['الأحد', 'الاتنين', 'التلات', 'الأربع', 'الخميس', 'الجمعة', 'السبت'];
+    const diff = (now, prev, unit) => {
+      if (!prev && !now) return 'زي الأسبوع اللي فات';
+      if (!prev) return 'بداية جديدة الأسبوع ده';
+      const pct = Math.round((now - prev) / prev * 100);
+      if (!pct) return 'زي الأسبوع اللي فات';
+      return (pct > 0 ? 'أكتر بـ ' + pct + '% ' : 'أقل بـ ' + Math.abs(pct) + '% ') + unit;
+    };
+    return `
+    <div class="sec"><span class="sec-n">✦</span>أرقام الأسبوع</div>
+    <div class="week-card wk-stats" dir="rtl">
+      <div class="wk-totals">
+        <div><b>${focusNow}</b><span>دقيقة فوكس آخر ٧ أيام</span><small>${diff(focusNow, focusPrev, 'من الأسبوع اللي فات')}</small></div>
+        <div><b>${doneNow}</b><span>مهمة خلصت</span><small>${diff(doneNow, donePrev, 'من الأسبوع اللي فات')}</small></div>
+      </div>
+      <div class="wk-bars">
+        ${days.map(d => `
+        <span class="wk-col${d.ds === TODAY ? ' today' : ''}" title="${d.ds} · ${d.mins} دقيقة · ${d.done} مهمة">
+          <b>${d.mins || ''}</b>
+          <span class="wk-track"><i style="height:${maxMin ? Math.max(4, Math.round(d.mins / maxMin * 64)) : 4}px"></i></span>
+          <small>${AR_DOW[parseISO(d.ds).getDay()]}</small>
+          <em>${d.done ? '✓' + d.done : ''}</em>
+        </span>`).join('')}
+      </div>
+      <p>العمود = دقايق الفوكس في اليوم، و✓ = المهام اللي خلصت. الأسبوع اللي فات: ${focusPrev} دقيقة و${donePrev} مهمة.</p>
+    </div>`;
+  }
 
   const uid = () => 'v3' + Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-4);
   const createdOf = it => Number(it.created || it.u || it.at || 0);
@@ -4426,7 +4698,7 @@
       const initial = (d.name || '·').trim().charAt(0).toUpperCase() || '·';
       return `<button class="draft" data-draft="${esc(d.id)}">
         <span class="draft-thumb ${catClass(d.cat)}">
-          ${d.src ? `<img src="${esc(d.src)}" alt="">` : `<span class="init">${esc(initial)}</span>`}
+          ${draftImg(d) ? `<img src="${esc(draftImg(d))}" alt="">` : `<span class="init">${esc(initial)}</span>`}
           <span class="draft-cat">${esc(d.cat || 'Ideas')}</span>
         </span>
         <span class="draft-body">
@@ -4638,6 +4910,8 @@
       ${bars.markup}
     </div>
 
+    ${weeklyStatsCard()}
+
     <div class="block">
       <div class="block-head"><h2>Last 7 days by course and task</h2></div>
       <div class="card pad">
@@ -4762,6 +5036,8 @@
         ${sd.chart}
       </div>
     </section>
+
+    ${weeklyStatsCard()}
 
     <section class="pr-head">
       <span class="avatar avatar-duck" aria-hidden="true"><img src="assets/duck/duck-tired.webp" alt=""></span>
@@ -5588,6 +5864,8 @@
         <button class="data-row" data-act="sync-make"><span class="rt"><b>Add another device</b><small>Shows a link to paste on the other device</small></span>${icon('chev')}</button>
         <button class="data-row" data-act="sync-paste"><span class="rt"><b>Paste a link from another device</b><small>Use the link your other device made</small></span>${icon('chev')}</button>
         <button class="data-row" data-act="export"><span class="rt"><b>Save a copy</b><small>A file you can put back later</small></span>${icon('chev')}</button>
+        <button class="data-row" data-act="backup-now"><span class="rt"><b>Back up now</b><small>Writes WhereImAt-backup.json to Documents, same as the daily automatic one</small></span>${icon('chev')}</button>
+        <button class="data-row" data-act="restore-auto"><span class="rt"><b>Restore the automatic backup</b><small>Reads WhereImAt-backup.json from Documents</small></span>${icon('chev')}</button>
         <button class="data-row" data-act="restore"><span class="rt"><b>Put a copy back</b><small>Pick a file you saved before</small></span>${icon('chev')}</button>
         <input type="file" id="restoreFile" accept="application/json,.json" hidden>
         <p class="data-foot">Last copy: ${esc(lastCopy)}</p>
@@ -5781,7 +6059,7 @@
         <button class="vpill" data-vact="edit-draft">Edit</button>
       </div>
       <div class="viewer-body">
-        ${d.src ? `<figure class="viewer-photo"><img src="${esc(d.src)}" alt=""></figure>`
+        ${draftImg(d) ? `<figure class="viewer-photo"><img src="${esc(draftImg(d))}" alt=""></figure>`
           : link ? `<div class="link-card viewer-link">${linkPreviewMarkup(link)}</div>`
           : `<div class="viewer-blank ${catClass(d.cat)}" aria-hidden="true"><span>${esc((d.name || '·').trim().charAt(0).toUpperCase() || '·')}</span></div>`}
         <span class="viewer-date">${esc(d.cat || 'Draft')} · ${stamp(d.at)}</span>
@@ -6101,6 +6379,7 @@
       nativeSession('studyResume');
       nativeSession('studyStart', sessionPayload(running.taskId ? store.tasks.find(x => x.id === running.taskId) : null));
       livePauseState(false);
+      scheduleFocusEnd();
     } else {
       running.pauseLeft = Math.max(0, running.endsAt - Date.now());
       commitSegment(false);
@@ -6109,6 +6388,7 @@
       render();
       nativeSession('studyPause');
       livePauseState(true);
+      scheduleFocusEnd();
     }
   }
 
@@ -6120,6 +6400,7 @@
     const l = store.live;
     if (l && running.liveId && l.id === running.liveId) { l.totalMs = (Number(l.totalMs) || 0) + 5 * 60000; liveWrite(); }
     updateTimer();
+    scheduleFocusEnd();
     toast('5 more minutes');
   }
 
@@ -6502,7 +6783,7 @@
     const d = edit ? drafts().find(x => x.id === S.sheet.id) : null;
     if (edit && !d) return '';
     const cat = S.sheet.cat || (d && d.cat) || 'Buy later';
-    const photo = S.sheet.photoCleared ? '' : (S.sheet.photo || (d && d.src) || '');
+    const photo = S.sheet.photoCleared ? '' : (S.sheet.photo || (d && draftImg(d)) || '');
     const link = S.sheet.link != null ? S.sheet.link : ((d && d.link) || '');
     const mode = S.sheet.srcMode || (photo ? 'photo' : 'link');
     const name = S.sheet.name != null ? S.sheet.name : (d ? d.name : '');
@@ -7022,25 +7303,31 @@
     const cat = S.sheet.cat || (current && current.cat) || 'Buy later';
     const photo = S.sheet.photo || '';
     // a link alone, a camera shot alone, or a photo alone is a whole draft
-    if (!typed && !link && !photo) { toast('Add a link or a photo'); return; }
+    if (!typed && !link && !photo && !(current && current.src && !S.sheet.photoCleared)) { toast('Add a link or a photo'); return; }
     const name = typed || (link ? hostOf(link) : 'Photo');
-    if (S.sheet.mode === 'edit') {
-      const d = drafts().find(x => x.id === S.sheet.id);
-      if (d) {
-        d.name = name; d.cat = cat; d.link = link || null;
-        if (S.sheet.photoCleared) d.src = null;
-        else if (photo && photo !== d.src) d.src = photo;
-        d.u = Date.now();
+    const finish = photoRef => {
+      if (S.sheet.mode === 'edit') {
+        const d = drafts().find(x => x.id === S.sheet.id);
+        if (d) {
+          d.name = name; d.cat = cat; d.link = link || null;
+          if (S.sheet.photoCleared) { dropPhoto(d.src); d.src = null; }
+          else if (photoRef && photoRef !== d.src) { dropPhoto(d.src); d.src = photoRef; }
+          d.u = Date.now();
+        }
+        closeSheet(); save(); render(); renderViewer(); toast('Changes saved');
+      } else {
+        drafts().push({ id: uid(), name, cat, at: Date.now(), src: photoRef || null, link: link || null });
+        S.draftCat = 'all';
+        save(); closeSheet(); render(); toast('Draft saved');
       }
-      closeSheet(); save(); render(); renderViewer(); toast('Changes saved');
-    } else {
-      drafts().push({ id: uid(), name, cat, at: Date.now(), src: photo || null, link: link || null });
-      S.draftCat = 'all';
-      save(); closeSheet(); render(); toast('Draft saved');
-    }
+    };
+    if (photo) storePhoto(photo).then(finish);
+    else finish(null);
   }
 
   function deleteDraft(id) {
+    const gone = drafts().find(x => x.id === id);
+    if (gone) dropPhoto(gone.src);
     store.drafts = drafts().filter(x => x.id !== id);
     store.ddel = store.ddel || {};
     store.ddel[id] = Date.now();
@@ -7778,10 +8065,12 @@
     nativeSession('studyStart', sessionPayload(t));
     liveStart();
     liveFocusNotif(true);
+    scheduleFocusEnd();
   }
 
   function collectSession() {
     if (!running) return { mins: 0, taskId: null, elapsed: 0, total: 0 };
+    cancelFocusEnd();
     clearLiveNotif();
     nativeSession('studyStop');
     const total = running.total;
@@ -8611,6 +8900,8 @@
         return;
       }
       if (a === 'export') { exportStore(); return; }
+      if (a === 'backup-now') { backupNow(true); return; }
+      if (a === 'restore-auto') { restoreAutoBackup(); return; }
       if (a === 'restore') { restoreBackup(); return; }
       if (a === 'start-fresh') { startFreshAsk(); return; }
       if (a === 'reset') {
@@ -10014,6 +10305,13 @@
       }
     } catch (e) {}
   })();
+
+  /* native pack 2 boot: photos, widget, daily backup, share-in */
+  migratePhotos().catch(() => {});
+  writeWidgetSummary();
+  autoBackup();
+  wireShareIn();
+  if (running && !running.paused) scheduleFocusEnd();
 
   try { render(); } catch (e) { errLogAdd('render', (e && e.message) || e, '', 0, 0); paintSafeShell((e && e.message) || e); }
 })();
