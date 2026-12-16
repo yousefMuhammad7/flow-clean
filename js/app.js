@@ -140,6 +140,8 @@
     o.frzRun = Math.max(0, Number(o.frzRun) || 0);
     if (!Array.isArray(o.frzLog)) o.frzLog = [];
     if (!Array.isArray(o.distractions)) o.distractions = [];
+    if (!Array.isArray(o.qualityRatings)) o.qualityRatings = [];
+    o.qualityRatings = o.qualityRatings.filter(x => x && typeof x === 'object' && x.id);
     o.distractions = o.distractions.filter(x => x && typeof x === 'object' && x.id);
     if (!o.weeklyReviews || typeof o.weeklyReviews !== 'object' || Array.isArray(o.weeklyReviews)) o.weeklyReviews = {};
     if (!o.achievements || typeof o.achievements !== 'object' || Array.isArray(o.achievements)) o.achievements = {};
@@ -1737,6 +1739,7 @@
     d.goalMins = Number(store.goalMins) || 0;
     d.goalBy = store.goalBy || '';
     d.distractions = Array.isArray(store.distractions) ? store.distractions : [];
+    d.qualityRatings = Array.isArray(store.qualityRatings) ? store.qualityRatings : [];
     d.weeklyReviews = (store.weeklyReviews && typeof store.weeklyReviews === 'object') ? store.weeklyReviews : {};
     d.achievements = (store.achievements && typeof store.achievements === 'object') ? store.achievements : { earned: {} };
     return d;
@@ -1762,6 +1765,7 @@
       live: d.live || null, liveU: Number(d.liveU) || 0,
       goalDay: d.goalDay || '', goalAt: Number(d.goalAt) || 0, goalMins: Number(d.goalMins) || 0, goalBy: d.goalBy || '',
       distractions: Array.isArray(d.distractions) ? d.distractions : [],
+      qualityRatings: Array.isArray(d.qualityRatings) ? d.qualityRatings : [],
       weeklyReviews: (d.weeklyReviews && typeof d.weeklyReviews === 'object' && !Array.isArray(d.weeklyReviews)) ? d.weeklyReviews : {},
       achievements: (d.achievements && typeof d.achievements === 'object' && !Array.isArray(d.achievements)) ? d.achievements : { earned: {} }
     });
@@ -1834,6 +1838,11 @@
           store.distractions[store.distractions.indexOf(mine)] = x; haveD.set(x.id, x); changed = true;
         }
       });
+    }
+    if (Array.isArray(remote.qualityRatings)) {
+      if (!Array.isArray(store.qualityRatings)) store.qualityRatings = [];
+      const haveQ = new Set(store.qualityRatings.filter(x => x && x.id).map(x => x.id));
+      remote.qualityRatings.forEach(x => { if (x && x.id && !haveQ.has(x.id)) { store.qualityRatings.push(x); changed = true; } });
     }
     if (remote.weeklyReviews && typeof remote.weeklyReviews === 'object' && !Array.isArray(remote.weeklyReviews)) {
       if (!store.weeklyReviews || typeof store.weeklyReviews !== 'object') store.weeklyReviews = {};
@@ -3162,7 +3171,11 @@
           { id: 'review', title: 'راجع دلوقتي' },
           { id: 'snooze', title: 'أجّل ٣٠ دقيقة' } ] },
         { id: 'wia-snooze', actions: [
-          { id: 'snooze', title: 'أجّل ٣٠ دقيقة' } ] }
+          { id: 'snooze', title: 'أجّل ٣٠ دقيقة' } ] },
+        { id: 'wia-watch', actions: [
+          { id: 'start', title: 'ابدأ / كمّل' },
+          { id: 'pause', title: 'إيقاف مؤقت' },
+          { id: 'end', title: 'إنهاء' } ] }
       ] }).catch(() => { notifActionsReady = null; });
     }
     return notifActionsReady;
@@ -3239,6 +3252,8 @@
           startTimer(t ? t.id : null);
           return;
         }
+        if (actionId === 'pause') { if (running && !running.paused) togglePause(); openFocus(); return; }
+        if (actionId === 'end') { if (running) endFocus(); else goToRoute('#/tasks', extra); return; }
         if (actionId === 'review') { goToRoute('#/daily', extra); return; }
         goToRoute(extra.open || '#/tasks', extra);
       } catch (e) {}
@@ -5137,6 +5152,7 @@
         </button>
         ${isToday && !ctaRun ? `<button type="button" class="hero-cta-chev${S.startPicker ? ' open' : ''}" data-act="start-picker" aria-expanded="${!!S.startPicker}" aria-label="Start on a task">${icon('chev')}</button>` : ''}
       </div>
+      ${isToday ? `<div class="home-quick"><button type="button" data-act="quick-capture">🎙 Quick capture</button><button type="button" data-act="watch-controls">⌚ Watch</button></div>${qualityHomeMarkup()}` : ''}
       ${isToday && !ctaRun && S.startPicker ? `<div class="start-picker">
         <span class="sp-head">Start on…</span>
         ${tasks.filter(t => !t.done && !t.proj).map(t => `<button type="button" class="sp-row" data-act="start-task" data-id="${esc(t.id)}">${icon('play')}<span dir="auto">${esc(tTitle(t))}</span>${t.est ? `<small>${t.est}m</small>` : ''}</button>`).join('') || '<span class="sp-none">No open tasks today.</span>'}
@@ -6678,6 +6694,174 @@
     </div>`;
   }
 
+
+  /* ── quick capture, watch control, session quality, time picker ── */
+  function captureParse(raw) {
+    const text = String(raw || '').trim();
+    const link = (text.match(/https?:\/\/[^\s]+/) || [null])[0];
+    const lines = text.split(/\n+/).map(x => x.trim()).filter(Boolean);
+    const title = (lines[0] || (link ? hostOf(link) : '')).replace(link || '', '').trim().slice(0, 120) || (link ? hostOf(link) : 'Quick capture');
+    return { text, link, title };
+  }
+  function sheetMarkupCapture() {
+    const dest = (S.sheet && S.sheet.dest) || 'task';
+    const text = (S.sheet && S.sheet.text) || '';
+    return sheetTitle('Quick capture') + `
+      <p class="f-hint">Say it in Arabic, or pick a screenshot. Text and links are pulled out, then you choose where it goes.</p>
+      <div class="capture-acts">
+        <button type="button" class="btn-main" data-act="capture-voice">🎙 Speak</button>
+        <button type="button" class="btn-ghost" data-act="capture-shot">🖼 Screenshot</button>
+        <input type="file" id="captureFile" accept="image/*" hidden>
+      </div>
+      ${S.sheet && S.sheet.photo ? `<img class="capture-img" src="${S.sheet.photo}" alt="Screenshot">` : ''}
+      ${S.sheet && S.sheet.status ? `<p class="f-hint">${esc(S.sheet.status)}</p>` : ''}
+      <label class="f-label" for="captureText">Text</label>
+      <textarea class="f-input f-area" id="captureText" rows="5" dir="auto" placeholder="قول أو اكتب هنا…">${esc(text)}</textarea>
+      <div class="capture-dests" role="tablist" aria-label="Save to">
+        ${[['task','Task'],['draft','Draft'],['daily','Daily note']].map(([v,l]) => `<button type="button" class="f-chip${dest===v?' on':''}" data-cap-dest="${v}">${l}</button>`).join('')}
+      </div>
+      <div class="sheet-foot"><button type="button" class="btn-main" data-act="capture-save">Save</button></div>`;
+  }
+  async function captureVoice() {
+    const setText = t => { if (!S.sheet) return; S.sheet.text = String(t || '').trim(); S.sheet.status = S.sheet.text ? 'Heard you. Check it, then save.' : 'Nothing heard.'; renderSheet(); };
+    const cap = capPlugin('Capture');
+    if (cap && cap.speech) {
+      try { if (S.sheet) { S.sheet.status = 'Listening… speak Arabic'; renderSheet(); } const r = await cap.speech({ lang: 'ar-EG' }); setText(r && r.text); return; }
+      catch (e) { if (S.sheet) { S.sheet.status = 'Voice was cancelled or unavailable. Type it instead.'; renderSheet(); } return; }
+    }
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) { toast('Voice is not available here'); return; }
+    const rec = new SR(); rec.lang = 'ar-EG'; rec.interimResults = false;
+    rec.onresult = e => setText(e.results && e.results[0] && e.results[0][0] && e.results[0][0].transcript);
+    rec.onerror = () => { if (S.sheet) { S.sheet.status = 'Voice failed. Type it instead.'; renderSheet(); } };
+    try { rec.start(); if (S.sheet) { S.sheet.status = 'Listening… speak Arabic'; renderSheet(); } } catch (e) {}
+  }
+  function captureScreenshot(file) {
+    const reader = new FileReader();
+    reader.onload = async () => {
+      if (!S.sheet) return;
+      S.sheet.photo = String(reader.result || '');
+      S.sheet.status = 'Reading the screenshot…';
+      renderSheet();
+      let text = '';
+      const cap = capPlugin('Capture');
+      try {
+        if (cap && cap.ocr) { const r = await cap.ocr({ data: S.sheet.photo }); text = (r && r.text) || ''; }
+        else if (window.TextDetector) {
+          const img = new Image(); await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = S.sheet.photo; });
+          const blocks = await new window.TextDetector().detect(img);
+          text = (blocks || []).map(b => b.rawValue).filter(Boolean).join('\n');
+        }
+      } catch (e) {}
+      if (!S.sheet) return;
+      if (text.trim()) { S.sheet.text = text.trim(); S.sheet.status = 'Text pulled from the screenshot. Check it, then save.'; }
+      else { S.sheet.dest = 'draft'; S.sheet.status = 'No readable text found, so this will save as a Draft photo. Add words if you want.'; }
+      renderSheet();
+    };
+    reader.readAsDataURL(file);
+  }
+  function saveCapture() {
+    const raw = ($('#captureText') || {}).value || (S.sheet && S.sheet.text) || '';
+    const photo = (S.sheet && S.sheet.photo) || '';
+    const dest = (S.sheet && S.sheet.dest) || 'task';
+    const parsed = captureParse(raw);
+    if (!parsed.text && !photo) { toast('Say, write, or pick a screenshot first'); return; }
+    if (dest === 'task') {
+      store.tasks.push({ id: uid(), title: parsed.title, tag: 'General', date: TODAY, notes: parsed.text, done: false, subs: [], prio: 'medium', est: 25, kind: '', link: parsed.link || '', time: '', remind: 'off', repeat: 'never', repeatDays: [], repeatStart: '', repeatEnd: '', u: Date.now() });
+      S.tab = 'tasks'; S.date = TODAY;
+    } else if (dest === 'daily') {
+      const lines = parsed.text.split(/\n+/).map(x => x.trim()).filter(Boolean);
+      dailyItems().push({ id: uid(), title: parsed.title, sub: lines[1] || '', body: parsed.text, date: TODAY, created: Date.now(), u: Date.now(), sr: { due: iso(addDays(parseISO(TODAY), 1)), interval: 0, ease: 2.5, reps: 0, lapses: 0, reviews: 0, last: 0 } });
+      S.tab = 'daily';
+    } else {
+      drafts().push({ id: uid(), name: parsed.title, cat: parsed.link ? 'Courses' : 'Ideas', at: Date.now(), src: photo || null, link: parsed.link, note: parsed.text, u: Date.now() });
+      S.tab = 'drafts';
+    }
+    save(); closeSheet(); render();
+    toast(dest === 'task' ? 'Task added' : dest === 'daily' ? 'Daily note added' : 'Saved to drafts');
+  }
+  async function sendWatchControls() {
+    const ln = capPlugin('LocalNotifications');
+    const next = tasksOn(TODAY).find(t => !t.done && !t.skipped);
+    const body = studiedMin() + ' / ' + goal() + ' min today' + (next ? ' · Next: ' + tTitle(next) : ' · No open tasks');
+    if (!ln) { toast('Watch controls need the installed app'); return; }
+    try {
+      await ln.requestPermissions();
+      await Promise.all([ensureHeadsUpChannel(ln), ensureNotifActions(ln)]);
+      await ln.schedule({ notifications: [{ id: 7610, title: '⌚ Where I\'m At', body, channelId: HEADS_UP_CHANNEL,
+        schedule: { at: new Date(Date.now() + 1000), allowWhileIdle: true }, sound: 'default',
+        actionTypeId: 'wia-watch', extra: { open: '#/focus', kind: 'watch', taskId: next ? String(next.id) : '' } }] });
+      toast('Sent · check your watch');
+    } catch (e) { toast('Could not send to watch'); }
+  }
+  function qualityRatings() { if (!Array.isArray(store.qualityRatings)) store.qualityRatings = []; return store.qualityRatings; }
+  function sheetMarkupQuality() {
+    const info = (S.sheet && S.sheet.info) || {};
+    return sheetTitle('How was that session?') + `
+      <p class="f-hint">${esc(info.source || 'Focus')} · ${Number(info.mins) || 0} min. One tap teaches the app your best length and time.</p>
+      <div class="quality-row">${[1,2,3,4,5].map(n => `<button type="button" data-act="quality-rate" data-rate="${n}" aria-label="Rate ${n} of 5">${n}<small>${['','Lost','Shaky','Okay','Good','Locked in'][n]}</small></button>`).join('')}</div>
+      <button type="button" class="btn-ghost" data-act="quality-skip">Skip</button>`;
+  }
+  function saveQuality(rate) {
+    const info = (S.sheet && S.sheet.info) || {};
+    if (rate >= 1 && rate <= 5) {
+      qualityRatings().push({ id: uid(), at: Date.now(), date: TODAY, rate, mins: Number(info.mins) || 0,
+        plannedMin: Number(info.plannedMin) || 0, source: String(info.source || 'Free focus'),
+        hour: new Date(Number(info.startedAt) || Date.now()).getHours(), u: Date.now() });
+      save();
+    }
+    closeSheet(); render(); toast('Saved · the app is learning');
+  }
+  function qualityInsights() {
+    const rows = qualityRatings().filter(x => x.rate >= 1);
+    if (rows.length < 3) return null;
+    const group = keyFn => { const m = {}; rows.forEach(x => { const k = keyFn(x); (m[k] = m[k] || []).push(x.rate); });
+      return Object.entries(m).map(([k,v]) => ({ k, n: v.length, avg: v.reduce((a,b)=>a+b,0)/v.length })).filter(x => x.n >= 2).sort((a,b)=>b.avg-a.avg); };
+    const dur = group(x => x.mins <= 20 ? '15–20 min' : x.mins <= 35 ? '25–35 min' : x.mins <= 50 ? '40–50 min' : '50+ min');
+    const time = group(x => x.hour < 12 ? 'morning' : x.hour < 17 ? 'afternoon' : x.hour < 22 ? 'evening' : 'night');
+    const src = group(x => x.source || 'Free focus');
+    const avg = rows.reduce((a,x)=>a+x.rate,0)/rows.length;
+    return { n: rows.length, avg, dur: dur[0], time: time[0], src: src[0] };
+  }
+  function qualityHomeMarkup() {
+    const q = qualityInsights(); if (!q || (!q.dur && !q.time)) return '';
+    const bits = [q.dur ? 'Best length: ' + q.dur.k : '', q.time ? 'best in the ' + q.time.k : ''].filter(Boolean).join(' · ');
+    return `<p class="quality-line">★ ${esc(bits)}</p>`;
+  }
+  function qualityProfileMarkup() {
+    const q = qualityInsights();
+    if (!q) return `<div class="distract-sum"><span class="ds-ico">★</span><span class="ds-txt"><b>Session quality</b><small>Rate a few sessions after they end and the app will learn your best length, time and source.</small></span></div>`;
+    const line = (label, x) => x ? `<div class="quality-stat"><span>${label}</span><b>${esc(x.k)}</b><small>${x.avg.toFixed(1)}/5 · ${x.n} sessions</small></div>` : '';
+    return `<div class="block"><div class="block-head"><h2>Session quality</h2></div><div class="card pad">
+      <p class="muted-note">${q.n} rated · average ${q.avg.toFixed(1)}/5</p>
+      <div class="quality-grid">${line('Best length', q.dur)}${line('Best time', q.time)}${line('Strongest source', q.src)}</div>
+      ${q.dur ? `<p class="f-hint">Suggestion: plan ${esc(q.dur.k)} blocks${q.time ? ' in the ' + esc(q.time.k) : ''}${q.src ? ', especially for ' + esc(q.src.k) : ''}.</p>` : ''}
+    </div></div>`;
+  }
+  function openTimePick(target) {
+    const study = studySlots(); const st = store.settings || {};
+    const cur = target && target.startsWith('study:') ? study[Number(target.split(':')[1])] : (st.eveningAt || '21:00');
+    const [h, m] = String(cur || '21:00').split(':').map(Number);
+    openSheet('timepick', { target: target || 'eveningAt', hour: h || 0, minute: m || 0 });
+  }
+  function sheetMarkupTimePick() {
+    const h = Number(S.sheet.hour) || 0, m = Number(S.sheet.minute) || 0;
+    const col = (part, vals, cur) => `<div class="tp-col">${vals.map(v => `<button type="button" class="${v===cur?'on':''}" data-tp="${part}:${v}">${pad(v)}</button>`).join('')}</div>`;
+    return sheetTitle('Pick a time') + `
+      <div class="tp-display">${pad(h)}<span>:</span>${pad(m)}</div>
+      <div class="tp-cols"><div><p>Hour</p>${col('h', Array.from({length:24},(_,i)=>i), h)}</div>
+      <div><p>Minute</p>${col('m', [0,5,10,15,20,25,30,35,40,45,50,55], m)}</div></div>
+      <div class="sheet-foot"><button type="button" class="btn-main" data-act="timepick-save">Save time</button></div>`;
+  }
+  function saveTimePick() {
+    const value = pad(Number(S.sheet.hour) || 0) + ':' + pad(Number(S.sheet.minute) || 0);
+    store.settings = store.settings || {};
+    if (String(S.sheet.target).startsWith('study:')) {
+      const arr = studySlots(); arr[Number(String(S.sheet.target).split(':')[1])] = value; store.settings.studyAt = arr;
+    } else store.settings.eveningAt = value;
+    save(); scheduleReminders(); dailyStateNotifs(); closeSheet(); render(); toast('Time saved · ' + value);
+  }
+
   /* ── weekly review ───────────────────────────────────────
      Three quick answers, saved under the Monday of their week. Friday night
      gets the full card; any other day it stays one small row until opened. */
@@ -6824,6 +7008,7 @@
 
     ${weeklyStatsCard()}
     ${distractionSummaryMarkup()}
+    ${qualityProfileMarkup()}
 
     <div class="block">
       <div class="block-head"><h2>Last 7 days by course and task</h2></div>
@@ -7916,6 +8101,10 @@
           <span class="set-lbl">Watch day state<small>Sleep, steps and heart rate colour today's card</small></span>
           <button type="button" class="btn-ghost" data-act="connect-health">${healthState && healthState.granted ? 'Connected' : 'Connect'}</button>
         </div>
+        <div class="set-line">
+          <span class="set-lbl">Samsung Watch control<small>Send today's goal + Start/Pause/End to your watch notifications</small></span>
+          <button type="button" class="btn-ghost" data-act="watch-controls">Send</button>
+        </div>
       </div>
       <p class="ms-foot">A long break is offered after every fourth session. A missed day spends a freeze instead of breaking the streak; one is earned every 5 days, up to 3.</p>
     </div>
@@ -7935,10 +8124,10 @@
           ${setBtn}
         </div>
         <p class="set-hint">${esc(notifHint)}</p>
-        <div class="set-line"><span class="set-lbl">Study item 1<small>First daily reminder</small></span><span class="set-num set-time"><input type="time" value="${esc(study[0])}" data-study="0"></span></div>
-        <div class="set-line"><span class="set-lbl">Study item 2<small>Second daily reminder</small></span><span class="set-num set-time"><input type="time" value="${esc(study[1])}" data-study="1"></span></div>
-        <div class="set-line"><span class="set-lbl">Study item 3<small>Third daily reminder</small></span><span class="set-num set-time"><input type="time" value="${esc(study[2])}" data-study="2"></span></div>
-        <div class="set-line"><span class="set-lbl">Daily plan<small>Evening plan reminder</small></span><span class="set-num set-time"><input type="time" value="${esc(st.eveningAt || '21:00')}" data-time="eveningAt"></span></div>
+        <div class="set-line"><span class="set-lbl">Study item 1<small>First daily reminder</small></span><button type="button" class="set-time-btn" data-act="time-pick" data-target="study:0">${esc(study[0])} <span>↕</span></button></div>
+        <div class="set-line"><span class="set-lbl">Study item 2<small>Second daily reminder</small></span><button type="button" class="set-time-btn" data-act="time-pick" data-target="study:1">${esc(study[1])} <span>↕</span></button></div>
+        <div class="set-line"><span class="set-lbl">Study item 3<small>Third daily reminder</small></span><button type="button" class="set-time-btn" data-act="time-pick" data-target="study:2">${esc(study[2])} <span>↕</span></button></div>
+        <div class="set-line"><span class="set-lbl">Daily plan<small>Evening plan reminder</small></span><button type="button" class="set-time-btn" data-act="time-pick" data-target="eveningAt">${esc(st.eveningAt || '21:00')} <span>↕</span></button></div>
       </div>
       <p class="ms-foot">Smart notifications by category through the day — morning plan, no-study check, midday progress, Daily review, application follow-ups, streak risk, tomorrow plan and more — each only when your real state calls for it, never in quiet hours (10:30 PM–7 AM). All of it fires from the installed app${wrap ? ' as Android notifications' : ''}.</p>
     </div>
@@ -9563,6 +9752,9 @@
       case 'goal': return sheetMarkupGoal();
       case 'done': return sheetMarkupDone();
       case 'opentasks': return sheetMarkupOpenTasks();
+      case 'capture': return sheetMarkupCapture();
+      case 'quality': return sheetMarkupQuality();
+      case 'timepick': return sheetMarkupTimePick();
       default: return '';
     }
   }
@@ -10560,6 +10752,9 @@
     const total = running.total;
     const elapsed = Math.min(total, total - remainingMs());
     const taskId = running.taskId;
+    const startedAt = running.startedAt || Date.now();
+    const taskObj = taskId ? (store.tasks || []).find(x => x.id === taskId) : null;
+    const source = taskObj ? (taskObj.tag && taskObj.tag !== 'General' ? taskObj.tag : tTitle(taskObj)) : 'Free focus';
     const logged = commitSegment(true, actionAt);
     const mins = Math.max(0, Math.round((logged || elapsed / 1000) / 60));
     stopTicker();
@@ -10575,7 +10770,7 @@
         'ذاكرت ' + studiedMin() + ' دقيقة النهاردة، فاضل ' + left + ' على الهدف' +
         (openN ? ' و' + openN + (openN === 1 ? ' مهمة مفتوحة' : ' مهام مفتوحة') : '، والمهام خلصت'), '#/focus');
     } else snCancel([SN.cheer]);
-    return { mins, taskId, elapsed, total };
+    return { mins, taskId, elapsed, total, startedAt, source, plannedMin: Math.round(total / 60000) };
   }
 
   function endFocus(actionAt) {
@@ -10586,6 +10781,7 @@
     renderFocus();
     render();
     toast(info.elapsed >= 60000 ? 'Logged · ' + info.mins + ' min' : 'Session ended');
+    if (info.mins >= 1) setTimeout(() => openSheet('quality', { info }), 350);
   }
 
   function completeTimer() {
@@ -10604,6 +10800,7 @@
     }
     render();
     if (!S.focusOpen) toast(info.elapsed >= 60000 ? 'Session logged · ' + info.mins + ' min' : 'Session ended');
+    if (info.mins >= 1) setTimeout(() => openSheet('quality', { info }), 600);
   }
 
   function addTask(title, est, extra) {
@@ -11648,6 +11845,9 @@
     if (actBtn && actBtn.dataset.act) {
       const a = actBtn.dataset.act;
       if (a === 'log-session') { openSheet('log'); return; }
+      if (a === 'quick-capture') { openSheet('capture', { dest: 'task', text: '', photo: '' }); return; }
+      if (a === 'watch-controls') { sendWatchControls(); return; }
+      if (a === 'time-pick') { openTimePick(actBtn.dataset.target); return; }
       if (a === 'share-week') { shareWeek(); return; }
       if (a === 'share-profile') { shareProfileCard(); return; }
       if (a === 'push') { askPush(); return; }
@@ -11952,6 +12152,14 @@
     const ctype = e.target.closest('[data-ctype]');
     if (ctype) { S.courseFilter = ctype.dataset.ctype; render(); return; }
 
+    const capDest = e.target.closest('[data-cap-dest]');
+    if (capDest) { if (S.sheet) { S.sheet.dest = capDest.dataset.capDest; S.sheet.text = ($('#captureText') || {}).value || S.sheet.text || ''; } renderSheet(); return; }
+    const tp = e.target.closest('[data-tp]');
+    if (tp && S.sheet && S.sheet.kind === 'timepick') {
+      const [part, val] = tp.dataset.tp.split(':');
+      if (part === 'h') S.sheet.hour = Number(val); else S.sheet.minute = Number(val);
+      renderSheet(); return;
+    }
     const cat = e.target.closest('[data-cat]');
     if (cat) { S.draftCat = cat.dataset.cat; render(); return; }
 
@@ -12456,6 +12664,12 @@
       if (sa === 'restore-paste') { applyRestoreText(($('#pasteBackup') || {}).value || ''); return; }
       if (sa === 'restore-file') { const rf = $('#restoreFile'); if (rf) rf.click(); return; }
       if (sa === 'plan-apply') { applyPlan(); return; }
+      if (sa === 'capture-voice') { captureVoice(); return; }
+      if (sa === 'capture-shot') { const f = $('#captureFile'); if (f) f.click(); return; }
+      if (sa === 'capture-save') { saveCapture(); return; }
+      if (sa === 'quality-rate') { saveQuality(Number(shBtn.dataset.rate)); return; }
+      if (sa === 'quality-skip') { closeSheet(); return; }
+      if (sa === 'timepick-save') { saveTimePick(); return; }
       if (sa === 'confirm-no') { S.confirm = null; closeSheet(); return; }
       if (sa === 'confirm-yes') {
         const fn = S.confirm && S.confirm.run;
@@ -12673,6 +12887,7 @@
       }
       return;
     }
+    if (e.target.id === 'captureFile' && e.target.files && e.target.files[0]) { captureScreenshot(e.target.files[0]); return; }
     if (e.target.id === 'appFollowUp' && S.sheet) { S.sheet.followTouched = true; return; }
     if (e.target.id === 'appApplied' && S.sheet) {
       const f = $('#appFollowUp');

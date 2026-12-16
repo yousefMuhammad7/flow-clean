@@ -5297,3 +5297,15 @@ html[data-theme="dark"] .task.swipe-later .swipe-action-later { color: #241708; 
   .task.snap .task-row { transition: none; }
 }
 .task.done .swipe-action { display: none; }
+
+/* quick capture / watch / quality / in-app time picker */
+.home-quick{display:flex;gap:8px;margin-top:10px}.home-quick button{flex:1;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:14px;padding:10px;font:inherit;font-weight:700}
+.quality-line{margin:8px 2px 0;color:var(--brand-deep);font-size:13px;font-weight:700}
+.capture-acts{display:flex;gap:8px;margin:12px 0}.capture-acts>*{flex:1}.capture-img{width:100%;max-height:240px;object-fit:contain;border-radius:16px;border:1px solid var(--line);margin:8px 0}
+.capture-dests{display:flex;gap:8px;margin:12px 0}.capture-dests .f-chip{flex:1}
+.quality-row{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin:16px 0}.quality-row button{border:1px solid var(--line);background:var(--brand-tint-2);color:var(--ink);border-radius:16px;padding:14px 4px;font:inherit;font-size:20px;font-weight:800}.quality-row small{display:block;font-size:10px;color:var(--muted);margin-top:4px}
+.quality-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.quality-stat{background:var(--brand-tint-2);border-radius:14px;padding:12px}.quality-stat span,.quality-stat small{display:block;color:var(--muted);font-size:11px}.quality-stat b{display:block;margin:4px 0}
+.set-time-btn{border:1px solid var(--line);background:var(--brand-tint-2);color:var(--ink);border-radius:999px;padding:8px 14px;font:inherit;font-weight:800;min-width:92px}.set-time-btn span{color:var(--brand)}
+.tp-display{text-align:center;font-size:52px;font-weight:800;letter-spacing:2px;margin:8px 0 16px}.tp-display span{color:var(--brand)}
+.tp-cols{display:grid;grid-template-columns:1fr 1fr;gap:14px}.tp-cols p{text-align:center;color:var(--muted);font-weight:700;margin:0 0 8px}
+.tp-col{max-height:240px;overflow:auto;display:grid;gap:6px;padding:4px;scroll-snap-type:y proximity}.tp-col button{border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:12px;padding:10px;font:inherit;font-weight:700;scroll-snap-align:center}.tp-col button.on{background:var(--brand);color:#fff;border-color:var(--brand)}
