@@ -771,7 +771,7 @@
   /* inside the installed app the wrapper owns notifications; the browser
      permission path below is meaningless there, so every notification
      decision asks these two first */
-  function inWrapper() { return !!nativeBridge(); }
+  function inWrapper() { return !!nativeBridge() || !!(window.Capacitor && window.Capacitor.Plugins); }
   function bridgeHas(m) { const b = nativeBridge(); return !!(b && typeof b[m] === 'function'); }
   /* the wrapper calls this when the Android permission dialog closes, because
      askNotif's own return can be false while the answer is still pending */
@@ -5596,6 +5596,8 @@
       .then(list => (list || []).forEach(n => n.close())).catch(() => {});
   }
   function askPush() {
+    const ln = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.LocalNotifications;
+    if (ln) { ln.requestPermissions().then(r => toast(r && r.display === 'granted' ? 'Notifications on' : 'Not allowed')).catch(() => toast('Could not ask')); return; }
     if (!('Notification' in window)) { toast('This browser cannot show notifications'); return; }
     if (Notification.permission === 'granted') {
       notifSW().then(() => { toast('Notifications are already on'); render(); });
