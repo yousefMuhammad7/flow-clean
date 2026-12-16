@@ -5158,3 +5158,59 @@ body[data-tab="settings"] .ms-wrap .set-num.set-time{min-width:150px}
 body[data-tab="settings"] .ms-wrap .set-num.set-time input{width:82px;min-width:82px}
 .goal-value input{font-variant-numeric:tabular-nums}
 .goal-value .goal-in{width:64px;min-width:64px}
+
+/* settings controls follow the app theme (green/mint), not reference gray/black */
+body[data-tab="settings"] .ms-sub{color:var(--faint)}
+body[data-tab="settings"] .back-btn{background:var(--brand-tint);color:var(--brand-deep)}
+body[data-tab="settings"] .ms-gl{color:var(--brand-deep)}
+body[data-tab="settings"] .ms-wrap .set-card{border-color:var(--line);background:var(--surface)}
+body[data-tab="settings"] .ms-wrap .set-card>*+*::before{background:var(--line)}
+body[data-tab="settings"] .ms-wrap .set-lbl,
+body[data-tab="settings"] .ms-wrap .set-txt b,
+body[data-tab="settings"] .ms-wrap .data-row .rt b,
+body[data-tab="settings"] .ms-wrap .data-line b{color:var(--ink)}
+body[data-tab="settings"] .ms-wrap .set-lbl small,
+body[data-tab="settings"] .ms-wrap .set-txt small,
+body[data-tab="settings"] .ms-wrap .data-row .rt small,
+body[data-tab="settings"] .ms-wrap .data-sub,
+body[data-tab="settings"] .ms-wrap .set-hint,
+body[data-tab="settings"] .ms-foot{color:var(--faint)}
+body[data-tab="settings"] .ms-wrap .set-num,
+body[data-tab="settings"] .ms-wrap .set-val,
+body[data-tab="settings"] .ms-wrap .set-chips{background:var(--brand-tint-2);box-shadow:inset 0 0 0 1px var(--line)}
+body[data-tab="settings"] .ms-wrap .set-num::after{color:var(--brand)}
+body[data-tab="settings"] .ms-wrap .set-num input{color:var(--ink)}
+body[data-tab="settings"] .ms-wrap .set-num i{color:var(--brand-deep)}
+body[data-tab="settings"] .ms-wrap .set-val{color:var(--brand-deep)}
+body[data-tab="settings"] .ms-wrap .s-chip{color:var(--muted)}
+body[data-tab="settings"] .ms-wrap .s-chip.on{background:var(--brand);color:#fff}
+body[data-tab="settings"] .ms-wrap .switch{background:var(--line-2)}
+body[data-tab="settings"] .ms-wrap .switch i{background:var(--surface)}
+body[data-tab="settings"] .ms-wrap .switch.on{background:var(--brand)}
+body[data-tab="settings"] .ms-wrap .ghost-row .btn-ghost,
+body[data-tab="settings"] .ms-wrap .set-line .btn-ghost{background:var(--brand-tint);color:var(--brand-deep)}
+body[data-tab="settings"] .ms-wrap .set-act{color:var(--brand-deep)}
+body[data-tab="settings"] .ms-wrap .set-act.danger{color:var(--coral)}
+body[data-tab="settings"] .ms-wrap .data-row .ic{color:var(--brand)}
+body[data-tab="settings"] .ms-quiet .set-card{background:var(--brand-tint-2)}
+body[data-tab="settings"] .ms-wrap button:focus-visible,
+body[data-tab="settings"] .ms-wrap input:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+html[data-theme="dark"] body[data-tab="settings"] .ms-wrap .set-card{background:var(--surface);border-color:var(--line)}
+html[data-theme="dark"] body[data-tab="settings"] .ms-wrap .set-card>*+*::before{background:var(--line)}
+html[data-theme="dark"] body[data-tab="settings"] .ms-gl{color:var(--brand-deep)}
+html[data-theme="dark"] body[data-tab="settings"] .ms-wrap .set-lbl,
+html[data-theme="dark"] body[data-tab="settings"] .ms-wrap .set-txt b,
+html[data-theme="dark"] body[data-tab="settings"] .ms-wrap .data-row .rt b,
+html[data-theme="dark"] body[data-tab="settings"] .ms-wrap .data-line b{color:var(--ink)}
+html[data-theme="dark"] body[data-tab="settings"] .ms-wrap .set-num,
+html[data-theme="dark"] body[data-tab="settings"] .ms-wrap .set-val,
+html[data-theme="dark"] body[data-tab="settings"] .ms-wrap .set-chips,
+html[data-theme="dark"] body[data-tab="settings"] .back-btn{background:var(--brand-tint);color:var(--brand-deep)}
+html[data-theme="dark"] body[data-tab="settings"] .ms-wrap .set-num input{color:var(--ink)}
+html[data-theme="dark"] body[data-tab="settings"] .ms-wrap .s-chip.on{background:var(--mint);color:#07110d}
+html[data-theme="dark"] body[data-tab="settings"] .ms-wrap .switch{background:var(--line-2)}
+html[data-theme="dark"] body[data-tab="settings"] .ms-wrap .switch.on{background:var(--brand)}
+html[data-theme="dark"] body[data-tab="settings"] .ms-wrap .switch.on i{background:#07110d}
+html[data-theme="dark"] body[data-tab="settings"] .ms-wrap .ghost-row .btn-ghost,
+html[data-tab="settings"] .ms-wrap .set-line .btn-ghost{background:var(--brand-tint);color:var(--brand-deep)}
+html[data-theme="dark"] body[data-tab="settings"] .data-sec .data-main{background:var(--brand);color:#07110d}
