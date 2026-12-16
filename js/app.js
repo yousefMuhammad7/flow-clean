@@ -3652,7 +3652,9 @@
     courseErr: null,
     courseId: null,
     searchOpen: false,
-    searchQ: ''
+    searchQ: '',
+    startPicker: false,
+    doneOpen: false
   };
   let prefs = loadPrefs();
   let running = null;
@@ -4206,11 +4208,19 @@
         <div><dt>Tasks</dt><dd>${done}<small>/${tasks.length}</small></dd></div>
         <div><dt>Studied</dt><dd id="lgStudied">${fmtStudied(studied)}</dd></div>
       </dl>
-      <button class="hero-cta${ctaRun ? ' is-run' : ''}${isPaused ? ' is-paused' : ''}" data-act="start" id="cta">
-        ${icon('play').replace('class="ic"', 'class="ic cta-play"')}
-        ${icon('stop').replace('class="ic"', 'class="ic cta-stop"')}
-        <span id="ctaLabel">${ctaRun ? (isPaused ? 'Paused · ' : 'Back to focus · ') + clock(ctaClock) : isToday ? 'Start ' + SESSION_MIN + ' min' : 'Back to today'}</span>
-      </button>
+      ${isToday && !ctaRun ? `<div class="dur-presets" role="group" aria-label="Session length">${[15,25,45].map(m => `<button type="button" class="dur-preset${SESSION_MIN === m ? ' on' : ''}" data-act="dur-preset" data-min="${m}" aria-pressed="${SESSION_MIN === m}">${m} min</button>`).join('')}</div>` : ''}
+      <div class="hero-cta-row">
+        <button class="hero-cta${ctaRun ? ' is-run' : ''}${isPaused ? ' is-paused' : ''}" data-act="start" id="cta">
+          ${icon('play').replace('class="ic"', 'class="ic cta-play"')}
+          ${icon('stop').replace('class="ic"', 'class="ic cta-stop"')}
+          <span id="ctaLabel">${ctaRun ? (isPaused ? 'Paused · ' : 'Back to focus · ') + clock(ctaClock) : isToday ? 'Start ' + SESSION_MIN + ' min' : 'Back to today'}</span>
+        </button>
+        ${isToday && !ctaRun ? `<button type="button" class="hero-cta-chev${S.startPicker ? ' open' : ''}" data-act="start-picker" aria-expanded="${!!S.startPicker}" aria-label="Start on a task">${icon('chev')}</button>` : ''}
+      </div>
+      ${isToday && !ctaRun && S.startPicker ? `<div class="start-picker">
+        <span class="sp-head">Start on…</span>
+        ${tasks.filter(t => !t.done && !t.proj).map(t => `<button type="button" class="sp-row" data-act="start-task" data-id="${esc(t.id)}">${icon('play')}<span dir="auto">${esc(tTitle(t))}</span>${t.est ? `<small>${t.est}m</small>` : ''}</button>`).join('') || '<span class="sp-none">No open tasks today.</span>'}
+      </div>` : ''}
     </section>`;
   }
 
@@ -4254,7 +4264,7 @@
     const done = tasks.filter(t => t.done).length;
     const isToday = dateStr === TODAY;
 
-    const body = tasks.length ? `<ul class="tasklist">` + tasks.map(t => {
+    const row = t => {
       const subs = t.subs || [];
       const sdone = subs.filter(s => s.done).length;
       const open = S.openSubs === t.id;
@@ -4292,7 +4302,15 @@
           </div>
         </div>` : ''}
       </li>`;
-    }).join('') + `</ul>`
+    };
+    const openTasks = tasks.filter(t => !t.done);
+    const doneTasks = tasks.filter(t => t.done);
+    const body = tasks.length
+      ? (isToday
+        ? (openTasks.length ? `<ul class="tasklist">` + openTasks.map(row).join('') + `</ul>` : '')
+          + (doneTasks.length ? `<button type="button" class="done-toggle" data-act="done-toggle" aria-expanded="${!!S.doneOpen}"><span>Done · ${doneTasks.length}</span>${icon('chev')}</button>`
+            + (S.doneOpen ? `<ul class="tasklist done-list">` + doneTasks.map(row).join('') + `</ul>` : '') : '')
+        : `<ul class="tasklist">` + tasks.map(row).join('') + `</ul>`)
       : emptyBlock('Nothing here yet', 'Add the first task for this day.', 'Add task', 'task');
 
     return `
@@ -9665,6 +9683,20 @@
       }
       if (act === 'global-search') { S.searchOpen = true; render(); const i = $('#globalSearch'); if (i) i.focus(); return; }
       if (act === 'search-close') { S.searchOpen = false; S.searchQ = ''; render(); return; }
+      if (act === 'dur-preset') {
+        SESSION_MIN = Math.max(5, Math.min(120, Number(actEl.dataset.min) || 25));
+        store.settings = store.settings || {};
+        store.settings.sessionMin = SESSION_MIN;
+        save(); render();
+        return;
+      }
+      if (act === 'start-picker') { S.startPicker = !S.startPicker; render(); return; }
+      if (act === 'start-task') {
+        S.startPicker = false;
+        if (running || store.live) openFocus(); else startTimer(actEl.dataset.id || null);
+        return;
+      }
+      if (act === 'done-toggle') { S.doneOpen = !S.doneOpen; render(); return; }
       if (act === 'start') {
         if (S.date !== TODAY) { S.date = TODAY; S.tab = 'tasks'; render(); return; }
         if (running || store.live) openFocus(); else startTimer(null);
