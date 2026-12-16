@@ -2784,17 +2784,53 @@
 
   /* 2. automatic backup: one JSON file in Documents, refreshed once a day.
      The manual buttons live in Settings > Your data. */
-  function backupText() {
+  /* photos referenced as idb:<key> travel inside the backup as dataURLs,
+     so a restore on another device brings the pictures back too */
+  function blobToDataUrl(blob) {
+    return new Promise((resolve, reject) => {
+      const fr = new FileReader();
+      fr.onload = () => resolve(fr.result);
+      fr.onerror = () => reject(fr.error);
+      fr.readAsDataURL(blob);
+    });
+  }
+  async function collectBackupPhotos() {
+    const photos = {};
+    const refs = drafts().filter(d => d && String(d.src || '').indexOf('idb:') === 0);
+    for (const d of refs) {
+      const key = d.src.slice(4);
+      if (photos[key]) continue;
+      try {
+        const blob = await idbGet(key);
+        if (blob) photos[key] = await blobToDataUrl(blob);
+      } catch (e) { /* missing photo: backup still goes out without it */ }
+    }
+    return photos;
+  }
+  async function restoreBackupPhotos(photos) {
+    if (!photos || typeof photos !== 'object') return;
+    for (const key of Object.keys(photos)) {
+      const dataUrl = photos[key];
+      if (typeof dataUrl !== 'string' || dataUrl.indexOf('data:image') !== 0) continue;
+      try {
+        await idbPut(key, dataUrlToBlob(dataUrl));
+        if (photoUrls[key]) { URL.revokeObjectURL(photoUrls[key]); delete photoUrls[key]; }
+      } catch (e) {}
+    }
+    await loadPhotoUrls().catch(() => false);
+  }
+  async function backupText() {
+    const photos = await collectBackupPhotos().catch(() => ({}));
     return JSON.stringify({
-      app: "where i'm at", format: 'wia-export', version: 1,
-      exportedAt: new Date().toISOString(), data: store
+      app: "where i'm at", format: 'wia-export', version: 2,
+      exportedAt: new Date().toISOString(), data: store, photos
     }, null, 2);
   }
   async function backupNow(manual) {
     const fs = capPlugin('Filesystem');
     if (!fs) { if (manual) exportStore(); return false; }
     try {
-      await fs.writeFile({ path: 'WhereImAt-backup.json', data: backupText(), directory: 'DOCUMENTS', encoding: 'utf8' });
+      await fs.writeFile({ path: 'WhereImAt-backup.json', data: await backupText(), directory: 'DOCUMENTS', encoding: 'utf8' });
       prefs.lastAutoBackup = TODAY;
       prefs.lastBackup = new Date().toISOString();
       savePrefs();
@@ -2927,21 +2963,32 @@
      cancelled when the session ends by hand. */
   const FOCUS_END_ID = 7102;
   function scheduleFocusEnd() {
+    if (!running) return;
+    const t = running.taskId ? store.tasks.find(x => x.id === running.taskId) : null;
+    const title = '🎯 الفوكس خلص';
+    const body = t ? tTitle(t) : 'الجلسة خلصت، خد بريك';
+    /* native path: the FocusService owns the end alarm, so pause/resume/
+       stop from the notification cancel/reschedule the very same alarm */
+    const fl = capPlugin('FocusLive');
+    if (fl && fl.scheduleEnd) {
+      if (running.paused || !running.endsAt || running.endsAt <= Date.now()) {
+        if (fl.cancelEnd) fl.cancelEnd().catch(() => {});
+      } else {
+        fl.scheduleEnd({ endsAt: running.endsAt, title, body }).catch(() => {});
+      }
+      return;
+    }
     const ln = capPlugin('LocalNotifications');
-    if (!ln || !running) return;
+    if (!ln) return;
     ln.cancel({ notifications: [{ id: FOCUS_END_ID }] }).catch(() => {});
     if (running.paused) return;
     const at = running.endsAt;
     if (!at || at <= Date.now()) return;
-    const t = running.taskId ? store.tasks.find(x => x.id === running.taskId) : null;
     ln.schedule({
       notifications: [{
-        id: FOCUS_END_ID,
-        title: '🎯 الفوكس خلص',
-        body: t ? tTitle(t) : 'الجلسة خلصت، خد بريك',
+        id: FOCUS_END_ID, title, body,
         schedule: { at: new Date(at), allowWhileIdle: true },
-        sound: 'default',
-        extra: { open: '#/focus' }
+        sound: 'default', extra: { open: '#/focus' }
       }]
     }).catch(() => {});
   }
@@ -2965,6 +3012,8 @@
   }
 
   function cancelFocusEnd() {
+    const fl = capPlugin('FocusLive');
+    if (fl && fl.cancelEnd) fl.cancelEnd().catch(() => {});
     const ln = capPlugin('LocalNotifications');
     if (ln) ln.cancel({ notifications: [{ id: FOCUS_END_ID }] }).catch(() => {});
   }
@@ -6471,13 +6520,8 @@
     toast('Where I\'m At now holds a fresh copy of the live app: ' + store.tasks.length + ' tasks, ' + (store.sessions || []).length + ' sessions' + (keptApps ? ', and your ' + keptApps + ' applications kept' : ''));
   }
 
-  function exportStore() {
-    const payload = {
-      app: "where i'm at", format: 'wia-export', version: 1,
-      exportedAt: new Date().toISOString(),
-      data: store
-    };
-    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+  async function exportStore() {
+    const blob = new Blob([await backupText()], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -6527,6 +6571,7 @@
     real = true;
     storeSource = 'restored';
     save();
+    restoreBackupPhotos(parsed.photos).then(() => { render(); }).catch(() => {});
     closeSheet();
     S.tab = 'tasks';
     render();
@@ -9936,22 +9981,40 @@
     document.body.appendChild(bar);
     buzz(12);
     bar.querySelector('#updateNow').addEventListener('click', () => {
+      if (window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) {
+        bar.remove();
+        toast('التحديث هيوصلك في نسخة APK جديدة');
+        return;
+      }
       try { sessionStorage.removeItem('wia.v3.reloadFor'); } catch (e) {}
       try { location.replace(location.pathname + '?r=' + Date.now() + (location.hash || '')); }
       catch (e) { location.reload(); }
     });
   }
+  const inNativeApp = () => !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+  function verNewer(a, b) {
+    const pa = String(a).split('.').map(Number), pb = String(b).split('.').map(Number);
+    for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+      if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) > (pb[i] || 0);
+    }
+    return false;
+  }
   function checkVersion() {
-    if (newVer) { reloadForUpdate(); return; }
+    if (newVer) { if (!inNativeApp()) reloadForUpdate(); return; }
     if (!window.fetch) return;
-    fetch('js/version.js?t=' + Date.now(), { cache: 'no-store' })
+    /* installed app: ask the live site what the newest web version is and
+       only show the banner - never swap code under the native bridge */
+    const url = inNativeApp()
+      ? 'https://yousefmuhammad7.github.io/flow-clean/js/version.js?t=' + Date.now()
+      : 'js/version.js?t=' + Date.now();
+    fetch(url, { cache: 'no-store' })
       .then(r => (r && r.ok ? r.text() : ''))
       .then(t => {
         const m = /app:\s*'([^']+)'/.exec(t || '');
-        if (m && m[1] && m[1] !== APP_VER) {
+        if (m && m[1] && (inNativeApp() ? verNewer(m[1], APP_VER) : m[1] !== APP_VER)) {
           newVer = m[1];
           showUpdateBanner(m[1]);
-          reloadForUpdate();
+          if (!inNativeApp()) reloadForUpdate();
           /* whatever is holding it back ends at some point - a sheet closing, a
              session finishing, the keyboard going away - so keep looking */
           if (!reloadTimer) reloadTimer = setInterval(reloadForUpdate, 2000);
