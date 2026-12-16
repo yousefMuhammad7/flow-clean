@@ -5152,7 +5152,7 @@
         </button>
         ${isToday && !ctaRun ? `<button type="button" class="hero-cta-chev${S.startPicker ? ' open' : ''}" data-act="start-picker" aria-expanded="${!!S.startPicker}" aria-label="Start on a task">${icon('chev')}</button>` : ''}
       </div>
-      ${isToday ? `<div class="home-quick"><button type="button" data-act="quick-capture">🎙 Quick capture</button><button type="button" data-act="watch-controls">⌚ Watch</button></div>${qualityHomeMarkup()}` : ''}
+      ${isToday ? qualityHomeMarkup() : ''}
       ${isToday && !ctaRun && S.startPicker ? `<div class="start-picker">
         <span class="sp-head">Start on…</span>
         ${tasks.filter(t => !t.done && !t.proj).map(t => `<button type="button" class="sp-row" data-act="start-task" data-id="${esc(t.id)}">${icon('play')}<span dir="auto">${esc(tTitle(t))}</span>${t.est ? `<small>${t.est}m</small>` : ''}</button>`).join('') || '<span class="sp-none">No open tasks today.</span>'}
@@ -5425,6 +5425,7 @@
         <h2>Tasks</h2>
         <span class="bh-right">
           <span class="count">${done} / ${tasks.length}</span>
+          <button type="button" class="add add-inline capture-add" data-act="quick-capture" aria-label="Quick capture" title="Quick capture"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
           <button class="add add-inline" data-add="task" aria-label="Add task">${icon('plus')}</button>
         </span>
       </div>

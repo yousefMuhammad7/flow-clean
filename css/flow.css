@@ -5299,7 +5299,7 @@ html[data-theme="dark"] .task.swipe-later .swipe-action-later { color: #241708; 
 .task.done .swipe-action { display: none; }
 
 /* quick capture / watch / quality / in-app time picker */
-.home-quick{display:flex;gap:8px;margin-top:10px}.home-quick button{flex:1;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:14px;padding:10px;font:inherit;font-weight:700}
+.capture-add svg{width:15px;height:15px;display:block;margin:auto}
 .quality-line{margin:8px 2px 0;color:var(--brand-deep);font-size:13px;font-weight:700}
 .capture-acts{display:flex;gap:8px;margin:12px 0}.capture-acts>*{flex:1}.capture-img{width:100%;max-height:240px;object-fit:contain;border-radius:16px;border:1px solid var(--line);margin:8px 0}
 .capture-dests{display:flex;gap:8px;margin:12px 0}.capture-dests .f-chip{flex:1}
