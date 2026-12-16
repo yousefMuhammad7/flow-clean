@@ -9549,6 +9549,19 @@
       return false;
     }
   }
+  function showUpdateBanner(ver) {
+    if (document.getElementById('updateBar')) return;
+    const bar = document.createElement('div');
+    bar.id = 'updateBar';
+    bar.innerHTML = '<span>في تحديث جديد للتطبيق</span><button type="button" id="updateNow">حدّث دلوقتي</button>';
+    document.body.appendChild(bar);
+    buzz(12);
+    bar.querySelector('#updateNow').addEventListener('click', () => {
+      try { sessionStorage.removeItem('wia.v3.reloadFor'); } catch (e) {}
+      try { location.replace(location.pathname + '?r=' + Date.now() + (location.hash || '')); }
+      catch (e) { location.reload(); }
+    });
+  }
   function checkVersion() {
     if (newVer) { reloadForUpdate(); return; }
     if (!window.fetch) return;
@@ -9558,6 +9571,7 @@
         const m = /app:\s*'([^']+)'/.exec(t || '');
         if (m && m[1] && m[1] !== APP_VER) {
           newVer = m[1];
+          showUpdateBanner(m[1]);
           reloadForUpdate();
           /* whatever is holding it back ends at some point - a sheet closing, a
              session finishing, the keyboard going away - so keep looking */
