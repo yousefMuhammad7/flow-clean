@@ -331,14 +331,14 @@ a { color: inherit; }
 .ring:active { transform: scale(.98); }
 .sheet.dialog {
   animation: none;
-  top: 50%;
+  top: max(24px, 10dvh);
   bottom: auto;
   left: 50%;
   right: auto;
   margin: 0;
-  transform: translate(-50%, -50%);
+  transform: translateX(-50%);
   width: min(300px, calc(100vw - 68px));
-  max-height: calc(100vh - 80px);
+  max-height: calc(100dvh - 48px);
   border-radius: 22px;
   padding: 16px 15px 14px;
   box-shadow: 0 30px 70px -30px rgba(18, 33, 28, .5);
