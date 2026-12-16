@@ -4571,3 +4571,7 @@ button,a{touch-action:manipulation}
 html,body{overscroll-behavior:none}
 
 html.vt #view.enter > *{animation:none}
+
+/* tab switch: zero movement, content just swaps */
+#view.enter > *{animation:none!important}
+.view{min-height:calc(100dvh - 140px)}
