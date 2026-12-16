@@ -2864,6 +2864,30 @@
      falls back to the browser way. */
   const capPlugin = name => (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins[name]) || null;
 
+  /* Heads-up channel: the plugin's default channel is low importance, so
+     reminders landed silently in the shade instead of popping on screen
+     like other apps. A fresh channel id with importance 5 (high) makes
+     Android treat these as heads-up; importance is locked at creation,
+     hence the new id rather than reusing the default. Created once,
+     before the first schedule that uses it. */
+  const HEADS_UP_CHANNEL = 'wia-reminders-headsup';
+  let headsUpReady = null;
+  function ensureHeadsUpChannel(ln) {
+    if (!ln || !ln.createChannel) return Promise.resolve();
+    if (!headsUpReady) {
+      headsUpReady = ln.createChannel({
+        id: HEADS_UP_CHANNEL,
+        name: 'Reminders',
+        description: 'Study reminders and encouragement',
+        importance: 5,
+        visibility: 1,
+        vibration: true,
+        sound: 'default'
+      }).catch(() => { headsUpReady = null; });
+    }
+    return headsUpReady;
+  }
+
   /* 1. widget: a tiny summary the Android widget reads from the
      CapacitorStorage shared-prefs file (key wia.widget) */
   let widgetAt = 0;
@@ -3083,13 +3107,13 @@
     if (running.paused) return;
     const at = running.endsAt;
     if (!at || at <= Date.now()) return;
-    ln.schedule({
+    ensureHeadsUpChannel(ln).then(() => ln.schedule({
       notifications: [{
-        id: FOCUS_END_ID, title, body,
+        id: FOCUS_END_ID, title, body, channelId: HEADS_UP_CHANNEL,
         schedule: { at: new Date(at), allowWhileIdle: true },
         sound: 'default', extra: { open: '#/focus' }
       }]
-    }).catch(() => {});
+    })).catch(() => {});
   }
 
   /* daily reminder notifications, native: study slots + evening plan,
@@ -3101,12 +3125,13 @@
     studySlots().forEach((slot, i) => {
       const hm = slotMinutes(slot);
       items.push({ id: 7200 + i, title: '📚 وقت المذاكرة', body: 'افتح Where I\'m At وابدأ جلسة فوكس',
-        schedule: { on: { hour: hm[0], minute: hm[1] }, allowWhileIdle: true }, extra: { open: '#/focus' } });
+        channelId: HEADS_UP_CHANNEL, schedule: { on: { hour: hm[0], minute: hm[1] }, allowWhileIdle: true }, extra: { open: '#/focus' } });
     });
     const pm = slotMinutes(planSlot());
     items.push({ id: 7210, title: '🌙 خطة بكرة', body: 'راجع مهام النهاردة وجهّز بكرة',
-      schedule: { on: { hour: pm[0], minute: pm[1] }, allowWhileIdle: true }, extra: { open: '#/tasks' } });
-    ln.cancel({ notifications: items.map(x => ({ id: x.id })) }).catch(() => {})
+      channelId: HEADS_UP_CHANNEL, schedule: { on: { hour: pm[0], minute: pm[1] }, allowWhileIdle: true }, extra: { open: '#/tasks' } });
+    ensureHeadsUpChannel(ln)
+      .then(() => ln.cancel({ notifications: items.map(x => ({ id: x.id })) }).catch(() => {}))
       .then(() => ln.schedule({ notifications: items })).catch(() => {});
   }
 
@@ -3154,9 +3179,10 @@
     ln.cancel({ notifications: [{ id }] }).catch(() => {});
     if (!at || at <= Date.now() + 5000) return;
     const c = snPick(kind);
-    ln.schedule({ notifications: [{ id, title: c[0], body: body || c[1],
+    ensureHeadsUpChannel(ln).then(() => ln.schedule({ notifications: [{ id, title: c[0], body: body || c[1],
+      channelId: HEADS_UP_CHANNEL,
       schedule: { at: new Date(at), allowWhileIdle: true },
-      sound: 'default', extra: { open: open || '#/tasks' } }] }).catch(() => {});
+      sound: 'default', extra: { open: open || '#/tasks' } }] })).catch(() => {});
   }
   function snCancel(ids) {
     const ln = capPlugin('LocalNotifications');
@@ -9401,8 +9427,8 @@
       if (a === 'test-notif') {
         const ln = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.LocalNotifications;
         if (!ln) { toast('Native bridge not available yet'); return; }
-        ln.requestPermissions().then(() => ln.schedule({ notifications: [{
-          id: 7300, title: '🔔 تذكير تجريبي', body: 'إشعارات التذكير شغالة تمام',
+        ln.requestPermissions().then(() => ensureHeadsUpChannel(ln)).then(() => ln.schedule({ notifications: [{
+          id: 7300, title: '🔔 تذكير تجريبي', body: 'إشعارات التذكير شغالة تمام', channelId: HEADS_UP_CHANNEL,
           schedule: { at: new Date(Date.now() + 3000), allowWhileIdle: true }, extra: { open: '#/tasks' }
         }]})).then(() => toast('Test reminder in 3 seconds'))
           .catch(err => toast('Error: ' + (err && err.message || err)));
