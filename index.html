@@ -121,7 +121,7 @@ try {
   (function () {
     try {
       if (!('serviceWorker' in navigator)) return;
-      navigator.serviceWorker.register('sw.js').catch(function () {});
+      navigator.serviceWorker.register('sw.js').then(function (r) { try { r.update(); } catch (e) {} }).catch(function () {});
     } catch (e) {}
   })();
 </script>
