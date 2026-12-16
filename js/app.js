@@ -9174,6 +9174,7 @@
         return;
       }
     }
+    const hasLinked = list.some(c => (Array.isArray(c && c.items) ? c.items : []).some(it => it && it.taskId && String(it.taskId) === String(t.id)));
     for (let i = 0; i < list.length; i++) {
       const c = list[i];
       const items = Array.isArray(c && c.items) ? c.items : [];
@@ -9181,7 +9182,7 @@
         const it = items[j];
         if (!it) continue;
         const linked = !!it.taskId && String(it.taskId) === String(t.id);
-        const same = nm(it.title) === nm(t.title) && nm(t.title).length > 2;
+        const same = !hasLinked && nm(it.title) === nm(t.title) && nm(t.title).length > 2;
         if (linked || same) {
           if (!!it.done !== !!t.done) {
             it.done = !!t.done;
@@ -9505,7 +9506,11 @@
         const prev = Array.isArray(course.items) ? course.items : [];
         course.items = titles.map((t, idx) => {
           const old = prev[idx] || prev.find(x => x && x.title === t) || null;
-          return { id: (old && old.id) || uid(), title: t, done: !!(old && old.done) };
+          const rec = { id: (old && old.id) || uid(), title: t, done: !!(old && old.done) };
+          if (old && old.doneAt) rec.doneAt = old.doneAt;
+          if (old && old.taskId) rec.taskId = old.taskId;
+          if (old && (old.url || old.link)) rec.url = old.url || old.link;
+          return rec;
         });
         course.u = Date.now();
         S.courseLoad = null;
@@ -11275,11 +11280,14 @@
       const t = (store.tasks || []).find(x => x.id === e.target.dataset.ot);
       if (t) {
         const prevDone = !!t.done, prevDate = t.doneDate || null, nextDone = !!e.target.checked;
+        const prevCourses = cloneSnap((store.items && store.items.courses) || []);
         t.done = nextDone; t.doneDate = nextDone ? TODAY : null; t.u = Date.now();
+        mirrorToCourse(t);
         save(); render(); renderSheet();
         if (prevDone !== nextDone) toastUndo(nextDone ? 'Task done' : 'Marked not done', () => {
           const cur = (store.tasks || []).find(x => x.id === t.id);
           if (cur) { cur.done = prevDone; cur.doneDate = prevDate; cur.u = Date.now(); }
+          if (store.items) store.items.courses = prevCourses;
           save(); render(); renderSheet(); toast('Undone');
         });
       }
@@ -11503,11 +11511,14 @@
       const t = (store.tasks || []).find(x => x.id === e.target.dataset.ot);
       if (t) {
         const prevDone = !!t.done, prevDate = t.doneDate || null, nextDone = !!e.target.checked;
+        const prevCourses = cloneSnap((store.items && store.items.courses) || []);
         t.done = nextDone; t.doneDate = nextDone ? TODAY : null; t.u = Date.now();
+        mirrorToCourse(t);
         save(); render(); renderSheet();
         if (prevDone !== nextDone) toastUndo(nextDone ? 'Task done' : 'Marked not done', () => {
           const cur = (store.tasks || []).find(x => x.id === t.id);
           if (cur) { cur.done = prevDone; cur.doneDate = prevDate; cur.u = Date.now(); }
+          if (store.items) store.items.courses = prevCourses;
           save(); render(); renderSheet(); toast('Undone');
         });
       }
