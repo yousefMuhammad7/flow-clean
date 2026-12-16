@@ -1303,18 +1303,20 @@
       });
     }
 
-    /* one card per study slot: the newest card in the feed that this device has
-       not shown yet, and that arrived recently enough to still be worth it. When
-       there is nothing fresh the slot stays silent, because an old card is worse
-       than none. A booking is written down when it is made, so a rebuild before
-       the slot cannot double it and a rebuild after it cannot repeat it. */
+    /* one learning card per study slot: the weakest Daily note, due ones
+       first (most overdue, most forgotten), never the newest unseen thing.
+       A note already booked for another slot in this schedule is skipped so
+       two slots never repeat it; a booking is written down when it is made,
+       so a rebuild before the slot cannot double it. When nothing is due
+       and nothing is weak, the slot keeps its own study line. */
     const cs = cardsState();
     cardsSettle(cs);
     const slotTimes = alarms.filter(a => a.kind === 'study').map(a => a.at).sort((x, y) => x - y);
     if (slotTimes.length) {
-      const feed = feedItems().slice().sort((x, y) => {
-        return (Date.parse((y && y.at) || '') || 0) - (Date.parse((x && x.at) || '') || 0);
-      });
+      const notes = dailyNotes();
+      const due = srWeakest(notes.filter(srDue));
+      const weak = srWeakest(notes.filter(it => { const sr = srOf(it); return sr.lapses > 0 || !sr.reviews; }));
+      const candidates = due.length ? due : weak;
       const booked = {};
       /* a booking belongs to the slot, not to the item: the same slot rebuilt
          five times is still one armed card, never five */
@@ -1332,14 +1334,11 @@
         const held = bySlot[slotKey];
         let armed = held;
         if (held) {
-          for (let j = 0; j < feed.length; j++) {
-            const it = feed[j] || {};
-            if (String(it.id || '') !== String(held.id)) continue;
-            pick = { id: String(held.id), it: it, at: Date.parse(String(it.at || '')) || 0 };
-            break;
-          }
-          if (!pick) {
-            /* the item left the feed: drop the booking and choose again */
+          const heldNote = String(held.id).indexOf('note:') === 0
+            ? notes.find(x => 'note:' + String(x.id) === String(held.id)) : null;
+          if (heldNote) pick = heldNote;
+          else {
+            /* an old feed booking, or the note is gone: drop it, choose again */
             for (let j = 0; j < cs.pend.length; j++) {
               if (cs.pend[j] && String(cs.pend[j].slot || '') === slotKey) { cs.pend.splice(j, 1); break; }
             }
@@ -1348,37 +1347,33 @@
           }
         }
         if (!pick) {
-          for (let j = 0; j < feed.length; j++) {
-            const it = feed[j] || {};
-            const id = String(it.id || '');
-            if (!id || cs.shown[id] || booked[id]) continue;
-            const at = Date.parse(String(it.at || '')) || 0;
-            if (!at) continue;
-            if (at > slotAt) continue;            /* not posted yet when this slot fires */
-            if (slotAt - at > CARD_FRESH) break;  /* newest first: anything older is staler still */
-            pick = { id: id, it: it, at: at };
+          for (let j = 0; j < candidates.length; j++) {
+            if (booked['note:' + String(candidates[j].id)]) continue;
+            pick = candidates[j];
             break;
           }
         }
         if (!pick) continue;
-        const cl = String(pick.it.t || '').split('\n').map(x => x.trim()).filter(Boolean);
-        if (!cl.length) continue;
+        const n = noteShape(pick);
+        const lines = [noteQuestion(pick, n), n.def || n.keyPoints[0] || ''].filter(Boolean);
+        if (!lines.length) continue;
+        const pickId = 'note:' + String(pick.id);
         alarms.push({
           at: slotAt,
-          tag: 'flow:card:' + pick.id + ':' + slotKey,
+          tag: 'flow:card:' + pickId + ':' + slotKey,
           kind: 'card',
           cat: 'learn',
           title: (poolFill([(SPINE_COPY.encourage[hourIndex(slotAt) % SPINE_COPY.encourage.length] || {}).t],
             { left: String(Math.max(0, goalMin - mins)), done: String(mins), goal: String(goalMin), task: '', est: '' }) || [''])[0],
           _sit: '',
-          body: cl.join('\n'),
-          open: '#/tasks',
+          body: lines.join('\n'),
+          open: '#/daily',
           minutes: 0,
           taskId: '',
           dayKey: TODAY
         });
-        booked[pick.id] = 1;
-        if (!armed) cs.pend.push({ id: pick.id, at: slotAt, slot: slotKey });
+        booked[pickId] = 1;
+        if (!armed) cs.pend.push({ id: pickId, at: slotAt, slot: slotKey });
         /* the learning item is what that slot says today: the slot's own line
            steps aside so one slot is one notification, never two */
         for (let q = 0; q < alarms.length; q++) {
@@ -3468,6 +3463,83 @@
     return dailyItems().filter(it => !isJunkNote(it));
   }
 
+  /* ── spaced repetition ───────────────────────────────────
+     Review state rides inside the note record itself (it.sr), so sync and
+     backup carry it with no format change and old notes simply have no sr
+     yet: never reviewed means due now. Grading stamps u, so the newest
+     grade wins the sync merge like any other edit. */
+  const SR_STEPS = [1, 3, 7, 14, 30, 60, 90];
+  function srOf(it) {
+    const sr = it && it.sr && typeof it.sr === 'object' ? it.sr : {};
+    return {
+      due: /^\d{4}-\d{2}-\d{2}$/.test(String(sr.due || '')) ? sr.due : '',
+      interval: Math.max(0, Number(sr.interval) || 0),
+      ease: Math.min(2.8, Math.max(1.3, Number(sr.ease) || 2.5)),
+      reps: Math.max(0, Number(sr.reps) || 0),
+      lapses: Math.max(0, Number(sr.lapses) || 0),
+      reviews: Math.max(0, Number(sr.reviews) || 0),
+      last: Math.max(0, Number(sr.last) || 0)
+    };
+  }
+  const srDue = it => { const d = srOf(it).due; return !d || d <= TODAY; };
+  /* weakest first: most overdue, then most lapses, lowest ease, longest
+     since the last review (never reviewed counts as longest) */
+  function srWeakest(list) {
+    return [...(list || [])].sort((a, b) => {
+      const sa = srOf(a), sb = srOf(b);
+      const da = sa.due || TODAY, db = sb.due || TODAY;
+      if (da !== db) return da < db ? -1 : 1;
+      if (sb.lapses !== sa.lapses) return sb.lapses - sa.lapses;
+      if (sa.ease !== sb.ease) return sa.ease - sb.ease;
+      return (sa.last || 0) - (sb.last || 0);
+    });
+  }
+  const dueNotes = () => srWeakest(dailyNotes().filter(srDue));
+  function srNextDue() {
+    const upcoming = dailyNotes().map(it => srOf(it).due).filter(d => d && d > TODAY).sort();
+    return upcoming[0] || '';
+  }
+  function gradeNote(id, remembered) {
+    const it = dailyItems().find(x => String(x.id) === String(id));
+    if (!it) return null;
+    const sr = srOf(it);
+    if (remembered) {
+      const step = SR_STEPS.findIndex(v => v > sr.interval);
+      sr.interval = step >= 0 ? SR_STEPS[step] : Math.min(180, Math.round(sr.interval * sr.ease) || 90);
+      sr.ease = Math.min(2.8, sr.ease + 0.05);
+      sr.reps += 1;
+    } else {
+      sr.interval = 1;
+      sr.ease = Math.max(1.3, sr.ease - 0.2);
+      sr.reps = 0;
+      sr.lapses += 1;
+    }
+    sr.reviews += 1;
+    sr.last = Date.now();
+    sr.due = iso(addDays(parseISO(TODAY), sr.interval));
+    it.sr = sr;
+    it.u = Date.now();
+    save();
+    return sr;
+  }
+  /* the question a note already carries (a line ending in ? or starting
+     Question:) is the quiz prompt; otherwise the term itself is */
+  function noteQuestion(it, n) {
+    const paras = dailyParagraphs(it);
+    for (let i = 0; i < paras.length; i++) {
+      const bare = paras[i].replace(/^[-*\u2022]\s*/, '');
+      const m = bare.match(/^(?:question|\u0633\u0624\u0627\u0644)\s*[:\uFF1A]\s*(.+)$/i);
+      if (m) return m[1].trim();
+      if (/[?\u061F]\s*$/.test(bare)) return bare;
+    }
+    return 'What is ' + ((n && n.term) || it.title || 'this') + '?';
+  }
+  function noteSearchText(it) {
+    const n = noteShape(it);
+    return [n.term, n.def, (n.keyPoints || []).join(' '), n.example, it.title, it.sub, it.body, topicOf(it)]
+      .join(' ').toLowerCase();
+  }
+
   // Notes live in topics so related ones sit together. The filter on the list
   // and the Previous/Next walk both use this order.
   const NOTE_TOPICS = [
@@ -3489,9 +3561,9 @@
     return 'General';
   }
 
-  function noteGroups() {
+  function noteGroups(list) {
     const map = {};
-    dailyNotes().forEach(it => {
+    (list || dailyNotes()).forEach(it => {
       const tp = topicOf(it);
       (map[tp] = map[tp] || []).push(it);
     });
@@ -3730,6 +3802,8 @@
     appTrack: '',
     draftCat: 'all',
     draftQ: '',
+    dailyQ: '',
+    quiz: null,
     draftArchived: false,
     courseFilter: 'all',
     focusOpen: false,
@@ -4298,7 +4372,6 @@
         <div><dt>Tasks</dt><dd>${done}<small>/${tasks.length}</small></dd></div>
         <div><dt>Studied</dt><dd id="lgStudied">${fmtStudied(studied)}</dd></div>
       </dl>
-      ${isToday && !ctaRun ? `<div class="dur-presets" role="group" aria-label="Session length">${[15,25,45].map(m => `<button type="button" class="dur-preset${SESSION_MIN === m ? ' on' : ''}" data-act="dur-preset" data-min="${m}" aria-pressed="${SESSION_MIN === m}">${m} min</button>`).join('')}</div>` : ''}
       <div class="hero-cta-row">
         <button class="hero-cta${ctaRun ? ' is-run' : ''}${isPaused ? ' is-paused' : ''}" data-act="start" id="cta">
           ${icon('play').replace('class="ic"', 'class="ic cta-play"')}
@@ -5173,7 +5246,37 @@
   }
 
   /* ── daily ─────────────────────────────────────────────── */
+  function quizView() {
+    const q = S.quiz;
+    const it = dailyItems().find(x => String(x.id) === String(q.queue[q.i]));
+    if (!it) { S.quiz = null; return dailyView(); }
+    const n = noteShape(it);
+    const sr = srOf(it);
+    const head = pageHead('Daily', `Review ${q.i + 1} of ${q.queue.length}`, 'daily', 'Add note');
+    const card = `<section class="block"><div class="note-card quiz-card">
+        <span class="viewer-date">${esc(topicOf(it))}${sr.lapses ? ` · forgotten ${sr.lapses}×` : ''}</span>
+        <h1 class="viewer-title" dir="auto">${esc(noteQuestion(it, n))}</h1>
+        ${q.revealed ? `
+          ${n.def ? `<section class="note-block"><span class="nb-label">What it is</span><p dir="auto">${esc(n.def)}</p></section>` : ''}
+          ${n.keyPoints.length ? `<section class="note-block"><span class="nb-label">Key points</span>
+            <div class="nb-list">${n.keyPoints.map(pt => `<div class="nb-item"><span class="nb-dot" aria-hidden="true"></span><p class="nb-text" dir="auto">${esc(pt)}</p></div>`).join('')}</div></section>` : ''}
+          ${n.example ? `<section class="note-block"><span class="nb-label">Example</span><p dir="auto">${esc(n.example)}</p></section>` : ''}
+          ${n.needsEn ? `<section class="note-block"><p class="nb-pending">No English text for this note yet.</p></section>` : ''}
+          <div class="sr-grade">
+            <button type="button" class="sr-btn forgot" data-quiz-grade="forgot">Forgot</button>
+            <button type="button" class="sr-btn remembered" data-quiz-grade="remembered">Remembered</button>
+          </div>`
+        : `<p class="quiz-hint">Say the definition in your head, then reveal it.</p>
+          <button type="button" class="btn-main quiz-reveal" data-quiz-reveal>Reveal</button>`}
+      </div>
+      <div class="quiz-foot"><button type="button" class="nav-btn" data-quiz-exit>Exit review</button></div>
+    </section>`;
+    return head + card;
+  }
+
   function dailyView() {
+    if (S.quiz && S.quiz.queue && S.quiz.i < S.quiz.queue.length) return quizView();
+    if (S.quiz) S.quiz = null;
     const all = dailyNotes();
     const total = all.length;
 
@@ -5182,28 +5285,47 @@
         + emptyBlock('No notes yet', 'Write the first thing worth keeping.', 'Add note', 'daily');
     }
 
+    const due = dueNotes();
+    const nextDue = due.length ? '' : srNextDue();
+    const reviewCard = `<section class="block"><div class="review-card">
+        <div class="review-main">
+          <b>${due.length ? `${due.length} due for review` : 'Nothing due today'}</b>
+          <small>${due.length ? 'Weakest first. A few minutes keeps them.' : (nextDue ? `Next review ${shortDate(nextDue)}.` : 'Every note is fresh.')}</small>
+        </div>
+        ${due.length ? `<button type="button" class="review-start" data-quiz-start>Review</button>` : ''}
+      </div></section>`;
+
+    const query = String(S.dailyQ || '').trim().toLowerCase();
+    const searched = query ? all.filter(it => noteSearchText(it).includes(query)) : all;
+    const search = `<div class="draft-search">${icon('search')}<input id="dailySearch" type="search" dir="auto" autocomplete="off" placeholder="Search notes…" value="${esc(S.dailyQ || '')}" aria-label="Search notes">${S.dailyQ ? '<button type="button" data-daily-clear aria-label="Clear search">×</button>' : ''}</div>`;
+
     const rowFor = it => {
       const n = noteShape(it);
       const line = n.def || n.keyPoints[0] || '';
+      const isDue = srDue(it);
       return `<button class="daily-row" data-daily="${esc(it.id)}">
         <span class="d-date">${esc(n.date)}</span>
         <span class="dmain">
           <b dir="auto">${esc(n.term)}</b>
           ${line ? `<small dir="auto">${esc(line)}</small>` : ''}
         </span>
+        ${isDue ? '<span class="due-badge">Due</span>' : ''}
         <span class="dchev">${icon('chev')}</span>
       </button>`;
     };
-    const groups = noteGroups();
+    const groups = noteGroups(searched);
     const filter = S.noteFilter || 'all';
     const shown = filter === 'all' ? groups : groups.filter(g => g.name === filter);
     const body = shown.length ? shown.map(g => `<section class="block note-group">
         <div class="note-group-head"><b>${esc(g.name)}</b><span>${g.items.length}</span></div>
         <div class="list-card"><div class="list-stack">${g.items.map(rowFor).join('')}</div></div>
       </section>`).join('')
-      : emptyBlock(`No notes in ${filter}`, 'Nothing is filed under this topic yet.', null, null);
+      : emptyBlock(query ? 'No matches' : `No notes in ${filter}`,
+          query ? 'Try another word.' : 'Nothing is filed under this topic yet.', null, null);
 
     return pageHead('Daily', `${total} note${total === 1 ? '' : 's'} · grouped by topic`, 'daily', 'Add note')
+      + reviewCard
+      + search
       + railChips([{ value: 'all', label: 'All' }, ...NOTE_ORDER.map(n => ({ value: n, label: n }))], filter, 'notefilter', true)
       + body;
   }
@@ -6448,7 +6570,7 @@
         <div class="set-line"><span class="set-lbl">Study item 3</span><span class="set-num set-time"><input type="time" value="${esc(study[2])}" data-study="2"></span></div>
         <div class="set-line"><span class="set-lbl">Daily plan</span><span class="set-num set-time"><input type="time" value="${esc(st.eveningAt || '21:00')}" data-time="eveningAt"></span></div>
       </div>
-      <p class="ms-foot">Five minutes after each study item, the newest learning card that has not been shown yet arrives as its own notification. The daily plan looks back on the day. Every hour from 4 PM to 6 AM one line reads the day; nothing arrives from 6 AM to 4 PM. All of it fires from the installed app${wrap ? ' as Android notifications' : ''}.</p>
+      <p class="ms-foot">At each study slot, your weakest Daily note — the one due for review or forgotten most — arrives as its own notification. The daily plan looks back on the day. Every hour from 4 PM to 6 AM one line reads the day; nothing arrives from 6 AM to 4 PM. All of it fires from the installed app${wrap ? ' as Android notifications' : ''}.</p>
     </div>
 
     <div class="ms-g">
@@ -6656,6 +6778,14 @@
           ${n.needsEn ? `<section class="note-block">
             <p class="nb-pending">No English text for this note yet. Open the note menu and edit it to write one.</p>
           </section>` : ''}
+          ${(() => { const sr = srOf(it); return `<section class="note-block sr-block">
+            <span class="nb-label">Review</span>
+            <p class="sr-state">${srDue(it) ? 'Due now' : 'Next review ' + shortDate(sr.due)}${sr.reviews ? ` · reviewed ${sr.reviews}×` : ''}${sr.lapses ? ` · forgotten ${sr.lapses}×` : ''}</p>
+            <div class="sr-grade">
+              <button type="button" class="sr-btn forgot" data-vact="note-forgot">Forgot</button>
+              <button type="button" class="sr-btn remembered" data-vact="note-remembered">Remembered</button>
+            </div>
+          </section>`; })()}
         </div>
         ${(() => {
           const list = noteSeq();
@@ -7580,27 +7710,27 @@
   }
 
   function sheetMarkupGoal() {
-    const f = (S.sheet && S.sheet.gField) || 'day';
     const day = Number(S.sheet && S.sheet.gDay) || goal();
     const sess = Number(S.sheet && S.sheet.gSess) || SESSION_MIN;
-    const cur = f === 'day' ? day : sess;
-    const presets = f === 'day' ? [60, 90, 120, 180] : [15, 25, 45, 50];
-    return `<div class="sheet-head goal-head">
-        <h2 class="sheet-title" id="sheetTitle">Goal</h2>
-        <div class="goal-pills">
-          <button type="button" class="gp-pill${f === 'day' ? ' on' : ''}" data-act="goal-field" data-field="day" aria-pressed="${f === 'day'}" aria-label="Daily goal, ${day} minutes">${icon('tasks')}<b>${day}</b></button>
-          <button type="button" class="gp-pill${f === 'session' ? ' on' : ''}" data-act="goal-field" data-field="session" aria-pressed="${f === 'session'}" aria-label="Session length, ${sess} minutes">${icon('play')}<b>${sess}</b></button>
+    const section = (field, title, hint, value, presets, min, max) => `
+      <section class="goal-sec" data-goal-sec="${field}">
+        <div class="goal-sec-head">
+          <div><h3>${title}</h3><p>${hint}</p></div>
+          <label class="goal-value"><input class="goal-in" id="goal-${field}-input" data-goal-input="${field}" type="number" inputmode="numeric" min="${min}" max="${max}" step="5" value="${value}" aria-label="${title} in minutes"><span>min</span></label>
         </div>
+        <div class="goal-presets" role="group" aria-label="${title} presets">
+          ${presets.map(n => `<button type="button" class="goal-preset${n === value ? ' on' : ''}" data-act="goal-preset" data-field="${field}" data-min="${n}" aria-pressed="${n === value}">${n}</button>`).join('')}
+        </div>
+      </section>`;
+    return `<div class="sheet-head goal-head">
+        <div><h2 class="sheet-title" id="sheetTitle">Goal</h2><p class="goal-sub">Your day and your session, in one place.</p></div>
         <button type="button" class="sheet-x" data-act="sheet-close" aria-label="Close">${icon('x')}</button>
       </div>
-      <p class="goal-hint"><b>${f === 'day' ? 'Daily goal' : 'Session length'}</b>${f === 'day' ? 'Focused minutes that make a full day.' : 'How long one focus session runs.'}</p>
-      <div class="goal-presets">
-        ${presets.map(n => `<button type="button" class="goal-preset${n === cur ? ' on' : ''}" data-act="goal-preset" data-min="${n}">${n}</button>`).join('')}
-      </div>
-      <input class="f-input goal-in" id="goalMinInput" type="number" inputmode="numeric" min="${f === 'day' ? 15 : 5}" max="${f === 'day' ? 600 : 120}" step="5" value="${cur}" aria-label="${f === 'day' ? 'Daily goal in minutes' : 'Session length in minutes'}">
-      <div class="sheet-actions">
-        <button type="button" class="btn-main" data-act="goal-save">Save</button>
+      ${section('day', 'Daily goal', 'Focused minutes that make a full day.', day, [60, 90, 120, 180], 15, 600)}
+      ${section('session', 'Session length', 'How long one focus session runs.', sess, [15, 25, 45, 50], 5, 120)}
+      <div class="sheet-actions goal-actions">
         <button type="button" class="btn-ghost" data-act="goal-cancel">Cancel</button>
+        <button type="button" class="btn-main" data-act="goal-save">Save</button>
       </div>`;
   }
 
@@ -8037,7 +8167,8 @@
       }
       closeSheet(); save(); render(); renderViewer(); toast('Changes saved');
     } else {
-      const rec = { title, sub, status: '', progress: 0, time: time || stamp(Date.now()), type: 'video', body, id: uid(), created: Date.now(), src: 'mine' };
+      const rec = { title, sub, status: '', progress: 0, time: time || stamp(Date.now()), type: 'video', body, id: uid(), created: Date.now(), src: 'mine',
+        sr: { due: iso(addDays(parseISO(TODAY), 1)), interval: 0, ease: 2.5, reps: 0, lapses: 0, reviews: 0, last: 0 } };
       if (english) rec.en = buildEn();
       items().daily.unshift(rec);
       save(); closeSheet(); render(); toast('Note added');
@@ -9945,6 +10076,30 @@
     const draftCard = e.target.closest('[data-draft]');
     if (draftCard) { openViewer('draft', draftCard.dataset.draft); return; }
 
+    if (e.target.closest('[data-daily-clear]')) { S.dailyQ = ''; render(); const i = $('#dailySearch'); if (i) i.focus(); return; }
+    if (e.target.closest('[data-quiz-start]')) {
+      const queue = dueNotes().map(x => String(x.id));
+      if (queue.length) { S.quiz = { queue, i: 0, revealed: false }; render(); pageTop(true); }
+      return;
+    }
+    if (e.target.closest('[data-quiz-exit]')) { S.quiz = null; render(); return; }
+    if (e.target.closest('[data-quiz-reveal]')) { if (S.quiz) { S.quiz.revealed = true; render(); } return; }
+    const qGrade = e.target.closest('[data-quiz-grade]');
+    if (qGrade && S.quiz) {
+      const sr = gradeNote(S.quiz.queue[S.quiz.i], qGrade.dataset.quizGrade === 'remembered');
+      S.quiz.i += 1;
+      S.quiz.revealed = false;
+      if (S.quiz.i >= S.quiz.queue.length) {
+        S.quiz = null;
+        render();
+        toast('Review done. Nothing due now.');
+      } else {
+        render();
+        if (sr) toast('Next review ' + shortDate(sr.due));
+      }
+      return;
+    }
+
     const dailyRow = e.target.closest('[data-daily]');
     if (dailyRow) { openViewer('daily', dailyRow.dataset.daily); return; }
 
@@ -9971,13 +10126,6 @@
       }
       if (act === 'global-search') { S.searchOpen = true; render(); const i = $('#globalSearch'); if (i) i.focus(); return; }
       if (act === 'search-close') { S.searchOpen = false; S.searchQ = ''; render(); return; }
-      if (act === 'dur-preset') {
-        SESSION_MIN = Math.max(5, Math.min(120, Number(actEl.dataset.min) || 25));
-        store.settings = store.settings || {};
-        store.settings.sessionMin = SESSION_MIN;
-        save(); render();
-        return;
-      }
       if (act === 'start-picker') { S.startPicker = !S.startPicker; render(); return; }
       if (act === 'start-task') {
         S.startPicker = false;
@@ -10291,38 +10439,20 @@
     if (act.dataset.act === 'pick-photo') { const f = $('#photoInput'); if (f) f.click(); return; }
     if (act.dataset.act === 'pick-camera') { const f = $('#camInput'); if (f) f.click(); return; }
     if (act.dataset.act === 'goal-preset') {
-      const inp = $('#goalMinInput');
+      const field = act.dataset.field || 'day';
+      const inp = document.querySelector('[data-goal-input="' + field + '"]');
       if (inp) inp.value = act.dataset.min;
-      if (S.sheet) {
-        const f = S.sheet.gField || 'day';
-        if (f === 'day') S.sheet.gDay = Number(act.dataset.min); else S.sheet.gSess = Number(act.dataset.min);
-      }
-      $$('.goal-preset').forEach(b => b.classList.toggle('on', b === act));
-      const chip = document.querySelector('.goal-chip.on b');
-      if (chip) chip.textContent = act.dataset.min;
-      return;
-    }
-    if (act.dataset.act === 'goal-field') {
-      const inp = $('#goalMinInput');
-      if (S.sheet) {
-        const f = S.sheet.gField || 'day';
-        const v = Math.round(Number(inp && inp.value) || 0);
-        if (v) { if (f === 'day') S.sheet.gDay = v; else S.sheet.gSess = v; }
-        S.sheet.gField = act.dataset.field;
-      }
-      renderSheet();
+      if (S.sheet) { if (field === 'day') S.sheet.gDay = Number(act.dataset.min); else S.sheet.gSess = Number(act.dataset.min); }
+      $$('.goal-preset[data-field="' + field + '"]').forEach(b => { const on = b === act; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
       return;
     }
     if (act.dataset.act === 'goal-cancel') { closeSheet(); return; }
     if (act.dataset.act === 'goal-save') {
-      const inp = $('#goalMinInput');
-      const f = (S.sheet && S.sheet.gField) || 'day';
-      const v = Math.round(Number(inp && inp.value) || 0);
-      if (!v) { if (inp) shakeEl(inp); return; }
-      if (S.sheet) { if (f === 'day') S.sheet.gDay = v; else S.sheet.gSess = v; }
-      const n = Math.max(15, Math.min(600, Math.round(Number(S.sheet && S.sheet.gDay) || 0)));
-      const sm = Math.max(5, Math.min(120, Math.round(Number(S.sheet && S.sheet.gSess) || 0)));
-      if (!n || !sm) { if (inp) shakeEl(inp); return; }
+      const dayInp = $('#goal-day-input'), sessInp = $('#goal-session-input');
+      const n = Math.max(15, Math.min(600, Math.round(Number(dayInp && dayInp.value) || 0)));
+      const sm = Math.max(5, Math.min(120, Math.round(Number(sessInp && sessInp.value) || 0)));
+      if (!Number(dayInp && dayInp.value)) { if (dayInp) shakeEl(dayInp); return; }
+      if (!Number(sessInp && sessInp.value)) { if (sessInp) shakeEl(sessInp); return; }
       store.settings = store.settings || {};
       store.settings.dayGoalMin = n;
       store.settings.sessionMin = sm;
@@ -10373,6 +10503,14 @@
       const pos = e.target.selectionStart;
       render();
       const i = $('#draftSearch');
+      if (i) { i.focus(); try { i.setSelectionRange(pos, pos); } catch (err) {} }
+      return;
+    }
+    if (e.target.id === 'dailySearch') {
+      S.dailyQ = e.target.value;
+      const pos = e.target.selectionStart;
+      render();
+      const i = $('#dailySearch');
       if (i) { i.focus(); try { i.setSelectionRange(pos, pos); } catch (err) {} }
       return;
     }
@@ -10450,6 +10588,13 @@
       return;
     }
     if (act.dataset.vact === 'del-daily') { S.noteMenu = false; askDelete('note', () => deleteDaily(id)); }
+    if (act.dataset.vact === 'note-forgot' || act.dataset.vact === 'note-remembered') {
+      const sr = gradeNote(id, act.dataset.vact === 'note-remembered');
+      renderViewer();
+      if (S.tab === 'daily') render();
+      if (sr) toast('Next review ' + shortDate(sr.due));
+      return;
+    }
     if (act.dataset.vact === 'edit-draft') openSheet('draft', { mode: 'edit', id });
     if (act.dataset.vact === 'del-draft') askDelete('draft', () => deleteDraft(id));
     if (act.dataset.vact === 'draft-task') draftToTask(id);
