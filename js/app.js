@@ -5296,7 +5296,7 @@
     const t = running.taskId ? store.tasks.find(x => x.id === running.taskId) : null;
     const cap = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.FocusLive;
     if (cap) {
-      cap.start({ endsAt: running.paused ? Date.now() + running.pauseLeft : running.endsAt,
+      cap.start({ totalMs: running.total || 0, endsAt: running.paused ? Date.now() + running.pauseLeft : running.endsAt,
         title: running.paused ? '⏸ الفوكس واقف' : '🎯 فوكس شغال',
         body: (t ? tTitle(t) + ' · ' : '') + 'فاضل ' + left + ' دقيقة',
         paused: !!running.paused }).catch(() => {});
@@ -8404,6 +8404,19 @@
     if (!app || !app.addListener) return;
     app.addListener('backButton', () => {
       if (!window.flowBack()) app.exitApp();
+    });
+  })();
+
+
+  /* notification media actions: pause / resume / stop from the shade */
+  (function () {
+    const fl = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.FocusLive;
+    if (!fl || !fl.addListener) return;
+    fl.addListener('action', e => {
+      if (!running) return;
+      if (e.action === 'pause' && !running.paused) togglePause();
+      else if (e.action === 'resume' && running.paused) togglePause();
+      else if (e.action === 'stop') endFocus();
     });
   })();
 
