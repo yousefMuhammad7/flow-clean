@@ -4775,3 +4775,27 @@ body.kb-open .sheet.dialog{bottom:auto!important;top:max(16px,6dvh)!important;ma
 .done-toggle .ic{width:16px;height:16px;transition:transform .18s ease}
 .done-toggle[aria-expanded="true"] .ic{transform:rotate(180deg)}
 .done-list{margin-top:8px}
+
+/* ── profile insights (all-10 pass) ─────────────────────── */
+.pr-insights { margin-bottom: 12px; }
+.pr-insights .g4-cell b.pr-month { font-size: 15px; padding-top: 3px; }
+.pr-share { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; height: 44px; margin: 0 0 20px; }
+.pr-share .ic { width: 16px; height: 16px; }
+button.hm-c { padding: 0; border: 0; font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+button.hm-c:active { transform: scale(1.25); }
+button.hm-c.sel { outline: 2px solid var(--ink); outline-offset: 1px; }
+.hm-hint { margin: 10px 0 0; font-size: 11px; font-weight: 600; color: var(--faint); }
+.hm-detail { margin-top: 10px; padding: 10px 12px; border-radius: 12px; background: var(--soft); }
+.hm-detail b { display: block; font-size: 12.5px; font-weight: 700; color: var(--ink); }
+.hm-detail span { display: block; margin-top: 2px; font-size: 11.5px; font-weight: 600; color: var(--muted); }
+.hm-detail small { display: block; margin-top: 4px; font-size: 11px; font-weight: 600; color: var(--brand-deep); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wk-stats .wk-totals { flex-wrap: wrap; }
+.cp-name b { display: block; font-size: 12.5px; font-weight: 600; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cp-name small { display: block; margin-top: 1px; font-size: 11px; font-weight: 600; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.app3 > button.app-cell { padding: 13px 6px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); font-family: inherit; text-align: center; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.app3 > button.app-cell:active { background: var(--soft); }
+.ab-row { padding: 0 8px 0 0; cursor: default; }
+.ab-main { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; padding: 12px 6px 12px 14px; border: 0; background: none; font-family: inherit; text-align: left; cursor: pointer; }
+.ab-main > .ic { width: 12px; height: 12px; color: var(--faint); flex: none; }
+.ab-copy { flex: none; padding: 6px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); font-family: inherit; font-size: 11px; font-weight: 700; color: var(--brand-deep); cursor: pointer; }
+.ab-copy:active { background: var(--soft); }

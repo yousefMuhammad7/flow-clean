@@ -3378,10 +3378,12 @@
       if (!pct) return 'Same as last week';
       return (pct > 0 ? pct + '% more ' : Math.abs(pct) + '% less ') + unit;
     };
+    const cal = weekTotals();
     return `
-    <div class="sec"><span class="sec-n">✦</span>Week in numbers</div>
+    <div class="sec"><span class="sec-n">✦</span>Focus this week</div>
     <div class="week-card wk-stats" dir="ltr">
       <div class="wk-totals">
+        <div><b>${fmtDur(cal.secs)}</b><span>this week</span><small>${cal.best ? 'Best ' + DOW[parseISO(cal.bestAt).getDay()] + ' · ' + fmtDur(cal.best) : 'No focus logged this week yet'}</small></div>
         <div><b>${focusNow}</b><span>focus minutes, last 7 days</span><small>${diff(focusNow, focusPrev, 'than last week')}</small></div>
         <div><b>${doneNow}</b><span>tasks done</span><small>${diff(doneNow, donePrev, 'than last week')}</small></div>
       </div>
@@ -3741,7 +3743,8 @@
     searchOpen: false,
     searchQ: '',
     startPicker: false,
-    doneOpen: false
+    doneOpen: false,
+    profileDay: ''
   };
   let prefs = loadPrefs();
   let running = null;
@@ -5281,12 +5284,186 @@
       const col = [];
       for (let k = 0; k < 7; k++) {
         const c = cells[w * 7 + k];
-        col.push(`<span class="hm-c l${lvlOf(c.v)}" title="${c.ds}${c.v > 0 ? ' · ' + c.v : ''}"></span>`);
+        col.push(c.v < 0
+          ? `<span class="hm-c lx" aria-hidden="true"></span>`
+          : `<button type="button" class="hm-c l${lvlOf(c.v)}${S.profileDay === c.ds ? ' sel' : ''}" data-hm-day="${c.ds}" title="${c.ds}${c.v > 0 ? ' · ' + c.v : ''}" aria-label="Show ${c.ds} details" aria-pressed="${S.profileDay === c.ds}"></button>`);
       }
       cols.push(`<span class="hm-w">${col.join('')}</span>`);
     }
     const monthRow = `<div class="hm-months">${months.map(m => `<span style="left:${(m.w / weeks) * 100}%">${m.label}</span>`).join('')}</div>`;
     return { grid: `<div class="hm-scroll"><div class="hm">${cols.join('')}</div>${monthRow}</div>`, months };
+  }
+
+
+  /* profile insights: longest run, goal-day rate, best hour, month trend.
+     All derived from the same sessions/tasks the rest of the page reads. */
+  function profileInsights(byDay) {
+    const kept = ds => (byDay[ds] || 0) > 0 || isFrozen(ds) || allTicked(ds);
+    let longest = 0, run = 0;
+    for (let i = 729; i >= 0; i--) {
+      const ds = iso(addDays(parseISO(TODAY), -i));
+      if (kept(ds)) { run++; if (run > longest) longest = run; } else run = 0;
+    }
+    const focusDays = Object.keys(byDay).filter(d => byDay[d] > 0).sort();
+    let goalPct = 0, goalHit = 0, goalSpan = 0;
+    if (focusDays.length) {
+      const first = focusDays[0];
+      const spanAll = Math.round((parseISO(TODAY) - parseISO(first)) / 86400000) + 1;
+      goalSpan = Math.max(1, Math.min(30, spanAll));
+      const need = goal() * 60;
+      for (let i = goalSpan - 1; i >= 0; i--) {
+        const ds = iso(addDays(parseISO(TODAY), -i));
+        if ((byDay[ds] || 0) >= need) goalHit++;
+      }
+      goalPct = Math.round(goalHit / goalSpan * 100);
+    }
+    const byHour = new Array(24).fill(0);
+    (store.sessions || []).forEach(x => {
+      const start = Number(x && x.start) || 0;
+      const secs = sessionSecs(x);
+      if (!start || secs <= 0) return;
+      byHour[new Date(start).getHours()] += secs;
+    });
+    let bestHour = -1, bestHourSecs = 0;
+    byHour.forEach((v, h) => { if (v > bestHourSecs) { bestHourSecs = v; bestHour = h; } });
+    const hourLabel = h => h < 0 ? '—' : ((h % 12) || 12) + ' ' + (h < 12 ? 'AM' : 'PM');
+    const todayD = parseISO(TODAY);
+    const monthSecs = (y, m, uptoDay) => Object.keys(byDay).reduce((a, ds) => {
+      const d = parseISO(ds);
+      return (d.getFullYear() === y && d.getMonth() === m && d.getDate() <= uptoDay) ? a + byDay[ds] : a;
+    }, 0);
+    const prevM = new Date(todayD.getFullYear(), todayD.getMonth() - 1, 1);
+    const thisMonth = monthSecs(todayD.getFullYear(), todayD.getMonth(), todayD.getDate());
+    const lastMonth = monthSecs(prevM.getFullYear(), prevM.getMonth(), todayD.getDate());
+    let monthLine = 'No focus yet this month';
+    if (thisMonth || lastMonth) {
+      if (!lastMonth) monthLine = fmtDur(thisMonth) + ' this month · new start';
+      else {
+        const pct = Math.round((thisMonth - lastMonth) / lastMonth * 100);
+        monthLine = fmtDur(thisMonth) + ' vs ' + fmtDur(lastMonth) + ' · ' +
+          (pct === 0 ? 'same pace' : (pct > 0 ? pct + '% up' : Math.abs(pct) + '% down'));
+      }
+    }
+    return { longest, goalPct, goalHit, goalSpan, bestHourLabel: hourLabel(bestHour), bestHourSecs, monthLine };
+  }
+
+  function profileInsightsMarkup(ins) {
+    return `<div class="g4 pr-insights">
+      <div class="g4-cell"><b>${ins.longest} ${ins.longest === 1 ? 'day' : 'days'}</b><span>Longest streak</span></div>
+      <div class="g4-cell"><b>${ins.goalSpan ? ins.goalPct + '%' : '—'}</b><span>Goal days${ins.goalSpan ? ' · ' + ins.goalHit + '/' + ins.goalSpan : ''}</span></div>
+      <div class="g4-cell"><b>${ins.bestHourLabel}</b><span>Best study hour${ins.bestHourSecs ? ' · ' + fmtDur(ins.bestHourSecs) : ''}</span></div>
+      <div class="g4-cell"><b class="pr-month">${esc(ins.monthLine.split(' · ')[0])}</b><span>This month vs last${ins.monthLine.includes(' · ') ? ' · ' + esc(ins.monthLine.split(' · ').slice(1).join(' · ')) : ''}</span></div>
+    </div>`;
+  }
+
+  function profileDayMarkup(byDay) {
+    const ds = S.profileDay;
+    if (!ds || ds > TODAY) return '<p class="hm-hint">Tap a day for its details.</p>';
+    const tasks = tasksOn(ds).filter(t => t && !t.skipped && !isDayMarker(t));
+    const done = tasks.filter(t => t.done);
+    const sess = sessionsOn(ds).length;
+    const status = dayStatus(ds);
+    return `<div class="hm-detail" role="status">
+      <b>${esc(shortDate(ds))}${ds === TODAY ? ' · Today' : ''}</b>
+      <span>${fmtDur(byDay[ds] || 0)} focused · ${sess} session${sess === 1 ? '' : 's'} · ${done.length}/${tasks.length} tasks done${status ? ' · ' + status : ''}</span>
+      ${done.length ? `<small dir="auto">${done.slice(0, 3).map(t => esc(tTitle(t))).join(' · ')}${done.length > 3 ? ' · +' + (done.length - 3) + ' more' : ''}</small>` : ''}
+    </div>`;
+  }
+
+  function courseNextLine(c) {
+    const pagesTotal = Number(c && c.pagesTotal) || 0;
+    if (pagesTotal > 0) {
+      const done = Math.min(pagesTotal, Number(c.pagesDone) || 0);
+      return done >= pagesTotal ? 'Finished' : 'Next: pages ' + (done + 1) + '–' + Math.min(pagesTotal, done + 15);
+    }
+    const items = courseItems(c);
+    const next = items.find(i => !i.done);
+    if (next) return 'Next: ' + en(next.title);
+    return items.length ? 'Finished' : courseLine(c);
+  }
+
+  function profileCourseRows(rows) {
+    return rows.map(c => {
+      const pc = coursePct(c);
+      return `<button class="course-prog" data-course="${esc(c.id)}">
+        <span class="cp-ring" style="--p:${pc}%"><b>${pc}</b></span>
+        <span class="cp-name"><b dir="auto">${esc(en(c.title))}</b><small dir="auto">${esc(courseNextLine(c))}</small></span>
+        ${icon('chev')}
+      </button>`;
+    }).join('');
+  }
+
+  function profileAppButtons(appCount) {
+    const cell = (filter, n, label) => `<button type="button" class="app-cell" data-profile-app="${filter}" aria-label="Show ${label} applications"><b>${n}</b><span>${label}</span></button>`;
+    return `<div class="app3 four">
+      ${cell('Submitted', appCount('submitted') + appCount('applied'), 'Submitted')}
+      ${cell('Interview', appCount('interview'), 'Interview')}
+      ${cell('Offer', appCount('offer'), 'Offer')}
+      ${cell('Rejected', appCount('rejected'), 'Rejected')}
+    </div>`;
+  }
+
+  function profileAboutRow(key, label, val) {
+    return `<div class="ab-row">
+      <button type="button" class="ab-main" data-edit="${key}">
+        <span class="ab-lbl">${esc(label)}</span>
+        <span class="ab-val" dir="auto">${esc(val || 'Add')}</span>
+        ${icon('chev')}
+      </button>
+      ${val ? `<button type="button" class="ab-copy" data-copy-about="${key}" aria-label="Copy ${esc(label)}">Copy</button>` : ''}
+    </div>`;
+  }
+
+  function shareProfileCard() {
+    const byDay = focusByDay();
+    const total = Object.keys(byDay).reduce((a, d) => a + byDay[d], 0);
+    const ins = profileInsights(byDay);
+    const st = streak();
+    const done = store.tasks.filter(t => t.done).length;
+    const W = 900, H = 1350;
+    const cv = document.createElement('canvas');
+    cv.width = W; cv.height = H;
+    const g = cv.getContext('2d');
+    const grad = g.createLinearGradient(0, 0, 0, H);
+    grad.addColorStop(0, '#fff7ea'); grad.addColorStop(1, '#dbe8f7');
+    g.fillStyle = grad; g.fillRect(0, 0, W, H);
+    g.fillStyle = '#2f3b4a'; g.font = '600 22px Sora, system-ui, sans-serif';
+    g.textAlign = 'left'; g.fillText('• PROFILE', 60, 82);
+    g.textAlign = 'right'; g.fillText(shareDateLabel(), W - 60, 82);
+    g.textAlign = 'center'; g.fillStyle = '#1f2d40';
+    g.font = '700 120px Sora, system-ui, sans-serif';
+    g.fillText(shareTotalText(total), W / 2, 290);
+    g.fillStyle = '#7b8798'; g.font = '600 22px Sora, system-ui, sans-serif';
+    g.fillText('TOTAL FOCUS', W / 2, 335);
+    const finish = () => {
+      g.fillStyle = '#d9701f'; g.font = '700 54px Caveat, "Segoe Script", cursive';
+      g.fillText(profileName() + ' — where i’m at', W / 2, 1010);
+      g.fillStyle = '#1f2d40'; g.font = '700 40px Sora, system-ui, sans-serif';
+      g.fillText(String(st), 200, 1170);
+      g.fillText(String(ins.longest), W / 2, 1170);
+      g.fillText(String(done), W - 200, 1170);
+      g.fillStyle = '#7b8798'; g.font = '600 18px Sora, system-ui, sans-serif';
+      g.fillText('DAY STREAK', 200, 1205);
+      g.fillText('LONGEST', W / 2, 1205);
+      g.fillText('TASKS DONE', W - 200, 1205);
+      cv.toBlob(blob => {
+        if (!blob) { toast('Could not make the image'); return; }
+        const file = new File([blob], 'where-im-at-profile.png', { type: 'image/png' });
+        if (navigator.canShare && navigator.canShare({ files: [file] }) && navigator.share) {
+          navigator.share({ files: [file], title: "Where I'm At" }).catch(err => {
+            if (!err || err.name !== 'AbortError') downloadBlob(blob, 'where-im-at-profile.png');
+          });
+        } else downloadBlob(blob, 'where-im-at-profile.png');
+      }, 'image/png');
+    };
+    const img = new Image();
+    img.onload = () => {
+      const w = 460, h = Math.round(img.height * (w / img.width));
+      g.drawImage(img, (W - w) / 2, 430, w, h);
+      finish();
+    };
+    img.onerror = finish;
+    img.src = 'assets/duck/duck-tired.webp';
   }
 
   /* profile as it was before the desktop work: mobile keeps exactly this */
@@ -5311,11 +5488,7 @@
     const courseRows = courses().filter(c => (coursePct(c)) < 100).slice(0, 6);
     const appCount = n => apps().filter(a => statusKey(a.status) === n).length;
     const about = prefs.about || {};
-    const aboutRow = (key, label, val) => `<button class="ab-row" data-edit="${key}">
-      <span class="ab-lbl">${esc(label)}</span>
-      <span class="ab-val" dir="auto">${esc(val || 'Add')}</span>
-      ${icon('chev')}
-    </button>`;
+    const aboutRow = profileAboutRow;
     const breakdown = courseMinutes(7);
 
     return `
@@ -5329,7 +5502,7 @@
       <div class="pr-id">
         <h2 class="hand" data-edit="name" role="button" tabindex="0" dir="auto">${esc(name)}</h2>
         <p data-edit="tagline" role="button" tabindex="0" dir="auto">${esc(tagline)}</p>
-        <small>${st ? st + ' day streak' : 'no streak yet'}</small>
+        <small>${st ? st + ' day streak' : 'no streak yet'} · ${freezes()} freeze${freezes() === 1 ? '' : 's'} left</small>
       </div>
     </section>
 
@@ -5340,6 +5513,9 @@
       <div class="g4-cell"><b>${bestSecs ? fmtDur(bestSecs) : '0m'}</b><span>Best focus day</span></div>
     </div>
 
+    ${profileInsightsMarkup(profileInsights(byDay))}
+    <button class="btn-ghost pr-share" data-act="share-profile">${icon('share')}<span>Share profile card</span></button>
+
     <div class="sec"><span class="sec-n">01</span>Activity</div>
     <div class="act-card">
       <div class="act-top">
@@ -5349,6 +5525,7 @@
         </div>
       </div>
       ${hg.grid}
+      ${profileDayMarkup(byDay)}
       <div class="act-foot">
         <span>Last 22 weeks</span>
         <span class="hm-legend">Less <i class="hm-c l0"></i><i class="hm-c l1"></i><i class="hm-c l2"></i><i class="hm-c l3"></i><i class="hm-c l4"></i> More</span>
@@ -5358,14 +5535,6 @@
         <div><b>${days.length}</b><span>Active days</span></div>
         <div><b>${st}</b><span>Streak now</span></div>
       </div>
-    </div>
-
-    <div class="sec"><span class="sec-n">02</span>Focus this week</div>
-    <div class="week-card">
-      <b>${fmtDur(w.secs)}</b>
-      <span>this week</span>
-      <p>${w.best ? 'Best ' + DOW[parseISO(w.bestAt).getDay()] + ' · ' + fmtDur(w.best) : 'No focus logged this week yet. One session and the week starts filling in.'}</p>
-      ${bars.markup}
     </div>
 
     ${weeklyStatsCard()}
@@ -5405,22 +5574,10 @@
     </button>
 
     <div class="sec"><span class="sec-n">04</span>Courses in progress</div>
-    ${courseRows.length ? `<div class="list-card"><div class="list-stack">${courseRows.map(c => {
-      const pc = coursePct(c);
-      return `<button class="course-prog" data-course="${esc(c.id)}">
-        <span class="cp-ring" style="--p:${pc}%"><b>${pc}</b></span>
-        <span class="cp-name" dir="auto">${esc(en(c.title))}</span>
-        ${icon('chev')}
-      </button>`;
-    }).join('')}</div></div>` : '<p class="muted-note">No courses in progress.</p>'}
+    ${courseRows.length ? `<div class="list-card"><div class="list-stack">${profileCourseRows(courseRows)}</div></div>` : '<p class="muted-note">No courses in progress.</p>'}
 
     <div class="sec"><span class="sec-n">05</span>Applications</div>
-    <div class="app3 four">
-      <div><b>${appCount('submitted') + appCount('applied')}</b><span>Submitted</span></div>
-      <div><b>${appCount('interview')}</b><span>Interview</span></div>
-      <div><b>${appCount('offer')}</b><span>Offer</span></div>
-      <div><b>${appCount('rejected')}</b><span>Rejected</span></div>
-    </div>
+    ${profileAppButtons(appCount)}
     ${appCount('planned') ? `<p class="muted-note">${appCount('planned')} planned, not sent yet.</p>` : ''}
 
     <div class="sec"><span class="sec-n">06</span>About me</div>
@@ -5462,11 +5619,7 @@
     const courseRows = courses().filter(c => (coursePct(c)) < 100).slice(0, 6);
     const appCount = n => apps().filter(a => statusKey(a.status) === n).length;
     const about = prefs.about || {};
-    const aboutRow = (key, label, val) => `<button class="ab-row" data-edit="${key}">
-      <span class="ab-lbl">${esc(label)}</span>
-      <span class="ab-val" dir="auto">${esc(val || 'Add')}</span>
-      ${icon('chev')}
-    </button>`;
+    const aboutRow = profileAboutRow;
     const breakdown = courseMinutes(7);
     const sd = statsData();
 
@@ -5502,9 +5655,33 @@
       <div class="pr-id">
         <h2 class="hand" data-edit="name" role="button" tabindex="0" dir="auto">${esc(name)}</h2>
         <p data-edit="tagline" role="button" tabindex="0" dir="auto">${esc(tagline)}</p>
-        <small>${st ? st + ' day streak' : 'no streak yet'}</small>
+        <small>${st ? st + ' day streak' : 'no streak yet'} · ${freezes()} freeze${freezes() === 1 ? '' : 's'} left</small>
       </div>
     </section>
+
+    ${profileInsightsMarkup(profileInsights(byDay))}
+    <button class="btn-ghost pr-share" data-act="share-profile">${icon('share')}<span>Share profile card</span></button>
+
+    <div class="sec"><span class="sec-n">✦</span>Activity</div>
+    <div class="act-card">
+      <div class="act-top">
+        <h3>Daily activity</h3>
+        <div class="seg" role="tablist" aria-label="Activity metric">
+          ${['tasks', 'focus', 'study'].map(m => `<button class="seg-btn${metric === m ? ' on' : ''}" data-pm="${m}" role="tab" aria-selected="${metric === m}">${m === 'tasks' ? 'Tasks' : m === 'focus' ? 'Focus' : 'Study'}</button>`).join('')}
+        </div>
+      </div>
+      ${hg.grid}
+      ${profileDayMarkup(byDay)}
+      <div class="act-foot">
+        <span>Last 22 weeks</span>
+        <span class="hm-legend">Less <i class="hm-c l0"></i><i class="hm-c l1"></i><i class="hm-c l2"></i><i class="hm-c l3"></i><i class="hm-c l4"></i> More</span>
+      </div>
+      <div class="act-row">
+        <div><b>${metricLabel}</b><span>${metricName}</span></div>
+        <div><b>${days.length}</b><span>Active days</span></div>
+        <div><b>${st}</b><span>Streak now</span></div>
+      </div>
+    </div>
 
     <div class="block">
       <div class="block-head"><h2>Last 7 days by course and task</h2></div>
@@ -5541,22 +5718,10 @@
     </button>
 
     <div class="sec"><span class="sec-n">02</span>Courses in progress</div>
-    ${courseRows.length ? `<div class="list-card"><div class="list-stack">${courseRows.map(c => {
-      const pc = coursePct(c);
-      return `<button class="course-prog" data-course="${esc(c.id)}">
-        <span class="cp-ring" style="--p:${pc}%"><b>${pc}</b></span>
-        <span class="cp-name" dir="auto">${esc(en(c.title))}</span>
-        ${icon('chev')}
-      </button>`;
-    }).join('')}</div></div>` : '<p class="muted-note">No courses in progress.</p>'}
+    ${courseRows.length ? `<div class="list-card"><div class="list-stack">${profileCourseRows(courseRows)}</div></div>` : '<p class="muted-note">No courses in progress.</p>'}
 
     <div class="sec"><span class="sec-n">03</span>Applications</div>
-    <div class="app3 four">
-      <div><b>${appCount('submitted') + appCount('applied')}</b><span>Submitted</span></div>
-      <div><b>${appCount('interview')}</b><span>Interview</span></div>
-      <div><b>${appCount('offer')}</b><span>Offer</span></div>
-      <div><b>${appCount('rejected')}</b><span>Rejected</span></div>
-    </div>
+    ${profileAppButtons(appCount)}
     ${appCount('planned') ? `<p class="muted-note">${appCount('planned')} planned, not sent yet.</p>` : ''}
 
     <div class="sec"><span class="sec-n">04</span>About me</div>
@@ -7650,10 +7815,10 @@
     }
   }
 
-  function downloadBlob(blob) {
+  function downloadBlob(blob, name) {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
-    a.href = url; a.download = 'focus-today.png';
+    a.href = url; a.download = name || 'focus-today.png';
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 4000);
     toast('Image saved');
@@ -9400,6 +9565,31 @@
       return;
     }
 
+    const copyAboutEl = e.target.closest('[data-copy-about]');
+    if (copyAboutEl) {
+      const val = (prefs.about || {})[copyAboutEl.dataset.copyAbout];
+      if (val) copyText(String(val));
+      return;
+    }
+
+    const hmDayEl = e.target.closest('[data-hm-day]');
+    if (hmDayEl) {
+      S.profileDay = S.profileDay === hmDayEl.dataset.hmDay ? '' : hmDayEl.dataset.hmDay;
+      render();
+      return;
+    }
+
+    const profileAppEl = e.target.closest('[data-profile-app]');
+    if (profileAppEl) {
+      S.appFilter = profileAppEl.dataset.profileApp;
+      S.appTrack = '';
+      S.tab = 'apps';
+      S.openMenu = null;
+      render();
+      pageTop(true);
+      return;
+    }
+
     const editEl = e.target.closest('[data-edit]');
     if (editEl) { editField(editEl.dataset.edit); return; }
 
@@ -9423,6 +9613,7 @@
       const a = actBtn.dataset.act;
       if (a === 'log-session') { openSheet('log'); return; }
       if (a === 'share-week') { shareWeek(); return; }
+      if (a === 'share-profile') { shareProfileCard(); return; }
       if (a === 'push') { askPush(); return; }
       if (a === 'test-notif') {
         const ln = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.LocalNotifications;
