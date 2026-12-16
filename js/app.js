@@ -139,6 +139,9 @@
     o.freezes = Math.max(0, Number(o.freezes) || 0);
     o.frzRun = Math.max(0, Number(o.frzRun) || 0);
     if (!Array.isArray(o.frzLog)) o.frzLog = [];
+    if (!Array.isArray(o.distractions)) o.distractions = [];
+    o.distractions = o.distractions.filter(x => x && typeof x === 'object' && x.id);
+    if (!o.weeklyReviews || typeof o.weeklyReviews !== 'object' || Array.isArray(o.weeklyReviews)) o.weeklyReviews = {};
     return o;
   }
 
@@ -243,6 +246,8 @@
         time: String((x && x.time) || ''),
         type: 'video',
         created: x && x.date ? Date.parse(x.date + 'T09:00:00') : Date.now(),
+        appliedDate: x && x.date ? String(x.date).slice(0, 10) : '',
+        followUpDate: '',
         src: 'tracker',
         u: Date.now()
       };
@@ -263,7 +268,19 @@
       const have = (store.items.apps || []).some(a => a && a.src === 'tracker');
       if (rev && rev === (Number(store.appsRev) || 0) && have) return 0;
       const mine = (store.items.apps || []).filter(a => a && a.src !== 'tracker');
-      store.items.apps = mine.concat(trackerApps(rows));
+      /* dates he set here on a tracker row are his, not the tracker's:
+         a re-sync must not throw them away */
+      const keptDates = {};
+      (store.items.apps || []).forEach(a => { if (a && a.src === 'tracker') keptDates[a.id] = a; });
+      const fresh = trackerApps(rows).map(a => {
+        const old = keptDates[a.id];
+        if (old) {
+          if (validDay(old.appliedDate)) a.appliedDate = old.appliedDate;
+          if (validDay(old.followUpDate)) a.followUpDate = old.followUpDate;
+        }
+        return a;
+      });
+      store.items.apps = mine.concat(fresh);
       store.appsRev = rev;
       store.appsSeed = 'tracker-v2';
       store.appsAt = Date.now();
@@ -1717,6 +1734,8 @@
     d.goalAt = Number(store.goalAt) || 0;
     d.goalMins = Number(store.goalMins) || 0;
     d.goalBy = store.goalBy || '';
+    d.distractions = Array.isArray(store.distractions) ? store.distractions : [];
+    d.weeklyReviews = (store.weeklyReviews && typeof store.weeklyReviews === 'object') ? store.weeklyReviews : {};
     return d;
   }
   function storeFromDoc(d) {
@@ -1738,7 +1757,9 @@
       frzRun: Number(d.frzRun) || 0, frzRunDay: d.frzRunDay || '', frzSettled: d.frzSettled || '',
       frzLog: Array.isArray(d.frzLog) ? d.frzLog.slice(-12) : [],
       live: d.live || null, liveU: Number(d.liveU) || 0,
-      goalDay: d.goalDay || '', goalAt: Number(d.goalAt) || 0, goalMins: Number(d.goalMins) || 0, goalBy: d.goalBy || ''
+      goalDay: d.goalDay || '', goalAt: Number(d.goalAt) || 0, goalMins: Number(d.goalMins) || 0, goalBy: d.goalBy || '',
+      distractions: Array.isArray(d.distractions) ? d.distractions : [],
+      weeklyReviews: (d.weeklyReviews && typeof d.weeklyReviews === 'object' && !Array.isArray(d.weeklyReviews)) ? d.weeklyReviews : {}
     });
   }
   function syncMerge(remote) {
@@ -1797,6 +1818,27 @@
       store.liveU = rlu;
       changed = true;
       liveAdopt();
+    }
+    if (Array.isArray(remote.distractions)) {
+      if (!Array.isArray(store.distractions)) store.distractions = [];
+      const haveD = new Map(store.distractions.filter(x => x && x.id).map(x => [x.id, x]));
+      remote.distractions.forEach(x => {
+        if (!x || !x.id) return;
+        const mine = haveD.get(x.id);
+        if (!mine) { store.distractions.push(x); haveD.set(x.id, x); changed = true; }
+        else if ((Number(x.u) || 0) > (Number(mine.u) || 0)) {
+          store.distractions[store.distractions.indexOf(mine)] = x; haveD.set(x.id, x); changed = true;
+        }
+      });
+    }
+    if (remote.weeklyReviews && typeof remote.weeklyReviews === 'object' && !Array.isArray(remote.weeklyReviews)) {
+      if (!store.weeklyReviews || typeof store.weeklyReviews !== 'object') store.weeklyReviews = {};
+      Object.keys(remote.weeklyReviews).forEach(wk => {
+        const r = remote.weeklyReviews[wk];
+        if (!r || typeof r !== 'object') return;
+        const mine = store.weeklyReviews[wk];
+        if (!mine || (Number(r.u) || 0) > (Number(mine.u) || 0)) { store.weeklyReviews[wk] = r; changed = true; }
+      });
     }
     const rg = Number(remote.goalAt) || 0;
     if (rg > (Number(store.goalAt) || 0)) {
@@ -3442,6 +3484,132 @@
   const DRAFT_CATS = ['Buy later', 'Ideas', 'Courses'];
 
   function sortedApps() { return [...apps()].sort((a, b) => createdOf(b) - createdOf(a)); }
+
+  /* ── application follow-up ───────────────────────────────
+     Every application carries an applied date and a follow-up date
+     (applied + 7 days until he changes it). Both ride on the record
+     itself, so sync and backup carry them with no format change, and
+     old rows simply derive them from when they were logged. A row is
+     due when it is still Submitted and its follow-up day has come:
+     a week or more with no reply. */
+  const validDay = v => {
+    const d = String(v || '').slice(0, 10);
+    return /^\d{4}-\d{2}-\d{2}$/.test(d) && !isNaN(parseISO(d).getTime()) ? d : '';
+  };
+  function appApplied(a) {
+    return validDay(a && a.appliedDate) || (createdOf(a || {}) ? iso(new Date(createdOf(a))) : TODAY);
+  }
+  function appFollowUp(a) {
+    return validDay(a && a.followUpDate) || iso(addDays(parseISO(appApplied(a)), 7));
+  }
+  const appFollowDue = a => !!a && statusKey(a.status) === 'submitted' && appFollowUp(a) <= TODAY;
+  const appWaitDays = a => Math.max(0, Math.round((parseISO(TODAY) - parseISO(appApplied(a))) / 86400000));
+  /* due first, most overdue at the top */
+  const followDueApps = list => (list || apps()).filter(appFollowDue)
+    .sort((a, b) => appFollowUp(a) < appFollowUp(b) ? -1 : appFollowUp(a) > appFollowUp(b) ? 1
+      : appApplied(a) < appApplied(b) ? -1 : 1);
+
+  /* ── interview prep ──────────────────────────────────────
+     One short session from what he already has: the weakest Daily
+     notes first (due, then forgotten, then never reviewed), then
+     course material if any exists — a course's own note text, else
+     its finished items as recall prompts, courses matching the role
+     first. Daily cards grade the spaced repetition like the quiz;
+     course cards just advance. Nothing new is stored. */
+  function prepQueue(app) {
+    const seen = {};
+    const daily = [];
+    const take = list => (list || []).forEach(it => {
+      if (!it || seen[it.id] || daily.length >= 8) return;
+      seen[it.id] = 1;
+      daily.push({ kind: 'daily', id: String(it.id) });
+    });
+    take(dueNotes());
+    take(srWeakest(dailyNotes().filter(it => srOf(it).lapses > 0)));
+    take(srWeakest(dailyNotes().filter(it => !srOf(it).reviews)));
+    take(srWeakest(dailyNotes()));
+
+    const words = String((app && app.title) || '').toLowerCase().split(/[^a-z0-9+#]+/)
+      .filter(w => w.length >= 3);
+    const courseCards = [];
+    courses().slice()
+      .sort((a, b) => {
+        const hit = c => words.some(w => String(c.title || '').toLowerCase().includes(w)) ? 0 : 1;
+        return hit(a) - hit(b) || coursePct(b) - coursePct(a);
+      })
+      .forEach(c => {
+        if (courseCards.length >= 4) return;
+        const noteText = [c.notes, c.note, c.body].find(v => typeof v === 'string' && v.trim());
+        if (noteText) {
+          courseCards.push({ kind: 'course', label: en(c.title) || c.title, prompt: 'From ' + (en(c.title) || c.title) + ' — what do you remember?', body: String(noteText).trim() });
+          return;
+        }
+        courseItems(c).filter(i => i.done).slice(-2).forEach(i => {
+          if (courseCards.length >= 4) return;
+          courseCards.push({ kind: 'course', label: en(c.title) || c.title, prompt: 'Explain: ' + (en(i.title) || i.title), body: 'You finished this in ' + (en(c.title) || c.title) + '. Say the key points out loud, like an interview answer.' });
+        });
+      });
+    return daily.concat(courseCards);
+  }
+
+  /* ── smarter time estimate ───────────────────────────────
+     Done tasks that had an estimate and real focus minutes logged
+     against them say how far his estimates usually land for that
+     kind of task. A title pattern is its words with numbers stripped
+     ("CCNA video 12" and "CCNA video 13" are one pattern); near
+     matches share most of their words. The suggestion is the median
+     actual/estimate ratio of the matches, and it only shows when it
+     would move the estimate by a real amount. */
+  const EST_STOP = { the: 1, and: 1, for: 1, with: 1, from: 1, into: 1, this: 1, that: 1, day: 1, part: 1 };
+  function estTokens(title) {
+    return String(title || '').toLowerCase()
+      .replace(/[\u064B-\u0652\u0640]/g, '')
+      .split(/[^a-z0-9\u0600-\u06FF+#]+/)
+      .filter(w => w.length >= 3 && !/^\d+$/.test(w) && !EST_STOP[w]);
+  }
+  function estSamples() {
+    const actual = {};
+    (store.sessions || []).forEach(x => {
+      if (!x || !x.taskId) return;
+      actual[x.taskId] = (actual[x.taskId] || 0) + sessionSecs(x) / 60;
+    });
+    return (store.tasks || []).filter(t => t && t.done && Number(t.est) > 0 && actual[t.id] >= 5)
+      .map(t => {
+        const ratio = actual[t.id] / Number(t.est);
+        return { id: t.id, tokens: estTokens(tTitle(t)), tag: String(t.tag || '').toLowerCase(), est: Number(t.est), actual: actual[t.id], ratio };
+      })
+      .filter(x => x.tokens.length && x.ratio >= 0.25 && x.ratio <= 4);
+  }
+  const estMedian = list => {
+    const v = list.slice().sort((a, b) => a - b);
+    return v.length ? (v.length % 2 ? v[(v.length - 1) / 2] : (v[v.length / 2 - 1] + v[v.length / 2]) / 2) : 0;
+  };
+  function estSuggest(title, est, tag, excludeId, samples) {
+    const tokens = estTokens(title);
+    if (!tokens.length) return null;
+    const key = tokens.join(' ');
+    const matched = (samples || estSamples()).filter(x => {
+      if (excludeId && String(x.id) === String(excludeId)) return false;
+      if (x.tokens.join(' ') === key) return true;
+      const shared = x.tokens.filter(w => tokens.includes(w)).length;
+      const union = new Set(tokens.concat(x.tokens)).size;
+      if (shared >= 2 && shared / union >= 0.5) return true;
+      return !!(tag && x.tag === String(tag).toLowerCase() && shared >= 1 && tokens[0] === x.tokens[0]);
+    });
+    const exact = matched.some(x => x.tokens.join(' ') === key);
+    if (matched.length < 2 && !(matched.length === 1 && exact)) return null;
+    const ratio = estMedian(matched.map(x => x.ratio));
+    const round5 = n => Math.max(5, Math.min(180, Math.round(n / 5) * 5));
+    const cur = Math.round(Number(est) || 0);
+    if (cur > 0) {
+      if (ratio < 1.3 && ratio > 0.75) return null;
+      const min = round5(cur * ratio);
+      if (Math.abs(min - cur) < 10) return null;
+      return { min, n: matched.length, ratio };
+    }
+    const min = round5(estMedian(matched.map(x => x.actual)));
+    return min >= 10 ? { min, n: matched.length, ratio } : null;
+  }
   function sortedCourses() { return [...courses()].sort((a, b) => createdOf(b) - createdOf(a)); }
   function sortedDrafts() { return [...drafts()].sort((a, b) => (!!b.pinned - !!a.pinned) || ((b.u || b.at || 0) - (a.u || a.at || 0))); }
 
@@ -3560,6 +3728,22 @@
     }
     return 'General';
   }
+
+  const topicClass = name => 'topic-' + String(name || 'General').toLowerCase();
+  /* one honest state per note: Weak (forgotten often / ease collapsed) wins
+     over Due, Mastered needs a long interval, anything still settling and
+     not yet due is Learning rather than pretending it is mastered. */
+  function noteState(it) {
+    const sr = srOf(it);
+    if (sr.lapses >= 2 || (sr.reviews >= 2 && sr.ease <= 2.0)) return { key: 'weak', label: 'Weak' };
+    if (sr.interval >= 30 || (sr.reps >= 4 && sr.interval >= 14)) return { key: 'mastered', label: 'Mastered' };
+    if (srDue(it)) return { key: 'due', label: 'Due' };
+    return { key: 'learning', label: 'Learning' };
+  }
+  const noteBadge = it => {
+    const st = noteState(it);
+    return `<span class="note-badge is-${st.key}">${st.label}</span>`;
+  };
 
   function noteGroups(list) {
     const map = {};
@@ -3800,6 +3984,7 @@
     est: 25,
     appFilter: 'all',
     appTrack: '',
+    prep: null,
     draftCat: 'all',
     draftQ: '',
     dailyQ: '',
@@ -3818,7 +4003,10 @@
     searchQ: '',
     startPicker: false,
     doneOpen: false,
-    profileDay: ''
+    profileDay: '',
+    distractOpen: false,
+    distractReason: '',
+    weeklyOpen: false
   };
   let prefs = loadPrefs();
   let running = null;
@@ -4190,7 +4378,7 @@
   }
 
   function emptyBlock(title, sub, actionLabel, addKind) {
-    const ducky = ['task','course','draft'].includes(addKind) || ['tasks','courses','drafts'].includes(S.tab);
+    const ducky = ['task','course','draft','daily'].includes(addKind) || ['tasks','courses','drafts','daily'].includes(S.tab);
     return `<div class="empty${ducky ? ' empty-duck' : ''}">
       ${ducky ? '<img class="empty-duck-img" src="assets/duck/duck-tired-alpha.webp" alt="" aria-hidden="true">' : `<span class="empty-ico">${icon(addKind ? iconFor(addKind) : iconFor(S.tab === 'tasks' ? 'task' : S.tab))}</span>`}
       <p class="empty-title">${esc(title)}</p>
@@ -4322,6 +4510,45 @@
     </header>`;
   }
 
+
+  /* ── day state from the watch (Samsung Health → Health Connect) ──
+     Sleep last night + steps + heart rate colour the hero card and
+     replace the open-tasks pill with one state line. No new card. */
+  let healthState = null;
+  try { healthState = JSON.parse(localStorage.getItem('wia.health') || 'null'); } catch (e) {}
+  let healthFetchedAt = 0;
+  function healthDay() {
+    const h = healthState;
+    if (!h || !h.granted || !h.sleepMin) return null;
+    const sleepH = h.sleepMin / 60;
+    const hr = h.restingHr || h.avgHr || 0;
+    let kind = 'good', suggest = 45;
+    if (sleepH < 5.5 || hr >= 85) { kind = 'strain'; suggest = 15; }
+    else if (sleepH < 6.75 || hr >= 78) { kind = 'low'; suggest = 25; }
+    const hh = Math.floor(h.sleepMin / 60), mm = Math.round(h.sleepMin % 60);
+    return { kind, suggest, line: 'Slept ' + hh + 'h' + (mm ? ' ' + mm + 'm' : '') + ' · ' + suggest + ' min sessions fit today' };
+  }
+  function refreshHealth(force) {
+    const hp = capPlugin('HealthState');
+    if (!hp || !hp.getState) return;
+    if (!force && Date.now() - healthFetchedAt < 30 * 60000) return;
+    healthFetchedAt = Date.now();
+    hp.getState().then(r => {
+      if (!r) return;
+      healthState = r;
+      try { localStorage.setItem('wia.health', JSON.stringify(r)); } catch (e) {}
+      if (r.granted && r.sleepMin) render();
+    }).catch(() => {});
+  }
+  function connectHealth() {
+    const hp = capPlugin('HealthState');
+    if (!hp) { toast('Health Connect is only in the installed app'); return; }
+    hp.requestPermissions().then(r => {
+      if (r && r.granted) { toast('Watch connected'); refreshHealth(true); }
+      else toast('Allow sleep, steps and heart rate in Health Connect');
+    }).catch(() => toast('Could not open Health Connect'));
+  }
+
   function heroMarkup(dateStr) {
     const isToday = dateStr === TODAY;
     const min = minutesOn(dateStr);
@@ -4343,7 +4570,9 @@
     const ctaRun = showTimer || liveOther;
     const isPaused = ctaRun && (showTimer ? !!running.paused : !!store.live.paused);
     const ctaClock = showTimer ? remainingMs() : liveLeft();
-    const note = !isToday ? 'Viewing ' + shortDate(dateStr)
+    const hd = isToday ? healthDay() : null;
+    const note = hd ? hd.line
+      : !isToday ? 'Viewing ' + shortDate(dateStr)
       : !tasks.length ? 'Nothing planned yet'
       : open === 0 ? 'All tasks done'
       : open + ' open task' + (open === 1 ? '' : 's');
@@ -4352,12 +4581,12 @@
     const kicker = isToday ? "Today's focus" : dateStr > TODAY ? 'Looking ahead' : 'A day in review';
 
     return `
-    <section class="hero">
+    <section class="hero${hd ? ' hero-' + hd.kind : ''}"${hd ? ' title="Day state from your watch"' : ''}>
       <div class="hero-top">
         <div>
           <span class="hero-kicker">${kicker}</span>
           <p class="hero-say">${esc(l1)}<br><span>${esc(l2.replace(/\.$/, ''))}<i>.</i></span></p>
-          ${isToday && open > 0 ? `<button type="button" class="hero-note hero-note-btn" data-act="open-tasks">${esc(note)}</button>` : `<span class="hero-note">${esc(note)}</span>`}
+          ${isToday && open > 0 && !hd ? `<button type="button" class="hero-note hero-note-btn" data-act="open-tasks">${esc(note)}</button>` : `<span class="hero-note">${esc(note)}</span>`}
         </div>
         <button type="button" class="ring" data-act="goal-edit" aria-label="${studied} of ${g} minutes. Edit the daily goal">
           ${ringMarkup()}
@@ -4422,16 +4651,178 @@
     </section>`;
   }
 
+  /* ── tomorrow plan, day templates, course finish forecast ──────────
+     Read-only views over data already in the store, plus additive stamps
+     (item.doneAt / course.pageLog) written when work is ticked from now on,
+     so pace gets more accurate without touching anything already saved. */
+  const tomorrowStr = () => iso(addDays(parseISO(TODAY), 1));
+
+  function tomorrowPlan() {
+    const date = tomorrowStr();
+    const seen = {};
+    const list = [];
+    const push = t => {
+      if (!t || t.done || t.skipped) return;
+      const k = normTitle(tTitle(t));
+      if (!k || seen[k]) return;
+      seen[k] = 1;
+      list.push(t);
+    };
+    /* the projection (book / CCNA / MCSA as today leaves them) plus anything
+       he already put on tomorrow himself, de-duplicated by title */
+    projectedFor(date).forEach(push);
+    (store.tasks || []).filter(t => t && t.date === date).forEach(push);
+    const estOf = t => Number(t.est) > 0 ? Math.round(Number(t.est)) : taskMinutes(t);
+    const prioW = t => t.prio === 'high' ? 0 : t.prio === 'low' ? 2 : 1;
+    /* suggested order: high priority first, then shortest first for a quick win */
+    const ordered = list.slice().sort((a, b) => prioW(a) - prioW(b) || estOf(a) - estOf(b));
+    const total = ordered.reduce((n, t) => n + estOf(t), 0);
+    const g = Math.round(goal());
+    return { date, list: ordered, total, goal: g, over: total > g, estOf };
+  }
+
+  /* one small line on home in the evening; tapping it opens tomorrow */
+  function tomorrowEveningMarkup() {
+    if (S.date !== TODAY || new Date().getHours() < 17) return '';
+    const p = tomorrowPlan();
+    if (!p.list.length) return `<button type="button" class="tmr-line" data-tomorrow-open><b>Tomorrow</b><span>Nothing planned yet</span></button>`;
+    return `<button type="button" class="tmr-line${p.over ? ' over' : ''}" data-tomorrow-open>
+      <b>Tomorrow</b><span>${p.list.length} task${p.list.length === 1 ? '' : 's'} · ~${p.total} of ${p.goal} min${p.over ? ' · overloaded' : ''} · start: ${esc(tTitle(p.list[0]))}</span>
+    </button>`;
+  }
+
+  function tomorrowMarkup() {
+    if (S.date !== TODAY) return '';
+    const p = tomorrowPlan();
+    const head = `<div class="block-head"><h2>Tomorrow</h2><span class="count">~${p.total} / ${p.goal} min</span></div>`;
+    if (!p.list.length) return `<section class="block">${head}<div class="tmr-card"><p class="tmr-sum">Nothing planned for tomorrow yet.</p></div></section>`;
+    const verdict = p.over
+      ? `<p class="tmr-warn">Overloaded by ~${p.total - p.goal} min. Move or drop something, or raise the goal.</p>`
+      : `<p class="tmr-sum">${p.total === p.goal ? 'Exactly your goal.' : '~' + (p.goal - p.total) + ' min spare against your goal.'} Suggested order:</p>`;
+    const rows = p.list.slice(0, 5).map((t, i) =>
+      `<li><span class="tmr-n">${i + 1}</span><span class="tmr-t" dir="auto">${esc(tTitle(t))}</span><small>${p.estOf(t)}m</small></li>`).join('');
+    const more = p.list.length > 5 ? `<p class="tmr-more">+ ${p.list.length - 5} more</p>` : '';
+    return `<section class="block">${head}<div class="tmr-card${p.over ? ' over' : ''}">${verdict}<ol class="tmr-order">${rows}</ol>${more}</div></section>`;
+  }
+
+  const DAY_TEMPLATES = [
+    { id: 'ccna', name: 'CCNA day', tasks: [['CCNA video + notes', 60, 'CCNA'], ['CCNA lab / practice questions', 45, 'CCNA'], ['Review yesterday’s CCNA notes', 15, 'CCNA']] },
+    { id: 'mcsa', name: 'MCSA day', tasks: [['MCSA video + notes', 60, 'MCSA'], ['MCSA lab practice', 45, 'MCSA'], ['Review yesterday’s MCSA notes', 15, 'MCSA']] },
+    { id: 'apps', name: 'Applications day', tasks: [['Apply to 3 jobs', 45, 'Applications'], ['Tailor CV for one role', 25, 'Applications'], ['Follow up on sent applications', 15, 'Applications']] },
+    { id: 'light', name: 'Light day', tasks: [['One short study session', 25, 'Study'], ['Review Daily notes', 10, 'Study'], ['Plan tomorrow', 5, 'Study']] }
+  ];
+
+  function dayTemplatesMarkup() {
+    if (S.date !== TODAY) return '';
+    const chips = DAY_TEMPLATES.map(tpl => {
+      const mins = tpl.tasks.reduce((n, x) => n + x[1], 0);
+      return `<button type="button" class="tpl-chip" data-day-template="${tpl.id}"><b>${esc(tpl.name)}</b><small>${tpl.tasks.length} tasks · ~${mins}m</small></button>`;
+    }).join('');
+    return `<section class="block"><div class="block-head"><h2>Day templates</h2><span class="meta">one tap adds to today</span></div><div class="tpl-grid">${chips}</div></section>`;
+  }
+
+  function applyDayTemplate(id) {
+    const tpl = DAY_TEMPLATES.find(x => x.id === id);
+    if (!tpl) return;
+    store.tasks = Array.isArray(store.tasks) ? store.tasks : [];
+    const have = new Set(store.tasks.filter(t => t && t.date === TODAY).map(t => normTitle(tTitle(t))));
+    let added = 0, skipped = 0;
+    tpl.tasks.forEach(([title, est, tag]) => {
+      const k = normTitle(title);
+      if (have.has(k)) { skipped++; return; }
+      have.add(k);
+      store.tasks.push({
+        id: uid(), title, tag, date: TODAY, notes: '', done: false, subs: [],
+        prio: 'medium', est, kind: '', link: '', time: '', remind: 'off',
+        repeat: 'never', repeatDays: [], repeatStart: '', repeatEnd: '',
+        src: 'template', u: Date.now()
+      });
+      added++;
+    });
+    if (added) { save(); render(); }
+    toast(added
+      ? tpl.name + ' added · ' + added + ' task' + (added === 1 ? '' : 's') + (skipped ? ' · ' + skipped + ' already there' : '')
+      : tpl.name + ' is already on today');
+  }
+
+  /* finish forecast from actual recent pace. Completions come from item
+     stamps and done tasks (book ranges for pages); the same day counted by
+     both sources is taken once, at the larger amount. Pace is measured over
+     the last 28 days with a one-week minimum denominator, so a single busy
+     day cannot promise an early finish. No completions in that window means
+     no honest pace yet. */
+  function courseForecast(c) {
+    if (!c) return '';
+    const pagesTotal = Number(c.pagesTotal) || 0;
+    const items = courseItems(c);
+    let left = 0, unit = '';
+    if (pagesTotal > 0) {
+      left = Math.max(0, pagesTotal - Math.min(pagesTotal, Number(c.pagesDone) || 0));
+      unit = 'pages';
+    } else if (items.length) {
+      left = items.filter(i => !i.done).length;
+      unit = c.type === 'book' ? 'items' : 'videos';
+    } else return '';
+    if (left <= 0) return '';
+
+    const byDayA = {}, byDayB = {};
+    const add = (map, day, n) => { if (day && n > 0) map[day] = (map[day] || 0) + n; };
+    if (pagesTotal > 0) {
+      (Array.isArray(c.pageLog) ? c.pageLog : []).forEach(x => {
+        const at = Number(x && x.at);
+        if (at) add(byDayA, iso(new Date(at)), Number(x.pages) || 0);
+      });
+      (store.tasks || []).forEach(t => {
+        if (!t || !t.done) return;
+        const m = String(t.title || '').match(/^\s*book\s*p\.?\s*(\d+)\s*[-\u2013]\s*(\d+)/i);
+        if (m) add(byDayB, dayOf(t.doneDate || t.date), Math.max(1, Number(m[2]) - Number(m[1]) + 1));
+      });
+    } else {
+      items.forEach(i => { if (i.done && Number(i.doneAt)) add(byDayA, iso(new Date(Number(i.doneAt))), 1); });
+      const titles = {}, ids = {};
+      items.forEach(i => { titles[normTitle(i.title)] = 1; if (i.taskId) ids[String(i.taskId)] = 1; });
+      const kw = /ccna/i.test(String(c.title || '')) ? /^\s*ccna\s+video/i
+        : /mcsa/i.test(String(c.title || '')) ? /^\s*mcsa\s+video/i : null;
+      (store.tasks || []).forEach(t => {
+        if (!t || !t.done) return;
+        if (ids[String(t.id)] || titles[normTitle(t.title)] || (kw && kw.test(String(t.title || ''))))
+          add(byDayB, dayOf(t.doneDate || t.date), 1);
+      });
+    }
+
+    const from = iso(addDays(parseISO(TODAY), -27));
+    let amount = 0, earliest = '';
+    const days = {};
+    [byDayA, byDayB].forEach(map => Object.keys(map).forEach(d => { days[d] = Math.max(days[d] || 0, map[d]); }));
+    Object.keys(days).forEach(d => {
+      if (d < from || d > TODAY) return;
+      amount += days[d];
+      if (!earliest || d < earliest) earliest = d;
+    });
+    if (!amount || !earliest) return 'Need a week of data for a finish forecast';
+    const spanDays = Math.round((parseISO(TODAY) - parseISO(earliest)) / 86400000) + 1;
+    const perWeek = amount / Math.max(7, Math.min(28, spanDays)) * 7;
+    if (!(perWeek > 0)) return 'Need a week of data for a finish forecast';
+    const finish = addDays(parseISO(TODAY), Math.ceil(left / perWeek * 7));
+    const pace = perWeek >= 10 ? String(Math.round(perWeek)) : String(Math.round(perWeek * 10) / 10).replace(/\.0$/, '');
+    const when = finish.getDate() + ' ' + MONTH[finish.getMonth()]
+      + (finish.getFullYear() !== parseISO(TODAY).getFullYear() ? ' ' + finish.getFullYear() : '');
+    return 'At ~' + pace + ' ' + unit + '/week, finish ~' + when;
+  }
+
   function tasksMarkup(dateStr) {
     const tasks = tasksOn(dateStr);
     const done = tasks.filter(t => t.done).length;
     const isToday = dateStr === TODAY;
+    const samples = estSamples();
 
     const row = t => {
       const subs = t.subs || [];
       const sdone = subs.filter(s => s.done).length;
       const open = S.openSubs === t.id;
       const proj = !!(t && t.proj);
+      const hint = (!proj && !t.done && Number(t.estHintAccepted) !== Number(t.est))
+        ? estSuggest(tTitle(t), t.est, t.tag, t.id, samples) : null;
       return `
       <li class="task${t.done ? ' done' : ''}" data-id="${esc(t.id)}">
         <div class="task-row">
@@ -4443,6 +4834,7 @@
             <div class="tmeta">
               ${proj ? '<span class="ttag">Projected</span><i class="tdot" aria-hidden="true"></i>' : (t.tag && t.tag !== 'General' ? `<span class="ttag${t.prio === 'high' ? ' hi' : ''}" dir="auto">${esc(t.tag)}</span><i class="tdot" aria-hidden="true"></i>` : (t.prio === 'high' ? '<span class="ttag hi">High</span><i class="tdot" aria-hidden="true"></i>' : ''))}
               ${trackMark(t)}${t.est ? `<span class="test">${t.est}m</span>${proj ? '' : '<i class="tdot" aria-hidden="true"></i>'}` : ''}
+              ${hint ? `<button type="button" class="est-hint" data-est-accept="${hint.min}" data-est-task="${esc(t.id)}" aria-label="Similar tasks took about ${hint.ratio.toFixed(1)} times their estimate, from ${hint.n} done tasks. Set this estimate to ${hint.min} minutes">usually ~${hint.min}m</button><i class="tdot" aria-hidden="true"></i>` : ''}
               ${proj ? '' : `<button class="tsubs${subs.length ? ' has' : ''}${open ? ' open' : ''}" data-act="subs" aria-expanded="${open}" aria-label="${subs.length ? sdone + ' of ' + subs.length + ' subtasks' : 'Add a subtask'}">
                 ${subs.length ? `<span>${sdone}/${subs.length} subtask${subs.length === 1 ? '' : 's'}</span>${icon('chev')}` : `${icon('plus')}<span>Add subtask</span>`}
               </button>`}
@@ -4486,7 +4878,7 @@
         </span>
       </div>
       ${body}
-    </section>` + (isToday ? missedMarkup() : '');
+    </section>` + (isToday ? missedMarkup() + tomorrowMarkup() + dayTemplatesMarkup() : '');
   }
 
   function applyPlan() {
@@ -4737,7 +5129,7 @@
     const id = b.dataset.task;
     const act = b.dataset.act;
     S.openMenu = null;
-    if (act === 'delete') { closeTaskMenu(); render(); askDelete('task', () => deleteTask(id)); return; }
+    if (act === 'delete') { closeTaskMenu(); render(); askDelete('task', () => deleteTask(id), true); return; }
     if (act === 'rowstart') {
       S.openSubs = null;
       closeTaskMenu();
@@ -5058,7 +5450,7 @@
 
   function tasksView() {
     if (isDesk()) return deskView();
-    return tasksHead(S.date) + searchMarkup() + heroMarkup(S.date) + nextStepMarkup() + weekMarkup() + tasksMarkup(S.date);
+    return tasksHead(S.date) + searchMarkup() + heroMarkup(S.date) + tomorrowEveningMarkup() + nextStepMarkup() + weekMarkup() + tasksMarkup(S.date);
   }
 
   /* ── desktop: the timer page, ported from the old Where I'm At file ── */
@@ -5100,19 +5492,25 @@
           <span>${open ? open + ' left' : tasks.length ? 'all done' : 'no tasks'}</span>
         </div>
       </section>
+      ${tomorrowEveningMarkup()}
       ${tasksMarkup(TODAY)}
     </section>`;
   }
 
   /* ── apps ──────────────────────────────────────────────── */
   function appsView() {
+    if (S.prep) return prepView();
     const all = sortedApps();
     const total = all.length;
     const interviews = all.filter(a => a.status === 'Interview').length;
     const last7 = all.filter(a => createdOf(a) >= Date.now() - 7 * 86400000).length;
     const tsel = S.appTrack || '';
-    const filtered = all.filter(a => (S.appFilter === 'all' || a.status === S.appFilter)
-      && (!tsel || (a.track ? TRACK_NAME(a.track) : trackOf(a.title)) === tsel));
+    const dueList = followDueApps(all);
+    const inTrack = a => !tsel || (a.track ? TRACK_NAME(a.track) : trackOf(a.title)) === tsel;
+    /* the follow-up filter is also the sort: most overdue first */
+    const filtered = S.appFilter === 'followup'
+      ? dueList.filter(inTrack)
+      : all.filter(a => (S.appFilter === 'all' || a.status === S.appFilter) && inTrack(a));
 
     const trackNames = ['IT support', 'SOC / Cyber', 'Training'];
     const counts = { Other: 0 };
@@ -5137,16 +5535,35 @@
       const k = statusKey(a.status);
       const tint = k === 'interview' ? ' amber' : k === 'rejected' ? ' coral' : k === 'submitted' ? ' indigo' : '';
       const initial = (a.title || '?').trim().charAt(0).toUpperCase() || '?';
-      return `<button class="app-row" data-app="${esc(a.id)}">
-        <span class="ini${tint}">${esc(initial)}</span>
-        <span class="app-main">
-          <b dir="auto">${esc(a.title)}</b>
-          <small dir="auto">${esc(a.sub || 'No source')} · ${stamp(createdOf(a))}</small>
-        </span>
-        <span class="st st-${k || 'planned'}"><i></i>${esc(a.status || 'Planned')}</span>
-      </button>`;
+      const due = appFollowDue(a);
+      const dates = k === 'planned' ? stamp(createdOf(a))
+        : `Applied ${shortDate(appApplied(a))} · Follow up ${shortDate(appFollowUp(a))}`;
+      /* a due row wears its badge instead of the status pill, and an
+         interview row its Prep button: one signal per row, no clutter */
+      const side = due
+        ? `<span class="due-badge" title="Still Submitted ${appWaitDays(a)} days after applying">Follow up · ${appWaitDays(a)}d</span>`
+        : k === 'interview'
+          ? `<button type="button" class="prep-btn" data-prep="${esc(a.id)}" aria-label="Interview prep for ${esc(a.title)}">Prep</button>`
+          : `<span class="st st-${k || 'planned'}"><i></i>${esc(a.status || 'Planned')}</span>`;
+      return `<div class="app-row">
+        <button type="button" class="app-open" data-app="${esc(a.id)}">
+          <span class="ini${tint}">${esc(initial)}</span>
+          <span class="app-main">
+            <b dir="auto">${esc(a.title)}</b>
+            <small dir="auto">${esc(a.sub || 'No source')} · ${dates}</small>
+          </span>
+        </button>
+        ${side}
+      </div>`;
     }).join('') + `</div></div>`
-      : emptyBlock('No applications here', 'Nothing matches this filter yet.', '', '');
+      : emptyBlock(S.appFilter === 'followup' ? 'No follow-ups due' : 'No applications here',
+          S.appFilter === 'followup' ? 'Nothing Submitted is past its follow-up date.' : 'Nothing matches this filter yet.', '', '');
+
+    const followAlert = dueList.length && S.appFilter !== 'followup'
+      ? `<button type="button" class="follow-alert" data-filter="followup">
+          <b>${dueList.length} follow-up${dueList.length === 1 ? '' : 's'} due</b>
+          <span>Still Submitted past the follow-up date. Tap to see them, most overdue first.</span>
+        </button>` : '';
 
     return pageHead('Applications', total ? `${total} logged · ${last7} this week` : 'The pipeline is open', 'app', 'Add application')
       + `<div class="tiles">
@@ -5159,10 +5576,71 @@
           <div class="card pad"><div class="tracks${tsel ? ' act' : ''}">${rows.join('')}</div></div>
         </section>
         <section class="block">
-          <div class="block-head"><h2>Pipeline</h2><span class="meta">${esc((tsel ? tsel + ' · ' : '') + (S.appFilter !== 'all' ? S.appFilter + ' · ' : '') + filtered.length + ' of ' + total)}${(tsel || S.appFilter !== 'all') ? ' <button type="button" class="tclear" data-track-clear="1">Clear</button>' : ''}</span></div>
-          ${railChips([{ value: 'all', label: 'All' }, { value: 'Planned', label: 'Planned' }, { value: 'Submitted', label: 'Submitted' }, { value: 'Interview', label: 'Interview' }, { value: 'Offer', label: 'Offer' }, { value: 'Rejected', label: 'Rejected' }], S.appFilter, 'filter')}
+          <div class="block-head"><h2>Pipeline</h2><span class="meta">${esc((tsel ? tsel + ' · ' : '') + (S.appFilter === 'followup' ? 'Follow-up due · ' : S.appFilter !== 'all' ? S.appFilter + ' · ' : '') + filtered.length + ' of ' + total)}${(tsel || S.appFilter !== 'all') ? ' <button type="button" class="tclear" data-track-clear="1">Clear</button>' : ''}</span></div>
+          ${followAlert}
+          ${railChips([{ value: 'all', label: 'All' }, { value: 'Planned', label: 'Planned' }, { value: 'Submitted', label: 'Submitted' }, { value: 'Interview', label: 'Interview' }, { value: 'Offer', label: 'Offer' }, { value: 'Rejected', label: 'Rejected' }, ...(dueList.length || S.appFilter === 'followup' ? [{ value: 'followup', label: 'Follow-up' + (dueList.length ? ' · ' + dueList.length : '') }] : [])], S.appFilter, 'filter')}
           ${list}
         </section>`;
+  }
+
+  /* ── interview prep session ────────────────────────────── */
+  function startPrep(appId) {
+    const a = apps().find(x => String(x.id) === String(appId));
+    if (!a) return;
+    S.prep = { appId: a.id, queue: prepQueue(a), i: 0, revealed: false, done: false };
+    S.tab = 'apps';
+    render();
+    pageTop(true);
+  }
+
+  function prepView() {
+    const q = S.prep;
+    const a = apps().find(x => String(x.id) === String(q.appId));
+    const head = pageHead('Interview prep', a ? a.title : 'Your weakest notes first', null, '');
+    const foot = `<div class="quiz-foot"><button type="button" class="nav-btn" data-prep-exit>Back to applications</button></div>`;
+    if (!q.queue.length) {
+      return head + `<section class="block"><div class="note-card quiz-card">
+        <h1 class="viewer-title">Nothing to prep from yet</h1>
+        <p class="quiz-hint">Add a Daily note or finish a course item, and this session will gather your weakest material here.</p>
+      </div>${foot}</section>`;
+    }
+    if (q.done || q.i >= q.queue.length) {
+      return head + `<section class="block"><div class="note-card quiz-card">
+        <h1 class="viewer-title">Prep done</h1>
+        <p class="quiz-hint">${q.queue.length} card${q.queue.length === 1 ? '' : 's'} covered, weakest first. Daily grades already moved their next review.</p>
+        <button type="button" class="btn-main quiz-reveal" data-prep-again>Go again</button>
+      </div>${foot}</section>`;
+    }
+    const card = q.queue[q.i];
+    let label = '', prompt = '', answer = '';
+    if (card.kind === 'daily') {
+      const it = dailyItems().find(x => String(x.id) === String(card.id));
+      if (!it) { q.i += 1; return prepView(); }
+      const n = noteShape(it);
+      const sr = srOf(it);
+      label = topicOf(it) + (sr.lapses ? ` · forgotten ${sr.lapses}×` : srDue(it) ? ' · due' : '');
+      prompt = noteQuestion(it, n);
+      answer = `${n.def ? `<section class="note-block"><span class="nb-label">What it is</span><p dir="auto">${esc(n.def)}</p></section>` : ''}
+          ${n.keyPoints.length ? `<section class="note-block"><span class="nb-label">Key points</span>
+            <div class="nb-list">${n.keyPoints.map(pt => `<div class="nb-item"><span class="nb-dot" aria-hidden="true"></span><p class="nb-text" dir="auto">${esc(pt)}</p></div>`).join('')}</div></section>` : ''}
+          ${n.example ? `<section class="note-block nb-example"><span class="nb-label">Example</span><p dir="auto">${esc(n.example)}</p></section>` : ''}
+          ${n.needsEn ? `<section class="note-block"><p class="nb-pending">No English text for this note yet.</p></section>` : ''}`;
+    } else {
+      label = card.label || 'Course';
+      prompt = card.prompt;
+      answer = `<section class="note-block"><p dir="auto">${esc(card.body)}</p></section>`;
+    }
+    return head + `<section class="block"><div class="note-card quiz-card">
+        <span class="viewer-date">${esc(label)} · ${q.i + 1} of ${q.queue.length}</span>
+        <h1 class="viewer-title" dir="auto">${esc(prompt)}</h1>
+        ${q.revealed ? answer + `
+          <div class="sr-grade">
+            <button type="button" class="sr-btn forgot" data-prep-grade="forgot">${card.kind === 'daily' ? 'Forgot' : 'Still shaky'}</button>
+            <button type="button" class="sr-btn remembered" data-prep-grade="remembered">${card.kind === 'daily' ? 'Remembered' : 'Got it'}</button>
+          </div>`
+        : `<p class="quiz-hint">Answer out loud, like the interview, then reveal.</p>
+          <button type="button" class="btn-main quiz-reveal" data-prep-reveal>Reveal</button>`}
+      </div>${foot}</section>`;
   }
 
   /* ── courses ───────────────────────────────────────────── */
@@ -5193,6 +5671,7 @@
         <span class="cbody">
           <b dir="auto">${esc(c.title)}</b>
           ${courseLine(c) ? `<small dir="auto">${esc(courseLine(c))}</small>` : ''}
+          ${courseForecast(c) ? `<small class="course-fc">${esc(courseForecast(c))}</small>` : ''}
           <span class="bar"><i style="width:${p}%"></i></span>
         </span>
         <span class="cpct${p >= 100 ? ' done' : ''}">${p >= 100 ? 'Done' : p + '%'}</span>
@@ -5253,14 +5732,14 @@
     const n = noteShape(it);
     const sr = srOf(it);
     const head = pageHead('Daily', `Review ${q.i + 1} of ${q.queue.length}`, 'daily', 'Add note');
-    const card = `<section class="block"><div class="note-card quiz-card">
+    const card = `<section class="block"><div class="note-card quiz-card flashcard ${topicClass(topicOf(it))}">
         <span class="viewer-date">${esc(topicOf(it))}${sr.lapses ? ` · forgotten ${sr.lapses}×` : ''}</span>
         <h1 class="viewer-title" dir="auto">${esc(noteQuestion(it, n))}</h1>
         ${q.revealed ? `
           ${n.def ? `<section class="note-block"><span class="nb-label">What it is</span><p dir="auto">${esc(n.def)}</p></section>` : ''}
           ${n.keyPoints.length ? `<section class="note-block"><span class="nb-label">Key points</span>
             <div class="nb-list">${n.keyPoints.map(pt => `<div class="nb-item"><span class="nb-dot" aria-hidden="true"></span><p class="nb-text" dir="auto">${esc(pt)}</p></div>`).join('')}</div></section>` : ''}
-          ${n.example ? `<section class="note-block"><span class="nb-label">Example</span><p dir="auto">${esc(n.example)}</p></section>` : ''}
+          ${n.example ? `<section class="note-block nb-example"><span class="nb-label">Example</span><p dir="auto">${esc(n.example)}</p></section>` : ''}
           ${n.needsEn ? `<section class="note-block"><p class="nb-pending">No English text for this note yet.</p></section>` : ''}
           <div class="sr-grade">
             <button type="button" class="sr-btn forgot" data-quiz-grade="forgot">Forgot</button>
@@ -5287,46 +5766,55 @@
 
     const due = dueNotes();
     const nextDue = due.length ? '' : srNextDue();
-    const reviewCard = `<section class="block"><div class="review-card">
-        <div class="review-main">
-          <b>${due.length ? `${due.length} due for review` : 'Nothing due today'}</b>
-          <small>${due.length ? 'Weakest first. A few minutes keeps them.' : (nextDue ? `Next review ${shortDate(nextDue)}.` : 'Every note is fresh.')}</small>
+    const weak = all.filter(it => noteState(it).key === 'weak').length;
+    const topCard = `<section class="daily-top">
+        <div class="daily-top-main">
+          <span class="daily-top-kicker">Daily review</span>
+          <b>${due.length ? due.length + ' due' : 'All caught up'}</b>
+          <small>${due.length
+            ? 'Weakest first' + (weak ? ' · ' + weak + ' weak' : '') + '. A few minutes keeps them.'
+            : (nextDue ? 'Next review ' + shortDate(nextDue) + ' · ' + total + ' note' + (total === 1 ? '' : 's') + ' kept.' : total + ' note' + (total === 1 ? '' : 's') + ' kept.')}</small>
+          <button type="button" class="daily-top-start" data-quiz-start${due.length ? '' : ' disabled'}>${due.length ? 'Start review' : 'Nothing due'}</button>
         </div>
-        ${due.length ? `<button type="button" class="review-start" data-quiz-start>Review</button>` : ''}
-      </div></section>`;
+        <img class="daily-top-duck" src="assets/duck/duck-tired-alpha.webp" alt="" aria-hidden="true">
+      </section>`;
 
     const query = String(S.dailyQ || '').trim().toLowerCase();
     const searched = query ? all.filter(it => noteSearchText(it).includes(query)) : all;
-    const search = `<div class="draft-search">${icon('search')}<input id="dailySearch" type="search" dir="auto" autocomplete="off" placeholder="Search notes…" value="${esc(S.dailyQ || '')}" aria-label="Search notes">${S.dailyQ ? '<button type="button" data-daily-clear aria-label="Clear search">×</button>' : ''}</div>`;
+    const search = `<div class="draft-search daily-search">${icon('search')}<input id="dailySearch" type="search" dir="auto" autocomplete="off" placeholder="Search notes…" value="${esc(S.dailyQ || '')}" aria-label="Search notes">${S.dailyQ ? '<button type="button" data-daily-clear aria-label="Clear search">×</button>' : ''}</div>`;
+
+    const counts = { all: searched.length };
+    NOTE_ORDER.forEach(n => { counts[n] = 0; });
+    searched.forEach(it => { counts[topicOf(it)] = (counts[topicOf(it)] || 0) + 1; });
+    const filter = S.noteFilter || 'all';
+    const filters = `<div class="daily-filters" role="tablist" aria-label="Filter by topic">`
+      + [{ value: 'all', label: 'All' }].concat(NOTE_ORDER.map(n => ({ value: n, label: n }))).map(op =>
+        `<button type="button" class="daily-filter ${topicClass(op.value === 'all' ? 'General' : op.value)}${filter === op.value ? ' on' : ''}" data-notefilter="${esc(op.value)}" role="tab" aria-selected="${filter === op.value}"><i aria-hidden="true"></i>${esc(op.label)}<span>${counts[op.value] || 0}</span></button>`).join('')
+      + `</div>`;
 
     const rowFor = it => {
       const n = noteShape(it);
       const line = n.def || n.keyPoints[0] || '';
-      const isDue = srDue(it);
-      return `<button class="daily-row" data-daily="${esc(it.id)}">
-        <span class="d-date">${esc(n.date)}</span>
-        <span class="dmain">
-          <b dir="auto">${esc(n.term)}</b>
-          ${line ? `<small dir="auto">${esc(line)}</small>` : ''}
-        </span>
-        ${isDue ? '<span class="due-badge">Due</span>' : ''}
-        <span class="dchev">${icon('chev')}</span>
+      const topic = topicOf(it);
+      return `<button type="button" class="daily-card ${topicClass(topic)}" data-daily="${esc(it.id)}">
+        <span class="dc-top"><span class="dc-topic">${esc(topic)}</span><span class="dc-date">${esc(n.date)}</span>${noteBadge(it)}</span>
+        <b dir="auto">${esc(n.term)}</b>
+        ${line ? `<small dir="auto">${esc(line)}</small>` : ''}
       </button>`;
     };
     const groups = noteGroups(searched);
-    const filter = S.noteFilter || 'all';
     const shown = filter === 'all' ? groups : groups.filter(g => g.name === filter);
     const body = shown.length ? shown.map(g => `<section class="block note-group">
-        <div class="note-group-head"><b>${esc(g.name)}</b><span>${g.items.length}</span></div>
-        <div class="list-card"><div class="list-stack">${g.items.map(rowFor).join('')}</div></div>
+        <div class="note-group-head ${topicClass(g.name)}"><i aria-hidden="true"></i><b>${esc(g.name)}</b><span>${g.items.length}</span></div>
+        <div class="daily-cards">${g.items.map(rowFor).join('')}</div>
       </section>`).join('')
       : emptyBlock(query ? 'No matches' : `No notes in ${filter}`,
           query ? 'Try another word.' : 'Nothing is filed under this topic yet.', null, null);
 
     return pageHead('Daily', `${total} note${total === 1 ? '' : 's'} · grouped by topic`, 'daily', 'Add note')
-      + reviewCard
+      + topCard
       + search
-      + railChips([{ value: 'all', label: 'All' }, ...NOTE_ORDER.map(n => ({ value: n, label: n }))], filter, 'notefilter', true)
+      + filters
       + body;
   }
 
@@ -5589,6 +6077,133 @@
   }
 
   /* profile as it was before the desktop work: mobile keeps exactly this */
+  /* ── distraction log ─────────────────────────────────────
+     One tap in focus, no pause: reason chip + optional words, stamped with
+     the day and the running session so Profile can name the biggest one. */
+  const DISTRACT_REASONS = ['Phone', 'People', 'Noise', 'Tired', 'Thoughts', 'Other'];
+  const currentSessionId = () => running ? String(running.sid || '') : (store.live && store.live.id ? String(store.live.id) : '');
+  function distractions() {
+    if (!Array.isArray(store.distractions)) store.distractions = [];
+    return store.distractions;
+  }
+  function distractionPanelMarkup() {
+    const todayN = distractions().filter(x => x && x.date === TODAY).length;
+    if (!S.distractOpen) {
+      return `<button type="button" class="distract-btn" data-fact="distract-open">Log distraction${todayN ? ' · ' + todayN + ' today' : ''}</button>`;
+    }
+    return `<div class="distract-panel" role="group" aria-label="Log a distraction">
+        <p>What pulled you away? <small>The session keeps running.</small></p>
+        <div class="distract-chips">${DISTRACT_REASONS.map(r =>
+          `<button type="button" class="distract-chip${S.distractReason === r ? ' on' : ''}" data-fact="distract-chip" data-reason="${esc(r)}" aria-pressed="${S.distractReason === r}">${esc(r)}</button>`).join('')}</div>
+        <input class="distract-note" id="distractNote" type="text" dir="auto" maxlength="80" autocomplete="off" placeholder="Optional · a few words" aria-label="Distraction note">
+        <div class="distract-acts">
+          <button type="button" class="distract-cancel" data-fact="distract-cancel">Cancel</button>
+          <button type="button" class="distract-save" data-fact="distract-save">Log it</button>
+        </div>
+      </div>`;
+  }
+  function logDistraction(reason, note) {
+    const r = DISTRACT_REASONS.includes(reason) ? reason : 'Other';
+    const now = Date.now();
+    distractions().push({
+      id: uid(), at: now, date: TODAY,
+      sessionId: currentSessionId(),
+      taskId: running ? (running.taskId || null) : ((store.live && store.live.taskId) || null),
+      reason: r, note: String(note || '').trim().slice(0, 80), u: now
+    });
+    S.distractOpen = false;
+    S.distractReason = '';
+    save();
+    renderFocus();
+    toast('Logged · back to it');
+  }
+  function distractionSummaryMarkup() {
+    const from = iso(addDays(parseISO(TODAY), -6));
+    const week = distractions().filter(x => x && x.date >= from && x.date <= TODAY);
+    const byReason = {};
+    week.forEach(x => { const r = DISTRACT_REASONS.includes(x.reason) ? x.reason : 'Other'; byReason[r] = (byReason[r] || 0) + 1; });
+    const top = Object.keys(byReason).sort((a, b) => byReason[b] - byReason[a])[0] || '';
+    const todayN = week.filter(x => x.date === TODAY).length;
+    return `<div class="distract-sum">
+      <span class="ds-ico">${icon('bell')}</span>
+      <span class="ds-txt"><b>${top ? 'Biggest distraction: ' + esc(top) : 'No distractions logged'}</b>
+      <small>${week.length ? week.length + ' in the last 7 days' + (todayN ? ' · ' + todayN + ' today' : '') + (top ? ' · ' + esc(top) + ' ×' + byReason[top] : '') : 'Log one from the focus screen when something pulls you away.'}</small></span>
+    </div>`;
+  }
+
+  /* ── weekly review ───────────────────────────────────────
+     Three quick answers, saved under the Monday of their week. Sunday gets
+     the full card; any other day it stays one small row until opened. */
+  const weeklyKey = () => iso(mondayOf(TODAY));
+  function weeklyEntry() {
+    if (!store.weeklyReviews || typeof store.weeklyReviews !== 'object' || Array.isArray(store.weeklyReviews)) store.weeklyReviews = {};
+    return store.weeklyReviews[weeklyKey()] || null;
+  }
+  function weeklyReviewMarkup() {
+    const wk = weeklyKey();
+    const e = weeklyEntry() || {};
+    const sunday = parseISO(TODAY).getDay() === 0;
+    const has = !!(e.worked || e.change || e.priority);
+    const open = sunday || has || !!S.weeklyOpen;
+    if (!open) {
+      return `<button type="button" class="weekly-row" data-weekly-toggle>
+        <span class="srl-ico">${icon('cal')}</span>
+        <span class="srl-txt"><b>Weekly review</b><small>3 quick questions · week of ${esc(shortDate(wk))}</small></span>
+        <span class="srl-chev">${icon('chev')}</span>
+      </button>`;
+    }
+    const taskMade = !!(e.priorityTaskId && (store.tasks || []).some(t => t && t.id === e.priorityTaskId));
+    const field = (id, label, val, ph) => `<label class="weekly-field"><span>${label}</span>
+      <textarea id="${id}" dir="auto" rows="2" maxlength="240" placeholder="${ph}">${esc(val || '')}</textarea></label>`;
+    return `<section class="weekly-card${sunday ? ' is-sunday' : ''}" aria-label="Weekly review">
+      <div class="weekly-head">
+        <div><b>Weekly review</b><small>${sunday ? 'Sunday · close the week in three lines' : 'Week of ' + shortDate(wk)}</small></div>
+        ${sunday ? '<img class="weekly-duck" src="assets/duck/duck-tired-alpha.webp" alt="" aria-hidden="true">' : ''}
+      </div>
+      ${field('weeklyWorked', 'What worked?', e.worked, 'One thing that actually helped')}
+      ${field('weeklyChange', 'What will you change?', e.change, 'One small change, not five')}
+      ${field('weeklyPriority', "Next week's priority", e.priority, 'The one thing next week is for')}
+      <div class="weekly-acts">
+        <button type="button" class="weekly-save" data-weekly-save>Save review</button>
+        <button type="button" class="weekly-task" data-weekly-task${e.priority && !taskMade ? '' : ' disabled'}>${taskMade ? 'Priority task added' : 'Add priority as task'}</button>
+      </div>
+    </section>`;
+  }
+  function saveWeeklyReview() {
+    const get = id => { const el = document.getElementById(id); return el ? el.value.trim().slice(0, 240) : ''; };
+    const prev = weeklyEntry() || {};
+    const priority = get('weeklyPriority');
+    const now = Date.now();
+    store.weeklyReviews[weeklyKey()] = {
+      week: weeklyKey(),
+      worked: get('weeklyWorked'),
+      change: get('weeklyChange'),
+      priority,
+      priorityTaskId: priority && priority === prev.priority ? (prev.priorityTaskId || '') : '',
+      u: now, updatedAt: now
+    };
+    S.weeklyOpen = true;
+    save(); render();
+    toast('Weekly review saved');
+  }
+  function weeklyPriorityToTask() {
+    const e = weeklyEntry();
+    if (!e || !e.priority) { toast('Save a priority first'); return; }
+    if (e.priorityTaskId && (store.tasks || []).some(t => t && t.id === e.priorityTaskId)) { toast('Priority task already added'); return; }
+    const date = iso(addDays(mondayOf(TODAY), 7));
+    const task = {
+      id: 'v3-' + Date.now().toString(36), title: String(e.priority).slice(0, 90),
+      tag: 'General', date, notes: 'Weekly review priority', done: false, subs: [],
+      prio: 'high', est: 25, kind: '', link: '', time: '', remind: 'off',
+      repeat: 'never', repeatDays: [], repeatStart: '', repeatEnd: '', u: Date.now()
+    };
+    store.tasks.push(task);
+    e.priorityTaskId = task.id;
+    e.u = Date.now();
+    save(); render();
+    toast('Priority added for ' + shortDate(date));
+  }
+
   function profileView() {
     const name = profileName();
     const tagline = (prefs.tagline || '').trim() || 'One line about you';
@@ -5636,6 +6251,7 @@
     </div>
 
     ${profileInsightsMarkup(profileInsights(byDay))}
+    ${weeklyReviewMarkup()}
     <button class="btn-ghost pr-share" data-act="share-profile">${icon('share')}<span>Share profile card</span></button>
 
     <div class="sec"><span class="sec-n">01</span>Activity</div>
@@ -5660,6 +6276,7 @@
     </div>
 
     ${weeklyStatsCard()}
+    ${distractionSummaryMarkup()}
 
     <div class="block">
       <div class="block-head"><h2>Last 7 days by course and task</h2></div>
@@ -5691,7 +6308,7 @@
     </div>
     <button class="week-link" data-nav="review">
       <span class="srl-ico">${icon('cal')}</span>
-      <span class="srl-txt"><b>Weekly review</b><small>Your week in hours, with a card to share</small></span>
+      <span class="srl-txt"><b>Week in numbers</b><small>Your week in hours, with a card to share</small></span>
       <span class="srl-chev">${icon('chev')}</span>
     </button>
 
@@ -5771,6 +6388,7 @@
     </section>
 
     ${weeklyStatsCard()}
+    ${distractionSummaryMarkup()}
 
     <section class="pr-head">
       <span class="avatar avatar-duck" aria-hidden="true"><img src="assets/duck/duck-tired.webp" alt=""></span>
@@ -5782,6 +6400,7 @@
     </section>
 
     ${profileInsightsMarkup(profileInsights(byDay))}
+    ${weeklyReviewMarkup()}
     <button class="btn-ghost pr-share" data-act="share-profile">${icon('share')}<span>Share profile card</span></button>
 
     <div class="sec"><span class="sec-n">✦</span>Activity</div>
@@ -5835,7 +6454,7 @@
     </div>
     <button class="week-link" data-nav="review">
       <span class="srl-ico">${icon('cal')}</span>
-      <span class="srl-txt"><b>Weekly review</b><small>Your week in hours, with a card to share</small></span>
+      <span class="srl-txt"><b>Week in numbers</b><small>Your week in hours, with a card to share</small></span>
       <span class="srl-chev">${icon('chev')}</span>
     </button>
 
@@ -6546,6 +7165,10 @@
           <span class="set-lbl">Streak freezes</span>
           <span class="set-val">${freezesLeft} left</span>
         </div>
+        <div class="set-line">
+          <span class="set-lbl">Watch day state<small>Sleep, steps and heart rate colour today's card</small></span>
+          <button type="button" class="btn-ghost" data-act="connect-health">${healthState && healthState.granted ? 'Connected' : 'Connect'}</button>
+        </div>
       </div>
       <p class="ms-foot">A long break is offered after every fourth session. A missed day spends a freeze instead of breaking the streak; one is earned every 5 days, up to 3.</p>
     </div>
@@ -6760,10 +7383,10 @@
       </div>
       ${S.noteMenu ? `<div class="note-menu"><button data-vact="edit-daily">Edit note</button><button class="danger" data-vact="del-daily">Delete note</button></div>` : ''}
       <div class="viewer-body note-body">
-        <div class="note-card">
-          <span class="viewer-date">${esc(n.date)}</span>
-          <h1 class="viewer-title" id="viewerTitle" dir="auto">${esc(n.term)}</h1>
-          ${n.def ? `<section class="note-block">
+        <div class="note-card flashcard ${topicClass(topicOf(it))}">
+          <div class="fc-head"><span class="fc-topic">${esc(topicOf(it))}</span><span class="fc-date">${esc(n.date)}</span>${noteBadge(it)}</div>
+          <h1 class="viewer-title fc-term" id="viewerTitle" dir="auto">${esc(n.term)}</h1>
+          ${n.def ? `<section class="note-block nb-def">
             <span class="nb-label">What it is</span>
             <p dir="auto">${esc(n.def)}</p>
           </section>` : ''}
@@ -6771,7 +7394,7 @@
             <span class="nb-label">Key points</span>
             <div class="nb-list">${n.keyPoints.map(p => `<div class="nb-item${/[\u0590-\u08FF]/.test(p) ? ' rtl' : ''}"><span class="nb-dot" aria-hidden="true"></span><p class="nb-text" dir="auto">${esc(p)}</p></div>`).join('')}</div>
           </section>` : ''}
-          ${n.example ? `<section class="note-block">
+          ${n.example ? `<section class="note-block nb-example">
             <span class="nb-label">Example</span>
             <p dir="auto">${esc(n.example)}</p>
           </section>` : ''}
@@ -6966,6 +7589,7 @@
         <h2 class="hand">${title || 'the session is going.'}</h2>
       </div>
       <div class="focus-controls"><button class="focus-primary" data-fact="live-stop">${icon('stop')}<span>Stop session</span></button></div>
+      ${distractionPanelMarkup()}
       <button class="focus-end" data-fact="close">Back to my tasks</button>
       <p class="focus-foot">started on the phone. stopping it here stops it there too.</p>
     </div>`;
@@ -7051,6 +7675,7 @@
       ${subsMarkup}
 
       <div class="focus-controls">${controls}</div>
+      ${done ? '' : distractionPanelMarkup()}
       <button class="focus-end" data-fact="${done ? 'close' : 'end'}">${done ? 'Back to tasks' : 'End session'}</button>
       <p class="focus-foot">${done ? mins + ' min in the bank.' : paused ? 'breathe. then back.' : 'stay with it.'}</p>
       ${done ? `<button class="focus-share" data-fact="share">${icon('share')}<span>Share this win</span></button>` : ''}
@@ -7090,6 +7715,8 @@
   }
 
   function closeFocus() {
+    S.distractOpen = false;
+    S.distractReason = '';
     breakRun = null;
     if (typeof breakStateNotif === 'function') breakStateNotif();
     S.focusOpen = false;
@@ -7324,13 +7951,14 @@
         Object.assign(S.sheet, {
           day: t.date || S.date, subs: (t.subs || []).slice(), prio: t.prio || 'medium',
           repeat: t.repeat || 'never', track: t.tag || 'General', title: t.title || '',
-          notes: t.notes || '', subDraft: ''
+          notes: t.notes || '', subDraft: '',
+          estAccepted: Number(t.estHintAccepted) || 0
         });
         S.est = Number(t.est) || 0;
       } else {
         Object.assign(S.sheet, {
           day: S.date, subs: [], prio: 'medium', repeat: 'never',
-          track: 'General', title: '', notes: '', subDraft: ''
+          track: 'General', title: '', notes: '', subDraft: '', estAccepted: 0
         });
       }
     }
@@ -7372,6 +8000,24 @@
       if (n && !base.includes(n) && base.length < 14) base.push(n);
     });
     return base;
+  }
+
+  /* the estimate hint reads the title as typed, so it can correct the
+     guess before the task exists; accepting pins it, and the same
+     suggestion never nags twice for the same number */
+  function estHintMarkup() {
+    if (!S.sheet || S.sheet.kind !== 'task') return '';
+    if (Number(S.sheet.estAccepted) && Number(S.sheet.estAccepted) === Number(S.est)) {
+      return `<p class="est-note">Set from similar tasks you finished.</p>`;
+    }
+    const hint = estSuggest(S.sheet.title || '', S.est, S.sheet.track, S.sheet.id, null);
+    if (!hint) return '';
+    return `<p class="est-note">Similar tasks took about ${hint.ratio.toFixed(1)}× their estimate (${hint.n} done).
+      <button type="button" class="est-use" data-est-suggest="${hint.min}">Use ${hint.min}m</button></p>`;
+  }
+  function paintEstHint() {
+    const box = $('#estHint');
+    if (box) box.innerHTML = estHintMarkup();
   }
 
   function sheetMarkupTask() {
@@ -7426,6 +8072,7 @@
           <div class="f-chips" id="estChips">
             ${ests.map(n => `<button type="button" class="f-chip${S.est === n ? ' on' : ''}" data-est="${n}">${estLabel(n)}</button>`).join('')}
           </div>
+          <div id="estHint">${estHintMarkup()}</div>
         </div>
 
         <div class="f-field">
@@ -7468,8 +8115,10 @@
         <dl class="view-rows">
           <div><dt>Status</dt><dd><span class="st st-${k || 'planned'}"><i></i>${esc(a.status || 'Planned')}</span></dd></div>
           <div><dt>Track</dt><dd>${esc(trackOf(a.title))}</dd></div>
-          <div><dt>Logged</dt><dd>${stamp(createdOf(a))}</dd></div>
+          <div><dt>Applied</dt><dd>${shortDate(appApplied(a))}</dd></div>
+          <div><dt>Follow up</dt><dd>${shortDate(appFollowUp(a))}${appFollowDue(a) ? ` · due, ${appWaitDays(a)}d waiting` : ''}</dd></div>
         </dl>
+        ${k === 'interview' ? '<button class="btn-main view-edit" data-act="app-prep">Interview prep</button>' : ''}
         <button class="btn-ghost view-edit" data-act="app-edit">Edit</button>
       </div>`;
   }
@@ -7479,6 +8128,8 @@
     const a = edit ? apps().find(x => x.id === S.sheet.id) : null;
     if (edit && !a) return '';
     const status = (a ? a.status : null) || S.sheet.status || 'Submitted';
+    const applied = a ? appApplied(a) : TODAY;
+    const followUp = a ? appFollowUp(a) : iso(addDays(parseISO(TODAY), 7));
     return sheetTitle(edit ? 'Edit application' : 'New application') + `
       <label class="f-field">
         <span class="f-label">Company or role</span>
@@ -7494,6 +8145,17 @@
           ${APP_STATUSES.map(s => `<button type="button" class="f-chip${status === s ? ' on' : ''}" data-status="${s}">${s}</button>`).join('')}
         </div>
       </div>
+      <div class="app-dates">
+        <label class="f-field">
+          <span class="f-label">Applied</span>
+          <input class="f-date app-date" id="appApplied" type="date" value="${applied}">
+        </label>
+        <label class="f-field">
+          <span class="f-label">Follow up</span>
+          <input class="f-date app-date" id="appFollowUp" type="date" value="${followUp}">
+        </label>
+      </div>
+      <p class="f-hint">Follow-up defaults to a week after applying. Still Submitted on that day, it shows as due.</p>
       <div class="sheet-actions">
         <button class="btn-main" data-act="sheet-save">${edit ? 'Save changes' : 'Add application'}</button>
         ${edit ? '<button class="btn-ghost danger" data-act="sheet-delete">Delete application</button>' : ''}
@@ -7749,8 +8411,8 @@
     openSheet('confirm');
   }
 
-  function askDelete(label, run) {
-    askConfirm({ title: 'Delete ' + (label || 'this') + '?', body: 'This cannot be undone.', ok: 'Delete', cancel: 'Keep it', run });
+  function askDelete(label, run, undoable) {
+    askConfirm({ title: 'Delete ' + (label || 'this') + '?', body: undoable ? 'You can undo right after deleting.' : 'This cannot be undone.', ok: 'Delete', cancel: 'Keep it', run });
   }
 
   function sheetMarkupLog() {
@@ -8026,12 +8688,15 @@
     const title = ($('#appTitle') || {}).value ? $('#appTitle').value.trim() : '';
     const sub = ($('#appSub') || {}).value ? $('#appSub').value.trim() : '';
     if (!title) { shakeEl($('#appTitle')); return; }
+    const appliedDate = validDay(($('#appApplied') || {}).value) || TODAY;
+    const followUpDate = validDay(($('#appFollowUp') || {}).value)
+      || iso(addDays(parseISO(appliedDate), 7));
     if (S.sheet.mode === 'edit') {
       const a = apps().find(x => x.id === S.sheet.id);
-      if (a) Object.assign(a, { title, sub, status: S.sheet.status || a.status || 'Submitted', u: Date.now() });
+      if (a) Object.assign(a, { title, sub, status: S.sheet.status || a.status || 'Submitted', appliedDate, followUpDate, u: Date.now() });
       save(); closeSheet(); render(); toast('Changes saved');
     } else {
-      apps().push({ title, sub, status: S.sheet.status || 'Submitted', progress: 0, time: '', type: 'video', id: uid(), created: Date.now(), src: 'mine', u: Date.now() });
+      apps().push({ title, sub, status: S.sheet.status || 'Submitted', progress: 0, time: '', type: 'video', id: uid(), created: Date.now(), appliedDate, followUpDate, src: 'mine', u: Date.now() });
       S.appFilter = 'all';
       save(); closeSheet(); render(); toast('Application added');
     }
@@ -8127,13 +8792,27 @@
   }
 
   function deleteDraft(id) {
-    const gone = drafts().find(x => x.id === id);
-    if (gone) dropPhoto(gone.src);
+    const at = drafts().findIndex(x => x.id === id);
+    const gone = at >= 0 ? cloneSnap(drafts()[at]) : null;
     store.drafts = drafts().filter(x => x.id !== id);
     store.ddel = store.ddel || {};
     store.ddel[id] = Date.now();
+    /* the photo waits out the undo window: restoring a draft whose photo was
+       already dropped would bring back a broken card */
+    if (gone && gone.src) setTimeout(() => {
+      if (!drafts().some(x => x && x.id === id)) dropPhoto(gone.src);
+    }, 6500);
     S.viewer = null;
-    closeSheet(); save(); render(); renderViewer(); toast('Draft deleted');
+    closeSheet(); save(); render(); renderViewer();
+    if (gone) toastUndo('Draft deleted', () => {
+      if (!drafts().some(x => x && x.id === id)) {
+        gone.u = Date.now();
+        store.drafts.splice(Math.min(at, store.drafts.length), 0, gone);
+      }
+      if (store.ddel) delete store.ddel[id];
+      save(); render(); toast('Draft restored');
+    });
+    else toast('Draft deleted');
   }
 
   function saveDaily() {
@@ -8176,10 +8855,26 @@
   }
 
   function deleteDaily(id) {
+    const at = dailyItems().findIndex(x => x.id === id);
+    const gone = at >= 0 ? cloneSnap(dailyItems()[at]) : null;
     store.items.daily = dailyItems().filter(x => x.id !== id);
     store.dseen = Array.isArray(store.dseen) ? store.dseen : [];
+    store.dydel = store.dydel || {};
+    store.dydel[id] = Date.now();
+    store.ddel = store.ddel || {};
+    store.ddel[id] = Date.now();
     S.viewer = null;
-    closeSheet(); save(); render(); renderViewer(); toast('Note deleted');
+    closeSheet(); save(); render(); renderViewer();
+    if (gone) toastUndo('Note deleted', () => {
+      if (!dailyItems().some(x => x && x.id === id)) {
+        gone.u = Date.now();
+        store.items.daily.splice(Math.min(at, store.items.daily.length), 0, gone);
+      }
+      if (store.dydel) delete store.dydel[id];
+      if (store.ddel) delete store.ddel[id];
+      save(); render(); toast('Note restored');
+    });
+    else toast('Note deleted');
   }
 
   function shakeEl(el) {
@@ -8268,12 +8963,36 @@
   }
 
   /* ── task actions ──────────────────────────────────────── */
+  const cloneSnap = o => JSON.parse(JSON.stringify(o == null ? null : o));
   function toast(msg) {
     const el = $('#toast');
     el.textContent = msg;
+    el.classList.remove('has-action');
     el.classList.add('show');
     clearTimeout(el._t);
     el._t = setTimeout(() => el.classList.remove('show'), 2200);
+  }
+  /* global undo: the caller hands over a snapshot restore; the toast is the
+     only place it lives, for six seconds, then the action stands. */
+  function toastUndo(msg, restore) {
+    const el = $('#toast');
+    el.textContent = '';
+    const span = document.createElement('span');
+    span.textContent = msg;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'toast-undo';
+    btn.textContent = 'Undo';
+    btn.onclick = () => {
+      clearTimeout(el._t);
+      el.classList.remove('show', 'has-action');
+      try { restore(); } catch (e) {}
+    };
+    el.appendChild(span);
+    el.appendChild(btn);
+    el.classList.add('show', 'has-action');
+    clearTimeout(el._t);
+    el._t = setTimeout(() => el.classList.remove('show', 'has-action'), 6000);
   }
 
   function legacyCopy(text) {
@@ -8347,7 +9066,23 @@
           const cur = Number(book.pagesDone) || 0;
           let next = t.done ? cur + pages : cur - pages;
           next = Math.max(0, total > 0 ? Math.min(total, next) : next);
-          if (next !== cur) { book.pagesDone = next; book.u = Date.now(); }
+          if (next !== cur) {
+            book.pagesDone = next; book.u = Date.now();
+            /* additive pace log for the finish forecast; un-ticking trims it back */
+            book.pageLog = Array.isArray(book.pageLog) ? book.pageLog : [];
+            if (next > cur) book.pageLog.push({ at: Date.now(), pages: next - cur });
+            else {
+              let trim = cur - next;
+              while (trim > 0 && book.pageLog.length) {
+                const last = book.pageLog[book.pageLog.length - 1];
+                const take = Math.min(trim, Number(last.pages) || 0);
+                last.pages = (Number(last.pages) || 0) - take;
+                trim -= take;
+                if (last.pages <= 0) book.pageLog.pop(); else break;
+              }
+            }
+            if (book.pageLog.length > 60) book.pageLog = book.pageLog.slice(-60);
+          }
         }
         return;
       }
@@ -8361,7 +9096,11 @@
         const linked = !!it.taskId && String(it.taskId) === String(t.id);
         const same = nm(it.title) === nm(t.title) && nm(t.title).length > 2;
         if (linked || same) {
-          if (!!it.done !== !!t.done) { it.done = !!t.done; c.u = Date.now(); }
+          if (!!it.done !== !!t.done) {
+            it.done = !!t.done;
+            if (it.done) it.doneAt = Date.now(); else delete it.doneAt;
+            c.u = Date.now();
+          }
           return;
         }
       }
@@ -8370,12 +9109,21 @@
   function toggleTask(id) {
     const t = store.tasks.find(x => x.id === id);
     if (!t) return;
+    const prev = { done: !!t.done, doneDate: t.doneDate || null };
+    const prevCourses = cloneSnap((store.items && store.items.courses) || []);
     t.done = !t.done;
     t.doneDate = t.done ? TODAY : null;
     t.u = Date.now();
     mirrorToCourse(t);
     save(); render();
     if (t.done) { buzz(14); pingPush(); celebrateTask(t); }
+    toastUndo(t.done ? 'Task done' : 'Marked not done', () => {
+      const cur = store.tasks.find(x => x.id === id);
+      if (cur) { cur.done = prev.done; cur.doneDate = prev.doneDate; cur.u = Date.now(); }
+      if (store.items) store.items.courses = prevCourses;
+      if (S.sheet && S.sheet.kind === 'done') closeSheet();
+      save(); render(); toast('Undone');
+    });
   }
   /* what finishing a task looks like: the tick draws itself in the row, and a
      small sheet says what was finished and how long it was set for. It closes
@@ -8628,6 +9376,7 @@
         </span>
         <span class="cpct">${p}%</span>
       </div>
+      ${courseForecast(c) ? `<p class="citem-note course-fc-note">${esc(courseForecast(c))}</p>` : ''}
     </section>
     <section class="block">
       <div class="block-head"><h2>${pagesTotal > 0 ? 'Pages' : 'Videos'}</h2><span class="count">${pagesTotal > 0 ? coursePct(c) + '%' : doneN + ' / ' + items.length}</span></div>
@@ -8689,6 +9438,7 @@
     const it = c.items.find(x => x.id === itemId);
     if (!it) return;
     it.done = !it.done;
+    if (it.done) it.doneAt = Date.now(); else delete it.doneAt;
     c.u = Date.now();
     /* the other direction: the task this item put in today's list follows it too */
     if (it.taskId) {
@@ -8746,10 +9496,23 @@
   }
 
   function deleteTask(id) {
+    const at = store.tasks.findIndex(x => x.id === id);
+    const gone = at >= 0 ? cloneSnap(store.tasks[at]) : null;
     store.tasks = store.tasks.filter(x => x.id !== id);
+    store.del = store.del || {};
+    store.del[id] = Date.now();
     S.openMenu = null;
     if (S.openSubs === id) S.openSubs = null;
-    save(); render(); toast('Task deleted');
+    save(); render();
+    if (gone) toastUndo('Task deleted', () => {
+      if (!store.tasks.some(x => x && x.id === id)) {
+        gone.u = Date.now();
+        store.tasks.splice(Math.min(at, store.tasks.length), 0, gone);
+      }
+      if (store.del) delete store.del[id];
+      save(); render(); toast('Task restored');
+    });
+    else toast('Task deleted');
   }
 
   /* one record per sitting: a live session keeps the same id and its seconds
@@ -8939,7 +9702,7 @@
     store.tasks.push({
       id: 'v3-' + Date.now().toString(36),
       title, tag: x.tag || 'General', date, notes: x.notes || '', done: false,
-      subs: x.subs || [], prio: x.prio || 'medium', est, kind: '', link: '', time: '',
+      subs: x.subs || [], prio: x.prio || 'medium', est, estHintAccepted: x.estHintAccepted || 0, kind: '', link: '', time: '',
       remind: 'off', repeat: x.repeat || 'never', repeatDays: [], repeatStart: '', repeatEnd: '',
       u: Date.now()
     });
@@ -8975,6 +9738,7 @@
     if (S.sheet.mode === 'edit') {
       const t = (store.tasks || []).find(x => x && x.id === S.sheet.id);
       if (!t) { closeSheet(); return; }
+      const prevTask = cloneSnap(t);
       t.title = title;
       t.tag = S.sheet.track || t.tag || 'General';
       t.date = day;
@@ -8983,6 +9747,8 @@
       t.notes = notesEl ? notesEl.value : (S.sheet.notes || '');
       t.subs = (S.sheet.subs || []).slice();
       if (S.est) t.est = S.est;
+      if (Number(S.sheet.estAccepted) === Number(t.est)) t.estHintAccepted = Number(t.est);
+      else delete t.estHintAccepted;
       t.u = Date.now();
       save();
       skipPop = true;
@@ -8990,10 +9756,17 @@
       S.taskId = null;
       S.tab = 'tasks';
       render();
-      toast('Task updated');
+      if (prevTask.date !== day) {
+        toastUndo('Moved to ' + shortDate(day), () => {
+          const at = (store.tasks || []).findIndex(x => x && x.id === prevTask.id);
+          if (at >= 0) { prevTask.u = Date.now(); store.tasks[at] = prevTask; }
+          save(); render(); toast('Move undone');
+        });
+      } else toast('Task updated');
       return;
     }
     addTask(title, S.est, {
+      estHintAccepted: Number(S.sheet.estAccepted) === Number(S.est) ? Number(S.est) : 0,
       tag: S.sheet.track || 'General',
       date: day,
       prio: S.sheet.prio || 'medium',
@@ -9489,6 +10262,7 @@
     if (S.viewer) { S.viewer = null; renderViewer(); return true; }
     if (freezeOpen) { closeFreeze(); return true; }
     if (notifOpen) { closeNotif(); return true; }
+    if (S.prep) { S.prep = null; render(); return true; }
     if (S.noteMenu) { S.noteMenu = false; render(); return true; }
     if (S.openMenu) { S.openMenu = null; render(); return true; }
     if (S.focusOpen) { closeFocus(); return true; }
@@ -9756,6 +10530,7 @@
           .catch(err => toast('Error: ' + (err && err.message || err)));
         return;
       }
+      if (a === 'connect-health') { connectHealth(); return; }
       if (a === 'backup-now') { backupNow(true); return; }
       if (a === 'restore-auto') { restoreAutoBackup(); return; }
       if (a === 'restore') { restoreBackup(); return; }
@@ -9837,6 +10612,10 @@
       }
     }
 
+    if (e.target.closest('[data-weekly-toggle]')) { S.weeklyOpen = true; render(); return; }
+    if (e.target.closest('[data-weekly-save]')) { saveWeeklyReview(); return; }
+    if (e.target.closest('[data-weekly-task]')) { weeklyPriorityToTask(); return; }
+
     const pmEl = e.target.closest('[data-pm]');
     if (pmEl) { S.pm = pmEl.dataset.pm; render(); return; }
 
@@ -9905,16 +10684,22 @@
     const day = e.target.closest('.day');
     if (day && S.moveTask) {
       const t = (store.tasks || []).find(x => x.id === S.moveTask);
+      const prevDate = t ? t.date : '', prevCarried = t ? t.carried : undefined, prevView = S.date;
       if (t) {
         t.date = day.dataset.date;
         t.u = Date.now();
         save();
-        toast('Moved to ' + shortDate(t.date));
       }
       S.moveTask = null;
       S.date = day.dataset.date;
       S.openMenu = null;
       render();
+      if (t) toastUndo('Moved to ' + shortDate(t.date), () => {
+        const cur = (store.tasks || []).find(x => x.id === t.id);
+        if (cur) { cur.date = prevDate; if (prevCarried === undefined) delete cur.carried; else cur.carried = prevCarried; cur.u = Date.now(); }
+        S.date = prevView;
+        save(); render(); toast('Move undone');
+      });
       return;
     }
     if (day) {
@@ -9978,7 +10763,15 @@
       }
       if (act === 'bring') {
         const t = (store.tasks || []).find(x => x.id === subAct.dataset.id);
-        if (t) { t.date = TODAY; t.carried = true; t.u = Date.now(); save(); render(); toast('Brought to today'); }
+        if (t) {
+          const prevDate = t.date, prevCarried = t.carried;
+          t.date = TODAY; t.carried = true; t.u = Date.now(); save(); render();
+          toastUndo('Brought to today', () => {
+            const cur = (store.tasks || []).find(x => x.id === t.id);
+            if (cur) { cur.date = prevDate; if (prevCarried === undefined) delete cur.carried; else cur.carried = prevCarried; cur.u = Date.now(); }
+            save(); render(); toast('Move undone');
+          });
+        }
         return;
       }
       if (act === 'plan') { openSheet('plan'); return; }
@@ -10004,7 +10797,7 @@
     if (menuItem) {
       const li = menuItem.closest('.task');
       const id = li && li.dataset.id;
-      if (menuItem.dataset.act === 'delete') { S.openMenu = null; render(); askDelete('task', () => deleteTask(id)); return; }
+      if (menuItem.dataset.act === 'delete') { S.openMenu = null; render(); askDelete('task', () => deleteTask(id), true); return; }
       if (menuItem.dataset.act === 'rowstart') {
         S.openMenu = null;
         S.openSubs = null;
@@ -10035,6 +10828,22 @@
       if (kind === 'task') { const t = (store.tasks || []).find(x => x.id === id); if (t && t.date) S.date = t.date; S.tab = 'tasks'; render(); openTask(id); }
       else if (kind === 'course') { S.courseId = id; S.tab = 'course'; render(); pageTop(true); }
       else if (kind === 'draft') { S.tab = 'drafts'; render(); openViewer('draft', id); }
+      return;
+    }
+
+    const prepBtn = e.target.closest('[data-prep]');
+    if (prepBtn) { startPrep(prepBtn.dataset.prep); return; }
+    if (e.target.closest('[data-prep-exit]')) { S.prep = null; render(); return; }
+    if (e.target.closest('[data-prep-again]')) { if (S.prep) startPrep(S.prep.appId); return; }
+    if (e.target.closest('[data-prep-reveal]')) { if (S.prep) { S.prep.revealed = true; render(); } return; }
+    const prepGrade = e.target.closest('[data-prep-grade]');
+    if (prepGrade && S.prep) {
+      const card = S.prep.queue[S.prep.i];
+      if (card && card.kind === 'daily') gradeNote(card.id, prepGrade.dataset.prepGrade === 'remembered');
+      S.prep.i += 1;
+      S.prep.revealed = false;
+      if (S.prep.i >= S.prep.queue.length) S.prep.done = true;
+      render();
       return;
     }
 
@@ -10103,6 +10912,13 @@
     const dailyRow = e.target.closest('[data-daily]');
     if (dailyRow) { openViewer('daily', dailyRow.dataset.daily); return; }
 
+    const tplBtn = e.target.closest('[data-day-template]');
+    if (tplBtn) { applyDayTemplate(tplBtn.dataset.dayTemplate); return; }
+    if (e.target.closest('[data-tomorrow-open]')) {
+      S.date = tomorrowStr(); S.openMenu = null; S.openSubs = null;
+      render(); pageTop(false); return;
+    }
+
     const add = e.target.closest('[data-add]');
     if (add) {
       const kind = add.dataset.add;
@@ -10143,7 +10959,7 @@
       if (act === 'task-edit') { openTaskEdit(S.taskId); return; }
       if (act === 'task-delete') {
         const gone = S.taskId;
-        askDelete('task', () => { deleteTask(gone); S.taskId = null; S.tab = 'tasks'; render(); });
+        askDelete('task', () => { deleteTask(gone); S.taskId = null; S.tab = 'tasks'; render(); }, true);
         return;
       }
       if (act === 'open-course') { S.tab = 'course'; S.courseId = actEl.dataset.id; render(); pageTop(false); return; }
@@ -10154,6 +10970,20 @@
         closeFocus();
         return;
       }
+    }
+
+    const estAccept = e.target.closest('[data-est-accept]');
+    if (estAccept) {
+      const t = (store.tasks || []).find(x => String(x.id) === String(estAccept.dataset.estTask));
+      const min = Math.round(Number(estAccept.dataset.estAccept) || 0);
+      if (t && min > 0) {
+        t.est = min;
+        t.estHintAccepted = min;
+        t.u = Date.now();
+        save(); render();
+        toast('Estimate set to ' + min + 'm');
+      }
+      return;
     }
 
     const taskRow = e.target.closest('.task-row');
@@ -10331,7 +11161,22 @@
       S.focusDone = false;
       S.focusInfo = null;
       startTimer(id || null);
-    } else if (fact === 'sub') {
+    } else if (fact === 'distract-open') { S.distractOpen = true; renderFocus(); }
+    else if (fact === 'distract-cancel') { S.distractOpen = false; S.distractReason = ''; renderFocus(); }
+    else if (fact === 'distract-chip') {
+      S.distractReason = act.dataset.reason || '';
+      $$('.distract-chip').forEach(c => {
+        const on = c.dataset.reason === S.distractReason;
+        c.classList.toggle('on', on);
+        c.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+    }
+    else if (fact === 'distract-save') {
+      if (!S.distractReason) { toast('Pick what pulled you away'); return; }
+      const noteEl = document.getElementById('distractNote');
+      logDistraction(S.distractReason, noteEl ? noteEl.value : '');
+    }
+    else if (fact === 'sub') {
       const task = focusTaskRecord();
       if (task) toggleSub(task.id, act.dataset.sub);
     }
@@ -10341,7 +11186,16 @@
   $('#sheet').addEventListener('change', e => {
     if (e.target && e.target.matches('[data-ot]')) {
       const t = (store.tasks || []).find(x => x.id === e.target.dataset.ot);
-      if (t) { t.done = !!e.target.checked; t.u = Date.now(); save(); render(); renderSheet(); }
+      if (t) {
+        const prevDone = !!t.done, prevDate = t.doneDate || null, nextDone = !!e.target.checked;
+        t.done = nextDone; t.doneDate = nextDone ? TODAY : null; t.u = Date.now();
+        save(); render(); renderSheet();
+        if (prevDone !== nextDone) toastUndo(nextDone ? 'Task done' : 'Marked not done', () => {
+          const cur = (store.tasks || []).find(x => x.id === t.id);
+          if (cur) { cur.done = prevDone; cur.doneDate = prevDate; cur.u = Date.now(); }
+          save(); render(); renderSheet(); toast('Undone');
+        });
+      }
       return;
     }
     if (e.target.id === 'restoreFile' && e.target.files && e.target.files[0]) applyRestore(e.target.files[0]);
@@ -10368,10 +11222,20 @@
       }
     }
 
+    const estSug = e.target.closest('[data-est-suggest]');
+    if (estSug) {
+      S.est = Math.round(Number(estSug.dataset.estSuggest) || 0) || S.est;
+      if (S.sheet) S.sheet.estAccepted = S.est;
+      $$('#estChips .f-chip').forEach(c => c.classList.toggle('on', Number(c.dataset.est) === S.est));
+      paintEstHint();
+      return;
+    }
+
     const est = e.target.closest('[data-est]');
     if (est) {
       S.est = Number(est.dataset.est) || 25;
       $$('#estChips .f-chip').forEach(c => c.classList.toggle('on', c === est));
+      paintEstHint();
       return;
     }
 
@@ -10379,6 +11243,7 @@
     if (trk) {
       S.sheet.track = trk.dataset.ttrack;
       $$('#trackChips .f-chip').forEach(c => c.classList.toggle('on', c === trk));
+      paintEstHint();
       return;
     }
 
@@ -10468,6 +11333,7 @@
     if (act.dataset.act === 'clear-photo') { if (S.sheet) { S.sheet.photo = ''; S.sheet.photoCleared = true; renderSheet(); } return; }
     if (act.dataset.act === 'sheet-close') { closeSheet(); return; }
     if (act.dataset.act === 'app-edit') { openSheet('app', { mode: 'edit', id: S.sheet.id }); return; }
+    if (act.dataset.act === 'app-prep') { const id = S.sheet.id; closeSheet(); startPrep(id); return; }
     if (act.dataset.act === 'sheet-save') {
       if (S.sheet.kind === 'app') saveApp();
       else if (S.sheet.kind === 'course') saveCourse();
@@ -10479,8 +11345,8 @@
       const kind = S.sheet.kind, sid = S.sheet.id;
       if (kind === 'app') askDelete('application', () => deleteApp(sid));
       else if (kind === 'course') askDelete('course', () => deleteCourse(sid));
-      else if (kind === 'draft') askDelete('draft', () => deleteDraft(sid));
-      else if (kind === 'daily') askDelete('note', () => deleteDaily(sid));
+      else if (kind === 'draft') askDelete('draft', () => deleteDraft(sid), true);
+      else if (kind === 'daily') askDelete('note', () => deleteDaily(sid), true);
     }
   });
 
@@ -10525,7 +11391,7 @@
 
   $('#sheet').addEventListener('input', e => {
     if (S.sheet && S.sheet.kind === 'task') {
-      if (e.target.id === 'taskTitle') { S.sheet.title = e.target.value; return; }
+      if (e.target.id === 'taskTitle') { S.sheet.title = e.target.value; paintEstHint(); return; }
       if (e.target.id === 'taskNotes') { S.sheet.notes = e.target.value; return; }
       if (e.target.id === 'taskSub') { S.sheet.subDraft = e.target.value; return; }
     }
@@ -10548,7 +11414,24 @@
   $('#sheet').addEventListener('change', e => {
     if (e.target && e.target.matches('[data-ot]')) {
       const t = (store.tasks || []).find(x => x.id === e.target.dataset.ot);
-      if (t) { t.done = !!e.target.checked; t.u = Date.now(); save(); render(); renderSheet(); }
+      if (t) {
+        const prevDone = !!t.done, prevDate = t.doneDate || null, nextDone = !!e.target.checked;
+        t.done = nextDone; t.doneDate = nextDone ? TODAY : null; t.u = Date.now();
+        save(); render(); renderSheet();
+        if (prevDone !== nextDone) toastUndo(nextDone ? 'Task done' : 'Marked not done', () => {
+          const cur = (store.tasks || []).find(x => x.id === t.id);
+          if (cur) { cur.done = prevDone; cur.doneDate = prevDate; cur.u = Date.now(); }
+          save(); render(); renderSheet(); toast('Undone');
+        });
+      }
+      return;
+    }
+    if (e.target.id === 'appFollowUp' && S.sheet) { S.sheet.followTouched = true; return; }
+    if (e.target.id === 'appApplied' && S.sheet) {
+      const f = $('#appFollowUp');
+      if (f && !S.sheet.followTouched && validDay(e.target.value)) {
+        f.value = iso(addDays(parseISO(e.target.value), 7));
+      }
       return;
     }
     if (e.target.id === 'taskDate' && S.sheet) {
@@ -10587,7 +11470,7 @@
       }
       return;
     }
-    if (act.dataset.vact === 'del-daily') { S.noteMenu = false; askDelete('note', () => deleteDaily(id)); }
+    if (act.dataset.vact === 'del-daily') { S.noteMenu = false; askDelete('note', () => deleteDaily(id), true); }
     if (act.dataset.vact === 'note-forgot' || act.dataset.vact === 'note-remembered') {
       const sr = gradeNote(id, act.dataset.vact === 'note-remembered');
       renderViewer();
@@ -10596,7 +11479,7 @@
       return;
     }
     if (act.dataset.vact === 'edit-draft') openSheet('draft', { mode: 'edit', id });
-    if (act.dataset.vact === 'del-draft') askDelete('draft', () => deleteDraft(id));
+    if (act.dataset.vact === 'del-draft') askDelete('draft', () => deleteDraft(id), true);
     if (act.dataset.vact === 'draft-task') draftToTask(id);
     if (act.dataset.vact === 'draft-course') draftToCourse(id);
     if (act.dataset.vact === 'draft-pin') toggleDraftPin(id);
@@ -10653,6 +11536,7 @@
       if (S.focusOpen) { closeFocus(); return true; }
       if (freezeOpen) { closeFreeze(); return true; }
       if (notifOpen) { closeNotif(); return true; }
+      if (S.prep) { S.prep = null; render(); return true; }
       if (S.noteMenu) { S.noteMenu = false; render(); return true; }
       if (S.openMenu) { S.openMenu = null; render(); return true; }
       if (S.openSubs) { S.openSubs = null; render(); return true; }
@@ -11213,8 +12097,14 @@
         const task = store.tasks.find(x => x.id === id);
         if (task && dx > 72 && !task.done) toggleTask(id);
         else if (task && dx < -72 && !task.done) {
+          const prevDate = task.date, prevCarried = task.carried, movedId = task.id;
           task.date = iso(addDays(parseISO(TODAY), 1)); task.u = Date.now();
-          buzz(10); save(); render(); toast('Moved to tomorrow');
+          buzz(10); save(); render();
+          toastUndo('Moved to tomorrow', () => {
+            const cur = store.tasks.find(x => x.id === movedId);
+            if (cur) { cur.date = prevDate; if (prevCarried === undefined) delete cur.carried; else cur.carried = prevCarried; cur.u = Date.now(); }
+            save(); render(); toast('Move undone');
+          });
         }
         row = null; return;
       }
@@ -11253,6 +12143,7 @@
   wireShareIn();
   if (running && !running.paused) scheduleFocusEnd();
   scheduleReminders();
+  refreshHealth();
   dailyStateNotifs();
   if (running) sessionStateNotifs(false);
   if (breakRun) breakStateNotif();
