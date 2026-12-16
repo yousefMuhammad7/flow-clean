@@ -5309,3 +5309,42 @@ html[data-theme="dark"] .task.swipe-later .swipe-action-later { color: #241708; 
 .tp-display{text-align:center;font-size:52px;font-weight:800;letter-spacing:2px;margin:8px 0 16px}.tp-display span{color:var(--brand)}
 .tp-cols{display:grid;grid-template-columns:1fr 1fr;gap:14px}.tp-cols p{text-align:center;color:var(--muted);font-weight:700;margin:0 0 8px}
 .tp-col{max-height:240px;overflow:auto;display:grid;gap:6px;padding:4px;scroll-snap-type:y proximity}.tp-col button{border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:12px;padding:10px;font:inherit;font-weight:700;scroll-snap-align:center}.tp-col button.on{background:var(--brand);color:#fff;border-color:var(--brand)}
+
+/* living duck in the home hero + her room sheet */
+.hero-duck{display:flex;align-items:center;gap:10px;width:100%;margin-top:8px;padding:2px 2px 0;border:0;background:none;color:#fff;font:inherit;text-align:left;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.hero-duck:active{transform:scale(.995)}
+.hero-duck .duck-stage{flex:0 1 178px;width:178px}
+.hero-duck-txt{display:flex;flex-direction:column;gap:1px;min-width:0}
+.hero-duck-line{font-family:var(--hand);font-size:22px;font-weight:700;line-height:1;color:#eafff7;white-space:nowrap}
+.hero-duck-txt small{font-size:11px;font-weight:600;color:#8fb0a4}
+.duck-stage{position:relative;display:block;aspect-ratio:720/323}
+.duck-inner{position:absolute;inset:0;display:block;transition:transform .45s var(--ease)}
+.duck-inner img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.duck-overlay{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.duck-ov{opacity:0;transform:translateY(4px);transition:opacity .35s var(--ease),transform .35s var(--ease)}
+.mood-sleepy .duck-ov-sleepy,.mood-focused .duck-ov-focused,.mood-goal .duck-ov-goal,.mood-tired .duck-ov-tired{opacity:1;transform:none}
+.duck-zzz{font-family:var(--hand);font-size:54px;font-weight:700;fill:#b9f4df}
+.duck-zzz-sm{font-size:40px}.duck-zzz-xs{font-size:30px}
+.mood-sleepy .duck-inner{transform:rotate(-2deg) translateY(3px)}
+.mood-focused .duck-inner{transform:rotate(.6deg) translateY(1px)}
+.mood-tired .duck-inner{transform:rotate(1.4deg) translateY(2px)}
+.mood-goal .duck-inner{animation:duckCelebrate 1.15s var(--ease) infinite alternate}
+@keyframes duckCelebrate{from{transform:translateY(2px) rotate(-1deg)}to{transform:translateY(-5px) rotate(1deg)}}
+.duck-room-scene{border-radius:20px;padding:16px 14px 10px;background:radial-gradient(120% 105% at 100% 0%,#1e3b31 0%,rgba(30,59,49,0) 58%),var(--night);color:#fff;text-align:center}
+.duck-room-scene .duck-stage{width:min(300px,100%);margin:0 auto}
+.duck-room-line{margin:6px 0 4px;font-family:var(--hand);font-size:26px;font-weight:700;line-height:1;color:#eafff7}
+.duck-room-items{display:grid;grid-template-columns:repeat(5,1fr);gap:7px;margin-top:14px}
+.duck-room-item{display:flex;flex-direction:column;align-items:center;gap:3px;padding:10px 3px 8px;border:1px solid var(--line);border-radius:15px;background:var(--surface);text-align:center}
+.duck-room-item b{font-size:11px;line-height:1.15;color:var(--ink)}
+.duck-room-item small{font-size:9.5px;font-weight:600;line-height:1.2;color:var(--muted)}
+.duck-room-ico{display:grid;place-items:center;width:38px;height:42px;color:var(--brand-deep)}
+.duck-room-ico svg{width:34px;height:40px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.duck-room-item.on{background:var(--brand-tint-2);border-color:var(--brand-tint)}
+.duck-room-item.locked{opacity:.48;filter:grayscale(.8)}
+.duck-room-note{margin:13px 2px 8px;font-size:12.5px;font-weight:500;line-height:1.45;color:var(--muted)}
+.duck-room-bar{display:block;height:7px;border-radius:999px;background:var(--line);overflow:hidden}
+.duck-room-bar i{display:block;height:100%;border-radius:inherit;background:var(--brand);transition:width .45s var(--ease)}
+html[data-theme="dark"] .duck-room-item{background:rgba(255,255,255,.05)}
+html[data-motion="reduce"] .duck-inner,html[data-motion="reduce"] .duck-ov{transition:none;animation:none}
+@media (prefers-reduced-motion:reduce){.duck-inner,.duck-ov{transition:none;animation:none}.mood-goal .duck-inner{animation:none}}
+@media (max-width:380px){.hero-duck .duck-stage{flex-basis:150px;width:150px}.hero-duck-line{font-size:20px}}

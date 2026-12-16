@@ -5090,6 +5090,98 @@
     }).catch(() => toast('Could not open Health Connect — try Settings → Watch day state'));
   }
 
+
+  /* ── living duck: same artwork, mood overlays, room from achievements ── */
+  const DUCK_LINES = {
+    sleepy: 'uff... five more minutes.',
+    focused: 'uff... one more task.',
+    goal: 'finally done. proud of us.',
+    tired: 'uff... bed soon, okay?'
+  };
+  function duckMoodFor(o) {
+    o = o || {};
+    const hour = o.hour == null ? new Date().getHours() : o.hour;
+    const studied = Number(o.studied) || 0;
+    const g = Number(o.goal) || 0;
+    if (g > 0 && studied >= g) return 'goal';
+    if (o.running) return 'focused';
+    if (hour >= 23 || hour < 5) return 'tired';
+    const sleepMin = Number(o.sleepMin) || 0;
+    if ((sleepMin > 0 && sleepMin < 405) || o.healthKind === 'low' || o.healthKind === 'strain') return 'sleepy';
+    return 'focused';
+  }
+  function duckStageMarkup(mood) {
+    return `<span class="duck-stage mood-${mood}" aria-hidden="true">
+      <span class="duck-inner">
+        <img src="assets/duck/duck-tired-alpha.webp" alt="">
+        <svg class="duck-overlay" viewBox="0 0 720 323" preserveAspectRatio="xMidYMid meet" focusable="false">
+          <g class="duck-ov duck-ov-sleepy">
+            <ellipse cx="316" cy="104" rx="34" ry="24" fill="#fff8ea"/>
+            <ellipse cx="386" cy="104" rx="34" ry="24" fill="#fff8ea"/>
+            <path d="M292 104q24 18 48 0M362 104q24 18 48 0" fill="none" stroke="#26332d" stroke-width="9" stroke-linecap="round"/>
+            <text x="486" y="72" class="duck-zzz">Z</text>
+            <text x="522" y="46" class="duck-zzz duck-zzz-sm">z</text>
+            <text x="548" y="28" class="duck-zzz duck-zzz-xs">z</text>
+          </g>
+          <g class="duck-ov duck-ov-focused">
+            <circle cx="316" cy="104" r="40" fill="rgba(255,255,255,.08)" stroke="#26332d" stroke-width="9"/>
+            <circle cx="386" cy="104" r="40" fill="rgba(255,255,255,.08)" stroke="#26332d" stroke-width="9"/>
+            <path d="M356 100q-5-10-10 0M276 96l-48-18M426 96l48-18" fill="none" stroke="#26332d" stroke-width="9" stroke-linecap="round"/>
+          </g>
+          <g class="duck-ov duck-ov-goal">
+            <path d="M350 2l42 78h-84z" fill="#63e6be" stroke="#26332d" stroke-width="7" stroke-linejoin="round"/>
+            <circle cx="350" cy="8" r="14" fill="#f4c95d" stroke="#26332d" stroke-width="6"/>
+            <path d="M188 190q-58-58-92-44 34 54 78 76zM514 190q58-58 92-44-34 54-78 76z" fill="#f07d1a" stroke="#26332d" stroke-width="7" stroke-linejoin="round"/>
+            <g class="duck-confetti"><circle cx="150" cy="58" r="9" fill="#f4c95d"/><circle cx="560" cy="52" r="9" fill="#63e6be"/><rect x="205" y="34" width="18" height="9" rx="4" fill="#e88ca0" transform="rotate(28 214 38)"/><rect x="492" y="96" width="18" height="9" rx="4" fill="#f4c95d" transform="rotate(-24 501 100)"/><circle cx="610" cy="132" r="8" fill="#e88ca0"/><circle cx="104" cy="138" r="8" fill="#63e6be"/></g>
+          </g>
+          <g class="duck-ov duck-ov-tired">
+            <path d="M596 34a42 42 0 1 0 30 72 52 52 0 0 1-30-72z" fill="#f4c95d" stroke="#26332d" stroke-width="6" stroke-linejoin="round"/>
+            <ellipse cx="351" cy="151" rx="17" ry="22" fill="#7a3b2e" stroke="#26332d" stroke-width="6"/>
+            <path d="M196 252q154-42 310 0l-8 62q-147 30-294 0z" fill="#2f7f76" stroke="#26332d" stroke-width="7" stroke-linejoin="round"/>
+            <path d="M214 272q137-34 274 0M226 296q125-28 250 0" fill="none" stroke="#63e6be" stroke-width="7" stroke-linecap="round" opacity=".65"/>
+          </g>
+        </svg>
+      </span>
+    </span>`;
+  }
+  const DUCK_ROOM_ITEMS = [
+    { id: 'plant', name: 'Plant', need: 1, note: 'first achievement tier' },
+    { id: 'lamp', name: 'Lamp', need: 6, note: '6 achievement tiers' },
+    { id: 'lights', name: 'String lights', need: 12, note: '12 achievement tiers' },
+    { id: 'frame', name: 'Frame', need: 22, note: '22 achievement tiers' },
+    { id: 'trophy', name: 'Trophy', need: 36, note: '36 achievement tiers' }
+  ];
+  function duckRoomIcon(id) {
+    const paths = {
+      plant: '<path d="M24 42v-14M24 28c0-9-7-13-15-13 1 9 6 13 15 13zm0-4c0-9 7-13 15-13-1 9-6 13-15 13z"/><path d="M15 42h18l-3 8H18z"/>',
+      lamp: '<path d="M17 8h14l6 16H11zM24 24v18M15 50h18M24 42v8"/>',
+      lights: '<path d="M6 10q18 14 36 0"/><circle cx="14" cy="17" r="4"/><circle cx="24" cy="20" r="4"/><circle cx="34" cy="17" r="4"/><path d="M14 13v-3M24 16v-4M34 13v-3"/>',
+      frame: '<rect x="9" y="7" width="30" height="36" rx="3"/><circle cx="19" cy="19" r="4"/><path d="M11 39l10-11 7 7 5-5 4 9"/>',
+      trophy: '<path d="M15 8h18v10a9 9 0 0 1-18 0zM15 12H8a7 7 0 0 0 8 8M33 12h7a7 7 0 0 1-8 8M24 27v9M16 44h16M20 36h8l2 8H18z"/>'
+    };
+    return `<svg viewBox="0 0 48 56" aria-hidden="true" focusable="false">${paths[id] || paths.plant}</svg>`;
+  }
+  function sheetMarkupDuckRoom() {
+    const ach = achievementsData();
+    const mood = duckMoodFor({ studied: studiedMin(), goal: goal(), running: !!(running || store.live), healthKind: healthDay() ? healthDay().kind : '', sleepMin: healthState && healthState.sleepMin });
+    const items = DUCK_ROOM_ITEMS.map(it => {
+      const on = ach.earnedTiers >= it.need;
+      return `<div class="duck-room-item${on ? ' on' : ' locked'}">
+        <span class="duck-room-ico">${duckRoomIcon(it.id)}</span>
+        <b>${it.name}</b>
+        <small>${on ? 'in her room' : ach.earnedTiers + ' / ' + it.need + ' tiers'}</small>
+      </div>`;
+    }).join('');
+    return `${sheetTitle('Her room')}
+      <div class="duck-room-scene mood-${mood}">
+        ${duckStageMarkup(mood)}
+        <p class="duck-room-line">${DUCK_LINES[mood]}</p>
+      </div>
+      <div class="duck-room-items">${items}</div>
+      <p class="duck-room-note">${ach.earnedTiers} of ${ach.totalTiers} achievement tiers earned. New tiers put new things in her room.</p>
+      <span class="duck-room-bar"><i style="width:${ach.totalTiers ? Math.round(ach.earnedTiers / ach.totalTiers * 100) : 0}%"></i></span>`;
+  }
+
   function heroMarkup(dateStr) {
     const isToday = dateStr === TODAY;
     const min = minutesOn(dateStr);
@@ -5122,6 +5214,7 @@
     const num = showTimer ? clock(remainingMs()) : studied;
     const cap = showTimer ? (running.paused ? 'paused' : 'remaining') : 'of ' + g + ' min';
     const kicker = isToday ? "Today's focus" : dateStr > TODAY ? 'Looking ahead' : 'A day in review';
+    const duckMood = isToday ? duckMoodFor({ studied, goal: g, running: ctaRun, healthKind: hd ? hd.kind : '', sleepMin: healthState && healthState.sleepMin }) : '';
 
     return `
     <section class="hero${hd ? ' hero-' + hd.kind : ''}"${hd ? ' title="Day state from your watch"' : ''}>
@@ -5139,6 +5232,10 @@
           </span>
         </button>
       </div>
+      ${isToday ? `<button type="button" class="hero-duck mood-${duckMood}" data-act="duck-room" aria-label="The duck is ${duckMood}. Open her room">
+        ${duckStageMarkup(duckMood)}
+        <span class="hero-duck-txt"><span class="hero-duck-line">${DUCK_LINES[duckMood]}</span><small>her room ›</small></span>
+      </button>` : ''}
       <dl class="hero-stats">
         <div><dt>Left</dt><dd id="lgLeft">${left}<small>m</small></dd></div>
         <div><dt>Tasks</dt><dd>${done}<small>/${tasks.length}</small></dd></div>
@@ -9756,6 +9853,7 @@
       case 'capture': return sheetMarkupCapture();
       case 'quality': return sheetMarkupQuality();
       case 'timepick': return sheetMarkupTimePick();
+      case 'duckroom': return sheetMarkupDuckRoom();
       default: return '';
     }
   }
@@ -12059,6 +12157,7 @@
     if (subAct) {
       const act = subAct.dataset.act;
       if (act === 'goal-edit') { openSheet('goal'); return; }
+      if (act === 'duck-room') { openSheet('duckroom'); return; }
       if (act === 'subs') {
         const id = subAct.closest('.task').dataset.id;
         S.openSubs = S.openSubs === id ? null : id;
