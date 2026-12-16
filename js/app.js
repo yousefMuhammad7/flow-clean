@@ -8397,6 +8397,16 @@
     }
     return false;
   };
+
+  /* Android hardware back: walk the app stack first, exit only from home */
+  (function () {
+    const app = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App;
+    if (!app || !app.addListener) return;
+    app.addListener('backButton', () => {
+      if (!window.flowBack()) app.exitApp();
+    });
+  })();
+
   function goBack() {
     if (navDepth() > 1) { try { history.back(); return true; } catch (e) { return false; } }
     return false;
@@ -8446,6 +8456,7 @@
     wkPrevAnchor = wkAnchor;
     if (wkBefore) wkScroll = wkBefore.scrollLeft;
     $('#view').innerHTML = currentView();
+    if (tabChanged) { const v = $('#view'); v.classList.remove('view-enter'); void v.offsetWidth; v.classList.add('view-enter'); }
     if (keepY > 0 && intent === scrollIntent) {
       const back = () => { if (intent === scrollIntent && Math.round(window.scrollY || 0) !== keepY) window.scrollTo(0, keepY); };
       back();
