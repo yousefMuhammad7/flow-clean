@@ -4527,3 +4527,24 @@ body[data-tab="settings"] .ms-wrap .set-act { display: block; width: 100%; text-
 .offline-ico { padding: 0 7px; }
 .offline-ico .ic { color: var(--muted); stroke-width: 1.9; }
 .offline-ico[hidden] { display: none; }
+
+/* ── motion pack ─────────────────────────────────────────── */
+::view-transition-old(root){animation:vtOut .18s ease both}
+::view-transition-new(root){animation:vtIn .26s cubic-bezier(.3,.8,.4,1) both}
+@keyframes vtOut{to{opacity:0;transform:translateY(-6px)}}
+@keyframes vtIn{from{opacity:0;transform:translateY(10px)}}
+.skel{padding:22px 4px;display:grid;gap:14px;justify-items:center}
+.skel-ring{width:150px;height:150px;border-radius:50%;border:14px solid var(--line,#e6e2d8);opacity:.55;animation:skelPulse 1.2s ease-in-out infinite}
+.skel-line{height:14px;border-radius:7px;background:var(--line,#e6e2d8);opacity:.55;animation:skelPulse 1.2s ease-in-out infinite}
+.skel-line.w60{width:60%}.skel-line.w85{width:85%}
+.skel-card{width:100%;height:64px;border-radius:16px;background:var(--line,#e6e2d8);opacity:.4;animation:skelPulse 1.2s ease-in-out infinite}
+@keyframes skelPulse{0%,100%{opacity:.35}50%{opacity:.7}}
+.task.just-done{animation:donePop .5s cubic-bezier(.3,.8,.4,1)}
+@keyframes donePop{0%{transform:scale(1)}35%{transform:scale(1.015)}100%{transform:scale(1)}}
+/* focus open: the rest of the app falls back */
+.view,.topbar,.tabbar{transition:filter .35s ease}
+body:has(#focusv:not([hidden])) .view,body:has(#focusv:not([hidden])) .topbar,body:has(#focusv:not([hidden])) .tabbar{filter:brightness(.55) blur(2px)}
+@media (prefers-reduced-motion: reduce){
+  ::view-transition-old(root),::view-transition-new(root),.skel-ring,.skel-line,.skel-card,.task.just-done{animation:none!important}
+  .view,.topbar,.tabbar{transition:none}
+}

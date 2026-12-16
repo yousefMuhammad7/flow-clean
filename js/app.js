@@ -3396,6 +3396,28 @@
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   /* only http(s)/mailto links may reach an href; javascript:/data: etc. are dropped */
   const safeUrl = u => { const t = String(u == null ? '' : u).trim(); return /^(https?:|mailto:)/i.test(t) ? t : ''; };
+  const reduceMotion = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } };
+  const buzz = ms => { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) {} };
+  /* page change as a view transition where the browser supports it */
+  function navRender() {
+    if (document.startViewTransition && !reduceMotion()) {
+      try { document.startViewTransition(() => render()); return; } catch (e) {}
+    }
+    render();
+  }
+  /* numbers climb to their value instead of appearing */
+  function countUp(el, to) {
+    if (!el) return;
+    const from = parseInt(el.textContent, 10);
+    if (reduceMotion() || !isFinite(from) || from === to || Math.abs(to - from) > 60) { el.textContent = to; return; }
+    const t0 = performance.now(), dur = 450;
+    const step = now => {
+      const k = Math.min(1, (now - t0) / dur);
+      el.textContent = Math.round(from + (to - from) * (1 - Math.pow(1 - k, 3)));
+      if (k < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
 
   const icon = id => `<svg class="ic" aria-hidden="true"><use href="#i-${id}"/></svg>`;
   const iconFor = kind => ({ task: 'tasks', app: 'apps', course: 'courses', draft: 'drafts', daily: 'daily' }[kind] || 'tasks');
@@ -7221,7 +7243,7 @@
     t.u = Date.now();
     mirrorToCourse(t);
     save(); render();
-    if (t.done) { pingPush(); celebrateTask(t); }
+    if (t.done) { buzz(14); pingPush(); celebrateTask(t); }
   }
   /* what finishing a task looks like: the tick draws itself in the row, and a
      small sheet says what was finished and how long it was set for. It closes
@@ -7745,6 +7767,7 @@
     sessionNotify();
     const info = collectSession();
     playAlarm();
+    buzz([60, 40, 60]);
     if (S.focusOpen) {
       S.focusDone = true;
       S.focusInfo = info;
@@ -8351,9 +8374,9 @@
     lastPushedTab = S.tab;
     document.body.dataset.tab = S.tab;
     if (REAL_TABS.includes(S.tab)) S.lastTab = S.tab;
-    $('#streakN').textContent = streak();
+    countUp($('#streakN'), streak());
     const sdk = $('#streakDeskN');
-    if (sdk) sdk.textContent = streak();
+    if (sdk) countUp(sdk, streak());
     $('#freezeN').textContent = freezes();
     // top bar: Home keeps freezes + bell; every other screen is streak + profile
     const isHome = S.tab === 'tasks';
@@ -8463,7 +8486,7 @@
         return;
       }
       S.tab = nav;
-      render();
+      navRender();
       pageTop(true);
       return;
     }
@@ -9306,7 +9329,7 @@
     S.openMenu = null;
     if (S.sheet) closeSheet();
     if (S.viewer) { S.viewer = null; renderViewer(); }
-    render();
+    navRender();
     pageTop(true);
   });
 
