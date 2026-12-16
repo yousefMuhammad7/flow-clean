@@ -3428,8 +3428,9 @@
   function scheduleFocusEnd() {
     if (!running) return;
     const t = running.taskId ? store.tasks.find(x => x.id === running.taskId) : null;
-    const title = '🎯 الفوكس خلص';
-    const body = t ? tTitle(t) : 'الجلسة خلصت، خد بريك';
+    const title = '🎯 خلصت الجلسة';
+    const mins = Math.max(1, Math.round((running.total || 0) / 60000));
+    const body = (t ? tTitle(t) + ' · ' : '') + mins + ' دقيقة خلصت، خد بريك';
     /* native path: the FocusService owns the end alarm, so pause/resume/
        stop from the notification cancel/reschedule the very same alarm */
     const fl = capPlugin('FocusLive');
