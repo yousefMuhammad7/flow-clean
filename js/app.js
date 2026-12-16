@@ -2115,8 +2115,10 @@
     if (running && running.liveId === l.id) {
       if (!!running.paused !== !!l.paused) {
         if (l.paused) {
-          running.pauseLeft = Math.max(0, running.endsAt - Date.now());
-          commitSegment(false);
+          const pausedAt = Number(l.pausedAt) || Date.now();
+          running.pauseLeft = Math.max(0, running.endsAt - pausedAt);
+          running.pausedAt = pausedAt;
+          commitSegment(false, pausedAt);
           running.paused = true;
         } else {
           running.paused = false;
@@ -2191,7 +2193,13 @@
   function stopRemoteLive() {
     const l = store.live;
     if (!l) return;
-    logSession(l.taskId || null, Math.max(loggedSecsFor(l.id), liveElapsed(l) / 1000), l.id, l.startedAt);
+    /* only the unlogged remainder: segments written at earlier pauses are
+       already in the day total and must not be written a second time */
+    const delta = Math.round(liveElapsed(l) / 1000) - loggedSecsFor(l.id);
+    if (delta > 0) {
+      const endMs = l.paused ? (Number(l.pausedAt) || Date.now()) : Date.now();
+      logSession(l.taskId || null, delta, l.id + '-settle-' + endMs, endMs - delta * 1000);
+    }
     store.live = null;
     liveWrite();
     goalCheck();
@@ -2321,9 +2329,16 @@
     if (settlingLive || !l || !l.paused) return;
     const have = loggedSecsFor(l.id);
     const secs = Math.round(liveElapsed(l) / 1000);
-    if (secs < 60 || secs <= have) return;
+    const delta = secs - have;
+    if (delta < 1) return;
+    /* write only the stretch not already logged: earlier pauses wrote their
+       own segment rows, so logging the whole elapsed time here would count
+       those minutes again. The id is tied to the pause moment, so settling
+       the same pause twice updates one row instead of adding another. */
+    const endMs = Number(l.pausedAt) || Date.now();
     settlingLive = true;
-    try { logSession(l.taskId || null, secs, l.id, l.startedAt); } finally { settlingLive = false; }
+    try { logSession(l.taskId || null, delta, l.id + '-settle-' + endMs, endMs - delta * 1000); }
+    finally { settlingLive = false; }
   }
   function paintLive() {
     let bar = document.getElementById('liveBar');
@@ -2804,7 +2819,7 @@
   function streak() {
     let n = 0;
     let d = parseISO(TODAY);
-    const kept = ds => sessionsOn(ds).length > 0 || isFrozen(ds) || allTicked(ds);
+    const kept = ds => sessionsOn(ds).length > 0 || (ds === TODAY && studiedMin() > 0) || isFrozen(ds) || allTicked(ds);
     if (!kept(iso(d))) d = addDays(d, -1);
     for (let i = 0; i < 400; i++) {
       if (kept(iso(d))) { n++; d = addDays(d, -1); }
@@ -2815,7 +2830,7 @@
 
   function dayStatus(dateStr) {
     const tasks = tasksOn(dateStr).filter(t => t && !t.skipped && !isDayMarker(t));
-    const min = minutesOn(dateStr);
+    const min = dateStr === TODAY ? studiedMin() : minutesOn(dateStr);
     if (isFrozen(dateStr)) return 'frozen';
     if (dateStr > TODAY) return tasks.length ? 'planned' : '';
     const allDone = tasks.length > 0 && tasks.every(t => t.done);
@@ -5094,6 +5109,11 @@
       if (secs <= 0) return;
       map[d] = (map[d] || 0) + secs;
     });
+    /* the stretch still being sat belongs in today's stats now, not only
+       after pause/stop writes it; liveSegMin is exactly the unwritten part,
+       so committed segments are never counted twice */
+    const liveSecs = Math.round(liveSegMin() * 60);
+    if (liveSecs > 0) map[TODAY] = (map[TODAY] || 0) + liveSecs;
     return map;
   }
 
@@ -6659,6 +6679,7 @@
     S.focusDone = false;
     S.focusInfo = null;
     renderFocus();
+    render();   // home/day strip/stats pick up minutes committed by a pause
   }
 
   let duckLineTimer = null;
@@ -6697,7 +6718,7 @@
     if (clockEl) clockEl.textContent = clock(remainingMs());
   }
 
-  function togglePause() {
+  function togglePause(actionAt, nativePauseLeft) {
     if (!running) return;
     if (running.paused) {
       running.paused = false;
@@ -6711,11 +6732,18 @@
       scheduleFocusEnd();
       sessionStateNotifs(false);
     } else {
-      running.pauseLeft = Math.max(0, running.endsAt - Date.now());
-      running.pausedAt = Date.now();
-      commitSegment(false);
+      /* a pause pressed in the notification while the app was killed is
+         reconciled on reopen: commit only up to when he actually pressed
+         it, never up to the reopen, or the paused gap counts as study */
+      const at = Math.min(Date.now(), Number(actionAt) || Date.now());
+      running.pauseLeft = Number(nativePauseLeft) > 0
+        ? Number(nativePauseLeft)
+        : Math.max(0, running.endsAt - at);
+      running.pausedAt = at;
+      commitSegment(false, at);
       running.paused = true;
       syncFocusPause();
+      goalCheck();
       render();
       nativeSession('studyPause');
       livePauseState(true);
@@ -8355,9 +8383,10 @@
   }
   /* the stretch that just ended counts from the moment he pauses or stops, not
      only when the whole session completes */
-  function commitSegment(final) {
+  function commitSegment(final, atMs) {
     if (!running || running.paused || !running.segStart) return running ? (running.loggedSecs || 0) : 0;
-    const now = Date.now();
+    const now = Math.max(running.segStart,
+      Math.min(Date.now(), Number(atMs) || Date.now(), running.endsAt || Date.now()));
     const segStart = running.segStart;
     const segSecs = Math.max(0, (now - segStart) / 1000);
     running.loggedSecs = (running.loggedSecs || 0) + segSecs;
@@ -8404,7 +8433,7 @@
     dailyStateNotifs();
   }
 
-  function collectSession() {
+  function collectSession(actionAt) {
     if (!running) return { mins: 0, taskId: null, elapsed: 0, total: 0 };
     cancelFocusEnd();
     snCancel([SN.start, SN.half, SN.last5, SN.paused]);
@@ -8413,7 +8442,7 @@
     const total = running.total;
     const elapsed = Math.min(total, total - remainingMs());
     const taskId = running.taskId;
-    const logged = commitSegment(true);
+    const logged = commitSegment(true, actionAt);
     const mins = Math.max(0, Math.round((logged || elapsed / 1000) / 60));
     stopTicker();
     running = null;
@@ -8424,8 +8453,8 @@
     return { mins, taskId, elapsed, total };
   }
 
-  function endFocus() {
-    const info = collectSession();
+  function endFocus(actionAt) {
+    const info = collectSession(actionAt);
     S.focusOpen = false;
     S.focusDone = false;
     S.focusInfo = null;
@@ -9040,11 +9069,26 @@
     if (!fl || !fl.addListener) return;
     if (fl.consumeAction) fl.consumeAction().then(r => {
       if (!r || !r.action || !running) return;
-      if (r.action === 'pause' && !running.paused) togglePause();
+      /* pauses completed in the shade while JS was dead: shift the open
+         stretch and the end by that gap so it never counts as study */
+      const gap = Math.max(0, Number(r.nativePausedMs) || 0);
+      if (gap && !running.paused) {
+        if (running.segStart) running.segStart += gap;
+        running.endsAt += gap;
+        const l = store.live;
+        if (l && running.liveId && l.id === running.liveId) {
+          l.pausedAccum = (Number(l.pausedAccum) || 0) + gap;
+          l.paused = false; l.pausedAt = 0;
+          liveWrite();
+        }
+      }
+      if (r.action === 'pause' && !running.paused) togglePause(r.pauseStartedAt || r.pendingAt, r.pauseLeft);
       else if (r.action === 'resume' && running.paused) togglePause();
-      else if (r.action === 'stop') endFocus();
+      else if (r.action === 'stop') endFocus(r.pauseStartedAt || r.pendingAt);
+      else if (gap) { updateTimer(); render(); }
     }).catch(() => {});
     fl.addListener('action', e => {
+      if (fl.clearAction) fl.clearAction().catch(() => {});
       if (!running) return;
       if (e.action === 'pause' && !running.paused) togglePause();
       else if (e.action === 'resume' && running.paused) togglePause();
