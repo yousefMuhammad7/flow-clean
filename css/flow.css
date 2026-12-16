@@ -4566,3 +4566,6 @@ button,a{touch-action:manipulation}
 
 #updateBar{position:fixed;left:12px;right:12px;bottom:calc(76px + env(safe-area-inset-bottom));z-index:90;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border-radius:16px;background:var(--ink,#17211b);color:#fff;box-shadow:0 10px 30px rgba(0,0,0,.25);animation:up .35s cubic-bezier(.3,.8,.4,1);font:600 14px/1.3 Sora,sans-serif}
 #updateBar button{border:0;border-radius:10px;padding:8px 14px;background:#2ea05a;color:#fff;font:700 13px Sora,sans-serif;cursor:pointer}
+
+/* no browser pull-to-refresh spinner — it gives away the web shell */
+html,body{overscroll-behavior:none}
