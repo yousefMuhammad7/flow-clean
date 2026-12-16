@@ -4630,7 +4630,7 @@
   function connectHealth() {
     const hp = capPlugin('HealthState');
     if (!hp) { toast('Health Connect is only in the installed app'); return; }
-    hp.requestPermissions().then(r => {
+    hp.requestHealthPermissions().then(r => {
       if (r && r.granted) { toast('Watch connected'); refreshHealth(true); }
       else toast('Allow sleep, steps and heart rate in Health Connect');
     }).catch(() => toast('Could not open Health Connect'));
