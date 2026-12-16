@@ -3359,7 +3359,7 @@
 
   function sortedApps() { return [...apps()].sort((a, b) => createdOf(b) - createdOf(a)); }
   function sortedCourses() { return [...courses()].sort((a, b) => createdOf(b) - createdOf(a)); }
-  function sortedDrafts() { return [...drafts()].sort((a, b) => (b.at || 0) - (a.at || 0)); }
+  function sortedDrafts() { return [...drafts()].sort((a, b) => (!!b.pinned - !!a.pinned) || ((b.u || b.at || 0) - (a.u || a.at || 0))); }
 
   function dailyParagraphs(it) {
     const raw = String(it.body || '').split('\n').map(s => s.trim()).filter(Boolean);
@@ -3640,6 +3640,8 @@
     appFilter: 'all',
     appTrack: '',
     draftCat: 'all',
+    draftQ: '',
+    draftArchived: false,
     courseFilter: 'all',
     focusOpen: false,
     focusDone: false,
@@ -4237,7 +4239,7 @@
         .forEach(t => rows.push(`<button type="button" class="search-row" data-search-go="task:${esc(t.id)}"><span class="sr-kind">Task</span><b dir="auto">${esc(tTitle(t))}</b><small>${esc(t.date || '')}${t.done ? ' · done' : ''}</small></button>`));
       sortedCourses().filter(c => hit(c.title)).slice(0, 6)
         .forEach(c => rows.push(`<button type="button" class="search-row" data-search-go="course:${esc(c.id)}"><span class="sr-kind">Course</span><b dir="auto">${esc(c.title)}</b><small>${coursePct(c)}%</small></button>`));
-      sortedDrafts().filter(d => hit(d.name) || hit(d.cat)).slice(0, 6)
+      sortedDrafts().filter(d => !d.archivedAt && (hit(d.name) || hit(d.cat) || hit(d.note))).slice(0, 6)
         .forEach(d => rows.push(`<button type="button" class="search-row" data-search-go="draft:${esc(d.id)}"><span class="sr-kind">Draft</span><b dir="auto">${esc(en(d.name) || 'Untitled')}</b><small>${esc(d.cat || '')}</small></button>`));
     }
     return `<section class="global-search" role="search">
@@ -5029,28 +5031,36 @@
   /* ── drafts ────────────────────────────────────────────── */
   function draftsView() {
     const all = sortedDrafts();
-    const total = all.length;
-    const filtered = S.draftCat === 'all' ? all : all.filter(d => d.cat === S.draftCat);
-
+    const active = all.filter(d => !d.archivedAt);
+    const archived = all.filter(d => d.archivedAt);
+    const base = S.draftArchived ? archived : active;
+    const q = String(S.draftQ || '').trim().toLowerCase();
+    const byCat = S.draftCat === 'all' ? base : base.filter(d => d.cat === S.draftCat);
+    const filtered = q ? byCat.filter(d => [d.name, d.note, d.cat, d.link, safeLink(d.link) ? hostOf(d.link) : ''].join(' ').toLowerCase().includes(q)) : byCat;
     const grid = filtered.length ? `<div class="drafts-grid">` + filtered.map(d => {
       const initial = (d.name || '·').trim().charAt(0).toUpperCase() || '·';
-      return `<button class="draft" data-draft="${esc(d.id)}">
+      return `<button class="draft${d.archivedAt ? ' is-archived' : ''}" data-draft="${esc(d.id)}">
         <span class="draft-thumb ${catClass(d.cat)}">
-          ${draftImg(d) ? `<img src="${esc(draftImg(d))}" alt="">` : `<span class="init">${esc(initial)}</span>`}
+          ${draftImg(d) ? `<img src="${esc(draftImg(d))}" alt="" loading="lazy">` : `<span class="init">${esc(initial)}</span>`}
           <span class="draft-cat">${esc(d.cat || 'Ideas')}</span>
+          ${d.pinned ? '<span class="draft-pin" aria-label="Pinned">📌</span>' : ''}
         </span>
         <span class="draft-body">
           <span class="draft-name" dir="auto">${esc(en(d.name) || 'Untitled')}</span>
-          <span class="draft-meta"><span>${stamp(d.at)}</span>${safeLink(d.link) ? `<span class="draft-link">${icon('link')}${esc(hostOf(d.link))}</span>` : ''}</span>
+          ${d.note ? `<span class="draft-note" dir="auto">${esc(d.note)}</span>` : ''}
+          <span class="draft-meta"><span>${stamp(d.u || d.at)}</span>${safeLink(d.link) ? `<span class="draft-link">${icon('link')}${esc(hostOf(d.link))}</span>` : ''}</span>
         </span>
       </button>`;
     }).join('') + `</div>`
-      : emptyBlock(total ? 'Nothing in this folder' : 'No drafts yet',
-          total ? 'Try another category.' : 'Save links, photos, and things to buy later.',
-          total ? '' : 'Save draft', total ? '' : 'draft');
-
-    return pageHead('Drafts', total ? `${total} saved` : 'For later, ideas, and course links', 'draft', 'Save draft')
+      : emptyBlock(q ? 'No matches' : (S.draftArchived ? 'Nothing archived' : (active.length ? 'Nothing in this folder' : 'No drafts yet')),
+          q ? 'Try another word.' : (S.draftArchived ? 'Bought or finished drafts will live here.' : (active.length ? 'Try another category.' : 'Save links, photos, ideas, and things to buy later.')),
+          (!q && !S.draftArchived && !active.length) ? 'Save draft' : '', (!q && !S.draftArchived && !active.length) ? 'draft' : '');
+    const search = `<div class="draft-search">${icon('search')}<input id="draftSearch" type="search" dir="auto" autocomplete="off" placeholder="Search drafts…" value="${esc(S.draftQ || '')}" aria-label="Search drafts">${S.draftQ ? '<button type="button" data-draft-clear aria-label="Clear search">×</button>' : ''}</div>`;
+    const archiveChip = archived.length || S.draftArchived ? `<div class="draft-archive-row"><button type="button" class="draft-archive-toggle${S.draftArchived ? ' on' : ''}" data-draft-archive>${S.draftArchived ? '← Back to drafts' : `Archived · ${archived.length}`}</button></div>` : '';
+    return pageHead('Drafts', S.draftArchived ? `${archived.length} archived` : (active.length ? `${active.length} saved` : 'For later, ideas, and course links'), 'draft', 'Save draft')
+      + search
       + railChips([{ value: 'all', label: 'All' }, ...DRAFT_CATS.map(c => ({ value: c, label: c }))], S.draftCat, 'cat')
+      + archiveChip
       + `<div class="drafts-wrap">${grid}</div>`;
   }
 
@@ -6409,7 +6419,14 @@
           : `<div class="viewer-blank ${catClass(d.cat)}" aria-hidden="true"><span>${esc((d.name || '·').trim().charAt(0).toUpperCase() || '·')}</span></div>`}
         <span class="viewer-date">${esc(d.cat || 'Draft')} · ${stamp(d.at)}</span>
         <h1 class="viewer-title" id="viewerTitle" dir="auto">${esc(en(d.name) || head || 'Untitled')}</h1>
+        ${d.note ? `<p class="viewer-note" dir="auto">${esc(d.note)}</p>` : ''}
         ${safeUrl(link) ? `<a class="btn-main vopen" href="${esc(safeUrl(link))}" target="_blank" rel="noopener">${icon('link')}Open link</a>` : ''}
+        <div class="draft-actions">
+          <button type="button" data-vact="draft-task"${d.taskId ? ' disabled' : ''}>${d.taskId ? '✓ Task added' : 'Make task'}</button>
+          <button type="button" data-vact="draft-course"${d.courseId ? ' disabled' : ''}>${d.courseId ? '✓ Course added' : 'Add course'}</button>
+          <button type="button" data-vact="draft-pin">${d.pinned ? 'Unpin' : '📌 Pin'}</button>
+          <button type="button" data-vact="draft-archive">${d.archivedAt ? 'Restore' : (d.cat === 'Buy later' ? 'Bought ✓' : 'Done ✓')}</button>
+        </div>
         <div class="viewer-foot"><button class="btn-danger" data-vact="del-draft">Delete draft</button></div>
       </div>`;
     }
@@ -7142,36 +7159,32 @@
     const cat = S.sheet.cat || (d && d.cat) || 'Buy later';
     const photo = S.sheet.photoCleared ? '' : (S.sheet.photo || (d && draftImg(d)) || '');
     const link = S.sheet.link != null ? S.sheet.link : ((d && d.link) || '');
-    const mode = S.sheet.srcMode || (photo ? 'photo' : 'link');
     const name = S.sheet.name != null ? S.sheet.name : (d ? d.name : '');
+    const note = S.sheet.note != null ? S.sheet.note : ((d && d.note) || '');
     const host = safeLink(link) ? hostOf(link) : '';
-    const srcRow = `<div class="src-tabs" role="group" aria-label="What is this draft">
-        <button type="button" class="src-tab${mode === 'link' ? ' on' : ''}" data-act="draft-src" data-mode="link">Link</button>
-        <button type="button" class="src-tab${mode === 'camera' ? ' on' : ''}" data-act="draft-src" data-mode="camera">Camera</button>
-        <button type="button" class="src-tab${mode === 'photo' ? ' on' : ''}" data-act="draft-src" data-mode="photo">Photo</button>
-      </div>`;
-    const linkBody = `<label class="f-field">
-        <span class="f-label">Paste a link</span>
-        <input class="f-input" id="draftLink" type="url" inputmode="url" autocomplete="off" value="${esc(link)}" placeholder="https://…">
-      </label>
-      <div class="link-card" id="linkPreview">${linkPreviewMarkup(link)}</div>`;
-    const tile = (act, label) => `<button type="button" class="photo-btn" data-act="${act}" aria-label="${label}">
-        <span class="ph">${icon('camera')}${label}</span>
-      </button>`;
     const photoBody = photo
       ? `<div class="photo-wrap"><img src="${esc(photo)}" alt="">
            <button type="button" class="photo-x" data-act="clear-photo" aria-label="Remove photo">${icon('x')}</button>
          </div>
-         <div class="photo-row"><button type="button" class="btn-ghost" data-act="${mode === 'camera' ? 'pick-camera' : 'pick-photo'}">${mode === 'camera' ? 'Retake' : 'Change photo'}</button></div>`
-      : (mode === 'camera' ? tile('pick-camera', 'Take a photo') : tile('pick-photo', 'Choose from your photos'));
-    return sheetTitle(edit ? 'Edit draft' : 'New draft') + srcRow + `
+         <div class="photo-row"><button type="button" class="btn-ghost" data-act="pick-photo">Change photo</button><button type="button" class="btn-ghost" data-act="pick-camera">Retake</button></div>`
+      : `<div class="photo-row"><button type="button" class="btn-ghost" data-act="pick-photo">Choose photo</button><button type="button" class="btn-ghost" data-act="pick-camera">Take photo</button></div>`;
+    return sheetTitle(edit ? 'Edit draft' : 'New draft') + `
       <input type="file" id="photoInput" accept="image/*" hidden>
       <input type="file" id="camInput" accept="image/*" capture="environment" hidden>
-      ${mode === 'link' ? linkBody : photoBody}
       <label class="f-field">
         <span class="f-label">Name<b>optional</b></span>
-        <input class="f-input" id="draftName" type="text" dir="auto" maxlength="80" autocomplete="off" value="${esc(name)}" placeholder="${mode === 'link' ? (host ? esc(host) : 'Fills in from the link') : 'e.g. Standing desk lamp'}">
+        <input class="f-input" id="draftName" type="text" dir="auto" maxlength="80" autocomplete="off" value="${esc(name)}" placeholder="${host ? esc(host) : 'e.g. Standing desk lamp'}">
       </label>
+      <label class="f-field">
+        <span class="f-label">Note<b>optional</b></span>
+        <textarea class="f-input draft-note-in" id="draftNote" dir="auto" maxlength="500" rows="2" placeholder="Why save this? Price, size, next step…">${esc(note)}</textarea>
+      </label>
+      <label class="f-field">
+        <span class="f-label">Link<b>optional</b></span>
+        <input class="f-input" id="draftLink" type="url" inputmode="url" autocomplete="off" value="${esc(link)}" placeholder="https://…">
+      </label>
+      <div class="link-card" id="linkPreview">${linkPreviewMarkup(link)}</div>
+      <div class="f-field"><span class="f-label">Photo<b>optional</b></span>${photoBody}</div>
       <div class="f-field">
         <span class="f-label">Category</span>
         <div class="f-chips" id="catChips">
@@ -7654,32 +7667,60 @@
   }
 
   function saveDraft() {
-    const typed = ($('#draftName') || {}).value ? $('#draftName').value.trim() : '';
-    const link = safeLink(($('#draftLink') || {}).value || '');
+    const typed = ($('#draftName') || {}).value ? $('#draftName').value.trim() : String(S.sheet.name || '').trim();
+    const note = ($('#draftNote') || {}).value ? $('#draftNote').value.trim() : String(S.sheet.note || '').trim();
+    const rawLink = ($('#draftLink') || {}).value != null ? $('#draftLink').value : (S.sheet.link || '');
+    const link = safeLink(rawLink);
+    if (String(rawLink || '').trim() && !link) { toast('That link does not look right'); return; }
     const current = S.sheet.mode === 'edit' ? drafts().find(x => x.id === S.sheet.id) : null;
     const cat = S.sheet.cat || (current && current.cat) || 'Buy later';
     const photo = S.sheet.photo || '';
-    // a link alone, a camera shot alone, or a photo alone is a whole draft
-    if (!typed && !link && !photo && !(current && current.src && !S.sheet.photoCleared)) { toast('Add a link or a photo'); return; }
-    const name = typed || (link ? hostOf(link) : 'Photo');
+    if (!typed && !note && !link && !photo && !(current && current.src && !S.sheet.photoCleared)) { toast('Add a name, note, link, or photo'); return; }
+    const name = typed || (link ? hostOf(link) : (note ? note.slice(0, 80) : 'Photo'));
     const finish = photoRef => {
       if (S.sheet.mode === 'edit') {
         const d = drafts().find(x => x.id === S.sheet.id);
         if (d) {
-          d.name = name; d.cat = cat; d.link = link || null;
+          d.name = name; d.note = note; d.cat = cat; d.link = link || null;
           if (S.sheet.photoCleared) { dropPhoto(d.src); d.src = null; }
           else if (photoRef && photoRef !== d.src) { dropPhoto(d.src); d.src = photoRef; }
           d.u = Date.now();
         }
         closeSheet(); save(); render(); renderViewer(); toast('Changes saved');
       } else {
-        drafts().push({ id: uid(), name, cat, at: Date.now(), src: photoRef || null, link: link || null });
-        S.draftCat = 'all';
+        drafts().push({ id: uid(), name, note, cat, at: Date.now(), u: Date.now(), src: photoRef || null, link: link || null });
+        S.draftCat = 'all'; S.draftArchived = false;
         save(); closeSheet(); render(); toast('Draft saved');
       }
     };
     if (photo) storePhoto(photo).then(finish);
     else finish(null);
+  }
+
+  function draftToTask(id) {
+    const d = drafts().find(x => x.id === id); if (!d || d.taskId) return;
+    const notes = [d.note || '', safeLink(d.link) || ''].filter(Boolean).join('\n');
+    const task = { id: uid(), title: en(d.name) || d.name || 'Draft', tag: 'General', date: TODAY, notes, done: false, subs: [], prio: 'medium', est: 25, kind: '', link: safeLink(d.link) || '', time: '', remind: 'off', repeat: 'never', repeatDays: [], repeatStart: '', repeatEnd: '', u: Date.now() };
+    store.tasks = Array.isArray(store.tasks) ? store.tasks : []; store.tasks.push(task);
+    d.taskId = task.id; d.archivedAt = Date.now(); d.u = Date.now();
+    save(); render(); renderViewer(); toast('Task added for today · draft archived');
+  }
+  function draftToCourse(id) {
+    const d = drafts().find(x => x.id === id); if (!d || d.courseId) return;
+    const course = { title: en(d.name) || d.name || 'Course', sub: d.note || '', status: '', progress: 0, time: '', type: 'video', link: safeLink(d.link) || '', id: uid(), created: Date.now(), u: Date.now() };
+    courses().push(course);
+    d.courseId = course.id; d.archivedAt = Date.now(); d.u = Date.now();
+    save(); render(); renderViewer(); toast('Course added · draft archived');
+  }
+  function toggleDraftPin(id) {
+    const d = drafts().find(x => x.id === id); if (!d) return;
+    d.pinned = !d.pinned; d.u = Date.now(); save(); render(); renderViewer(); toast(d.pinned ? 'Pinned' : 'Unpinned');
+  }
+  function toggleDraftArchive(id) {
+    const d = drafts().find(x => x.id === id); if (!d) return;
+    if (d.archivedAt) { delete d.archivedAt; toast('Draft restored'); }
+    else { d.archivedAt = Date.now(); toast(d.cat === 'Buy later' ? 'Marked bought' : 'Marked done'); }
+    d.u = Date.now(); save(); render(); renderViewer();
   }
 
   function deleteDraft(id) {
@@ -9593,6 +9634,8 @@
     }
     if (courseRow) { openSheet('course', { mode: 'edit', id: courseRow.dataset.course }); return; }
 
+    if (e.target.closest('[data-draft-clear]')) { S.draftQ = ''; render(); const i = $('#draftSearch'); if (i) i.focus(); return; }
+    if (e.target.closest('[data-draft-archive]')) { S.draftArchived = !S.draftArchived; render(); return; }
     const draftCard = e.target.closest('[data-draft]');
     if (draftCard) { openViewer('draft', draftCard.dataset.draft); return; }
 
@@ -9605,7 +9648,7 @@
       if (kind === 'task') { openSheet('task'); return; }
       if (kind === 'app') { openSheet('app', { mode: 'add', status: 'Submitted' }); return; }
       if (kind === 'course') { openSheet('course', { mode: 'add', type: 'video' }); return; }
-      if (kind === 'draft') { openSheet('draft', { mode: 'add', cat: 'Buy later' }); return; }
+      if (kind === 'draft') { openSheet('draft', { mode: 'add', cat: DRAFT_CATS.includes(S.draftCat) ? S.draftCat : 'Buy later' }); return; }
       if (kind === 'daily') { openSheet('daily', { mode: 'add' }); return; }
     }
 
@@ -10005,6 +10048,14 @@
   });
 
   $('#view').addEventListener('input', e => {
+    if (e.target.id === 'draftSearch') {
+      S.draftQ = e.target.value;
+      const pos = e.target.selectionStart;
+      render();
+      const i = $('#draftSearch');
+      if (i) { i.focus(); try { i.setSelectionRange(pos, pos); } catch (err) {} }
+      return;
+    }
     if (e.target.id === 'globalSearch') {
       S.searchQ = e.target.value;
       const pos = e.target.selectionStart;
@@ -10023,6 +10074,7 @@
     if (S.sheet && S.sheet.kind === 'draft') {
       if (e.target.id === 'draftName') { S.sheet.name = e.target.value; return; }
       if (e.target.id === 'draftLink') { S.sheet.link = e.target.value; paintLinkPreview(); return; }
+      if (e.target.id === 'draftNote') { S.sheet.note = e.target.value; return; }
     }
     if (e.target.id === 'courseProgress') {
       e.target.style.setProperty('--p', e.target.value + '%');
@@ -10080,6 +10132,10 @@
     if (act.dataset.vact === 'del-daily') { S.noteMenu = false; askDelete('note', () => deleteDaily(id)); }
     if (act.dataset.vact === 'edit-draft') openSheet('draft', { mode: 'edit', id });
     if (act.dataset.vact === 'del-draft') askDelete('draft', () => deleteDraft(id));
+    if (act.dataset.vact === 'draft-task') draftToTask(id);
+    if (act.dataset.vact === 'draft-course') draftToCourse(id);
+    if (act.dataset.vact === 'draft-pin') toggleDraftPin(id);
+    if (act.dataset.vact === 'draft-archive') toggleDraftArchive(id);
   });
 
   /* ── tabs / scrim / keys ───────────────────────────────── */
