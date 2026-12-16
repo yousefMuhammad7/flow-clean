@@ -5835,28 +5835,13 @@
 
     return `
     <header class="page-head ms-head">
-      <div><h1>Settings</h1><p class="ms-sub">Five things you can change, and one thing that can see your plan.</p></div>
+      <div><h1>Settings</h1><p class="ms-sub">Focus, reminders, appearance and your data — grouped so everything is easy to find.</p></div>
       <button class="back-btn" data-nav="back" aria-label="Back">${icon('back')}<span>Back</span></button>
     </header>
     <div class="ms-wrap">
 
     <div class="ms-g">
-      <p class="ms-gl">How it looks</p>
-      <p class="ms-gw">Only this device. Nothing here syncs.</p>
-      <div class="set-card">
-        <div class="set-line"><span class="set-lbl">Theme</span><span class="set-chips">${chip('data-pref', 'theme', 'light', themeMode(), 'Light')}${chip('data-pref', 'theme', 'dark', themeMode(), 'Dark')}${chip('data-pref', 'theme', 'auto', themeMode(), 'Auto')}</span></div>
-        <div class="set-line"><span class="set-lbl">Font</span><span class="set-chips">${chip('data-pref', 'font', 'hand', prefs.font, 'Hand')}${chip('data-pref', 'font', 'clean', prefs.font, 'Clean')}${chip('data-pref', 'font', 'plain', prefs.font, 'Plain')}</span></div>
-        <div class="set-line"><span class="set-lbl">Text size</span><span class="set-chips">${chip('data-pref', 'textSize', 's', prefs.textSize, 'S')}${chip('data-pref', 'textSize', 'm', prefs.textSize, 'M')}${chip('data-pref', 'textSize', 'l', prefs.textSize, 'L')}</span></div>
-        ${iconRow()}
-        <button class="set-toggle" data-pref="motion" role="switch" aria-checked="${prefs.motion}">
-          <span class="set-txt"><b>Reduce motion</b><small>${prefs.motion ? 'On · calm' : 'Off · duck moves'}</small></span>
-          <span class="switch${prefs.motion ? ' on' : ''}" aria-hidden="true"><i></i></span>
-        </button>
-      </div>
-    </div>
-
-    <div class="ms-g">
-      <p class="ms-gl">Your focus</p>
+      <p class="ms-gl">FOCUS</p>
       <p class="ms-gw">How long a session runs, and what a good day counts as.</p>
       <div class="set-card">
         <div class="set-line">
@@ -5889,7 +5874,7 @@
     </div>
 
     <div class="ms-g">
-      <p class="ms-gl">Reminders</p>
+      <p class="ms-gl">REMINDERS</p>
       <p class="ms-gw">What arrives on your phone, and when.</p>
       <div class="set-card">
         <div class="set-line">
@@ -5912,7 +5897,22 @@
     </div>
 
     <div class="ms-g">
-      <p class="ms-gl">Your data</p>
+      <p class="ms-gl">APPEARANCE</p>
+      <p class="ms-gw">Only this device. Nothing here syncs.</p>
+      <div class="set-card">
+        <div class="set-line"><span class="set-lbl">Theme</span><span class="set-chips">${chip('data-pref', 'theme', 'light', themeMode(), 'Light')}${chip('data-pref', 'theme', 'dark', themeMode(), 'Dark')}${chip('data-pref', 'theme', 'auto', themeMode(), 'Auto')}</span></div>
+        <div class="set-line"><span class="set-lbl">Font</span><span class="set-chips">${chip('data-pref', 'font', 'hand', prefs.font, 'Hand')}${chip('data-pref', 'font', 'clean', prefs.font, 'Clean')}${chip('data-pref', 'font', 'plain', prefs.font, 'Plain')}</span></div>
+        <div class="set-line"><span class="set-lbl">Text size</span><span class="set-chips">${chip('data-pref', 'textSize', 's', prefs.textSize, 'S')}${chip('data-pref', 'textSize', 'm', prefs.textSize, 'M')}${chip('data-pref', 'textSize', 'l', prefs.textSize, 'L')}</span></div>
+        ${iconRow()}
+        <button class="set-toggle" data-pref="motion" role="switch" aria-checked="${prefs.motion}">
+          <span class="set-txt"><b>Reduce motion</b><small>${prefs.motion ? 'On · calm' : 'Off · duck moves'}</small></span>
+          <span class="switch${prefs.motion ? ' on' : ''}" aria-hidden="true"><i></i></span>
+        </button>
+      </div>
+    </div>
+
+    <div class="ms-g">
+      <p class="ms-gl">YOUR DATA</p>
       <p class="ms-gw">Where your plan lives, and how to keep a copy.</p>
       <div class="set-card">
         <div class="data-status">
@@ -5934,7 +5934,6 @@
         <button class="data-row" data-act="sync-make"><span class="rt"><b>Add another device</b><small>Shows a link to paste on the other device</small></span>${icon('chev')}</button>
         <button class="data-row" data-act="sync-paste"><span class="rt"><b>Paste a link from another device</b><small>Use the link your other device made</small></span>${icon('chev')}</button>
         <button class="data-row" data-act="export"><span class="rt"><b>Save a copy</b><small>A file you can put back later</small></span>${icon('chev')}</button>
-        <button class="data-row" data-act="test-notif"><span class="rt"><b>Test focus notification</b><small>Checks the native bridge and shows the media notification for 1 minute</small></span></button>
         <button class="data-row" data-act="backup-now"><span class="rt"><b>Back up now</b><small>Writes WhereImAt-backup.json to Documents, same as the daily automatic one</small></span>${icon('chev')}</button>
         <button class="data-row" data-act="restore-auto"><span class="rt"><b>Restore the automatic backup</b><small>Reads WhereImAt-backup.json from Documents</small></span>${icon('chev')}</button>
         <button class="data-row" data-act="restore"><span class="rt"><b>Put a copy back</b><small>Pick a file you saved before</small></span>${icon('chev')}</button>
@@ -5944,7 +5943,7 @@
     </div>
 
     <div class="ms-g">
-      <p class="ms-gl">Instinct</p>
+      <p class="ms-gl">YOUR DATA · INSTINCT</p>
       <p class="ms-gw">The only thing outside this app that can see or change your plan.</p>
       <div class="set-card">
         <div class="data-status">
@@ -5964,7 +5963,7 @@
     </div>
 
     <div class="ms-g ms-quiet">
-      <p class="ms-gl">If something looks wrong</p>
+      <p class="ms-gl">YOUR DATA · RECOVERY</p>
       <div class="set-card">
         ${presyncHas() ? `<button class="data-row warm" data-act="sync-undo"><span class="rt"><b>Go back to before the last sync</b><small>Puts this device back the way it was</small></span>${icon('chev')}</button>` : ''}
         ${presyncHas() ? `<button class="data-row" data-act="sync-undo-notes"><span class="rt"><b>Bring back notes from before the sync</b><small>Only the notes that are missing now</small></span>${icon('chev')}</button>` : ''}
@@ -5975,7 +5974,7 @@
     </div>
 
     <div class="ms-g ms-quiet">
-      <p class="ms-gl">About</p>
+      <p class="ms-gl">ABOUT</p>
       <div class="set-card">
         <div class="set-line"><span class="set-lbl">Version<small>Page build v${esc(pageBuild())} · ${esc(buildDate())}</small></span><span class="set-val">${esc(APP_VER)}</span></div>
         <div class="set-line"><span class="set-lbl">Installed app</span><span class="set-val">${esc(appVersion() || (inWrapper() ? 'unknown' : 'not detected'))}</span></div>
