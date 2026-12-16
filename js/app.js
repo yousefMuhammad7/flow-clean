@@ -1935,7 +1935,7 @@
     }).catch(() => ({ err: 'offline' }));
   }
   function syncNow() {
-    if (!syncLinked() || syncBusy) return;
+    if (!syncLinked() || syncBusy) return Promise.resolve(false);
     syncBusy = true;
     if (syncForceOnce) {
       syncForceOnce = false;
@@ -1949,7 +1949,7 @@
         paintSync();
       }).catch(() => {}).then(() => { syncBusy = false; });
     }
-    syncFetch('/sync', 'GET').then(g => {
+    return syncFetch('/sync', 'GET').then(g => {
       if (!g || g.err) { syncFailed(g && g.err); return null; }
       const remote = (g.ok && g.doc) ? g.doc : null;
       if (remote) {
@@ -2605,7 +2605,7 @@
   function loadPrefs() {
     const base = {
       theme: 'auto', name: '', tagline: '',
-      font: 'hand', textSize: 'm', motion: false,
+      font: 'hand', textSize: 'm', motion: false, haptics: true,
       about: { email: '', location: '', role: '', linkedin: '', github: '' }
     };
     try {
@@ -2617,6 +2617,7 @@
         if (['hand', 'clean', 'plain'].includes(o.font)) base.font = o.font;
         if (['s', 'm', 'l'].includes(o.textSize)) base.textSize = o.textSize;
         base.motion = !!o.motion;
+        base.haptics = o.haptics !== false;
         if (typeof o.lastBackup === 'string') base.lastBackup = o.lastBackup;
         if (typeof o.lastAutoBackup === 'string') base.lastAutoBackup = o.lastAutoBackup;
         if (o.about && typeof o.about === 'object') base.about = Object.assign(base.about, o.about);
@@ -2630,6 +2631,7 @@
     r.dataset.font = prefs.font || 'hand';
     r.dataset.size = prefs.textSize || 'm';
     r.dataset.motion = prefs.motion ? 'reduce' : 'full';
+    r.dataset.haptics = prefs.haptics === false ? 'off' : 'on';
   }
 
   function savePrefs() {
@@ -2638,6 +2640,7 @@
 
   function setPref(key, val) {
     if (key === 'motion') prefs.motion = !prefs.motion;
+    else if (key === 'haptics') { prefs.haptics = prefs.haptics === false; if (prefs.haptics) setTimeout(() => haptic('selection'), 30); }
     else prefs[key] = val;
     savePrefs();
     applyPrefs();
@@ -2701,6 +2704,7 @@
     } else paint();
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute('content', dark ? '#0D1714' : '#EEF3F0');
+    syncSystemBars();
   }
 
   /* ── derives ───────────────────────────────────────────── */
@@ -2945,21 +2949,300 @@
     return headsUpReady;
   }
 
+  /* ── native feel: system bars, widget contract, notification actions ──
+     Pure decisions first (extracted verbatim by the logic harness), then
+     the guarded plugin calls. On the plain web page every piece quietly
+     does nothing. */
+  /*NATIVEFEEL-START pure helpers: no DOM, extracted verbatim by the logic harness*/
+  /* item 4: which colours the status/nav bars wear. lightIcons means
+     light-coloured icons (for dark bars); a sheet or menu dims the page
+     behind it, so the bars dim with it. Focus is near-black. */
+  function barsForState(dark, focus, sheet) {
+    if (focus) return { statusColor: '#050A08', navColor: '#050A08', lightIcons: true };
+    if (dark) return sheet
+      ? { statusColor: '#070E0B', navColor: '#070E0B', lightIcons: true }
+      : { statusColor: '#0D1714', navColor: '#0D1714', lightIcons: true };
+    return sheet
+      ? { statusColor: '#C7D1CA', navColor: '#C7D1CA', lightIcons: false }
+      : { statusColor: '#EEF3F0', navColor: '#EEF3F0', lightIcons: false };
+  }
+  /* item 9: which action set a smart-notification category carries.
+     Start / Snooze / Done / Review, only where each one makes sense:
+     a task nudge can finish its task, a Daily nudge reviews, a session
+     already running (start/half/last5) gets no buttons at all. */
+  function notifActionTypeFor(kind) {
+    if (kind === 'dailyDue') return 'wia-review';
+    if (kind === 'taskDue' || kind === 'overdue') return 'wia-task';
+    if (kind === 'start' || kind === 'half' || kind === 'last5' ||
+        kind === 'goal' || kind === 'cheer' || kind === 'achievement') return '';
+    if (kind === 'weekly' || kind === 'appFollow') return 'wia-snooze';
+    return 'wia-start';
+  }
+  /* item 5: a keyboard height the layout can trust. Native events may
+     report device pixels on some shells; anything taller than most of
+     the screen is divided back down before it lifts a sheet. */
+  function kbClamp(height, innerH, dpr) {
+    let h = Math.max(0, Math.round(Number(height) || 0));
+    const ih = Math.max(0, Number(innerH) || 0);
+    if (ih && h > ih * 0.8 && Number(dpr) > 1) h = Math.round(h / Number(dpr));
+    if (ih) h = Math.min(h, Math.round(ih * 0.75));
+    return h;
+  }
+  /* item 8: pull distance with resistance, and the release threshold */
+  function ptrDamped(dy) {
+    const d = Math.max(0, Number(dy) || 0);
+    return d <= 72 ? d * 0.62 : 72 * 0.62 + (d - 72) * 0.24;
+  }
+  const PTR_THRESHOLD = 48;
+  /* item 10/11: the open queue the widget and shortcuts read, capped */
+  function widgetQueue(list, titleOf) {
+    return (list || []).filter(t => t && !t.done).slice(0, 8)
+      .map(t => ({ id: String(t.id), title: String(titleOf(t) || '') }));
+  }
+  /*NATIVEFEEL-END*/
+  try { window.__wiaNativeFeel = { barsForState, notifActionTypeFor, kbClamp, ptrDamped, widgetQueue, PTR_THRESHOLD }; } catch (e) {}
+
+  /* item 4: SystemBars only, per the native contract. Deduped, so
+     calling it on every render/theme/focus/sheet change costs nothing
+     when nothing actually changed. */
+  let barsLast = '';
+  function syncSystemBars() {
+    try {
+      const sb = capPlugin('SystemBars');
+      if (!sb || typeof sb.setBars !== 'function') return;
+      const dark = document.documentElement.dataset.theme === 'dark';
+      let focus = false, sheet = false;
+      try {
+        focus = !!(S && S.focusOpen);
+        sheet = !!(S && S.sheet) || document.body.classList.contains('ctx-open');
+      } catch (e) {}
+      const bars = barsForState(dark, focus, sheet);
+      const key = bars.statusColor + '|' + bars.navColor + '|' + bars.lightIcons;
+      if (key === barsLast) return;
+      barsLast = key;
+      const r = sb.setBars(bars);
+      if (r && r.catch) r.catch(() => { barsLast = ''; });
+    } catch (e) {}
+  }
+
   /* 1. widget: a tiny summary the Android widget reads from the
-     CapacitorStorage shared-prefs file (key wia.widget) */
+     CapacitorStorage shared-prefs file (key wia.widget). nextId, the
+     capped open queue and dailyDue are the contract the widget and the
+     launcher shortcuts read; after the write lands the native side is
+     told to redraw. Until the boot consume below has run, writes are
+     held back so the widget never paints a task he already finished
+     from the widget itself. */
   let widgetAt = 0;
-  function writeWidgetSummary() {
+  let widgetTimer = 0;
+  let widgetConsumed = false;
+  let widgetWriteHeld = false;
+  function writeWidgetSummary(force) {
     const pref = capPlugin('Preferences');
     if (!pref || !store) return;
-    if (Date.now() - widgetAt < 1500) return;
+    if (!widgetConsumed) {
+      const wb = capPlugin('WidgetBridge');
+      if (wb && typeof wb.consumePending === 'function') { widgetWriteHeld = true; return; }
+      widgetConsumed = true;
+    }
+    if (!force && Date.now() - widgetAt < 1500) {
+      if (!widgetTimer) {
+        widgetTimer = setTimeout(() => { widgetTimer = 0; writeWidgetSummary(true); },
+          1550 - (Date.now() - widgetAt));
+      }
+      return;
+    }
     widgetAt = Date.now();
     try {
       const list = tasksOn(TODAY).filter(t => t && !t.skipped && !isDayMarker(t));
       const done = list.filter(t => t.done).length;
       const next = list.find(t => !t.done);
-      const summary = { date: TODAY, done, total: list.length, next: next ? tTitle(next) : '', at: Date.now() };
-      pref.set({ key: 'wia.widget', value: JSON.stringify(summary) }).catch(() => {});
+      let dailyDue = 0;
+      try { dailyDue = dueNotes().length; } catch (e) {}
+      const summary = {
+        date: TODAY, done, total: list.length,
+        next: next ? tTitle(next) : '', nextId: next ? String(next.id) : '',
+        queue: widgetQueue(list, tTitle), dailyDue, at: Date.now()
+      };
+      Promise.resolve(pref.set({ key: 'wia.widget', value: JSON.stringify(summary) }))
+        .then(() => {
+          const wb = capPlugin('WidgetBridge');
+          if (wb && typeof wb.refresh === 'function') {
+            const r = wb.refresh();
+            if (r && r.catch) r.catch(() => {});
+          }
+        }).catch(() => {});
     } catch (e) {}
+  }
+
+  /* item 10: actions the widget queued while the app was closed.
+     complete-next marks that task done (by id, else by title among the
+     open tasks of the day the widget showed), stamps doneDate with the
+     action's own date, and skips anything already done. Runs before
+     the first summary write of the boot; a slow bridge never holds
+     the widget hostage, and a late answer still lands. */
+  function applyWidgetActions(result) {
+    const actions = result && Array.isArray(result.actions) ? result.actions
+      : (Array.isArray(result) ? result : []);
+    if (!actions.length || !store) return false;
+    let changed = false;
+    actions.forEach(a => {
+      if (!a || a.action !== 'complete-next') return;
+      const date = /^\d{4}-\d{2}-\d{2}$/.test(String(a.date || '')) ? String(a.date) : TODAY;
+      let t = a.taskId ? (store.tasks || []).find(x => x && String(x.id) === String(a.taskId)) : null;
+      if (!t && a.title) {
+        const want = String(a.title).trim().toLowerCase();
+        const openOn = d => (store.tasks || []).find(x => x && x.date === d && !x.done && !x.skipped &&
+          (String(x.title || '').trim().toLowerCase() === want ||
+           String(tTitle(x) || '').trim().toLowerCase() === want));
+        t = openOn(date) || (date !== TODAY ? openOn(TODAY) : null);
+      }
+      if (!t || t.done) return;
+      t.done = true;
+      t.doneDate = date;
+      t.u = Number(a.at) || Date.now();
+      try { mirrorToCourse(t); } catch (e) {}
+      changed = true;
+    });
+    if (changed) {
+      save();
+      try { render(); } catch (e) {}
+      writeWidgetSummary(true);
+    }
+    return changed;
+  }
+  function consumeWidgetPending() {
+    const wb = capPlugin('WidgetBridge');
+    if (!wb || typeof wb.consumePending !== 'function') {
+      widgetConsumed = true;
+      writeWidgetSummary(true);
+      return Promise.resolve(false);
+    }
+    let settled = false;
+    const finish = result => {
+      if (settled) { applyWidgetActions(result); return; }
+      settled = true;
+      applyWidgetActions(result);
+      widgetConsumed = true;
+      widgetWriteHeld = false;
+      writeWidgetSummary(true);
+    };
+    let pending;
+    try { pending = Promise.resolve(wb.consumePending()); }
+    catch (e) { pending = Promise.resolve(null); }
+    pending.then(finish).catch(() => finish(null));
+    /* the summary must not wait on a stuck bridge: after a breath the
+       gate opens anyway, and finish() above still applies a late
+       answer and rewrites the summary then */
+    return Promise.race([
+      pending.then(() => true).catch(() => false),
+      new Promise(res => setTimeout(() => {
+        if (!settled) { settled = true; widgetConsumed = true; widgetWriteHeld = false; writeWidgetSummary(true); }
+        res(false);
+      }, 2500))
+    ]);
+  }
+
+  /* item 9: notification action buttons. Types are registered once,
+     before anything that carries them is scheduled; the listener
+     handles the buttons and the plain tap (extra.open). Wording stays
+     Egyptian Arabic like every other notification line. */
+  let notifActionsReady = null;
+  function ensureNotifActions(ln) {
+    if (!ln || typeof ln.registerActionTypes !== 'function') return Promise.resolve();
+    if (!notifActionsReady) {
+      notifActionsReady = ln.registerActionTypes({ types: [
+        { id: 'wia-start', actions: [
+          { id: 'start', title: 'ابدأ دلوقتي' },
+          { id: 'snooze', title: 'أجّل ٣٠ دقيقة' } ] },
+        { id: 'wia-task', actions: [
+          { id: 'start', title: 'ابدأ دلوقتي' },
+          { id: 'done', title: 'خلصتها ✓' },
+          { id: 'snooze', title: 'أجّل ٣٠ دقيقة' } ] },
+        { id: 'wia-review', actions: [
+          { id: 'review', title: 'راجع دلوقتي' },
+          { id: 'snooze', title: 'أجّل ٣٠ دقيقة' } ] },
+        { id: 'wia-snooze', actions: [
+          { id: 'snooze', title: 'أجّل ٣٠ دقيقة' } ] }
+      ] }).catch(() => { notifActionsReady = null; });
+    }
+    return notifActionsReady;
+  }
+  function goToRoute(open, extra) {
+    const h = (String(open || '').split('#/')[1] || '').split(/[?/]/)[0];
+    if (h === 'focus') {
+      if (running) { openFocus(); return; }
+      try { if (breakRun) endBreak(false); } catch (e) {}
+      const id = extra && extra.taskId;
+      const t = id ? (store.tasks || []).find(x => x && String(x.id) === String(id) && !x.done) : null;
+      startTimer(t ? t.id : null);
+      return;
+    }
+    if (h === 'new') { openSheet('task'); return; }
+    if (ROUTES.includes(h)) {
+      S.tab = h;
+      S.openMenu = null;
+      S.openSubs = null;
+      render();
+      pageTop(true);
+    }
+  }
+  let notifListenerWired = false;
+  function wireNotifActions() {
+    const ln = capPlugin('LocalNotifications');
+    if (!ln) return;
+    ensureNotifActions(ln);
+    if (notifListenerWired || typeof ln.addListener !== 'function') return;
+    notifListenerWired = true;
+    ln.addListener('localNotificationActionPerformed', ev => {
+      try {
+        const notif = (ev && ev.notification) || {};
+        const extra = notif.extra || {};
+        const actionId = String((ev && ev.actionId) || 'tap');
+        if (actionId === 'snooze') {
+          /* a fresh id in its own range: rebooking the original would
+             replace a repeating reminder, and the smart categories
+             cancel/rebook their own ids on every state change */
+          const snoozeId = 7600 + ((Math.abs(Number(notif.id) || 0) * 7) % 300);
+          Promise.all([ensureHeadsUpChannel(ln), ensureNotifActions(ln)])
+            .then(() => ln.schedule({ notifications: [{
+              id: snoozeId,
+              title: notif.title || '⏰ تذكير',
+              body: notif.body || '',
+              channelId: HEADS_UP_CHANNEL,
+              schedule: { at: new Date(Date.now() + 30 * 60000), allowWhileIdle: true },
+              sound: 'default',
+              actionTypeId: notif.actionTypeId || undefined,
+              extra: Object.assign({}, extra, { snoozedFrom: notif.id || 0 })
+            }] })).catch(() => {});
+          toast('Snoozed 30 min');
+          return;
+        }
+        if (actionId === 'done' && extra.taskId) {
+          const t = (store.tasks || []).find(x => x && String(x.id) === String(extra.taskId));
+          if (t && !t.done) {
+            t.done = true;
+            t.doneDate = TODAY;
+            t.u = Date.now();
+            try { mirrorToCourse(t); } catch (e) {}
+            save();
+            toast('Task done');
+          }
+          goToRoute(extra.open || '#/tasks', extra);
+          return;
+        }
+        if (actionId === 'start') {
+          if (running && running.paused) { togglePause(); openFocus(); return; }
+          if (running) { openFocus(); return; }
+          try { if (breakRun) endBreak(false); } catch (e) {}
+          const t = extra.taskId
+            ? (store.tasks || []).find(x => x && String(x.id) === String(extra.taskId) && !x.done) : null;
+          startTimer(t ? t.id : null);
+          return;
+        }
+        if (actionId === 'review') { goToRoute('#/daily', extra); return; }
+        goToRoute(extra.open || '#/tasks', extra);
+      } catch (e) {}
+    });
   }
 
   /* 2. automatic backup: one JSON file in Documents, refreshed once a day.
@@ -3164,11 +3447,12 @@
     if (running.paused) return;
     const at = running.endsAt;
     if (!at || at <= Date.now()) return;
-    ensureHeadsUpChannel(ln).then(() => ln.schedule({
+    Promise.all([ensureHeadsUpChannel(ln), ensureNotifActions(ln)]).then(() => ln.schedule({
       notifications: [{
         id: FOCUS_END_ID, title, body, channelId: HEADS_UP_CHANNEL,
         schedule: { at: new Date(at), allowWhileIdle: true },
-        sound: 'default', extra: { open: '#/focus' }
+        sound: 'default', actionTypeId: 'wia-start',
+        extra: { open: '#/focus', kind: 'focusEnd' }
       }]
     })).catch(() => {});
   }
@@ -3182,12 +3466,14 @@
     studySlots().forEach((slot, i) => {
       const hm = slotMinutes(slot);
       items.push({ id: 7200 + i, title: '📚 وقت المذاكرة', body: 'افتح Where I\'m At وابدأ جلسة فوكس',
-        channelId: HEADS_UP_CHANNEL, schedule: { on: { hour: hm[0], minute: hm[1] }, allowWhileIdle: true }, extra: { open: '#/focus' } });
+        channelId: HEADS_UP_CHANNEL, schedule: { on: { hour: hm[0], minute: hm[1] }, allowWhileIdle: true },
+        actionTypeId: 'wia-start', extra: { open: '#/focus', kind: 'studySlot' } });
     });
     const pm = slotMinutes(planSlot());
     items.push({ id: 7210, title: '🌙 خطة بكرة', body: 'راجع مهام النهاردة وجهّز بكرة',
-      channelId: HEADS_UP_CHANNEL, schedule: { on: { hour: pm[0], minute: pm[1] }, allowWhileIdle: true }, extra: { open: '#/tasks' } });
-    ensureHeadsUpChannel(ln)
+      channelId: HEADS_UP_CHANNEL, schedule: { on: { hour: pm[0], minute: pm[1] }, allowWhileIdle: true },
+      actionTypeId: 'wia-start', extra: { open: '#/tasks', kind: 'plan' } });
+    Promise.all([ensureHeadsUpChannel(ln), ensureNotifActions(ln)])
       .then(() => ln.cancel({ notifications: items.map(x => ({ id: x.id })) }).catch(() => {}))
       .then(() => ln.schedule({ notifications: items })).catch(() => {});
   }
@@ -3245,16 +3531,20 @@
     const day = Math.floor(Date.now() / 86400000);
     return pool[Math.abs(day + (SN[kind] || 0)) % pool.length];
   }
-  function snBook(id, kind, at, body, open) {
+  function snBook(id, kind, at, body, open, extra) {
     const ln = capPlugin('LocalNotifications');
     if (!ln) return;
     ln.cancel({ notifications: [{ id }] }).catch(() => {});
     if (!at || at <= Date.now() + 5000) return;
     const c = snPick(kind);
-    ensureHeadsUpChannel(ln).then(() => ln.schedule({ notifications: [{ id, title: c[0], body: body || c[1],
-      channelId: HEADS_UP_CHANNEL,
-      schedule: { at: new Date(at), allowWhileIdle: true },
-      sound: 'default', extra: { open: open || '#/tasks' } }] })).catch(() => {});
+    const actionTypeId = notifActionTypeFor(kind);
+    Promise.all([ensureHeadsUpChannel(ln), ensureNotifActions(ln)])
+      .then(() => ln.schedule({ notifications: [Object.assign({ id, title: c[0], body: body || c[1],
+        channelId: HEADS_UP_CHANNEL,
+        schedule: { at: new Date(at), allowWhileIdle: true },
+        sound: 'default',
+        extra: Object.assign({ open: open || '#/tasks', kind }, extra || {}) },
+        actionTypeId ? { actionTypeId } : {})] })).catch(() => {});
   }
   function snCancel(ids) {
     const ln = capPlugin('LocalNotifications');
@@ -3334,8 +3624,8 @@
          the running clock separately, above. */
       const pm = slotMinutes(plan);
       const cand = [];
-      const add = (id, kind, at, body, open, prio) => {
-        if (at) cand.push({ id, kind, at, body, open, prio: prio || 5 });
+      const add = (id, kind, at, body, open, prio, extra) => {
+        if (at) cand.push({ id, kind, at, body, open, prio: prio || 5, extra: extra || null });
       };
       const dueList = (() => { try { return dueNotes(); } catch (e) { return []; } })();
       const followList = (() => { try { return followDueApps(); } catch (e) { return []; } })();
@@ -3350,11 +3640,12 @@
         (openToday.length ? '، و' + openToday.length + (openToday.length === 1 ? ' مهمة مفتوحة أولها: ' : ' مهام مفتوحة أولها: ') + tTitle(openToday[0]) : '') +
         (courseBody ? '. الفيديو الجاي: ' + courseBody.slice(0, 70) : '') +
         (dueList.length ? '. و' + dueList.length + ' ملحوظة Daily للمراجعة' : ''),
-        '#/tasks', 4);
+        '#/tasks', 4, openToday.length ? { taskId: String(openToday[0].id) } : null);
       /* 09:30 tasks due today */
       add(SN.taskDue, 'taskDue', openToday.length ? atHM(9, 30) : 0,
         openToday.length + (openToday.length === 1 ? ' مهمة النهاردة: ' : ' مهام النهاردة، أولها: ') + tTitle(openToday[0]) +
-        (doneToday.length ? '، وخلصت ' + doneToday.length : ''), '#/tasks', 5);
+        (doneToday.length ? '، وخلصت ' + doneToday.length : ''), '#/tasks', 5,
+        openToday.length ? { taskId: String(openToday[0].id) } : null);
       /* 10:30 no study yet */
       add(SN.noStudy, 'noStudy', studied <= 0 && !running && goalLeft > 0 ? atHM(10, 30) : 0,
         'لسه مفيش دقايق النهاردة، وهدفك ' + Math.round(goal()) + ' دقيقة. جلسة صغيرة تفتح اليوم' +
@@ -3362,7 +3653,8 @@
       /* 11:30 overdue tasks */
       add(SN.overdue, 'overdue', overdue.length ? atHM(11, 30) : 0,
         overdue.length + (overdue.length === 1 ? ' مهمة متأخرة: ' : ' مهام متأخرة، أقدمها: ') + tTitle(overdue[0]) +
-        '. خلّص واحدة بس وخفف الحمل', '#/tasks', 6);
+        '. خلّص واحدة بس وخفف الحمل', '#/tasks', 6,
+        overdue.length ? { taskId: String(overdue[0].id) } : null);
       /* 12:30 midday progress */
       add(SN.midday, 'midday', goalLeft > 0 && !running ? atHM(12, 30) : 0,
         stateLine() + (studied > 0 ? '. ماشي، كمّل على نفس الإيقاع' : '. لسه اليوم مفتوح، ابدأ بجلسة واحدة'),
@@ -3452,7 +3744,7 @@
         if (!clash) kept.push(c);
       });
       const keptIds = {};
-      kept.forEach(c => { keptIds[c.id] = 1; snBook(c.id, c.kind, c.at, c.body, c.open); });
+      kept.forEach(c => { keptIds[c.id] = 1; snBook(c.id, c.kind, c.at, c.body, c.open, c.extra); });
       [SN.morning, SN.taskDue, SN.noStudy, SN.overdue, SN.midday, SN.dailyDue,
        SN.appFollow, SN.preSlot, SN.preSlot + 1, SN.preSlot + 2, SN.away,
        SN.nextStep, SN.streak, SN.progress, SN.goalClose, SN.course,
@@ -3490,8 +3782,17 @@
     const app = capPlugin('App');
     if (app) {
       const openUrl = url => {
-        const h = (String(url || '').split('#/')[1] || '').split(/[?/]/)[0];
-        if (h === 'focus') { if (running) openFocus(); else startTimer(null); }
+        const u = String(url || '');
+        const h = (u.split('#/')[1] || '').split(/[?/]/)[0];
+        const taskParam = (u.match(/[?&]task=([^&#]+)/) || [])[1];
+        const taskId = taskParam ? decodeURIComponent(taskParam) : '';
+        if (h === 'focus' || taskId) {
+          if (running) openFocus();
+          else {
+            const t = taskId ? (store.tasks || []).find(x => x && String(x.id) === taskId && !x.done) : null;
+            startTimer(t ? t.id : null);
+          }
+        }
         else if (h === 'new') openSheet('task');
         else if (ROUTES.includes(h)) { S.tab = h; render(); }
       };
@@ -4425,7 +4726,99 @@
   /* only http(s)/mailto links may reach an href; javascript:/data: etc. are dropped */
   const safeUrl = u => { const t = String(u == null ? '' : u).trim(); return /^(https?:|mailto:)/i.test(t) ? t : ''; };
   const reduceMotion = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } };
-  const buzz = ms => { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) {} };
+
+  /*PHYSICS-START pure helpers: no DOM, extracted verbatim by the logic harness*/
+  /* iOS-style rubber band: 1:1 up to the soft limit, then diminishing
+     resistance towards soft+maxExtra, never a hard wall. */
+  function rubberBand(x, soft, maxExtra) {
+    const ax = Math.abs(x);
+    if (ax <= soft) return x;
+    return Math.sign(x) * (soft + maxExtra * (1 - Math.exp(-(ax - soft) / maxExtra)));
+  }
+  /* velocity in px/ms from the recent tail of a pointer sample trail */
+  function trailVelocity(samples, now) {
+    const tail = (samples || []).filter(q => q && now - q.t <= 110);
+    if (tail.length < 2) return { vx: 0, vy: 0 };
+    const a = tail[0], b = tail[tail.length - 1], dt = Math.max(1, b.t - a.t);
+    return { vx: (b.x - a.x) / dt, vy: (b.y - a.y) / dt };
+  }
+  /* a task swipe commits on distance, or on a shorter flick: the projected
+     landing spot (where momentum would carry it) decides, like a native list */
+  function swipeDecision(dx, vx) {
+    const projected = dx + vx * 180;
+    if (dx > 72 || (dx > 26 && vx > 0.45) || (dx > 18 && projected > 118)) return 'done';
+    if (dx < -72 || (dx < -26 && vx < -0.45) || (dx < -18 && projected < -118)) return 'later';
+    return null;
+  }
+  /* a sheet closes on distance, or on a downward flick from part-way */
+  function sheetShouldClose(dy, vy) {
+    return dy > 110 || (dy > 36 && vy > 0.55) || (dy > 24 && dy + vy * 180 > 175);
+  }
+  /* snap-back takes longer when the finger was barely moving, shorter after
+     a flick that just missed: it should feel caught, not replayed */
+  function snapDuration(v) {
+    return Math.round(Math.max(140, Math.min(320, 300 - Math.abs(v) * 220)));
+  }
+  const TAB_PARENT = { calendar: 'tasks', task: 'tasks', missed: 'tasks', course: 'courses', profile: 'daily', settings: 'daily', achievements: 'daily', history: 'daily', review: 'daily' };
+  function tabDirection(from, to, order) {
+    const idx = t => order.indexOf(TAB_PARENT[t] || t);
+    const a = idx(from), b = idx(to);
+    if (a < 0 || b < 0 || a === b) return 0;
+    return b > a ? 1 : -1;
+  }
+  /* per-tab scroll memory: window Y plus any inner scrollers, by tab name */
+  function createScrollMemory() {
+    const mem = {};
+    return {
+      save(tab, y, inner) {
+        if (!tab) return;
+        const prev = mem[tab] || { y: 0, inner: {} };
+        mem[tab] = { y: Math.max(0, Math.round(y || 0)), inner: inner || prev.inner || {} };
+      },
+      get(tab) { return mem[tab] || { y: 0, inner: {} }; },
+      has(tab) { return Object.prototype.hasOwnProperty.call(mem, tab); }
+    };
+  }
+  /*PHYSICS-END*/
+  const tabMemory = createScrollMemory();
+  try { window.__wiaPhysics = { rubberBand, trailVelocity, swipeDecision, sheetShouldClose, snapDuration, tabDirection, createScrollMemory }; } catch (e) {}
+
+  /* graded haptics: the native plugin where the shell provides it
+     (selection tick / impact weight / success notification), a short
+     navigator.vibrate pattern everywhere else. The Settings switch and
+     Reduce motion both silence it. */
+  function haptic(kind) {
+    try {
+      if (prefs && prefs.haptics === false) return;
+      if (prefersReduce()) return;
+      const H = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Haptics;
+      if (H) {
+        const done = r => { if (r && r.catch) r.catch(() => {}); };
+        if (kind === 'selection' && window.Capacitor.getPlatform && window.Capacitor.getPlatform() === 'android' && H.impact) { done(H.impact({ style: 'LIGHT' })); return; }
+        if (kind === 'selection' && H.selectionChanged) {
+          if (H.selectionStart) done(H.selectionStart());
+          done(H.selectionChanged());
+          if (H.selectionEnd) done(H.selectionEnd());
+          return;
+        }
+        if (kind === 'success' && H.notification) { done(H.notification({ type: 'SUCCESS' })); return; }
+        if ((kind === 'warning' || kind === 'error') && H.notification) { done(H.notification({ type: kind.toUpperCase() })); return; }
+        if (H.impact) { done(H.impact({ style: kind === 'heavy' ? 'HEAVY' : kind === 'medium' ? 'MEDIUM' : 'LIGHT' })); return; }
+      }
+      if (navigator.vibrate) {
+        navigator.vibrate(kind === 'success' ? [18, 40, 24]
+          : kind === 'warning' ? [30, 40, 30]
+          : kind === 'error' ? [40, 40, 40]
+          : kind === 'heavy' ? 30 : kind === 'medium' ? 18 : kind === 'light' ? 10 : 8);
+      }
+    } catch (e) {}
+  }
+  /* the old buzz() call sites keep working, graded by what they asked for:
+     a pattern means something finished, a short tap is a light impact */
+  const buzz = ms => {
+    if (Array.isArray(ms)) haptic('success');
+    else haptic(ms > 40 ? 'heavy' : ms > 18 ? 'medium' : 'light');
+  };
   /* page change as a view transition where the browser supports it */
   function navRender() {
     /* instant tab switch like a native app; the view-transition snapshot
@@ -7555,6 +7948,10 @@
           <span class="set-txt"><b>Reduce motion</b><small>${prefs.motion ? 'On · calm' : 'Off · duck moves'}</small></span>
           <span class="switch${prefs.motion ? ' on' : ''}" aria-hidden="true"><i></i></span>
         </button>
+        <button class="set-toggle" data-pref="haptics" role="switch" aria-checked="${prefs.haptics !== false}">
+          <span class="set-txt"><b>Haptics</b><small>${prefs.haptics === false ? 'Off' : 'On · small ticks as you tap and swipe'}</small></span>
+          <span class="switch${prefs.haptics === false ? '' : ' on'}" aria-hidden="true"><i></i></span>
+        </button>
       </div>
     </div>
 
@@ -8032,6 +8429,7 @@
   function renderFocus() { renderFocusBody(); paintClocks(); }
   function renderFocusBody() {
     const el = $('#focusv');
+    syncSystemBars();
     if (!el) return;
     if (!S.focusOpen || (!running && !S.focusDone && !breakRun && !store.live)) {
       el.hidden = true;
@@ -8310,9 +8708,12 @@
       }
     }
     renderSheet();
+    $('#sheet').style.transform = '';
+    $('#scrim').style.opacity = '';
     $('#scrim').hidden = false;
     $('#sheet').hidden = false;
     lockScroll();
+    syncSystemBars();
     pushRoute(S.tab, '#/' + S.tab, { sheet: kind });
     sheetPushed = true;
     setTimeout(() => {
@@ -8323,10 +8724,14 @@
 
   function closeSheet(fromPop) {
     S.sheet = null;
+    const shEl = $('#sheet'), scEl = $('#scrim');
+    if (shEl) { shEl.style.transform = ''; shEl.classList.remove('dragging', 'sheet-settle'); }
+    if (scEl) scEl.style.opacity = '';
     $('#scrim').hidden = true;
     $('#sheet').hidden = true;
     $('#sheetBody').innerHTML = '';
     lockScroll();
+    syncSystemBars();
     if (sheetPushed && !fromPop) { sheetPushed = false; try { history.back(); } catch (e) {} }
     else sheetPushed = false;
   }
@@ -9028,6 +9433,7 @@
     const box = $('#sheet');
     if (box) box.classList.toggle('dialog', !!(S.sheet && S.sheet.kind === 'goal'));
     $('#sheetBody').innerHTML = sheetMarkup();
+    syncSystemBars();
   }
 
   /* ── saves / deletes ───────────────────────────────────── */
@@ -9465,7 +9871,7 @@
     t.u = Date.now();
     mirrorToCourse(t);
     save(); render();
-    if (t.done) { buzz(14); pingPush(); celebrateTask(t); }
+    if (t.done) { haptic('success'); pingPush(); celebrateTask(t); }
     toastUndo(t.done ? 'Task done' : 'Marked not done', () => {
       const cur = store.tasks.find(x => x.id === id);
       if (cur) { cur.done = prev.done; cur.doneDate = prev.doneDate; cur.u = Date.now(); }
@@ -10885,9 +11291,23 @@
   function renderBody() {
     settleFreezes();
     paintLive();
+    const prevTab = lastPushedTab;
     const tabChanged = S.tab !== lastPushedTab;
     const keepY = Math.round(window.scrollY || window.pageYOffset || 0);
     const intent = scrollIntent;
+    /* leaving a tab parks its scroll (window + inner scrollers) under its
+       name; coming back lands exactly there. Screen state already lives in
+       S (filters, date, open subtasks), so nothing else is reset here. */
+    let navDir = 0;
+    if (tabChanged && prevTab) {
+      const inner = {};
+      $$('#view .pills-scroll, #view [data-scroll-key]').forEach((el, i) => {
+        inner[el.dataset.scrollKey || el.id || ('s' + i)] = { x: el.scrollLeft, y: el.scrollTop };
+      });
+      tabMemory.save(prevTab, keepY, inner);
+      navDir = tabDirection(prevTab, S.tab, REAL_TABS);
+    }
+    const targetY = tabChanged && prevTab ? tabMemory.get(S.tab).y : keepY;
     lastPushedTab = S.tab;
     document.body.dataset.tab = S.tab;
     if (REAL_TABS.includes(S.tab)) S.lastTab = S.tab;
@@ -10917,9 +11337,25 @@
     wkPrevAnchor = wkAnchor;
     if (wkBefore) wkScroll = wkBefore.scrollLeft;
     $('#view').innerHTML = currentView();
-    if (tabChanged) { const v = $('#view'); v.classList.remove('view-enter'); void v.offsetWidth; v.classList.add('view-enter'); }
-    if (keepY > 0 && intent === scrollIntent) {
-      const back = () => { if (intent === scrollIntent && Math.round(window.scrollY || 0) !== keepY) window.scrollTo(0, keepY); };
+    if (tabChanged && prevTab) {
+      /* the view slides a few px in the direction of travel and fades;
+         the tabbar is fixed and never part of the animation. Reduce
+         motion (his switch or the phone's) makes it an instant swap. */
+      const v = $('#view');
+      const savedInner = tabMemory.get(S.tab).inner || {};
+      $$('#view .pills-scroll, #view [data-scroll-key]').forEach((el, i) => {
+        const sv = savedInner[el.dataset.scrollKey || el.id || ('s' + i)];
+        if (sv) { el.scrollLeft = sv.x || 0; el.scrollTop = sv.y || 0; }
+      });
+      v.classList.remove('view-enter', 'nav-fwd', 'nav-back', 'nav-fade');
+      if (!prefersReduce()) {
+        void v.offsetWidth;
+        v.classList.add('view-enter', navDir > 0 ? 'nav-fwd' : navDir < 0 ? 'nav-back' : 'nav-fade');
+        setTimeout(() => v.classList.remove('view-enter', 'nav-fwd', 'nav-back', 'nav-fade'), 260);
+      }
+    }
+    if ((targetY > 0 || (tabChanged && prevTab)) && intent === scrollIntent) {
+      const back = () => { if (intent === scrollIntent && Math.round(window.scrollY || 0) !== targetY) window.scrollTo(0, targetY); };
       back();
       requestAnimationFrame(back);
       setTimeout(back, 80);
@@ -10989,6 +11425,7 @@
     }
     if (newVer) reloadForUpdate();
     syncTaskMenu();
+    syncSystemBars();
   }
 
   /* ── view events ───────────────────────────────────────── */
@@ -11005,7 +11442,7 @@
       }
       S.tab = nav;
       navRender();
-      pageTop(false);
+      if (!REAL_TABS.includes(nav)) pageTop(false);
       return;
     }
 
@@ -11069,9 +11506,12 @@
       if (a === 'test-notif') {
         const ln = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.LocalNotifications;
         if (!ln) { toast('Native bridge not available yet'); return; }
-        ln.requestPermissions().then(() => ensureHeadsUpChannel(ln)).then(() => ln.schedule({ notifications: [{
+        ln.requestPermissions()
+          .then(() => Promise.all([ensureHeadsUpChannel(ln), ensureNotifActions(ln)]))
+          .then(() => ln.schedule({ notifications: [{
           id: 7300, title: '🔔 تذكير تجريبي', body: 'إشعارات التذكير شغالة تمام', channelId: HEADS_UP_CHANNEL,
-          schedule: { at: new Date(Date.now() + 3000), allowWhileIdle: true }, extra: { open: '#/tasks' }
+          schedule: { at: new Date(Date.now() + 3000), allowWhileIdle: true },
+          actionTypeId: 'wia-start', extra: { open: '#/focus', kind: 'test' }
         }]})).then(() => toast('Test reminder in 3 seconds'))
           .catch(err => toast('Error: ' + (err && err.message || err)));
         return;
@@ -11592,40 +12032,120 @@
     addSubtask(e.target.closest('.task').dataset.id);
   });
 
-  /* ── keyboard handling ─────────────────────────────────── */
+  /* ── keyboard handling (item 5) ──────────────────────────
+     Native first: the Capacitor Keyboard plugin reports the real
+     height as it starts to move, resize mode 'none' keeps the web
+     view still, and --kb/--kb-dur drive the sheet lift and the
+     tabbar slide in step with it. Without the plugin (plain web,
+     or a shell that refuses resize mode) visualViewport measures
+     the same thing the old way. The return key walks to the next
+     field in a sheet, or puts the keyboard away on the last one —
+     it never saves anything by itself. */
   function wireKeyboard() {
     window.__kbwired = 'called';
     const vv = window.visualViewport;
-    if (!vv) return;
+    const kbPlugin = capPlugin('Keyboard');
     let prevScroll = window.scrollY;
     let typing = false;
+    let kbHeight = 0;
+    let kbNative = false;   // plugin events own --kb; viewport must not fight them
 
-    const apply = () => {
-      const coarse = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
-      const kb = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
-      const typingNow = coarse && document.activeElement && /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName);
-      const open = kb > 120 || typingNow;
-      document.body.classList.toggle('kb-open', open);
-      document.documentElement.style.setProperty('--kb', open ? kb + 'px' : '0px');
-      if (!open) return;
+    const setKb = (height, durMs) => {
+      kbHeight = kbClamp(height, window.innerHeight, window.devicePixelRatio);
+      const root = document.documentElement;
+      root.style.setProperty('--kb', kbHeight + 'px');
+      root.style.setProperty('--kb-dur', Math.max(0, Math.round(Number(durMs) || 250)) + 'ms');
+      document.body.classList.toggle('kb-open', kbHeight > 0);
+      if (kbHeight > 0) setTimeout(keepFieldVisible, Math.min(320, (Number(durMs) || 250) * 0.7));
+    };
+    const keepFieldVisible = () => {
       const el = document.activeElement;
       if (!el || !/^(INPUT|TEXTAREA)$/.test(el.tagName)) return;
       const r = el.getBoundingClientRect();
-      const limit = vv.height - 20 - (kb > 120 ? 0 : 40);   // breathing room above the keyboard
+      const limit = window.innerHeight - kbHeight - 16;
       if (r.bottom > limit || r.top < 72) {
         try { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
         catch (e) { if (r.bottom > limit) window.scrollBy({ top: r.bottom - limit + 28 }); }
       }
     };
+    const hideKeyboard = () => {
+      if (kbPlugin && typeof kbPlugin.hide === 'function') {
+        const r = kbPlugin.hide();
+        if (r && r.catch) r.catch(() => {});
+      }
+      const a = document.activeElement;
+      if (a && /^(INPUT|TEXTAREA)$/.test(a.tagName)) a.blur();
+    };
 
-    vv.addEventListener('resize', apply);
-    vv.addEventListener('scroll', apply);
+    if (kbPlugin) {
+      kbNative = true;
+      if (typeof kbPlugin.setResizeMode === 'function') {
+        try {
+          const r = kbPlugin.setResizeMode({ mode: 'none' });
+          if (r && r.catch) r.catch(() => {
+            /* a shell that will not hold still: fall back to the
+               viewport measurement rather than guessing heights */
+            kbNative = false;
+            try {
+              const r2 = kbPlugin.setResizeMode({ mode: 'body' });
+              if (r2 && r2.catch) r2.catch(() => {});
+            } catch (e) {}
+          });
+        } catch (e) { kbNative = false; }
+      }
+      if (typeof kbPlugin.addListener === 'function') {
+        const durOf = info => {
+          const d = Number(info && (info.animationDuration != null ? info.animationDuration : info.duration));
+          if (!isFinite(d) || d <= 0) return 250;
+          return d < 10 ? d * 1000 : d;   // seconds on iOS, ms elsewhere
+        };
+        kbPlugin.addListener('keyboardWillShow', info => setKb(info && info.keyboardHeight, durOf(info)));
+        kbPlugin.addListener('keyboardDidShow', info => setKb(info && info.keyboardHeight, 0));
+        kbPlugin.addListener('keyboardWillHide', info => setKb(0, durOf(info)));
+        kbPlugin.addListener('keyboardDidHide', () => setKb(0, 0));
+      } else kbNative = false;
+    }
+
+    const applyViewport = () => {
+      if (kbNative || !vv) return;
+      const coarse = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+      const kb = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+      const typingNow = coarse && document.activeElement && /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName);
+      const open = kb > 120 || typingNow;
+      if (!open) { if (kbHeight) setKb(0, 200); return; }
+      setKb(kb > 120 ? kb : kbHeight, 200);
+      keepFieldVisible();
+    };
+    if (vv) {
+      vv.addEventListener('resize', applyViewport);
+      vv.addEventListener('scroll', applyViewport);
+    }
+
+    /* the return key says what it will do: Search in a search box,
+       Next while a sheet still has fields below, Done on the last */
+    const paintReturnKey = el => {
+      if (!el || el.tagName !== 'INPUT') return;
+      if (el.getAttribute('enterkeyhint')) return;
+      let hint = 'done';
+      if (el.type === 'search') hint = 'search';
+      else {
+        const scope = el.closest('#sheetBody') || el.closest('form');
+        if (scope) {
+          const fields = Array.from(scope.querySelectorAll('input:not([type="hidden"]):not([disabled])'))
+            .filter(f => f.getClientRects().length);
+          if (fields.indexOf(el) >= 0 && fields.indexOf(el) < fields.length - 1) hint = 'next';
+        }
+      }
+      try { el.enterKeyHint = hint; } catch (e) { el.setAttribute('enterkeyhint', hint); }
+    };
+
     document.addEventListener('focusin', e => {
       if (!/^(INPUT|TEXTAREA)$/.test(e.target.tagName)) return;
       if (!typing) prevScroll = window.scrollY;
       typing = true;
-      setTimeout(apply, 260);
-      setTimeout(apply, 620);
+      paintReturnKey(e.target);
+      if (!kbNative) { setTimeout(applyViewport, 260); setTimeout(applyViewport, 620); }
+      else setTimeout(keepFieldVisible, 300);
     });
     document.addEventListener('focusout', e => {
       // only a field that actually had the keyboard open may pull the page back.
@@ -11637,12 +12157,34 @@
         const a = document.activeElement;
         if (a && /^(INPUT|TEXTAREA)$/.test(a.tagName)) return;
         typing = false;
-        document.body.classList.remove('kb-open');
-        document.documentElement.style.setProperty('--kb', '0px');
+        /* native mode: keyboardWillHide owns the closing slide; clearing
+           here would snap the sheet down ahead of the keyboard */
+        if (!kbNative) setKb(0, 200);
         if (wasField && hadKb && prevScroll >= 0 && Math.abs(window.scrollY - prevScroll) > 4) {
           window.scrollTo({ top: prevScroll });
         }
       }, 140);
+    });
+
+    document.addEventListener('keydown', e => {
+      const el = e.target;
+      if (!el || !/^(INPUT|TEXTAREA)$/.test(el.tagName)) return;
+      if (e.key === 'Escape') { hideKeyboard(); return; }
+      if (e.key !== 'Enter' || el.tagName === 'TEXTAREA') return;
+      /* fields with their own Enter (subtasks, course items, the name
+         box, anything inside a real form) keep it */
+      if (el.classList.contains('sub-input') || el.hasAttribute('data-course-input') ||
+          el.id === 'setName' || el.closest('form')) return;
+      if (/^(date|time|file|checkbox|radio)$/.test(el.type || '')) return;
+      e.preventDefault();
+      const scope = el.closest('#sheetBody');
+      if (scope) {
+        const fields = Array.from(scope.querySelectorAll('input:not([type="hidden"]):not([disabled])'))
+          .filter(f => f.getClientRects().length && !/^(date|time|file|checkbox|radio)$/.test(f.type || ''));
+        const next = fields[fields.indexOf(el) + 1];
+        if (next) { next.focus(); return; }
+      }
+      hideKeyboard();   // Done / Search: keyboard away, nothing saved for him
     });
   }
 
@@ -12047,12 +12589,13 @@
   document.querySelector('.tabbar').addEventListener('click', e => {
     const b = e.target.closest('.tab');
     if (!b) return;
+    haptic('selection');
+    if (b.dataset.tab === S.tab && !S.sheet && !S.viewer) { pageTop(!prefersReduce()); return; }
     S.tab = b.dataset.tab;
     S.openMenu = null;
     if (S.sheet) closeSheet();
     if (S.viewer) { S.viewer = null; renderViewer(); }
     navRender();
-    pageTop(false);
   });
 
   $('#scrim').addEventListener('click', closeSheet);
@@ -12157,7 +12700,6 @@
       if (S.sheet) closeSheet();
       if (S.viewer) { S.viewer = null; renderViewer(); }
       render();
-      pageTop(true);
     }
   });
 
@@ -12324,18 +12866,29 @@
   setInterval(() => { if (!document.hidden) checkVersion(); }, 180000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) checkVersion(); });
   let wantFocus = false;
+  let wantFocusTask = '';
   const hash = (location.hash || '').replace('#/', '');
-  if (ROUTES.includes(hash)) S.tab = hash;
+  const hashPath = hash.split('?')[0];
+  try {
+    wantFocusTask = new URLSearchParams(location.search).get('task') ||
+      new URLSearchParams(hash.split('?')[1] || '').get('task') || '';
+  } catch (e) {}
+  if (ROUTES.includes(hashPath) && !wantFocusTask) S.tab = hashPath;
   // the installed app's launcher shortcuts arrive as a hash on the loaded URL:
   // #/focus starts (or reopens) a focus session, #/new opens the task composer.
   // The focus shortcut waits for liveResume() at the end of this file, because a
   // session already in the record has to be back in memory first: acting on the
   // hash here, with nothing restored yet, started a second session beside the
   // one he had paused.
-  else if (hash === 'focus') {
+  else if (hashPath === 'focus' || wantFocusTask) {
     wantFocus = true;
-    try { history.replaceState(null, '', '#/' + S.tab); } catch (e) {}
-  } else if (hash === 'new') {
+    try {
+      const q = new URLSearchParams(location.search);
+      q.delete('task');
+      const qs = q.toString();
+      history.replaceState(null, '', location.pathname + (qs ? '?' + qs : '') + '#/' + S.tab);
+    } catch (e) {}
+  } else if (hashPath === 'new') {
     openSheet('task');
     try { history.replaceState(null, '', '#/' + S.tab); } catch (e) {}
   }
@@ -12601,7 +13154,14 @@
   } catch (e) {}
   lastPushedTab = S.tab;
   liveResume();
-  if (wantFocus) { if (running) openFocus(); else startTimer(null); }
+  if (wantFocus) {
+    if (running) openFocus();
+    else {
+      const t = wantFocusTask
+        ? (store.tasks || []).find(x => x && String(x.id) === String(wantFocusTask) && !x.done) : null;
+      startTimer(t ? t.id : null);
+    }
+  }
   try {
     const mq = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)');
     if (mq && mq.addEventListener) mq.addEventListener('change', () => { if (themeMode() === 'auto') applyTheme(); });
@@ -12618,63 +13178,525 @@
     } catch (e) {}
   }
 
-  /* ── native pack: touch gestures ───────────────────────── */
+  /* ── native pack: pointer gestures, ripple, selection guard ──
+     One Pointer Events layer for the task swipe, sheet drag, long-press,
+     edge-back and pull-to-refresh, with velocity/fling decisions and
+     rubber-band resistance (helpers above). The actions themselves are
+     the ones the app already had: swipe right finishes, swipe left moves
+     to tomorrow, long-press opens the task menu, sheet drag dismisses. */
   (function nativePack() {
-    let sx = 0, sy = 0, row = null, longTimer = null, sheetY = null, edge = false, pulling = false;
-    const view = $('#view');
-    view.addEventListener('touchstart', e => {
-      const t = e.touches[0]; sx = t.clientX; sy = t.clientY;
-      edge = sx < 24; pulling = window.scrollY <= 0;
-      row = e.target.closest('.task');
-      if (row) {
+    const view = $('#view'), sheet = $('#sheet'), scrim = $('#scrim');
+    let suppressClickUntil = 0;
+    const SELECTABLE = 'input, textarea, select, [contenteditable], .allow-select, .copyable, .viewer-note, .viewer-text, .note-body, .td-notes';
+    const isSelectable = el => !!(el && el.closest && el.closest(SELECTABLE));
+    let suppressNextClick = false;
+
+    /* a swipe or long-press must not also fire the tap underneath it */
+    document.addEventListener('click', e => {
+      if (suppressNextClick) { suppressNextClick = false; e.preventDefault(); e.stopPropagation(); return; }
+      if (Date.now() < suppressClickUntil) { e.preventDefault(); e.stopPropagation(); }
+    }, true);
+
+    /* ── item 7: one long-press menu for courses, Daily notes, drafts
+       and applications (tasks keep their own row menu). A small
+       preview of the thing, then the actions it already had behind
+       taps, in one place. ~450ms hold, medium haptic, cancelled by
+       moving or scrolling, and the release tap is swallowed. ── */
+    const ctxTargetOf = target => {
+      if (!target || !target.closest) return null;
+      if (target.closest('input, textarea, select, a, [data-track-toggle], [data-prep]')) return null;
+      const course = target.closest('[data-course]');
+      if (course && !course.hasAttribute('data-course-item') &&
+          (course.classList.contains('course-main') || course.classList.contains('continue') ||
+           course.classList.contains('course-prog'))) {
+        return { kind: 'course', id: course.dataset.course };
+      }
+      const daily = target.closest('.daily-card[data-daily]');
+      if (daily) return { kind: 'daily', id: daily.dataset.daily };
+      const draft = target.closest('.draft[data-draft]');
+      if (draft) return { kind: 'draft', id: draft.dataset.draft };
+      const app = target.closest('.app-open[data-app]');
+      if (app) return { kind: 'app', id: app.dataset.app };
+      return null;
+    };
+    let ctxEl = null;
+    let ctxActions = [];
+    const closeCtx = () => {
+      if (!ctxEl || ctxEl.hidden) return;
+      ctxEl.hidden = true;
+      ctxActions = [];
+      document.body.classList.remove('ctx-open');
+      syncSystemBars();
+    };
+    const ensureCtxEl = () => {
+      if (ctxEl) return ctxEl;
+      ctxEl = document.createElement('div');
+      ctxEl.className = 'ctx-scrim';
+      ctxEl.hidden = true;
+      ctxEl.innerHTML = '<div class="ctx-menu" role="menu" aria-label="Options"></div>';
+      document.body.appendChild(ctxEl);
+      ctxEl.addEventListener('click', e => {
+        if (e.target === ctxEl) { closeCtx(); return; }
+        const chip = e.target.closest('[data-ctx-chip]');
+        const btn = e.target.closest('[data-ctx-i]');
+        const act = chip ? ctxActions[Number(chip.dataset.ctxChip)]
+          : btn ? ctxActions[Number(btn.dataset.ctxI)] : null;
+        if (!act || act.disabled) return;
+        const run = act.run;
+        closeCtx();
+        haptic('selection');
+        if (run) run();
+      });
+      document.addEventListener('keydown', e => { if (e.key === 'Escape') closeCtx(); });
+      return ctxEl;
+    };
+    const ctxMenuFor = (kind, id) => {
+      if (kind === 'course') {
+        const c = courses().find(x => String(x.id) === String(id));
+        if (!c) return null;
+        const next = courseItems(c).find(i => !i.done);
+        const actions = [
+          { label: 'Open course', run: () => {
+              S.courseId = c.id; S.tab = 'course'; S.openMenu = null; render(); pageTop(true);
+              if (playlistId(c) && !((c.items || []).length)) loadPlaylist(c.id);
+            } },
+          { label: 'Edit course', run: () => openSheet('course', { mode: 'edit', id: c.id }) }
+        ];
+        if (next && !itemInToday(next)) {
+          actions.push({ label: 'Add next to today', run: () => addItemToToday(c.id, next.id) });
+        }
+        actions.push({ label: c.dailyTrack ? 'Remove from daily rotation' : 'Add to daily rotation',
+          run: () => toggleDailyTrack(c.id) });
+        actions.push({ label: 'Delete course', danger: true,
+          run: () => askDelete('course', () => deleteCourse(c.id)) });
+        return { title: en(c.title) || c.title,
+          sub: coursePct(c) + '% · ' + (courseNextLine(c) || courseLine(c) || 'Course'), actions };
+      }
+      if (kind === 'daily') {
+        const it = dailyItems().find(x => String(x.id) === String(id));
+        if (!it) return null;
+        const n = noteShape(it);
+        const grade = remembered => () => {
+          const sr = gradeNote(it.id, remembered);
+          render();
+          toast(sr ? 'Next review ' + shortDate(sr.due) : 'Reviewed');
+        };
+        return { title: n.term || it.title,
+          sub: topicOf(it) + (srDue(it) ? ' · due now' : ' · next ' + shortDate(srOf(it).due)),
+          actions: [
+            { label: 'Open note', run: () => openViewer('daily', it.id) },
+            { label: 'Review now', run: () => {
+                S.quiz = { queue: [String(it.id)], i: 0, revealed: false };
+                S.tab = 'daily'; render(); pageTop(true);
+              } },
+            { label: 'Remembered ✓', run: grade(true) },
+            { label: 'Forgot', run: grade(false) },
+            { label: 'Edit note', run: () => openSheet('daily', { mode: 'edit', id: it.id }) },
+            { label: 'Delete note', danger: true,
+              run: () => askDelete('note', () => deleteDaily(it.id), true) }
+          ] };
+      }
+      if (kind === 'draft') {
+        const d = drafts().find(x => String(x.id) === String(id));
+        if (!d) return null;
+        const actions = [
+          { label: 'Open draft', run: () => openViewer('draft', d.id) },
+          { label: 'Edit draft', run: () => openSheet('draft', { mode: 'edit', id: d.id }) }
+        ];
+        if (!d.taskId) actions.push({ label: 'Make task for today', run: () => draftToTask(d.id) });
+        if (!d.courseId) actions.push({ label: 'Add as course', run: () => draftToCourse(d.id) });
+        actions.push({ label: d.pinned ? 'Unpin' : 'Pin', run: () => toggleDraftPin(d.id) });
+        actions.push({ label: d.archivedAt ? 'Restore draft'
+            : (d.cat === 'Buy later' ? 'Mark bought' : 'Archive draft'),
+          run: () => toggleDraftArchive(d.id) });
+        actions.push({ label: 'Delete draft', danger: true,
+          run: () => askDelete('draft', () => deleteDraft(d.id), true) });
+        return { title: en(d.name) || 'Untitled',
+          sub: (d.cat || 'Draft') + (d.archivedAt ? ' · archived' : '') +
+            (d.note ? ' · ' + String(d.note).slice(0, 60) : ''), actions };
+      }
+      if (kind === 'app') {
+        const a = apps().find(x => String(x.id) === String(id));
+        if (!a) return null;
+        const actions = [
+          { label: 'Open application', run: () => openSheet('appView', { id: a.id }) },
+          { label: 'Edit application', run: () => openSheet('app', { mode: 'edit', id: a.id }) },
+          { label: 'Interview prep', run: () => startPrep(a.id) },
+          { label: 'Status', chips: APP_STATUSES.map(st => ({
+              label: st, on: statusKey(a.status) === statusKey(st),
+              run: () => {
+                a.status = st; a.u = Date.now(); save(); render();
+                toast('Marked ' + st);
+              } })) },
+          { label: 'Delete application', danger: true,
+            run: () => askDelete('application', () => deleteApp(a.id)) }
+        ];
+        return { title: a.title,
+          sub: (a.status || 'Planned') + ' · Applied ' + shortDate(appApplied(a)) +
+            ' · Follow up ' + shortDate(appFollowUp(a)), actions };
+      }
+      return null;
+    };
+    const openCtx = (kind, id) => {
+      const menu = ctxMenuFor(kind, id);
+      if (!menu) return false;
+      ensureCtxEl();
+      /* chips flatten into the same action list the click handler reads */
+      ctxActions = [];
+      const rows = menu.actions.map(act => {
+        if (act.chips) {
+          const chips = act.chips.map(chip => {
+            ctxActions.push(chip);
+            return `<button type="button" class="ctx-chip${chip.on ? ' on' : ''}" data-ctx-chip="${ctxActions.length - 1}" aria-pressed="${!!chip.on}">${esc(chip.label)}</button>`;
+          }).join('');
+          return `<div class="ctx-chips-row"><span>${esc(act.label)}</span><div class="ctx-chips">${chips}</div></div>`;
+        }
+        ctxActions.push(act);
+        return `<button type="button" class="ctx-act${act.danger ? ' danger' : ''}" data-ctx-i="${ctxActions.length - 1}" role="menuitem">${esc(act.label)}</button>`;
+      }).join('');
+      ctxEl.querySelector('.ctx-menu').innerHTML =
+        `<div class="ctx-preview"><b dir="auto">${esc(menu.title)}</b><small dir="auto">${esc(menu.sub)}</small></div>` + rows;
+      ctxEl.hidden = false;
+      document.body.classList.add('ctx-open');
+      syncSystemBars();
+      return true;
+    };
+
+    /* ── item 8: real pull-to-refresh. The duck rides a progress ring
+       down with the pull, a tick at the threshold, then it spins
+       while the actual refresh runs: sync when linked (awaited, with
+       a timeout), otherwise a re-render plus health/widget refresh.
+       Only the five list tabs; never over focus, settings or a sheet. ── */
+    const ptrEl = document.createElement('div');
+    ptrEl.className = 'ptr';
+    ptrEl.setAttribute('aria-hidden', 'true');
+    ptrEl.innerHTML = '<span class="ptr-ring"><svg viewBox="0 0 36 36">' +
+      '<circle class="ptr-track" cx="18" cy="18" r="15.5"></circle>' +
+      '<circle class="ptr-prog" cx="18" cy="18" r="15.5"></circle></svg>' +
+      '<img src="assets/duck/duck-tired-alpha.webp" alt=""></span>';
+    document.body.appendChild(ptrEl);
+    const PTR_CIRC = 2 * Math.PI * 15.5;
+    let ptrRefreshing = false;
+    const pullEligible = () => REAL_TABS.includes(S.tab) && !S.sheet && !S.viewer &&
+      !S.focusOpen && !S.prep && !S.quiz && window.scrollY <= 0 &&
+      !document.body.classList.contains('kb-open') &&
+      !document.body.classList.contains('ctx-open');
+    const paintPtr = (damped, spinning) => {
+      const progress = Math.min(1, damped / PTR_THRESHOLD);
+      ptrEl.style.opacity = String(progress);
+      ptrEl.style.transform = 'translate(-50%, ' + Math.round(damped * 0.9) + 'px)';
+      ptrEl.classList.toggle('spinning', !!spinning);
+      ptrEl.classList.toggle('ready', progress >= 1);
+      const prog = ptrEl.querySelector('.ptr-prog');
+      if (prog) {
+        prog.style.strokeDasharray = PTR_CIRC.toFixed(1);
+        prog.style.strokeDashoffset = (PTR_CIRC * (1 - progress)).toFixed(1);
+      }
+      const duck = ptrEl.querySelector('img');
+      if (duck) duck.style.transform = 'rotate(' + Math.round(progress * 16 - 8) + 'deg) scale(' + (0.82 + progress * 0.18).toFixed(2) + ')';
+      view.style.transform = damped > 0 ? 'translateY(' + damped.toFixed(1) + 'px)' : '';
+    };
+    const settlePtr = () => {
+      view.classList.add('ptr-settle');
+      ptrEl.classList.add('ptr-settle');
+      paintPtr(0, false);
+      setTimeout(() => {
+        view.classList.remove('ptr-settle');
+        ptrEl.classList.remove('ptr-settle');
+        view.style.transform = '';
+      }, 320);
+    };
+    const startPullRefresh = async () => {
+      if (ptrRefreshing) return;
+      ptrRefreshing = true;
+      const began = Date.now();
+      view.classList.add('ptr-settle');
+      paintPtr(PTR_THRESHOLD + 4, true);
+      setTimeout(() => view.classList.remove('ptr-settle'), 320);
+      haptic('light');
+      let timedOut = false;
+      try {
+        if (syncLinked()) {
+          const waitSync = (async () => {
+            if (syncBusy) {
+              while (syncBusy && Date.now() - began < 10000) {
+                await new Promise(res => setTimeout(res, 200));
+              }
+            } else {
+              await syncNow();
+            }
+          })();
+          timedOut = await Promise.race([
+            waitSync.then(() => false).catch(() => false),
+            new Promise(res => setTimeout(() => res(true), 10000))
+          ]);
+        } else {
+          refreshFeed();
+        }
+        refreshHealth(true);
+        writeWidgetSummary(true);
+        render();
+        haptic('success');
+        toast(timedOut ? 'Still syncing…' : 'Up to date');
+      } catch (e) {
+        render();
+        toast('Up to date');
+      } finally {
+        const left = Math.max(0, 500 - (Date.now() - began));
+        setTimeout(() => { ptrRefreshing = false; settlePtr(); }, left);
+      }
+    };
+    /* the old release-only fallback, kept for shells where pointer
+       moves never arrive: same eligibility, same real refresh */
+    let pullAt = 0;
+    const pullRefresh = () => {
+      if (Date.now() - pullAt < 800 || ptrRefreshing || !pullEligible()) return;
+      pullAt = Date.now();
+      startPullRefresh();
+    };
+
+    /* no text selection / touch callout on the chrome; a right-click
+       on a course/note/draft/application opens its long-press menu,
+       inputs, notes and anything marked copyable keep theirs */
+    document.addEventListener('contextmenu', e => {
+      const ctx = ctxTargetOf(e.target);
+      if (ctx) { e.preventDefault(); haptic('medium'); openCtx(ctx.kind, ctx.id); return; }
+      if (!isSelectable(e.target)) e.preventDefault();
+    });
+    document.addEventListener('dragstart', e => { if (!isSelectable(e.target)) e.preventDefault(); });
+
+    /* park the current tab's scroll continuously, so any route away
+       (tab, back, hash) can land back on the same pixels */
+    let scrollTick = false;
+    window.addEventListener('scroll', () => {
+      if (g && g.long && g.mode !== 'ptr') { clearTimeout(g.long); g.long = null; }
+      if (scrollTick) return;
+      scrollTick = true;
+      requestAnimationFrame(() => { scrollTick = false; tabMemory.save(S.tab, window.scrollY); });
+    }, { passive: true });
+
+    /* ── theme ripple + press state on every card, row and button ── */
+    const PRESSABLE = 'button, [role="button"], a, .task-row, .course-row, .app-row, .daily-card, .note-card, .draft-card, .card, .ach-card, .act-card, .link-card, .week-card, .sum-card, .sum-tile, .tile, .data-row, .set-row-link, .notif-row, .hist-row, .missed-row, .today-row, .tpl-chip, .pill, .s-chip, .f-chip, .tab';
+    document.addEventListener('pointerdown', e => {
+      if (e.button > 0 || isSelectable(e.target)) return;
+      const host = e.target.closest && e.target.closest(PRESSABLE);
+      if (!host || host.disabled || host.getAttribute('aria-disabled') === 'true') return;
+      host.classList.add('pressing');
+      const clear = () => host.classList.remove('pressing');
+      host.addEventListener('pointerup', clear, { once: true });
+      host.addEventListener('pointercancel', clear, { once: true });
+      host.addEventListener('pointerleave', clear, { once: true });
+      if (prefersReduce() || host.matches('.notif')) return;   /* press state only, no ripple */
+      if (getComputedStyle(host).position === 'static') host.classList.add('ripple-rel');
+      const r = host.getBoundingClientRect();
+      if (!r.width || !r.height) return;
+      const d = Math.max(r.width, r.height) * 2.2;
+      const ink = document.createElement('span');
+      ink.className = 'ripple-ink';
+      ink.setAttribute('aria-hidden', 'true');
+      ink.style.width = ink.style.height = d + 'px';
+      ink.style.left = (e.clientX - r.left - d / 2) + 'px';
+      ink.style.top = (e.clientY - r.top - d / 2) + 'px';
+      host.classList.add('ripple-host');
+      host.appendChild(ink);
+      requestAnimationFrame(() => ink.classList.add('go'));
+      setTimeout(() => ink.remove(), 560);
+    }, { passive: true });
+
+    /* ── task swipe / long-press / edge-back / pull-to-refresh ── */
+    let g = null;
+    const snapRowBack = (row, vx) => {
+      row.classList.remove('swipe-done', 'swipe-later');
+      if (prefersReduce()) { row.style.transform = ''; row.classList.remove('swiping'); return; }
+      row.classList.add('snap');
+      row.style.transitionDuration = snapDuration(vx) + 'ms';
+      row.style.transform = '';
+      setTimeout(() => { row.classList.remove('snap', 'swiping'); row.style.transitionDuration = ''; }, snapDuration(vx) + 30);
+    };
+    view.addEventListener('pointerdown', e => {
+      if ((e.pointerType === 'mouse' && e.button !== 0) || isSelectable(e.target)) return;
+      if (ptrRefreshing) return;
+      const row = e.target.closest('.task');
+      const ctx = row ? null : ctxTargetOf(e.target);
+      const now = performance.now();
+      g = {
+        id: e.pointerId, x0: e.clientX, y0: e.clientY, row, mode: null, crossed: null,
+        edge: e.clientX < 24, pull: pullEligible() && e.pointerType !== 'mouse',
+        ptrCrossed: false,
+        samples: [{ x: e.clientX, y: e.clientY, t: now }], long: null
+      };
+      if (row && !e.target.closest('button, a, input, textarea, select, .subs')) {
         const id = row.dataset.id;
-        longTimer = setTimeout(() => { buzz(18); S.openMenu = id; render(); }, 520);
+        g.long = setTimeout(() => {
+          if (!g || g.mode === 'swipe' || g.mode === 'ptr') return;
+          g = null;
+          suppressClickUntil = Date.now() + 450;
+          suppressNextClick = true; setTimeout(() => { suppressNextClick = false; }, 1200);
+          haptic('medium');
+          S.openMenu = id; render();
+        }, 450);
+      } else if (ctx) {
+        g.long = setTimeout(() => {
+          if (!g || g.mode === 'swipe' || g.mode === 'ptr' || g.mode === 'scroll') return;
+          g = null;
+          suppressClickUntil = Date.now() + 450;
+          suppressNextClick = true; setTimeout(() => { suppressNextClick = false; }, 1200);
+          haptic('medium');
+          openCtx(ctx.kind, ctx.id);
+        }, 450);
       }
     }, { passive: true });
-    view.addEventListener('touchmove', e => {
-      const t = e.touches[0], dx = t.clientX - sx, dy = t.clientY - sy;
-      if (Math.abs(dx) > 12 || Math.abs(dy) > 12) { clearTimeout(longTimer); }
-      if (row && Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > 8) {
-        row.style.transform = 'translateX(' + Math.max(-110, Math.min(110, dx)) + 'px)';
-        row.classList.toggle('swipe-done', dx > 64);
-        row.classList.toggle('swipe-later', dx < -64);
+    view.addEventListener('pointermove', e => {
+      if (!g || e.pointerId !== g.id) return;
+      const dx = e.clientX - g.x0, dy = e.clientY - g.y0, now = performance.now();
+      g.samples.push({ x: e.clientX, y: e.clientY, t: now });
+      while (g.samples.length > 2 && now - g.samples[0].t > 160) g.samples.shift();
+      if (Math.abs(dx) > 10 || Math.abs(dy) > 10) clearTimeout(g.long);
+      if (!g.mode) {
+        if (g.row && Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+          g.mode = 'swipe';
+          g.row.classList.add('swiping');
+          g.row.querySelectorAll('.ripple-ink').forEach(n => n.remove());
+          try { g.row.setPointerCapture(e.pointerId); } catch (err) {}
+        } else if (g.pull && dy > 12 && dy > Math.abs(dx) * 1.4) {
+          g.mode = 'ptr';
+          view.classList.remove('view-enter', 'nav-fwd', 'nav-back', 'nav-fade', 'enter');
+        } else if (Math.abs(dy) > 12 && Math.abs(dy) >= Math.abs(dx)) g.mode = 'scroll';
+      }
+      if (g.mode === 'ptr') {
+        const damped = ptrDamped(dy);
+        paintPtr(damped, false);
+        const crossed = damped >= PTR_THRESHOLD;
+        if (crossed && !g.ptrCrossed) haptic('selection');
+        g.ptrCrossed = crossed;
+      }
+      if (g.mode === 'swipe') {
+        const vx = trailVelocity(g.samples, now).vx;
+        g.row.style.transform = 'translateX(' + rubberBand(dx, 72, 52).toFixed(1) + 'px)';
+        const decision = swipeDecision(dx, vx);
+        g.row.classList.toggle('swipe-done', decision === 'done');
+        g.row.classList.toggle('swipe-later', decision === 'later');
+        if (decision && decision !== g.crossed) haptic('selection');
+        g.crossed = decision;
       }
     }, { passive: true });
-    view.addEventListener('touchend', e => {
-      clearTimeout(longTimer);
-      const t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy;
-      if (edge && dx > 80 && Math.abs(dy) < 60) { goBack(); row = null; return; }
-      if (row) {
-        const id = row.dataset.id;
-        row.style.transform = ''; row.classList.remove('swipe-done', 'swipe-later');
-        const task = store.tasks.find(x => x.id === id);
-        if (task && dx > 72 && !task.done) toggleTask(id);
-        else if (task && dx < -72 && !task.done) {
+    const finishViewGesture = (e, cancelled) => {
+      if (!g || e.pointerId !== g.id) return;
+      clearTimeout(g.long);
+      const dx = e.clientX - g.x0, dy = e.clientY - g.y0;
+      const v = trailVelocity(g.samples, performance.now());
+      const row = g.row, mode = g.mode, edge = g.edge, pull = g.pull;
+      g = null;
+      if (mode === 'swipe' && row) {
+        suppressClickUntil = Date.now() + 450;
+        const decision = cancelled ? null : swipeDecision(dx, v.vx);
+        const task = (store.tasks || []).find(x => x.id === row.dataset.id);
+        if (!decision || !task || task.done) { snapRowBack(row, v.vx); return; }
+        const act = () => {
+          if (decision === 'done') { toggleTask(task.id); return; }
           const prevDate = task.date, prevCarried = task.carried, movedId = task.id;
           task.date = iso(addDays(parseISO(TODAY), 1)); task.u = Date.now();
-          buzz(10); save(); render();
+          haptic('light'); save(); render();
           toastUndo('Moved to tomorrow', () => {
             const cur = store.tasks.find(x => x.id === movedId);
             if (cur) { cur.date = prevDate; if (prevCarried === undefined) delete cur.carried; else cur.carried = prevCarried; cur.u = Date.now(); }
             save(); render(); toast('Move undone');
           });
-        }
-        row = null; return;
+        };
+        if (prefersReduce() || !row.animate) { act(); return; }
+        /* carry the row out with the flick, then do the action */
+        const to = (decision === 'done' ? 1 : -1) * Math.max(150, row.offsetWidth * 0.45);
+        const anim = row.animate(
+          [{ transform: row.style.transform || 'translateX(0px)', opacity: 1 },
+           { transform: 'translateX(' + to + 'px)', opacity: 0.35 }],
+          { duration: 175, easing: 'cubic-bezier(.22,1,.36,1)', fill: 'forwards' });
+        let acted = false;
+        const once = () => { if (!acted) { acted = true; act(); } };
+        if (anim) anim.onfinish = once;
+        setTimeout(once, 230);
+        return;
       }
-      if (pulling && dy > 90 && Math.abs(dx) < 50) { buzz(10); render(); toast('Up to date'); }
+      if (mode === 'ptr') {
+        suppressClickUntil = Date.now() + 450;
+        suppressNextClick = true; setTimeout(() => { suppressNextClick = false; }, 1200);
+        if (!cancelled && ptrDamped(dy) >= PTR_THRESHOLD) startPullRefresh();
+        else settlePtr();
+        return;
+      }
+      if (cancelled) return;
+      if (edge && dx > 70 && Math.abs(dy) < 60) { suppressClickUntil = Date.now() + 450; goBack(); return; }
+      if (pull && dy > 90 && Math.abs(dx) < 50 && window.scrollY <= 0) pullRefresh();
+    };
+    let touchPull = null;
+    view.addEventListener('touchstart', e => {
+      const t = e.touches[0];
+      touchPull = pullEligible() ? { x: t.clientX, y: t.clientY } : null;
     }, { passive: true });
-    const sheet = $('#sheet');
-    sheet.addEventListener('touchstart', e => { sheetY = e.touches[0].clientY; }, { passive: true });
-    sheet.addEventListener('touchmove', e => {
-      if (sheetY == null) return;
-      const dy = e.touches[0].clientY - sheetY;
-      if (dy > 0 && sheet.scrollTop <= 0) sheet.style.transform = 'translateY(' + dy + 'px)';
+    view.addEventListener('touchend', e => {
+      if (!touchPull) return;
+      const t = e.changedTouches[0];
+      const dx = t.clientX - touchPull.x, dy = t.clientY - touchPull.y;
+      touchPull = null;
+      if (dy > 90 && Math.abs(dx) < 50 && window.scrollY <= 0 &&
+          !(g && (g.mode === 'swipe' || g.mode === 'ptr'))) pullRefresh();
     }, { passive: true });
-    sheet.addEventListener('touchend', e => {
-      const dy = e.changedTouches[0].clientY - (sheetY || 0);
-      sheet.style.transform = ''; sheetY = null;
-      if (dy > 110) closeSheet();
+    view.addEventListener('pointerup', e => finishViewGesture(e, false), { passive: true });
+    view.addEventListener('pointercancel', e => finishViewGesture(e, true), { passive: true });
+
+    /* ── sheet drag: grip / head / top edge, flick or distance to close.
+       The centred goal dialog is excluded: its transform is its centring. ── */
+    let sg = null;
+    sheet.addEventListener('pointerdown', e => {
+      if (sheet.hidden || sheet.classList.contains('dialog')) return;
+      if ((e.pointerType === 'mouse' && e.button !== 0) || isSelectable(e.target)) return;
+      if (e.target.closest('button, a, input, textarea, select')) return;
+      const r = sheet.getBoundingClientRect();
+      const inHandle = e.target.closest('.sheet-grip, .sheet-head') || (e.clientY - r.top) < 56;
+      if (!inHandle) return;
+      sg = { id: e.pointerId, y0: e.clientY, samples: [{ x: e.clientX, y: e.clientY, t: performance.now() }] };
+      sheet.classList.add('dragging');
+      try { sheet.setPointerCapture(e.pointerId); } catch (err) {}
     }, { passive: true });
+    sheet.addEventListener('pointermove', e => {
+      if (!sg || e.pointerId !== sg.id) return;
+      const dy = e.clientY - sg.y0, now = performance.now();
+      sg.samples.push({ x: e.clientX, y: e.clientY, t: now });
+      while (sg.samples.length > 2 && now - sg.samples[0].t > 160) sg.samples.shift();
+      /* 1:1 going down until it is most of the way out, rubber above rest */
+      const shown = dy >= 0 ? rubberBand(dy, 260, 90) : rubberBand(dy, 0, 28);
+      sheet.style.transform = 'translateY(' + shown.toFixed(1) + 'px)';
+      if (scrim) scrim.style.opacity = String(1 - Math.min(0.55, Math.max(0, dy) / 420));
+    }, { passive: true });
+    const finishSheetGesture = (e, cancelled) => {
+      if (!sg || e.pointerId !== sg.id) return;
+      const dy = e.clientY - sg.y0;
+      const vy = trailVelocity(sg.samples, performance.now()).vy;
+      sg = null;
+      sheet.classList.remove('dragging');
+      if (!cancelled && sheetShouldClose(dy, vy)) {
+        haptic('light');
+        if (prefersReduce() || !sheet.animate) { closeSheet(); return; }
+        const anim = sheet.animate(
+          [{ transform: sheet.style.transform || 'translateY(0px)' },
+           { transform: 'translateY(' + (sheet.offsetHeight + 40) + 'px)' }],
+          { duration: 200, easing: 'cubic-bezier(.4,0,1,1)', fill: 'forwards' });
+        if (scrim) scrim.style.opacity = '0';
+        let closed = false;
+        const once = () => { if (!closed) { closed = true; closeSheet(); } };
+        if (anim) anim.onfinish = once;
+        setTimeout(once, 260);
+        return;
+      }
+      /* snap back to rest, caught at the speed the finger left it */
+      sheet.classList.add('sheet-settle');
+      sheet.style.transitionDuration = snapDuration(vy) + 'ms';
+      sheet.style.transform = '';
+      if (scrim) scrim.style.opacity = '';
+      setTimeout(() => { sheet.classList.remove('sheet-settle'); sheet.style.transitionDuration = ''; }, snapDuration(vy) + 30);
+    };
+    sheet.addEventListener('pointerup', e => finishSheetGesture(e, false), { passive: true });
+    sheet.addEventListener('pointercancel', e => finishSheetGesture(e, true), { passive: true });
+
     /* shared in from another app -> lands in drafts */
     try {
       const q = new URLSearchParams(location.search);
@@ -12689,9 +13711,13 @@
     } catch (e) {}
   })();
 
-  /* native pack 2 boot: photos, widget, daily backup, share-in */
+  /* native pack 2 boot: photos, widget, daily backup, share-in.
+     Widget actions queued while closed are consumed before the first
+     summary write (writes are held until then), and notification
+     action types register before reminders are booked. */
   migratePhotos().catch(() => {});
-  writeWidgetSummary();
+  consumeWidgetPending();
+  wireNotifActions();
   autoBackup();
   wireShareIn();
   if (running && !running.paused) scheduleFocusEnd();

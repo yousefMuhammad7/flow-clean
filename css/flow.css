@@ -5214,3 +5214,210 @@ html[data-theme="dark"] body[data-tab="settings"] .ms-wrap .switch.on i{backgrou
 html[data-theme="dark"] body[data-tab="settings"] .ms-wrap .ghost-row .btn-ghost,
 html[data-tab="settings"] .ms-wrap .set-line .btn-ghost{background:var(--brand-tint);color:var(--brand-deep)}
 html[data-theme="dark"] body[data-tab="settings"] .data-sec .data-main{background:var(--brand);color:#07110d}
+
+/* ── native feel pack: directional tabs, gesture physics, ripple,
+      selection guard. Appended last so it wins over the older
+      "zero movement" overrides above; the tabbar itself never moves. ── */
+
+/* 1 · directional tab transition: the view only, 190ms, a few px in the
+   direction of travel plus a fade. No snapshot, no whole-screen shake. */
+@keyframes navFwd { from { opacity: .45; transform: translateX(11px); } to { opacity: 1; transform: none; } }
+@keyframes navBack { from { opacity: .45; transform: translateX(-11px); } to { opacity: 1; transform: none; } }
+@keyframes navFade { from { opacity: .45; } to { opacity: 1; } }
+#view.view-enter.nav-fwd { animation: navFwd .19s cubic-bezier(.22,1,.36,1) both !important; will-change: transform, opacity; }
+#view.view-enter.nav-back { animation: navBack .19s cubic-bezier(.22,1,.36,1) both !important; will-change: transform, opacity; }
+#view.view-enter.nav-fade { animation: navFade .16s ease-out both !important; }
+.tabbar { animation: none !important; transform: none !important; }
+body.kb-open .tabbar { transform: translateY(130%) !important; }
+
+/* 2 · gesture physics surfaces: vertical scroll stays native on rows,
+   the sheet handle owns its drag, snap-back eases like a caught spring */
+.task { touch-action: pan-y; }
+.task.swiping { transition: none !important; }
+.task.snap { transition: transform cubic-bezier(.22,1,.36,1) !important; }
+.sheet-grip, .sheet-head { touch-action: none; }
+.sheet-grip { cursor: grab; }
+.sheet.dragging { transition: none !important; }
+.sheet.sheet-settle { transition: transform cubic-bezier(.22,1,.36,1) !important; }
+#scrim { transition: opacity .18s ease; }
+
+/* 6 · no text selection, touch callout or image drag on the chrome;
+   inputs, notes and copyable text keep theirs */
+body {
+  -webkit-user-select: none; user-select: none;
+  -webkit-touch-callout: none;
+}
+input, textarea, select, [contenteditable], .allow-select, .copyable,
+.viewer-note, .viewer-text, .note-body, .td-notes, code, pre {
+  -webkit-user-select: text; user-select: text;
+  -webkit-touch-callout: default;
+}
+img { -webkit-user-drag: none; user-drag: none; }
+
+/* 12 · theme ripple + press states on cards, rows and buttons */
+.ripple-rel { position: relative; }
+.ripple-host { overflow: hidden; }
+.ripple-ink {
+  position: absolute; border-radius: 50%; pointer-events: none;
+  background: var(--brand); opacity: .14;
+  transform: scale(0); z-index: 1;
+}
+html[data-theme="dark"] .ripple-ink { opacity: .22; }
+.btn-main .ripple-ink, .btn-danger .ripple-ink { background: #fff; opacity: .28; }
+.ripple-ink.go { transform: scale(1); opacity: 0; transition: transform .45s cubic-bezier(.22,1,.36,1), opacity .45s ease .08s; }
+button, [role="button"], a, .task-row, .course-row, .app-row, .daily-card,
+.note-card, .draft-card, .card, .ach-card, .act-card, .link-card, .week-card,
+.sum-card, .sum-tile, .tile, .data-row, .set-row-link, .notif-row, .hist-row,
+.missed-row, .today-row, .tpl-chip, .pill, .s-chip, .f-chip, .tab {
+  transition: transform .13s cubic-bezier(.22,1,.36,1), background-color .15s ease, filter .15s ease;
+}
+.pressing { transform: scale(.985); }
+button.pressing, [role="button"].pressing, .tab.pressing, .pill.pressing,
+.s-chip.pressing, .f-chip.pressing, .tpl-chip.pressing { transform: scale(.96); }
+.card.pressing, .ach-card.pressing, .act-card.pressing, .link-card.pressing,
+.week-card.pressing, .sum-card.pressing, .daily-card.pressing,
+.note-card.pressing, .draft-card.pressing { transform: scale(.992); }
+.task-row.pressing, .course-row.pressing, .app-row.pressing, .data-row.pressing,
+.set-row-link.pressing, .notif-row.pressing, .hist-row.pressing,
+.missed-row.pressing, .today-row.pressing { background-color: var(--brand-tint-2); }
+.btn-ghost.pressing, .btn-soft.pressing { filter: brightness(.97); }
+.task.swiping .task-row.pressing { transform: none; background-color: transparent; }
+button:focus-visible, [role="button"]:focus-visible, a:focus-visible {
+  outline: 2px solid var(--brand); outline-offset: 2px;
+}
+
+/* reduced motion, his switch or the phone's: instant swaps, no ripple,
+   no press scaling, snap-backs land immediately */
+html[data-motion="reduce"] #view.view-enter { animation: none !important; }
+html[data-motion="reduce"] .ripple-ink { display: none; }
+html[data-motion="reduce"] .pressing { transform: none !important; }
+html[data-motion="reduce"] .task.snap,
+html[data-motion="reduce"] .sheet.sheet-settle { transition: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  #view.view-enter { animation: none !important; }
+  .ripple-ink { display: none; }
+  .pressing { transform: none !important; }
+  .task.snap, .sheet.sheet-settle { transition: none !important; }
+}
+
+/* ── native feel items 5/7/8 ─────────────────────────────
+   5 · keyboard sync: sheet lift and tabbar slide run on the
+   keyboard's own duration (--kb-dur, set from the native event).
+   The sheet sits on top of the keyboard (bottom: --kb), so its
+   inner bottom padding must not add the keyboard a second time. */
+.sheet {
+  transition: transform .22s ease, bottom var(--kb-dur, 250ms) cubic-bezier(.22,1,.36,1),
+    max-height var(--kb-dur, 250ms) cubic-bezier(.22,1,.36,1);
+}
+.sheet.dragging { transition: none !important; }
+body.kb-open .sheet { padding-bottom: calc(22px + env(safe-area-inset-bottom)); }
+body.kb-open .sheet.dialog { padding-bottom: 14px !important; }
+.tabbar { transition: transform var(--kb-dur, 250ms) cubic-bezier(.22,1,.36,1), opacity var(--kb-dur, 250ms) ease !important; }
+body.kb-open .view { transition: padding-bottom var(--kb-dur, 250ms) ease; }
+
+/* 7 · long-press context menu: dimmed page, small preview of the
+   thing, then its actions. Bottom card like a native sheet menu. */
+.ctx-scrim {
+  position: fixed; inset: 0; z-index: 88;
+  background: rgba(10, 22, 17, .42);
+  display: flex; align-items: flex-end; justify-content: center;
+  animation: flowScrimIn .18s ease both;
+}
+.ctx-scrim[hidden] { display: none; }
+.ctx-menu {
+  width: min(430px, calc(100vw - 24px));
+  margin-bottom: calc(14px + env(safe-area-inset-bottom));
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  background: var(--surface);
+  box-shadow: 0 28px 60px -24px rgba(10, 26, 20, .5);
+  animation: ctxIn .24s cubic-bezier(.22,1,.36,1) both;
+  max-height: calc(100dvh - 90px);
+  overflow-y: auto;
+}
+@keyframes ctxIn {
+  from { opacity: 0; transform: translateY(18px) scale(.98); }
+  to { opacity: 1; transform: none; }
+}
+.ctx-preview {
+  padding: 10px 12px 10px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 6px;
+  display: grid; gap: 2px;
+}
+.ctx-preview b {
+  font-size: 15px; font-weight: 700; color: var(--ink);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.ctx-preview small {
+  font-size: 12px; color: var(--muted);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.ctx-act {
+  display: flex; align-items: center; width: 100%;
+  min-height: 48px; padding: 10px 12px;
+  border: 0; border-radius: 14px; background: transparent;
+  font: 600 14.5px/1.3 Sora, sans-serif; color: var(--ink);
+  text-align: left; cursor: pointer;
+}
+.ctx-act:hover, .ctx-act:active { background: var(--soft); }
+.ctx-act.danger { color: var(--coral); }
+.ctx-chips-row {
+  display: grid; gap: 7px; padding: 9px 12px 11px;
+  border-top: 1px solid var(--line); border-bottom: 1px solid var(--line);
+  margin: 4px 0;
+}
+.ctx-chips-row > span {
+  font-size: 11px; font-weight: 700; letter-spacing: .1em;
+  text-transform: uppercase; color: var(--muted);
+}
+.ctx-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.ctx-chip {
+  min-height: 38px; padding: 7px 13px;
+  border: 1px solid var(--line); border-radius: 999px;
+  background: var(--soft); color: var(--ink);
+  font: 600 13px/1 Sora, sans-serif; cursor: pointer;
+}
+.ctx-chip.on { background: var(--brand-tint); border-color: var(--brand); color: var(--brand); }
+html[data-theme="dark"] .ctx-scrim { background: rgba(0, 0, 0, .66); }
+body.ctx-open { overflow: hidden; }
+
+/* 8 · pull-to-refresh: duck on a progress ring, follows the pull,
+   spins while the refresh actually runs. Content settles back. */
+.ptr {
+  position: fixed; left: 50%; top: calc(58px + env(safe-area-inset-top));
+  z-index: 84; opacity: 0; pointer-events: none;
+  transform: translate(-50%, 0);
+}
+.ptr-ring {
+  position: relative; display: grid; place-items: center;
+  width: 44px; height: 44px; border-radius: 50%;
+  background: var(--surface); border: 1px solid var(--line);
+  box-shadow: 0 12px 28px -12px rgba(10, 26, 20, .4);
+}
+.ptr-ring svg { position: absolute; inset: 0; width: 44px; height: 44px; transform: rotate(-90deg); }
+.ptr-track { fill: none; stroke: var(--line); stroke-width: 2.6; }
+.ptr-prog {
+  fill: none; stroke: var(--brand); stroke-width: 2.6; stroke-linecap: round;
+  stroke-dasharray: 97.4; stroke-dashoffset: 97.4;
+}
+.ptr.ready .ptr-ring { border-color: var(--brand); }
+.ptr-ring img { width: 30px; height: auto; pointer-events: none; }
+.ptr.spinning .ptr-ring svg { animation: ptrSpin .8s linear infinite; }
+.ptr.spinning .ptr-prog { stroke-dashoffset: 68; }
+@keyframes ptrSpin { from { transform: rotate(-90deg); } to { transform: rotate(270deg); } }
+#view.ptr-settle { transition: transform .3s cubic-bezier(.22,1,.36,1); }
+.ptr.ptr-settle { transition: transform .3s cubic-bezier(.22,1,.36,1), opacity .3s ease; }
+
+html[data-motion="reduce"] .ctx-menu,
+html[data-motion="reduce"] .ctx-scrim { animation: none !important; }
+html[data-motion="reduce"] .sheet,
+html[data-motion="reduce"] .tabbar,
+html[data-motion="reduce"] #view.ptr-settle,
+html[data-motion="reduce"] .ptr.ptr-settle { transition: none !important; }
+html[data-motion="reduce"] .ptr.spinning .ptr-ring svg { animation-duration: 1.6s; }
+@media (prefers-reduced-motion: reduce) {
+  .ctx-menu, .ctx-scrim { animation: none !important; }
+  .sheet, .tabbar, #view.ptr-settle, .ptr.ptr-settle { transition: none !important; }
+}
