@@ -2223,16 +2223,18 @@
     font-size:10px;letter-spacing:.04em}
 
   /* drafts — vault overview: numbers, filters, sort, one card */
-  [data-screen="drafts"] .draft-add{background:var(--amber);color:var(--amber-ink);
-    box-shadow:0 10px 22px var(--amber-glow);
-    position:fixed;z-index:35;width:56px;height:56px;border-radius:18px;
-    right:max(18px,calc(50vw - 197px));top:auto;
-    bottom:calc(88px + var(--safe-bottom,0px));
-    display:grid;place-items:center}
-  [data-screen="drafts"] .draft-add .ic{width:24px;height:24px}
-  [data-screen="drafts"]:not(.on) .draft-add{display:none}
+  /* small + pinned to the bottom-right corner above the bar;
+     it lives outside the scroller so it never rides the scroll */
+  .draft-add{background:var(--amber);color:var(--amber-ink);
+    box-shadow:0 8px 18px var(--amber-glow);
+    position:fixed;z-index:35;width:44px;height:44px;min-width:44px;min-height:44px;border-radius:14px;
+    right:max(16px,calc(50vw - 199px));top:auto;left:auto;
+    bottom:calc(78px + var(--safe-bottom,0px));
+    display:none;place-items:center;padding:0}
+  .draft-add .ic{width:20px;height:20px}
+  body:has([data-screen="drafts"].on) .draft-add{display:grid}
   [data-screen="drafts"].on>.head{animation:none}
-  [data-screen="drafts"]{padding-bottom:76px}
+  [data-screen="drafts"]{padding-bottom:104px}
   .vault-overview{background:var(--card);border:1px solid var(--line);
     border-radius:var(--r-lg);box-shadow:var(--shadow);padding:8px 14px 14px}
   .vault-overview .stats{margin-top:0;gap:0}
@@ -3297,7 +3299,6 @@
         <h2>Drafts</h2>
         <div class="sub">Study, to buy, for later, ideas — anything worth keeping, each in its category.</div>
       </div>
-      <button class="iconbtn draft-add" data-new-draft aria-label="Keep something new"><svg class="ic"><use href="#np-plus"/></svg></button>
       <button type="button" class="avatarbtn" data-go="profile" aria-label="Profile and settings"><img src="assets/duck/img-03d9fc9e9a.webp" alt="" aria-hidden="true"></button>
     </div>
 
@@ -3660,6 +3661,8 @@
         <span class="pill set-val">2.2.0</span></div>
     </div>
 </section>
+
+  <button type="button" class="iconbtn draft-add" data-new-draft aria-label="Keep something new"><svg class="ic"><use href="#np-plus"/></svg></button>
 
 <!-- bottom nav: Tasks / Applications / Courses / Drafts / Daily -->
   <div class="bottomnav">
