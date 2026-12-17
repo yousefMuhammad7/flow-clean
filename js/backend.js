@@ -329,16 +329,16 @@
   /* Smart session suggestion. Readiness (0-100) blends: sleep duration vs
      7.5h, sleep quality (efficiency + deep/REM share when synced), energy
      score, time of day vs his own historical focus hours, and fatigue from
-     what he already studied today vs the goal. The minutes then anchor on
-     his manual session length, adjusted by readiness, by the lengths he
-     actually completes and rates well, by whether he usually accepts or
-     overrides the suggestion, and by the next task's priority/type. The
-     Goal popup stays the manual controller; this only proposes. */
+     what he already studied today vs the goal. The minutes anchor on a
+     fixed base scaled by readiness, adjusted by the lengths he actually
+     completes and rates well, by whether he usually accepts or overrides
+     the suggestion, and by the next task's priority/type. The number is
+     the analysis only — no manual setting changes it. */
   var suggestCache = { at: 0, key: '', val: null };
   function analyzeSuggestion() {
     var sl = sleepMin(), es = energyScore();
     var studied = studiedMinOn(todayKey()), goal = goalMin();
-    var key = [sl, es, studied, goal, sessionMin(), new Date().getHours(),
+    var key = [sl, es, studied, goal, new Date().getHours(),
       health && health.at, store.sessions.length].join('|');
     if (suggestCache.val && suggestCache.key === key && now() - suggestCache.at < 30000)
       return suggestCache.val;
@@ -382,8 +382,9 @@
       studied >= goal ? 'هدف النهاردة خلص، دي بونص خفيفة'
         : studied > 0 ? 'ذاكرت ' + fmtMin(studied) + ' وفاضل ' + fmtMin(goal - studied) + ' على الهدف' : '');
     var readiness = weights ? Math.round(parts.reduce(function (a, b) { return a + b; }, 0) / weights * 100) : 60;
-    /* anchor: manual length, scaled by readiness */
-    var mins = sessionMin() * (0.45 + 0.75 * readiness / 100);
+    /* anchor: fixed base scaled by readiness only — the suggested
+       minutes come from sleep/energy analysis, never set by hand */
+    var mins = 40 * (0.45 + 0.75 * readiness / 100);
     /* history: lengths he actually completes (>=10m, last 28 days) */
     var doneLens = store.sessions
       .filter(function (x) { return x.date >= addDays(todayKey(), -28) && (Number(x.secs) || 0) >= 600; })
@@ -434,7 +435,8 @@
     return val;
   }
   function suggestedMin() {
-    if (prefs.energyCheck === false) return sessionMin();
+    /* always the analysis (sleep + energy in the background);
+       no manual setting changes this number */
     return analyzeSuggestion().mins;
   }
   /* How much to study TODAY in total: his manual day goal scaled by
@@ -540,16 +542,8 @@
     var sugDay = suggestedDayMin();
     if (fill) fill.style.width = Math.min(100, Math.round(studied / sugDay * 100)) + '%';
     if (cap) {
-      cap.setAttribute('dir', 'rtl'); cap.setAttribute('lang', 'ar');
-      var leftSug = sugDay - studied;
-      var readiness = prefs.energyCheck === false ? null : analyzeSuggestion().readiness;
-      var why = readiness === null ? ''
-        : readiness < 45 ? ' — خففتها على قد طاقتك'
-        : readiness >= 75 ? ' — طاقتك حلوة فزوّدتها شوية'
-        : ' — على قد طاقتك النهاردة';
-      cap.textContent = leftSug > 0
-        ? 'اقتراحي النهاردة: ذاكر ' + fmtArMin(sugDay) + ' · فاضل ' + fmtArMin(leftSug) + why
-        : 'خلصت اقتراح النهاردة \u2713 الباقي بونص على مزاجك';
+      cap.removeAttribute('dir'); cap.removeAttribute('lang');
+      cap.textContent = 'Today: ' + fmtMin(studied) + ' \u00b7 energy says ' + suggestedMin() + 'm';
     }
     $$('[data-start-label]').forEach(function (el) {
       if (store.live) el.textContent = store.live.paused ? 'Resume session' : 'Session running';
@@ -612,10 +606,9 @@
   }
   /* home week strip: the selected day is clearly marked (amber),
      today keeps an amber ring when another day is selected, swipe
-     left/right flips weeks, and tapping a day shows its tasks/state
-     under the strip (the calendar icon still opens the big page) */
+     left/right flips weeks, and tapping a day just marks it
+     (the calendar icon still opens the big page) */
   var weekSelKey = null, weekSwipeAt = 0;
-  var WEEK_STATE = { done: 'Done', today: 'Today', frozen: 'Frozen', planned: 'Planned', missed: 'Rest', future: 'Rest' };
   function renderWeek() {
     var wrap = $('[data-week]'); if (!wrap) return;
     var today = todayKey();
@@ -647,23 +640,6 @@
         '<span>' + DOW[kd.getDay()] + '</span><b>' + kd.getDate() + '</b><i></i></button>';
     }
     if (wrap.innerHTML !== html) wrap.innerHTML = html;
-    /* selected day detail: state, studied time, and its tasks */
-    var detail = $('[data-week-detail]');
-    if (detail) {
-      var st2 = dayState(sel), studied = studiedMinOn(sel);
-      var tasks = store.tasks.filter(function (t) {
-        return !t.parked && (t.date === sel || t.doneDate === sel);
-      }).sort(taskOrder);
-      var doneN = tasks.filter(function (t) { return t.done; }).length;
-      var dhtml = '<div class="wd-head"><b>' + fmtDay(sel) + (sel === today ? ' \u00b7 Today' : '') + '</b>' +
-        '<span class="wd-state">' + WEEK_STATE[st2] + (studied ? ' \u00b7 ' + fmtMin(studied) + ' studied' : '') +
-        (tasks.length ? ' \u00b7 ' + doneN + '/' + tasks.length + ' done' : '') + '</span></div>';
-      dhtml += tasks.length ? tasks.map(function (t) {
-        return '<button type="button" class="wd-task' + (t.done ? ' done' : '') + '" data-open-task="' + t.id + '">' +
-          '<i>' + (t.done ? '\u2713' : '') + '</i><span>' + esc(t.title) + '</span></button>';
-      }).join('') : '<p class="wd-empty">' + (sel > today ? 'No tasks planned yet.' : sel === today ? 'No tasks today yet.' : 'No tasks that day.') + '</p>';
-      if (detail.innerHTML !== dhtml) detail.innerHTML = dhtml;
-    }
     /* swipe left = next week, swipe right = previous week */
     var card = $('.weekcard');
     if (card && !card.dataset.swipeBound) {

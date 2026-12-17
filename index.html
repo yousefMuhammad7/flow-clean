@@ -1327,19 +1327,6 @@
   .v-week.slide-prev{animation:weekPrev .22s ease}
   @keyframes weekNext{from{transform:translateX(14px);opacity:.35}to{transform:none;opacity:1}}
   @keyframes weekPrev{from{transform:translateX(-14px);opacity:.35}to{transform:none;opacity:1}}
-  .week-detail{margin-top:8px;border-top:1px solid var(--line);padding-top:8px}
-  .week-detail .wd-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin:0 2px 5px}
-  .week-detail .wd-head b{font-size:12.5px;font-weight:800;color:var(--ink)}
-  .week-detail .wd-state{font-size:10.5px;font-weight:800;color:var(--faint);white-space:nowrap}
-  .week-detail .wd-task{display:flex;align-items:center;gap:8px;width:100%;text-align:left;
-    padding:6px 8px;border-radius:10px;color:var(--ink);font-size:12.5px;font-weight:700}
-  .week-detail .wd-task i{flex:none;width:16px;height:16px;border-radius:50%;
-    border:1.5px solid var(--grab);display:grid;place-items:center;font-style:normal;
-    font-size:10px;color:var(--amber-ink)}
-  .week-detail .wd-task.done{color:var(--faint)}
-  .week-detail .wd-task.done i{background:var(--amber);border-color:var(--amber)}
-  .week-detail .wd-task.done span{text-decoration:line-through}
-  .week-detail .wd-empty{margin:2px;font-size:12px;font-weight:700;color:var(--faint)}
 
 
   /* ══ the duck's card — in the four themes' own colours ══
@@ -3082,7 +3069,7 @@
           <button type="button" class="cc-studied" data-open-sheet="goal" aria-label="Studied today — tap to change daily goal and session length">
             <div class="cc-studied-top"><b>1h 22m</b><span>studied today</span></div>
             <div class="cc-bar" role="img" aria-label="1 hour 22 minutes of today's 2 hour goal"><i data-goal-fill style="width:68%"></i></div>
-            <p class="cc-cap" data-studied-cap dir="rtl" lang="ar">اقتراحي النهاردة: ذاكر ساعتين</p>
+            <p class="cc-cap" data-studied-cap>Today: 0m · energy says 25m</p>
           </button>
         </div>
         <button type="button" class="btn cc-start" data-open-sheet="startpicker"><span class="play"><svg class="ic" aria-hidden="true"><use href="#np-play"/></svg></span> <span data-start-label>Start 25m</span></button>
@@ -3091,7 +3078,6 @@
       <div class="weekcard">
         <div class="whead"><span class="monthline"><b>December</b><span>2026 · This week</span></span><button type="button" class="calopen" data-cal-open aria-label="Open calendar"><svg class="ic" aria-hidden="true"><use href="#np-cal"/></svg></button></div>
         <div class="v-week" data-week aria-label="This week, December 2026"></div>
-        <div class="week-detail" data-week-detail aria-live="polite"></div>
       </div>
     </div>
 
@@ -4728,11 +4714,11 @@
 
   /* duck moods: same duck, every state */
   var moods = {
-    sleepy:  {img:'assets/duck/img-7c036e93c6.webp',  alt:'Sleepy duck with her books',        badge:'Sleepy duck',  icon:'moon', say:'واحدة واحدة، النهاردة يعدّي.', says:['واحدة واحدة، النهاردة يعدّي.','نوم قليل؟ خفيفة النهاردة وتتحسب.','٢٥ دقيقة بس، وبعدين نام بدري.'], title:'Low-sleep day. Keep it light.',      energy:'Energy says 25m today — not 90',        min:25, fill:28, pct:68, cap:"38m left", note:'<b>Energy: low</b> — slept 3h 37m, so 25m fits today better than 90.'},
-    steady:  {img:'assets/duck/img-03d9fc9e9a.webp',  alt:'Steady duck reading',        badge:'Steady duck',  icon:'sun', say:'ماشيين حلو، كمّل كده.', says:['ماشيين حلو، كمّل كده.','يوم عادي، جلسة واحدة تظبطه.','على مهلك، بس ما توقفش.'], title:'Steady day. One good session counts.', energy:'Energy says 45m today',                 min:45, fill:50, pct:68, cap:"38m left", note:'<b>Energy: steady</b> — a normal 45m session fits today.'},
-    focused: {img:'assets/duck/img-24223c2b72.webp', alt:'Focused duck writing',       badge:'Focused duck', icon:'target', say:'ششش… أنا بعدّ الوقت.', says:['ششش… أنا بعدّ الوقت.','ركّز، أنا ماسكة الساعة.','دلوقتي مذاكرة وبس.'], title:"Locked in. Timer's running.",          energy:'In session — notifications quiet',      min:45, fill:50, pct:68, cap:'Session running — today is counting', note:'<b>Focused</b> — the duck keeps time in the status bar, nothing else.'},
-    goal:    {img:'assets/duck/img-008991bbf6.webp',    alt:'Duck celebrating the goal', badge:'Goal hit',     icon:'award', say:'خلصنا! النهاردة اتحسب خلاص.', says:['خلصنا! النهاردة اتحسب خلاص.','الهدف خلص، الباقي بونص.','النهاردة اتحسب، ارتاح بقى.'], title:'Goal hit. Today already counts.',      energy:'1:22 studied · streak safe at 12',     min:25, fill:68, pct:68, cap:'Today already counts · 38m to 2h', note:'<b>Goal hit</b> — anything more today is a bonus, not a debt.'},
-    tired:   {img:'assets/duck/img-466ecb64be.webp',   alt:'Tired duck resting by her books',         badge:'Tired duck',   icon:'moon', say:'صغيّرة بس تتحسب، وبعدين راحة.', says:['صغيّرة بس تتحسب، وبعدين راحة.','تعبان؟ ١٥ دقيقة وتكفي.','النهاردة على قد الطاقة.'], title:'Rough day. Small still counts.',       energy:'Energy says 15m — then rest',           min:15, fill:17, pct:68, cap:"38m left", note:'<b>Energy: tired</b> — 15m of review keeps the streak without forcing it.'}
+    sleepy:  {img:'assets/duck/img-7c036e93c6.webp',  alt:'Sleepy duck with her books',        badge:'Sleepy duck',  icon:'moon', say:'واحدة واحدة، النهاردة يعدّي.', says:['واحدة واحدة، النهاردة يعدّي.','نوم قليل؟ خفيفة النهاردة وتتحسب.','٢٥ دقيقة بس، وبعدين نام بدري.'], title:'Low-sleep day. Keep it light.',      energy:'Energy says 25m today — not 90',        min:25, fill:28, pct:68, cap:"Today: 1h 22m · energy says 25m", note:'<b>Energy: low</b> — slept 3h 37m, so 25m fits today better than 90.'},
+    steady:  {img:'assets/duck/img-03d9fc9e9a.webp',  alt:'Steady duck reading',        badge:'Steady duck',  icon:'sun', say:'ماشيين حلو، كمّل كده.', says:['ماشيين حلو، كمّل كده.','يوم عادي، جلسة واحدة تظبطه.','على مهلك، بس ما توقفش.'], title:'Steady day. One good session counts.', energy:'Energy says 45m today',                 min:45, fill:50, pct:68, cap:"Today: 1h 22m · energy says 45m", note:'<b>Energy: steady</b> — a normal 45m session fits today.'},
+    focused: {img:'assets/duck/img-24223c2b72.webp', alt:'Focused duck writing',       badge:'Focused duck', icon:'target', say:'ششش… أنا بعدّ الوقت.', says:['ششش… أنا بعدّ الوقت.','ركّز، أنا ماسكة الساعة.','دلوقتي مذاكرة وبس.'], title:"Locked in. Timer's running.",          energy:'In session — notifications quiet',      min:45, fill:50, pct:68, cap:"Today: 1h 22m · energy says 45m", note:'<b>Focused</b> — the duck keeps time in the status bar, nothing else.'},
+    goal:    {img:'assets/duck/img-008991bbf6.webp',    alt:'Duck celebrating the goal', badge:'Goal hit',     icon:'award', say:'خلصنا! النهاردة اتحسب خلاص.', says:['خلصنا! النهاردة اتحسب خلاص.','الهدف خلص، الباقي بونص.','النهاردة اتحسب، ارتاح بقى.'], title:'Goal hit. Today already counts.',      energy:'1:22 studied · streak safe at 12',     min:25, fill:68, pct:68, cap:"Today: 1h 22m · energy says 25m", note:'<b>Goal hit</b> — anything more today is a bonus, not a debt.'},
+    tired:   {img:'assets/duck/img-466ecb64be.webp',   alt:'Tired duck resting by her books',         badge:'Tired duck',   icon:'moon', say:'صغيّرة بس تتحسب، وبعدين راحة.', says:['صغيّرة بس تتحسب، وبعدين راحة.','تعبان؟ ١٥ دقيقة وتكفي.','النهاردة على قد الطاقة.'], title:'Rough day. Small still counts.',       energy:'Energy says 15m — then rest',           min:15, fill:17, pct:68, cap:"Today: 1h 22m · energy says 15m", note:'<b>Energy: tired</b> — 15m of review keeps the streak without forcing it.'}
   };
   var currentMood = 'sleepy';
   /* her line is per state, and each state keeps a small rotation:
