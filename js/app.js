@@ -5555,22 +5555,27 @@
     const plan = pvPlan();
     const studied = studiedMin(), g = goal();
     const pct = g > 0 ? Math.min(100, Math.round(studied / g * 100)) : 0;
+    const left = Math.max(0, g - studied);
     const mood = duckMoodFor({ studied, goal: g, running: !!(running || store.live),
       healthKind: healthDay() ? healthDay().kind : '', sleepMin: healthState && healthState.sleepMin });
+    const moodEn = { sleepy:'Sleepy duck', steady:'Steady duck', focused:'Focused duck', goal:'Goal hit', tired:'Tired duck' }[mood] || 'Steady duck';
+    const hd = healthDay();
     const open = !!S.pvPlanOpen;
     return `<section class="pv-duck${open ? ' open' : ''}">
-      <div class="pv-duck-strip">
+      <div class="pv-duck-main">
         <button type="button" class="pv-duck-face" data-act="duck-room" aria-label="Open the duck's room"><img src="${duckMoodImg(mood)}" alt=""></button>
         <div class="pv-duck-mid">
-          <span class="pv-duck-state" dir="rtl">${esc(DUCK_MOOD_AR[mood] || '')}</span>
+          <span class="pv-duck-badge">${moodEn}</span>
           <button type="button" class="pv-duck-line" dir="rtl" data-act="pv-line">${esc(duckLineNow(mood))}</button>
-          <span class="pv-duck-studied">Studied ${fmtStudied(studied)} of ${fmtStudied(g)} · ${pct}%</span>
+          ${hd ? `<span class="pv-duck-sleep">${esc(hd.line)}</span>` : ''}
+          <span class="pv-duck-studied">Studied ${fmtStudied(studied)} today · ${pct}% of goal</span>
           <span class="pv-goal-bar"><i style="width:${pct}%"></i></span>
+          <span class="pv-duck-left">${left > 0 ? fmtStudied(left) + ' left to goal' : 'Goal done for today'}</span>
         </div>
-        <div class="pv-duck-actions">
-          <button type="button" class="pv-start" data-act="pv-start">Start ${plan.mins}m</button>
-          <button type="button" class="pv-plan-btn" data-act="pv-plan" dir="rtl">${open ? 'اقفل' : 'الخطة'}</button>
-        </div>
+      </div>
+      <div class="pv-duck-actions">
+        <button type="button" class="pv-start" data-act="pv-start">▶ Start focus · ${plan.mins}m</button>
+        <button type="button" class="pv-plan-btn" data-act="pv-plan" dir="rtl" aria-expanded="${open}">${open ? 'اقفل الخطة' : 'البطه مرتّبة يومك · الخطة'}</button>
       </div>
       ${open ? `<div class="pv-plan">
         <ol class="pv-steps">
