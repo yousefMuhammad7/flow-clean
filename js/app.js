@@ -7656,15 +7656,44 @@
             const title = cmd.replace(/^ضيف مهمة\s*/, '').trim() || 'مهمة جديدة';
             store.tasks.push({ id: uid(), title, tag: 'General', date: TODAY, notes: '', done: false, subs: [], prio: 'medium', est: 25, created: Date.now(), u: Date.now() });
             toast('اتضافت: ' + title);
-          } else if (/تعبان/.test(cmd)) { S.pvReply = 'tired'; S.rescue = true; S.pvPlanOpen = true; S.tab = 'tasks'; toast('الخطة بقت خفيفة'); }
-          else { S.pvPlanOpen = true; S.tab = 'tasks'; toast('يومك مترتب في الخطة'); }
+          } else if (/تعبان/.test(cmd)) { S.pvReply = 'tired'; S.rescue = true; toast('الخطة بقت خفيفة'); }
+          else { toast('يومك مترتب في الخطة'); }
+          return;
+        }
+        if (n.dest === 'session-native') {
+          /* session already started natively from the floating duck over
+             another app: adopt it as the live record, never open focus */
+          try {
+            const d = JSON.parse(n.text || '{}');
+            const startedAt = Number(d.startedAt) || Number(n.at) || Date.now();
+            const totalMs = Math.max(60000, (Number(d.mins) || 25) * 60000);
+            if (Date.now() < startedAt + totalMs && !running) {
+              store.live = { id: 'lv' + startedAt.toString(36), taskId: d.taskId || '',
+                title: d.title || '', startedAt, totalMs, paused: false, pausedAccum: 0,
+                pausedAt: 0, device: syncDevice(), devId: devId() };
+              liveWrite(); liveResume();
+            } else if (!running) {
+              logSession(d.taskId || null, Math.round(totalMs / 1000),
+                'bubble-' + startedAt.toString(36), startedAt);
+            }
+          } catch (e) {}
+          return;
+        }
+        if (n.dest === 'done-task') { const t = store.tasks.find(x => String(x.id) === String(n.text)); if (t && !t.done) toggleTask(t.id); return; }
+        if (n.dest === 'follow-done') { pvAppFollowDone(n.text); return; }
+        if (n.dest === 'weak-grade') { try { const d = JSON.parse(n.text || '{}'); gradeNote(d.id, !!d.ok); } catch (e) {} return; }
+        if (n.dest === 'reply') {
+          if (n.text === 'tired' || n.text === 'rescue') { S.pvReply = 'tired'; S.rescue = true; }
+          else if (n.text === 'hour') S.pvReply = 'hour';
+          else if (n.text === 'later') S.pvReply = 'later';
+          else if (n.text === 'done') S.pvReply = 'done';
           return;
         }
         if (n.dest === 'session') { const plan = pvPlan(); startTimer(plan.now.taskId, plan.mins); return; }
-        if (n.dest === 'tired' || n.dest === 'rescue') { S.pvReply = 'tired'; S.rescue = true; S.pvPlanOpen = true; S.tab = 'tasks'; return; }
-        if (n.dest === 'follow') { S.tab = 'apps'; S.appFilter = 'followup'; return; }
-        if (n.dest === 'weakest') { S.tab = 'daily'; const due = dueNotes(); if (due.length) S.quiz = { queue: due.map(x => x.id), i: 0, revealed: false }; return; }
-        if (n.dest === 'capture') { openSheet('capture', { dest: 'task', text: '', photo: '' }); return; }
+        if (n.dest === 'tired' || n.dest === 'rescue') { S.pvReply = 'tired'; S.rescue = true; return; }
+        if (n.dest === 'follow') { return; }
+        if (n.dest === 'weakest') { return; }
+        if (n.dest === 'capture') { return; }
         if (n.dest === 'task') {
           store.tasks.push({ id: uid(), title: parsed.title, tag: 'General', date: TODAY, notes: parsed.text, done: false, subs: [], prio: 'medium', est: 25, created: Date.now(), u: Date.now() });
           return;
@@ -12801,7 +12830,20 @@
         const reaction = mood === 'goal' ? 'happy' : mood === 'focused' && (running || store.live) ? 'sitting'
           : (mood === 'sleepy' || mood === 'tired') ? 'sleepy'
           : pl.now.taskId ? 'curious' : 'idle';
-        bp.setPlan({ title: pl.now.title, mins: pl.now.mins, reaction }); } } catch (e) {}
+        const ctx = {
+          theme: prefs.pvTheme || 'night',
+          now: pl.now.title, nowTaskId: pl.now.taskId || '', mins: pl.now.mins,
+          next: pl.next, night: pl.night, why: pl.why,
+          studied: studiedMin(), goal: goal(),
+          tasks: tasksOn(TODAY).filter(t => t && !t.proj).slice(0, 6)
+            .map(t => ({ id: String(t.id), title: tTitle(t), done: !!t.done })),
+          follows: followDueApps(apps()).slice(0, 3)
+            .map(a => ({ id: String(a.id), title: a.title || a.company || 'Follow up' })),
+          weak: (() => { const d = dueNotes()[0]; return d ? { id: String(d.id),
+            title: d.title || '', body: d.body || d.sub || '', due: dueNotes().length } : null; })()
+        };
+        bp.setPlan({ title: pl.now.title, mins: pl.now.mins, reaction,
+          theme: ctx.theme, context: JSON.stringify(ctx) }); } } catch (e) {}
     }
     if (S.tab === 'apps') syncTracker(false);
     if (S.tab === 'tasks' && !isDesk()) {
