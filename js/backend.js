@@ -1387,7 +1387,7 @@
     var wrap = $('#focusScreen');
     if (wrap) wrap.classList.remove('on');
     document.body.classList.remove('focusing');
-    clearInterval(focusTick);
+    if (!store.live) clearInterval(focusTick);
   }
   function renderFocusUI() {
     if (!store.live) return;
@@ -3279,8 +3279,10 @@
           }
           if (document.querySelector('.sheet.on, .scrim.on')) { closeSheets(); return; }
           var focus = document.getElementById('focusScreen');
-          if (focus && focus.classList.contains('on') && !store.live) {
-            focus.classList.remove('on'); return;
+          if (focus && focus.classList.contains('on')) {
+            /* back leaves the focus screen only; a live session
+               keeps running (notification + timer untouched) */
+            closeFocusUI(); return;
           }
           var cur = document.querySelector('.screen.on');
           if (cur && cur.dataset.screen !== 'tasks') {
