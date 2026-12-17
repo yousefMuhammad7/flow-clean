@@ -1610,15 +1610,22 @@
     --font-mono:"IBM Plex Mono",ui-monospace,monospace;
     --ic:20px; --ic-sm:16px; --ic-lg:24px; --ic-pill:14px; --ic-nav:22px;
   }
-  html,body{overscroll-behavior:none}
-  body{font-family:var(--font);-webkit-touch-callout:none}
+  /* app shell, not a web page: the window never scrolls, so a pull
+     at the top/bottom cannot drag the whole UI (no pull-to-refresh,
+     no rubber-band). Only .np-scroll moves; header content scrolls
+     inside it while the fixed bottom bar stays put. */
+  html,body{height:100dvh;overflow:hidden;overscroll-behavior:none}
+  body{font-family:var(--font);-webkit-touch-callout:none;padding-top:0}
+  .app{height:100dvh}
+  .np-scroll{height:100%;overflow-y:auto;overscroll-behavior:contain;
+    -webkit-overflow-scrolling:touch;padding-top:var(--safe-top)}
   .app,.splash,.celebrate,.toast{-webkit-user-select:none;user-select:none}
   input,textarea,[contenteditable]{-webkit-user-select:text;user-select:text}
   img{-webkit-user-drag:none}
   *{scrollbar-width:none}
   ::-webkit-scrollbar{display:none;width:0;height:0}
   button,a,[role="button"]{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
-  .sheet,.notif-panel,.focus-screen{overscroll-behavior:contain}
+  .sheet,.notif-panel,.focus-screen,#courseDetail,#calPage{overscroll-behavior:contain}
   .preview-note,.toast{font-family:var(--font)}
   .colorpick,.inv,.inv-bar,.cp-opt .nm{font-family:var(--font-ar)}
   .trow .time,.video .no,.note-line .t,.reader-nav .count,.mono{font-family:var(--font-mono)}
@@ -4681,10 +4688,10 @@
   var curScreen = 'tasks', scrollMemory = {}, firstGo = true;
   function go(name) {
     if (name === curScreen && !firstGo) {
-      if (window.scrollY > 40) window.scrollTo({top:0, behavior:'smooth'});
+      var sc0 = document.querySelector('.np-scroll'); if (sc0 && sc0.scrollTop > 40) sc0.scrollTo({top:0, behavior:'smooth'});
       return;
     }
-    scrollMemory[curScreen] = window.scrollY;
+    var sc1 = document.querySelector('.np-scroll'); scrollMemory[curScreen] = sc1 ? sc1.scrollTop : 0;
     var fwd = (navOrder[name] || 0) >= (navOrder[curScreen] || 0);
     var target = null;
     $$('.screen').forEach(function (s) {
@@ -4699,7 +4706,7 @@
       if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
     });
     curScreen = name;
-    window.scrollTo(0, scrollMemory[name] || 0);
+    var sc2 = document.querySelector('.np-scroll'); if (sc2) sc2.scrollTop = scrollMemory[name] || 0;
     if (target && !firstGo) {
       void target.offsetWidth;
       target.classList.add(fwd ? 'enter-fwd' : 'enter-back');
