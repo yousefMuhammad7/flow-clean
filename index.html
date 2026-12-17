@@ -5764,6 +5764,7 @@
   }
   var injectingCourses = false;
   function injectCourseExtras() {
+    return; /* backend renders real course tools/lessons */
     if (injectingCourses) return; injectingCourses = true;
     $$('#courseList .course').forEach(function (card, i) {
       var c = courses[i]; if (!c) return;

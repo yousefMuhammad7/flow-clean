@@ -683,10 +683,29 @@
       '<b>' + p + '%</b></span>';
   }
   var openCourseId = null;
+  function courseForecast(c) {
+    if (c.type === 'book' && c.pagesTotal) {
+      var days = Math.ceil(Math.max(0, c.pagesTotal - (c.pagesDone || 0)) / (c.bookPace || 8));
+      return days ? 'in about ' + days + ' days at your pace' : 'finished';
+    }
+    var items = c.items || [];
+    var left = items.filter(function (i) { return !i.done; }).length;
+    if (!items.length) return 'at your pace';
+    if (!left) return 'finished';
+    var recent = store.sessions.filter(function (x) { return x.date >= addDays(todayKey(), -28); });
+    var perDay = recent.length / 28;
+    return perDay > 0 ? 'in about ' + Math.max(1, Math.round(left / perDay)) + ' days at your pace'
+      : left + ' lessons left';
+  }
   function courseCard(c) {
     var p = coursePct(c);
     var open = openCourseId === c.id;
-    var body = '<div class="bar"><i style="width:' + p + '%"></i></div>';
+    var body = '<div class="bar"><i style="width:' + p + '%"></i></div>' +
+      '<div class="course-tools"><label class="daily-toggle">Daily <button type="button" class="toggle' +
+      (c.dailyTrack != null ? ' on' : '') + '" data-course-daily-real="' + c.id + '" aria-label="Toggle course in Daily rotation"></button></label>' +
+      '<span class="grow">Finish: ' + esc(courseForecast(c)) + '</span>' +
+      '<button type="button" class="mini" data-course-edit-real="' + c.id + '">Edit</button>' +
+      '<button type="button" class="mini" data-course-del-real="' + c.id + '">Delete</button></div>';
     if (c.type === 'book') {
       body += '<div class="notes-box"><p class="small-note">Page ' + (c.pagesDone || 0) + ' of ' + (c.pagesTotal || '?') +
         ' · pace ' + (c.bookPace || 8) + ' pages/day' +
@@ -898,6 +917,15 @@
         return '<div class="row"><button type="button" class="check sm" data-toggle-task="' + t.id + '" aria-label="Toggle"><svg class="ic" aria-hidden="true"><use href="#np-check"/></svg></button>' +
           '<span class="grow"><h4' + (t.done ? ' style="text-decoration:line-through;opacity:.6"' : '') + '>' + esc(t.title) + '</h4><p>' + esc(t.tag || 'Daily') + '</p></span></div>';
       }).join('') : '<p class="small-note">Mark a course below and one lesson lands here every day.</p>';
+    }
+    var sourceList = $('#sourceList');
+    if (sourceList) {
+      sourceList.innerHTML = courses().length ? courses().map(function (c) {
+        return '<div class="row"><span class="grow"><h4>' + esc(c.title) + '</h4><p>' +
+          esc(courseNext(c)) + '</p></span>' +
+          '<button type="button" class="toggle' + (c.dailyTrack != null ? ' on' : '') +
+          '" data-course-daily-real="' + c.id + '" aria-label="Toggle ' + esc(c.title) + ' in rotation"></button></div>';
+      }).join('') : '<p class="small-note">Add a course and mark it here — rotation follows however many you mark.</p>';
     }
     /* journal */
     var closes = settings().dayCloses || {};
@@ -1937,6 +1965,13 @@
       stop(); openAppSheet(findApp(el.dataset.appOpen), false);
       return;
     }
+    if ((el = e.target.closest('#appFilterPanel button, #appFilterPanel .chip'))) {
+      var fl = el.textContent.trim().replace(/\d+$/, '').trim();
+      if (['All', 'Follow up', 'Waiting', 'Interview', 'Rejected'].indexOf(fl) >= 0) jobFilter.status = fl;
+      else if (['SOC', 'IT Support'].indexOf(fl) >= 0) jobFilter.type = fl;
+      setTimeout(applyJobFilter, 30);
+      return;
+    }
     /* courses */
     if ((el = e.target.closest('[data-course-head]'))) {
       stop();
@@ -2011,6 +2046,37 @@
         c5.pageLog = c5.pageLog || []; c5.pageLog.push({ at: now(), pages: pages });
         stamp(c5); save(); renderAll(); toast('اتسجلت ' + pages + ' صفحة');
       }
+      return;
+    }
+    if ((el = e.target.closest('[data-course-daily-real]'))) {
+      stop();
+      var cc = findCourse(el.dataset.courseDailyReal);
+      if (cc) {
+        if (cc.dailyTrack != null) cc.dailyTrack = null;
+        else {
+          var maxT = Math.max.apply(null, courses().map(function (x) { return x.dailyTrack == null ? -1 : x.dailyTrack; }).concat([-1]));
+          cc.dailyTrack = maxT + 1;
+        }
+        stamp(cc); ensureRotation(); save(); renderAll();
+        toast(cc.dailyTrack != null ? 'دخل دوران Daily' : 'خرج من دوران Daily');
+      }
+      return;
+    }
+    if ((el = e.target.closest('[data-course-del-real]'))) {
+      stop();
+      var cd = findCourse(el.dataset.courseDelReal);
+      if (cd) {
+        store.items.courses = courses().filter(function (x) { return x.id !== cd.id; });
+        tomb('cdel', cd.id); save(); renderAll(); toast('اتمسح الكورس');
+      }
+      return;
+    }
+    if ((el = e.target.closest('[data-course-edit-real]'))) {
+      stop(); openCourseSheet(findCourse(el.dataset.courseEditReal));
+      return;
+    }
+    if ((el = e.target.closest('[data-open-session-history]'))) {
+      stop(); openSessionSheet();
       return;
     }
     /* drafts */
@@ -2306,6 +2372,9 @@
       if (label === 'Backup & export') { stop(); downloadBackup(); return; }
       if (label === 'Sync key') { stop(); openSyncSheet(); return; }
       if (label === 'Restore backup') { stop(); pickRestoreFile(); return; }
+      if (label === 'Archive' || label === 'Archived drafts') { stop(); openArchiveSheet(); return; }
+      if (label === 'Weekly review') { stop(); openWeeklySheet(); return; }
+      if (label === 'Achievements' || label === 'See all') { stop(); openAchievementsSheet(); return; }
     }
     /* week / calendar day tap */
     if ((el = e.target.closest('[data-week-day]'))) {
@@ -2599,6 +2668,129 @@
       tomb('ddel', d.id); save(); renderAll(); closeSheets(); toast('اتمسحت');
     };
   }
+  function openArchiveSheet() {
+    var archived = drafts().filter(function (d) { return d.archivedAt; });
+    var doneTasks = store.tasks.filter(function (t) { return t.done; }).slice(-20).reverse();
+    var body = makeSheet('archive', 'Archive', 'Finished drafts and tasks, one place — out of the way.');
+    body.innerHTML =
+      '<div class="field"><label>Archived drafts · ' + archived.length + '</label>' +
+      (archived.length ? archived.map(function (d) {
+        return '<div class="row"><span class="grow"><h4>' + esc(d.name || '') + '</h4><p>' + esc(d.cat || '') + '</p></span>' +
+          '<button type="button" class="mini" data-restore-draft="' + d.id + '">Restore</button></div>';
+      }).join('') : '<p class="small-note">Nothing archived yet.</p>') + '</div>' +
+      '<div class="field"><label>Finished tasks</label>' +
+      (doneTasks.length ? doneTasks.map(function (t) {
+        return '<div class="row"><span class="grow"><h4>' + esc(t.title) + '</h4><p>' + fmtDay(t.doneDate || t.date || todayKey()) + '</p></span></div>';
+      }).join('') : '<p class="small-note">No finished tasks yet.</p>') + '</div>';
+    if (window.__openSheet) window.__openSheet('archive');
+    body.onclick = function (e) {
+      var r = e.target.closest('[data-restore-draft]');
+      if (r) {
+        var d = findDraft(r.dataset.restoreDraft);
+        if (d) { d.archivedAt = null; stamp(d); save(); renderAll(); openArchiveSheet(); toast('رجعت من الأرشيف'); }
+      }
+    };
+  }
+  function openSessionSheet() {
+    var byDay = {};
+    store.sessions.forEach(function (x) { (byDay[x.date] = byDay[x.date] || []).push(x); });
+    var days = Object.keys(byDay).sort().reverse().slice(0, 14);
+    var body = makeSheet('sessions', 'Session history', 'Every session logged — add one you did off-app.');
+    body.innerHTML =
+      '<div class="x-grid2"><div class="field"><label>Minutes</label><input type="number" id="msMins" min="1" placeholder="25"></div>' +
+      '<div class="field"><label>Day</label><input type="date" id="msDate" value="' + todayKey() + '"></div></div>' +
+      '<button type="button" class="btn wide" id="msAdd">Add session</button>' +
+      days.map(function (day) {
+        var total = byDay[day].reduce(function (a, x) { return a + (Number(x.secs) || 0); }, 0);
+        return '<div class="field"><label>' + fmtDay(day) + ' · ' + fmtMin(total / 60) + '</label>' +
+          byDay[day].map(function (x) {
+            var t = findTask(x.taskId);
+            return '<div class="row"><span class="grow"><h4>' + esc(t ? t.title : 'Free focus') + '</h4><p>' +
+              fmtMin((x.secs || 0) / 60) + (x.manual ? ' · manual' : '') + '</p></span>' +
+              '<button type="button" class="mini" data-del-session="' + x.id + '">Delete</button></div>';
+          }).join('') + '</div>';
+      }).join('') || '<p class="small-note">No sessions yet — your first one lands here.</p>';
+    if (window.__openSheet) window.__openSheet('sessions');
+    $('#msAdd').onclick = function () {
+      var mins = parseInt($('#msMins').value, 10);
+      if (!mins) { toast('اكتب كام دقيقة'); return; }
+      store.sessions.push(stamp({
+        id: uid('s'), taskId: '', date: $('#msDate').value || todayKey(),
+        start: now(), secs: mins * 60, manual: true
+      }));
+      save(); renderAll(); openSessionSheet(); toast('اتسجلت السيشن');
+    };
+    body.onclick = function (e) {
+      var del = e.target.closest('[data-del-session]');
+      if (del) {
+        store.sessions = store.sessions.filter(function (x) { return x.id !== del.dataset.delSession; });
+        tomb('sdel', del.dataset.delSession);
+        save(); renderAll(); openSessionSheet();
+      }
+    };
+  }
+  function openAchievementsSheet() {
+    var body = makeSheet('achievements', 'Achievements', 'Tiered — nearest first. Earned ones are never lost.');
+    body.innerHTML = achievements().sort(function (a, b) { return (b.cur / b.target) - (a.cur / a.target); })
+      .map(function (a) {
+        var pct = Math.min(100, Math.round(a.cur / a.target * 100));
+        return '<div class="row"><span class="grow"><h4>' + esc(a.name) + '</h4><p>' +
+          Math.min(a.cur, a.target) + ' of ' + a.target + ' ' + a.unit + ' · ' + pct + '%</p>' +
+          '<span class="bar" style="display:block;margin-top:6px"><i style="width:' + pct + '%"></i></span></span>' +
+          '<span class="pill">' + a.tier + '</span></div>';
+      }).join('');
+    if (window.__openSheet) window.__openSheet('achievements');
+  }
+  function openWeeklySheet() {
+    var today = todayKey();
+    var weekMins = 0, best = 0, doneCount = 0;
+    for (var i = 0; i < 7; i++) {
+      var key = addDays(today, -i);
+      weekMins += studiedMinOn(key);
+      doneCount += doneTasksOn(key).length;
+    }
+    store.sessions.forEach(function (x) {
+      if (x.date >= addDays(today, -7)) best = Math.max(best, Math.floor((x.secs || 0) / 60));
+    });
+    var body = makeSheet('weekly', 'Weekly review', 'Friday 21:45 — best session & streak.');
+    body.innerHTML =
+      '<div class="x-grid2">' +
+      '<div class="x-stat"><b>' + fmtMin(weekMins) + '</b><span>studied this week</span></div>' +
+      '<div class="x-stat"><b>' + streak() + '</b><span>day streak</span></div>' +
+      '<div class="x-stat"><b>' + fmtMin(best) + '</b><span>best session</span></div>' +
+      '<div class="x-stat"><b>' + doneCount + '</b><span>tasks done</span></div></div>' +
+      '<p class="small-note" dir="rtl" lang="ar">أسبوعك في سطرين: ذاكرت ' + fmtMin(weekMins) +
+      ' والستريك ' + streak() + ' يوم. أحسن سيشن ' + fmtMin(best) + ' — كمّل كده.</p>';
+    if (window.__openSheet) window.__openSheet('weekly');
+  }
+  function openCourseSheet(c) {
+    if (!c) return;
+    var body = makeSheet('courseedit', 'Edit course', c.title);
+    body.innerHTML =
+      '<div class="field"><label>Name</label><input type="text" id="ceTitle" value="' + esc(c.title) + '"></div>' +
+      '<div class="field"><label>Link</label><input type="url" id="ceLink" value="' + esc(c.link || '') + '"></div>' +
+      (c.type === 'book'
+        ? '<div class="x-grid2"><div class="field"><label>Total pages</label><input type="number" id="cePages" value="' + (c.pagesTotal || '') + '"></div>' +
+          '<div class="field"><label>Pages done</label><input type="number" id="ceDone" value="' + (c.pagesDone || 0) + '"></div></div>'
+        : '<div class="field"><label>Lessons — one per line</label><textarea id="ceLessons" rows="6">' +
+          esc((c.items || []).map(function (i) { return i.title; }).join('\n')) + '</textarea></div>') +
+      '<button type="button" class="btn wide" id="ceSaveReal">Save course</button>';
+    if (window.__openSheet) window.__openSheet('courseedit');
+    $('#ceSaveReal').onclick = function () {
+      c.title = $('#ceTitle').value.trim() || c.title;
+      c.link = $('#ceLink').value.trim();
+      if (c.type === 'book') {
+        c.pagesTotal = parseInt($('#cePages').value, 10) || c.pagesTotal;
+        c.pagesDone = parseInt($('#ceDone').value, 10) || 0;
+      } else {
+        var old = {};
+        (c.items || []).forEach(function (i) { old[i.title] = i; });
+        c.items = $('#ceLessons').value.split('\n').map(function (x) { return x.trim(); }).filter(Boolean)
+          .map(function (x) { return old[x] || { id: uid('v'), title: x, done: false, notes: [] }; });
+      }
+      stamp(c); save(); renderAll(); closeSheets(); toast('الكورس اتحفظ');
+    };
+  }
   function openSyncSheet() {
     var key = localStorage.getItem('wia.v3.flowkey') || '';
     var body = makeSheet('sync', 'Sync key', 'Carry your data to a new phone. Keep this key private.');
@@ -2760,6 +2952,17 @@
       if (sw) sw.click();
     }
     themeReady = true;
+    guard('settingsSync', function () {
+      var S = window.__settingsState;
+      if (S) {
+        S.energy = prefs.energyCheck !== false;
+        S.sleepSync = prefs['toggle:Sleep and focus sync'] !== false;
+        S.followup = prefs['toggle:Follow-up reminders'] !== false;
+        S.dailyReminder = prefs['toggle:Daily reminder'] !== false;
+        S.weekly = prefs['toggle:Weekly summary'] !== false;
+        S.weakest = prefs['toggle:Daily weakest note'] !== false;
+      }
+    });
     renderAll();
     var assist = $('.cc-assist');
     if (assist) planObserver.observe(assist, { childList: true, subtree: true });
