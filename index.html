@@ -2771,6 +2771,50 @@
     border-color:rgba(255,255,255,.24)}
   .swatch,.cp-opt{border-color:rgba(255,255,255,.22)}
   .swatch b{color:var(--ink2)}
+
+  /* ══ compact sheets: same functions, far less scroll ══
+     Yousef: the New task sheet was huge. Tighten padding, labels,
+     fields, chips and segments in every sheet (static + dynamic),
+     pair short sections side by side, and clamp the long Track
+     chip wall to two rows behind a More toggle. No fit-locking:
+     sheets still scroll when content genuinely needs it. */
+  .sheet{padding:8px 16px calc(14px + var(--safe-bottom));border-radius:24px 24px 0 0}
+  .sheet .grab{margin:2px auto 8px}
+  .sheet h3{font-size:18px}
+  .sheet .sub{font-size:12px;line-height:1.45;margin-top:3px}
+  .sheet .x{top:10px;right:12px}
+  .sheet .field{margin-top:10px}
+  .sheet .field label{font-size:11px;margin-bottom:4px}
+  .sheet .field input[type=text],.sheet .field input[type=url],
+  .sheet .field input[type=number],.sheet .field input[type=email],
+  .sheet .field input[type=time],.sheet .field input[type=date],
+  .sheet .field textarea,.sheet .custom-min input{
+    padding:10px 12px;font-size:14px;border-radius:13px}
+  .sheet .field textarea{height:54px;min-height:54px;line-height:1.45}
+  .sheet .chips{gap:5px}
+  .sheet .chip{padding:6px 10px;min-height:32px;font-size:12px}
+  .sheet .seg{gap:4px;padding:3px;border-radius:13px}
+  .sheet .seg button{padding:7px 3px;min-height:34px;font-size:12px;border-radius:10px}
+  .sheet .btn{min-height:42px;padding:10px 16px;border-radius:14px}
+  .sheet .btn.wide{margin-top:12px!important}
+  .sheet .mini{min-height:34px;padding:7px 11px}
+  .sheet .rows{padding:2px 14px}
+  .sheet .row{padding:9px 0;gap:9px}
+  .sheet .row .ri{width:34px;height:34px;border-radius:11px}
+  .sheet .pick-task{padding:10px 12px;margin-top:6px;border-radius:13px}
+  .sheet .custom-min{margin-top:7px}
+  .sheet .energy-note{padding:9px 12px;margin-top:9px;font-size:12px}
+  /* paired short sections */
+  .field-pair{display:grid;grid-template-columns:1.12fr .88fr;gap:8px}
+  .field-pair>.field{min-width:0}
+  .field-pair .seg button{font-size:11px;padding:7px 1px}
+  .pair-even{grid-template-columns:1fr 1fr}
+  .pair-even .field textarea{height:64px;min-height:64px}
+  /* Track: three chips only (General + two most recent), rest
+     behind the More toggle as a collapse expansion */
+  #trackChips:not(.open) .chip:nth-child(n+4){display:none}
+  .track-more{margin-top:5px;padding:4px 2px;font-size:11.5px;font-weight:800;
+    color:var(--amber-deep);min-height:28px}
 </style>
 </head>
 <body>
@@ -3688,19 +3732,23 @@
         <button type="button" class="chip">Networks (Ayman Bahaa)</button><button type="button" class="chip">Red Hat System</button>
         <button type="button" class="chip">Network Essentials</button><button type="button" class="chip">Hack The Box</button>
       </div></div>
+    <div class="field-pair">
     <div class="field"><label>Day</label>
       <div class="seg" data-seg id="daySeg"><button type="button" class="on">Today</button><button type="button">Tomorrow</button><button type="button">17/12/2026</button></div></div>
     <div class="field"><label>Priority</label>
-      <div class="seg" data-seg><button type="button">Low</button><button type="button" class="on">Normal</button><button type="button">High</button></div></div>
+      <div class="seg" data-seg id="prioSeg"><button type="button">Low</button><button type="button" class="on">Normal</button><button type="button">High</button></div></div>
+    </div>
     <div class="field"><label>How long</label>
       <div class="chips" data-chipgroup id="durChips">
         <button type="button" class="chip">15m</button><button type="button" class="chip">25m</button><button type="button" class="chip on-v">45m</button>
         <button type="button" class="chip">1h</button><button type="button" class="chip">1.5h</button>
       </div></div>
+    <div class="field-pair pair-even">
     <div class="field"><label for="taskSteps">Steps</label>
       <textarea id="taskSteps" rows="2" placeholder="One step per line…"></textarea></div>
     <div class="field"><label for="taskNotes">Notes</label>
       <textarea id="taskNotes" rows="2" placeholder="Anything to remember…"></textarea></div>
+    </div>
     <button type="button" class="btn wide" id="addTask" style="margin-top:16px">Add task</button>
   </div>
 
@@ -5571,12 +5619,49 @@
     var dateWrap = document.createElement('div');
     dateWrap.className = 'field'; dateWrap.hidden = true;
     dateWrap.innerHTML = '<label for="taskDate">Date</label><input type="date" id="taskDate" value="2026-12-20">';
-    seg.closest('.field').after(dateWrap);
+    seg.closest('.field-pair') ? seg.closest('.field-pair').after(dateWrap) : seg.closest('.field').after(dateWrap);
     seg.addEventListener('click', function (e) {
       var b = e.target.closest('button'); if (!b) return;
       dateWrap.hidden = b.textContent.trim() !== 'Pick a date';
     });
+    /* Track chips: General + two most recently used, rest behind More */
+    var tc = $('#trackChips');
+    if (tc) {
+      try {
+        var st = JSON.parse(localStorage.getItem('wia.v3.flow') || '{}');
+        var recent = [];
+        (st.tasks || []).slice().sort(function (a, b) {
+          return String(b.doneDate || b.date || '').localeCompare(String(a.doneDate || a.date || ''));
+        }).forEach(function (t) {
+          var tag = String(t.tag || '').trim();
+          if (tag && tag !== 'General' && recent.indexOf(tag) < 0) recent.push(tag);
+        });
+        var chips = Array.prototype.slice.call(tc.children);
+        var byName = {};
+        chips.forEach(function (c) { byName[c.textContent.trim()] = c; });
+        var head = [byName.General].concat(recent.slice(0, 2).map(function (n) { return byName[n]; }).filter(Boolean));
+        head.forEach(function (c, i) { if (c) tc.insertBefore(c, tc.children[i] || null); });
+      } catch (_) {}
+      var rest = Math.max(0, tc.children.length - 3);
+      var more = document.createElement('button');
+      more.type = 'button'; more.className = 'track-more';
+      more.textContent = 'More tracks (' + rest + ') ⌄';
+      more.setAttribute('aria-expanded', 'false');
+      tc.after(more);
+      more.addEventListener('click', function () {
+        var open = tc.classList.toggle('open');
+        if (!open) {
+          var sel = tc.querySelector('.chip.on-v');
+          if (sel && Array.prototype.indexOf.call(tc.children, sel) > 2 && tc.children[1]) {
+            tc.insertBefore(sel, tc.children[1]);
+          }
+        }
+        more.textContent = open ? 'Less ⌃' : 'More tracks (' + rest + ') ⌄';
+        more.setAttribute('aria-expanded', open ? 'true' : 'false');
+      });
+    }
     var rem = document.createElement('div');
+    rem.className = 'field-pair pair-even';
     rem.innerHTML = field('Reminder', chipsRow('newRem', ['None', 'At start', '15m before', 'Tonight 9pm'], 'At start')) +
       field('Repeat', chipsRow('newRep', ['Once', 'Daily', 'Weekdays', 'Weekly'], 'Once'));
     $('#addTask').before(rem);
