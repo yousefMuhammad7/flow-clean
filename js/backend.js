@@ -3008,6 +3008,30 @@
           refreshHealth().then(renderAll);
           renderAll();
         });
+        /* hardware/gesture back: close sheet/modal first, then go
+           back to Tasks, exit only from Tasks with nothing open */
+        app.addListener('backButton', function () {
+          var cel = document.getElementById('celebrateOv');
+          if (cel && cel.classList.contains('on')) { cel.classList.remove('on'); return; }
+          var notif = document.getElementById('notifPanel');
+          if (notif && !notif.hidden) {
+            var nc = document.getElementById('notifClose');
+            if (nc) nc.click(); else notif.hidden = true;
+            return;
+          }
+          if (document.querySelector('.sheet.on, .scrim.on')) { closeSheets(); return; }
+          var focus = document.getElementById('focusScreen');
+          if (focus && focus.classList.contains('on') && !store.live) {
+            focus.classList.remove('on'); return;
+          }
+          var cur = document.querySelector('.screen.on');
+          if (cur && cur.dataset.screen !== 'tasks') {
+            var nav = $('.bottomnav [data-go="tasks"]');
+            if (nav) nav.click();
+            return;
+          }
+          if (app.exitApp) app.exitApp();
+        });
       });
     }
     var fl = capPlugin('FocusLive');

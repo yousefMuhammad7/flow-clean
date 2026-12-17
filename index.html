@@ -17,7 +17,7 @@
   body{margin:0;min-height:100dvh;background:#0c1714;color:#eef5f0;
     font-family:"Manrope",system-ui,-apple-system,"Segoe UI",sans-serif;
     -webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;
-    padding-top:var(--safe-top);padding-bottom:var(--safe-bottom)}
+    padding-top:var(--safe-top)}
   button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;min-height:44px}
   input,textarea{font:inherit}
   :focus-visible{outline:2px solid #9a6a08;outline-offset:2px}
@@ -51,7 +51,7 @@
     --shadow-lg:inset 0 1px 0 rgba(255,255,255,.08),0 20px 44px rgba(0,0,0,.5);
     font-family:"Manrope",system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);
   }
-  .np-scroll{max-width:430px;margin:0 auto;padding:0 16px calc(96px + var(--safe-bottom))}
+  .np-scroll{max-width:430px;margin:0 auto;padding:0 16px calc(84px + var(--safe-bottom))}
   button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;min-height:44px}
   input,textarea{font:inherit}
   .ic{width:20px;height:20px;stroke-width:1.9;flex:none}
@@ -746,7 +746,7 @@
   img{max-width:100%}
   @media (max-width:480px){
     .colorpick,.np-scroll,.preview-note,.focus-wrap{width:100%;max-width:100%}
-    .np-scroll{padding:0 14px calc(88px + var(--safe-bottom))}
+    .np-scroll{padding:0 14px calc(80px + var(--safe-bottom))}
     /* colour picker: compact, so the app itself shows on the first screen */
     .colorpick{padding:12px 14px 0}
     .cp-title{font-size:16px}
@@ -3426,6 +3426,17 @@
         <span class="pill set-val">2.2.0</span></div>
     </div>
 </section>
+
+<!-- bottom nav: Tasks / Applications / Courses / Drafts / Daily -->
+  <div class="bottomnav">
+    <nav aria-label="App">
+      <button type="button" class="on" data-go="tasks" aria-current="page"><svg class="ic" aria-hidden="true"><use href="#np-list"/></svg>Tasks</button>
+      <button type="button" data-go="jobs"><svg class="ic" aria-hidden="true"><use href="#np-brief"/></svg>Applications</button>
+      <button type="button" data-go="courses"><svg class="ic" aria-hidden="true"><use href="#np-book"/></svg>Courses</button>
+      <button type="button" data-go="drafts"><svg class="ic" aria-hidden="true"><use href="#np-note"/></svg>Drafts</button>
+      <button type="button" data-go="daily"><svg class="ic" aria-hidden="true"><use href="#np-sun"/></svg>Daily</button>
+    </nav>
+  </div>
 
 <!-- floating duck: tap = smart assistant on your screen, drag to move -->
   <button type="button" class="duck-bubble b-medium" id="duckBubble" data-side="right" data-reaction="sleepy" aria-label="البطه على شاشتك — دوس تفتح المساعد: خطة دلوقتي، كلام، أكشنز وكابتشر. اسحبها تحركها، واسحبها على ✕ تقفلها.">
