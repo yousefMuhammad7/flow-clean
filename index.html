@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-<meta name="theme-color" content="#EEF3F0">
+<meta name="theme-color" content="#0a1712">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="description" content="Where I'm At — a calm place to see your day.">
@@ -18,12 +18,11 @@
 <script>
 try {
   var p = JSON.parse(localStorage.getItem('wia.v3.prefs') || '{}');
-  if (p.theme === 'dark' || (p.theme !== 'light' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
-    document.documentElement.dataset.theme = 'dark';
-  }
+  document.documentElement.dataset.theme = 'dark';
+  document.documentElement.dataset.pv = ['slate','petrol','charcoal','night'].includes(p.pvTheme) ? p.pvTheme : 'night';
 } catch (e) {}
 </script>
-<link rel="stylesheet" href="css/flow.css?v=9-10">
+<link rel="stylesheet" href="css/flow.css?v=2-2-0">
 </head>
 <body data-sum="b">
 
@@ -108,7 +107,7 @@ try {
 
 <nav class="tabbar" aria-label="Sections">
   <button class="tab on" data-tab="tasks" aria-current="page"><span class="tab-ico"><svg class="ic" aria-hidden="true"><use href="#i-tasks"/></svg></span><span class="tab-lbl">Tasks</span></button>
-  <button class="tab" data-tab="apps"><span class="tab-ico"><svg class="ic" aria-hidden="true"><use href="#i-apps"/></svg></span><span class="tab-lbl">Apps</span></button>
+  <button class="tab" data-tab="apps"><span class="tab-ico"><svg class="ic" aria-hidden="true"><use href="#i-apps"/></svg></span><span class="tab-lbl">Applications</span></button>
   <button class="tab" data-tab="courses"><span class="tab-ico"><svg class="ic" aria-hidden="true"><use href="#i-courses"/></svg></span><span class="tab-lbl">Courses</span></button>
   <button class="tab" data-tab="drafts"><span class="tab-ico"><svg class="ic" aria-hidden="true"><use href="#i-drafts"/></svg></span><span class="tab-lbl">Drafts</span></button>
   <button class="tab" data-tab="daily"><span class="tab-ico"><svg class="ic" aria-hidden="true"><use href="#i-daily"/></svg></span><span class="tab-lbl">Daily</span></button>
@@ -127,7 +126,7 @@ try {
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script src="js/version.js"></script>
-<script src="js/app.js?v=66"></script>
+<script src="js/app.js?v=220"></script>
 <script>
   // In a browser tab Flow runs with no service worker, and this block takes one
   // back from devices that still have the old one registered. Inside the

@@ -285,6 +285,10 @@
         if (old) {
           if (validDay(old.appliedDate)) a.appliedDate = old.appliedDate;
           if (validDay(old.followUpDate)) a.followUpDate = old.followUpDate;
+          if (old.method) a.method = old.method;
+          if (old.followDraft) a.followDraft = old.followDraft;
+          if (Array.isArray(old.log) && old.log.length) a.log = old.log;
+          if (old.status && old.status !== a.status && old.u && old.u > (a.u||0)) a.status = old.status;
         }
         return a;
       });
@@ -2641,7 +2645,7 @@
   function loadPrefs() {
     const base = {
       theme: 'auto', shade: 'pond', name: '', tagline: '',
-      font: 'hand', textSize: 'm', motion: false, haptics: true,
+      font: 'hand', textSize: 'm', motion: false, haptics: true, pvTheme: 'night',
       about: { email: '', location: '', role: '', linkedin: '', github: '' }
     };
     try {
@@ -2653,6 +2657,7 @@
         if (['hand', 'clean', 'plain'].includes(o.font)) base.font = o.font;
         if (['s', 'm', 'l'].includes(o.textSize)) base.textSize = o.textSize;
         if (['pond', 'dawn', 'sky', 'dusk', 'rose', 'gold'].includes(o.shade)) base.shade = o.shade;
+        if (['slate','petrol','charcoal','night'].includes(o.pvTheme)) base.pvTheme = o.pvTheme;
         base.motion = !!o.motion;
         base.haptics = o.haptics !== false;
         if (typeof o.lastBackup === 'string') base.lastBackup = o.lastBackup;
@@ -2700,6 +2705,7 @@
     r.dataset.size = prefs.textSize || 'm';
     r.dataset.motion = prefs.motion ? 'reduce' : 'full';
     r.dataset.haptics = prefs.haptics === false ? 'off' : 'on';
+    r.dataset.pv = ['slate','petrol','charcoal','night'].includes(prefs.pvTheme) ? prefs.pvTheme : 'night';
   }
 
   function savePrefs() {
@@ -2758,8 +2764,7 @@
      platform's own cross-fade where it exists, and a colour transition on
      everything where it does not. Reduce motion makes it an instant change. */
   function applyTheme() {
-    const mode = themeMode();
-    const dark = mode === 'dark' || (mode === 'auto' && systemDark());
+    const dark = true; // approved preview: four dark themes only
     const root = document.documentElement;
     const next = dark ? 'dark' : 'light';
     const was = root.dataset.theme;
@@ -2775,7 +2780,7 @@
       }
     } else paint();
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', dark ? '#0D1714' : '#EEF3F0');
+    if (meta) meta.setAttribute('content', ({slate:'#0d1420',petrol:'#07181d',charcoal:'#101114',night:'#0a1712'})[prefs.pvTheme] || '#0a1712');
     syncSystemBars();
   }
 
@@ -3898,7 +3903,7 @@
     else if (hasImage && !withoutLink) { dest = 'draft'; reason = 'Image saved for later'; }
     else if (shopping) { dest = 'draft'; reason = 'Looks like something to buy later'; }
     else if (/youtube\.com|youtu\.be/.test(host)) { dest = 'draft'; reason = 'A video to keep for later'; }
-    const cat = dest === 'course' || courseWords || /youtube\.com|youtu\.be/.test(host) ? 'Courses' : shopping ? 'Buy later' : 'Ideas';
+    const cat = dest === 'course' || courseWords || /youtube\.com|youtu\.be/.test(host) ? 'Study' : shopping ? 'Buy' : 'Ideas';
     const type = /\b(book|pdf|ebook)\b|كتاب/.test(hay) ? 'book' : /\b(path|roadmap)\b|مسار/.test(hay) ? 'path' : 'video';
     if (dest === 'daily' && !details && withoutLink && withoutLink !== title) details = withoutLink;
     return { dest, reason, title, details: details.slice(0, 2000), link, cat, type, image: (input && input.image) || '' };
@@ -4124,7 +4129,16 @@
 
   const COURSE_TYPES = { video: 'Videos', book: 'Books', path: 'Paths' };
   const APP_STATUSES = ['Planned', 'Submitted', 'Interview', 'Rejected', 'Offer'];
-  const DRAFT_CATS = ['Buy later', 'Ideas', 'Courses'];
+  const PV_DRAFT_CATS = ['Study','Buy','Later','Ideas','Career'];
+  const DRAFT_CATS = PV_DRAFT_CATS;
+  function pvDraftCatOf(d) {
+    const c = (d && d.cat) || 'Ideas';
+    return c === 'Buy later' ? 'Buy' : c === 'Courses' ? 'Study' : c;
+  }
+  function pvAllDraftCats() {
+    const custom = ((store.settings || {}).draftCats || []).filter(c => c && !PV_DRAFT_CATS.includes(c));
+    return PV_DRAFT_CATS.concat(custom);
+  }
 
   function sortedApps() { return [...apps()].sort((a, b) => createdOf(b) - createdOf(a)); }
 
@@ -4649,7 +4663,11 @@
     profileDay: '',
     distractOpen: false,
     distractReason: '',
-    weeklyOpen: false
+    weeklyOpen: false,
+    pvPlanOpen: false, pvReply: '', pvWhy: false, pvLineIx: 0,
+    appMethod: '', appFilterOpen: false, draftFilterOpen: false,
+    draftSort: 'pinned', courseAddOpen: false, setJumpOpen: false,
+    dailyState: '', rescue: false
   };
   let prefs = loadPrefs();
   let running = null;
@@ -5276,22 +5294,11 @@
   function tasksHead(dateStr) {
     const d = parseISO(dateStr);
     const isToday = dateStr === TODAY;
-    const tasks = tasksOn(dateStr);
-    const done = tasks.filter(t => t.done).length;
-    const bits = [DOW[d.getDay()]];
-    if (tasks.length) bits.push(done + ' of ' + tasks.length + ' done');
-    const sub = isToday ? ARABIC_LINE : '';
-    const subRtl = isToday && /[\u0600-\u06FF]/.test(sub);
-    const quote = isToday ? ARABIC_LINE : '';
-    const top = isToday
-      ? `<p class="day-top"><span class="dt-greet">${esc(greetingNow())}</span> <b class="dt-name">Yousef</b></p>`
-      : `<h1>${d.getDate()} ${MONTH_FULL[d.getMonth()]}</h1>`;
-    const pct = isToday ? Math.round(Math.min(1, studiedMin() / Math.max(1, goal())) * 100) : 0;
-    return `<header class="page-head day-head">
-      <div class="day-left">${top}
-        ${isToday ? `<div class="today-row"><span class="today-ring" style="--p:${pct}" role="img" aria-label="Today ${pct}% of goal"><b>${pct}%</b></span><span class="today-lbl">Today</span><button type="button" class="home-search" data-act="global-search" aria-label="Search tasks, courses and drafts">${icon('search')}<span>Search</span></button></div>` : ''}
-      </div>
-      ${quote ? `<p class="day-line" dir="ltr">${esc(quote)}</p>` : ''}
+    const name = (typeof profileName === 'function' && profileName()) || 'Yousef';
+    return `<header class="page-head pv-head">
+      <p class="pv-date">${DOW[d.getDay()]} · ${d.getDate()} ${MONTH_FULL[d.getMonth()]}${isToday ? ' · Day ' + Math.max(1, streak()) : ''}</p>
+      <h1 class="pv-greet">${isToday ? esc(greetingNow()) + ', ' + esc(name) : d.getDate() + ' ' + MONTH_FULL[d.getMonth()]}</h1>
+      ${isToday ? `<p class="day-line" dir="rtl">${esc(ARABIC_LINE)}</p>` : ''}
     </header>`;
   }
 
@@ -5360,12 +5367,21 @@
 
 
   /* ── living duck: same artwork, mood overlays, room from achievements ── */
-  const DUCK_LINES = {
-    sleepy: 'uff... five more minutes.',
-    focused: 'uff... one more task.',
-    goal: 'finally done. proud of us.',
-    tired: 'uff... bed soon, okay?'
+  const DUCK_LINE_SETS = {
+    sleepy: ['نومك قليل، هنمشي على مهلنا.','خطوة صغيرة وتكفي النهارده.','البطه نعسانه بس معاك.'],
+    steady: ['يوم عادي؟ نبدأ بخطوة واحدة بس.','ثابتة، واحدة واحدة.','أحب الأعمال إلى الله أدومها وإن قلّ.'],
+    focused: ['مركزين، كمّل كده.','دي بتاعتنا، خلّصها.','البطه مركزة معاك.'],
+    goal: ['هدف النهارده خلص، فخورة بيك.','عملتها يا بطل.','البطه فخورة بيك.'],
+    tired: ['تعبان؟ راحة وبعدين نكمل.','النهارده على القد.','البطه تعبانه، نام بدري.']
   };
+  const DUCK_MOOD_AR = { sleepy:'نعسانه', steady:'ثابتة', focused:'مركزة', goal:'هدف خلص', tired:'تعبانه' };
+  const DUCK_LINES = { sleepy: DUCK_LINE_SETS.sleepy[0], steady: DUCK_LINE_SETS.steady[0],
+    focused: DUCK_LINE_SETS.focused[0], goal: DUCK_LINE_SETS.goal[0], tired: DUCK_LINE_SETS.tired[0] };
+  function duckMoodImg(mood) { return 'assets/duck/mood-' + (DUCK_LINE_SETS[mood] ? mood : 'steady') + '.webp'; }
+  function duckLineNow(mood) {
+    const set = DUCK_LINE_SETS[mood] || DUCK_LINE_SETS.steady;
+    return set[Math.abs(S.pvLineIx || 0) % set.length];
+  }
   function duckMoodFor(o) {
     o = o || {};
     const hour = o.hour == null ? new Date().getHours() : o.hour;
@@ -5376,12 +5392,13 @@
     if (hour >= 23 || hour < 5) return 'tired';
     const sleepMin = Number(o.sleepMin) || 0;
     if ((sleepMin > 0 && sleepMin < 405) || o.healthKind === 'low' || o.healthKind === 'strain') return 'sleepy';
-    return 'focused';
+    if (studied > 0) return 'focused';
+    return 'steady';
   }
   function duckStageMarkup(mood) {
     return `<span class="duck-stage mood-${mood}" aria-hidden="true">
       <span class="duck-inner">
-        <img src="assets/duck/duck-tired-alpha.webp" alt="">
+        <img src="${duckMoodImg(mood)}" alt="">
         <svg class="duck-overlay" viewBox="0 0 720 323" preserveAspectRatio="xMidYMid meet" focusable="false">
           <g class="duck-ov duck-ov-sleepy">
             <ellipse cx="337" cy="103" rx="32" ry="23" fill="#fff8ea"/>
@@ -5495,85 +5512,79 @@
         <p class="duck-room-line">${DUCK_LINES[mood]}</p>
         <div class="room-chips">${chips}</div>
       </div>
-      <button type="button" class="btn-ghost room-share" data-act="share-today">${icon('share')}<span>Share today in a picture</span></button>
       <div class="duck-room-items">${items}</div>
       <p class="duck-room-note">${ach.earnedTiers} of ${ach.totalTiers} achievement tiers earned. Her world grows with you — flowers for streak days, a tree at 18 tiers, a pond at 28, stars in her sky.</p>
       <span class="duck-room-bar"><i style="width:${ach.totalTiers ? Math.round(ach.earnedTiers / ach.totalTiers * 100) : 0}%"></i></span>`;
   }
 
-  function heroMarkup(dateStr) {
-    const isToday = dateStr === TODAY;
-    const min = minutesOn(dateStr);
-    /* today's figure is the live one: what is written down plus the stretch of a
-       block that is running right now, so the card climbs in front of him */
-    const studied = isToday ? studiedMin() : min;
-    const g = goal();
-    const tasks = tasksOn(dateStr);
-    const done = tasks.filter(t => t.done).length;
-    const sessions = sessionsOn(dateStr).length;
-    const open = tasks.length - done;
-    const left = Math.max(0, g - studied);
-    const [l1, l2] = statusFor(dateStr);
-    const p = g > 0 ? Math.min(1, studied / g) : 0;
-    const showTimer = running && isToday;
-    /* a session this device is not running still has to be reachable from the
-       button: a pause must never be answered with an offer of a new session */
-    const liveOther = !showTimer && isToday && !!store.live;
-    const ctaRun = showTimer || liveOther;
-    const isPaused = ctaRun && (showTimer ? !!running.paused : !!store.live.paused);
-    const ctaClock = showTimer ? remainingMs() : liveLeft();
-    const hd = isToday ? healthDay() : null;
-    const watchConnect = isToday && !hd && healthNeedsConnect();
-    const note = hd ? hd.line
-      : watchConnect ? 'Connect watch'
-      : !isToday ? 'Viewing ' + shortDate(dateStr)
-      : !tasks.length ? 'Nothing planned yet'
-      : open === 0 ? 'All tasks done'
-      : open + ' open task' + (open === 1 ? '' : 's');
-    const num = showTimer ? clock(remainingMs()) : studied;
-    const cap = showTimer ? (running.paused ? 'paused' : 'remaining') : 'of ' + g + ' min';
-    const kicker = isToday ? "Today's focus" : dateStr > TODAY ? 'Looking ahead' : 'A day in review';
-    const duckMood = isToday ? duckMoodFor({ studied, goal: g, running: ctaRun, healthKind: hd ? hd.kind : '', sleepMin: healthState && healthState.sleepMin }) : '';
+  function pvPlan() {
+    const e = energySuggestion();
+    const open = tasksOn(TODAY).filter(t => t && !t.done && !t.skipped && !t.proj);
+    let mins = e.mins;
+    let nowTask = open.find(t => String(t.id) === String(e.taskId)) || open[0] || null;
+    if (S.pvReply === 'tired' || S.rescue) mins = 15;
+    if (S.pvReply === 'hour') mins = Math.max(45, Math.min(60, mins));
+    if (S.pvReply === 'later' && open.length > 1) {
+      nowTask = open.find(t => !nowTask || String(t.id) !== String(nowTask.id)) || nowTask;
+    }
+    const later = open.find(t => !nowTask || String(t.id) !== String(nowTask.id)) || null;
+    const follow = followDueApps(apps())[0] || null;
+    const due = dueNotes();
+    const rot = selectedTrackCourses();
+    const night = follow ? 'Follow up: ' + follow.title
+      : due.length ? 'Daily review · ' + due.length + ' due'
+      : rot.length ? 'Rotation: ' + rot.map(c => trackLabel(c)).join(' · ')
+      : 'Close the day with one line';
+    const why = [];
+    const hd = healthDay();
+    if (hd) why.push(hd.line);
+    why.push(e.why);
+    why.push('Studied ' + fmtStudied(studiedMin()) + ' of ' + fmtStudied(goal()) + ' goal');
+    if (follow) why.push('Follow-up due: ' + follow.title);
+    if (due.length) why.push(due.length + ' Daily notes due, weakest first');
+    return {
+      mins,
+      now: { taskId: nowTask ? nowTask.id : null, title: nowTask ? tTitle(nowTask) : e.taskTitle, mins },
+      next: later ? tTitle(later) : 'Daily review',
+      night, why
+    };
+  }
 
-    return `
-    <section class="hero${hd ? ' hero-' + hd.kind : ''}"${hd ? ' title="Day state from your watch"' : ''}>
-      <div class="hero-top">
-        <div>
-          <span class="hero-kicker">${kicker}</span>
-          <p class="hero-say">${esc(l1)}<br><span>${esc(l2.replace(/\.$/, ''))}<i>.</i></span></p>
-          ${watchConnect ? `<button type="button" class="hero-note hero-note-btn hero-watch-btn" data-act="connect-health" aria-label="Connect watch through Health Connect">${esc(note)}</button>` : isToday && open > 0 && !hd ? `<button type="button" class="hero-note hero-note-btn" data-act="open-tasks">${esc(note)}</button>` : `<span class="hero-note">${esc(note)}</span>`}
+  function heroMarkup(dateStr) {
+    if (dateStr !== TODAY) return '';
+    const plan = pvPlan();
+    const studied = studiedMin(), g = goal();
+    const pct = g > 0 ? Math.min(100, Math.round(studied / g * 100)) : 0;
+    const mood = duckMoodFor({ studied, goal: g, running: !!(running || store.live),
+      healthKind: healthDay() ? healthDay().kind : '', sleepMin: healthState && healthState.sleepMin });
+    const open = !!S.pvPlanOpen;
+    return `<section class="pv-duck${open ? ' open' : ''}">
+      <div class="pv-duck-strip">
+        <button type="button" class="pv-duck-face" data-act="duck-room" aria-label="Open the duck's room"><img src="${duckMoodImg(mood)}" alt=""></button>
+        <div class="pv-duck-mid">
+          <span class="pv-duck-state" dir="rtl">${esc(DUCK_MOOD_AR[mood] || '')}</span>
+          <button type="button" class="pv-duck-line" dir="rtl" data-act="pv-line">${esc(duckLineNow(mood))}</button>
+          <span class="pv-duck-studied">Studied ${fmtStudied(studied)} of ${fmtStudied(g)} · ${pct}%</span>
+          <span class="pv-goal-bar"><i style="width:${pct}%"></i></span>
         </div>
-        <button type="button" class="ring" data-act="goal-edit" aria-label="${studied} of ${g} minutes. Edit the daily goal">
-          ${ringMarkup()}
-          <span class="ring-core">
-            <b id="ringNum"${showTimer ? ' class="time"' : ''}>${num}</b>
-            <span id="ringCap">${cap}</span>
-          </span>
-        </button>
+        <div class="pv-duck-actions">
+          <button type="button" class="pv-start" data-act="pv-start">Start ${plan.mins}m</button>
+          <button type="button" class="pv-plan-btn" data-act="pv-plan" dir="rtl">${open ? 'اقفل' : 'الخطة'}</button>
+        </div>
       </div>
-      ${isToday ? `<button type="button" class="hero-duck mood-${duckMood}" data-act="duck-room" aria-label="The duck is ${duckMood}. Open her room">
-        ${duckStageMarkup(duckMood)}
-        <span class="hero-duck-txt"><span class="hero-duck-line">${DUCK_LINES[duckMood]}</span><small>her room ›</small></span>
-      </button>` : ''}
-      <dl class="hero-stats">
-        <div><dt>Left</dt><dd id="lgLeft">${left}<small>m</small></dd></div>
-        <div><dt>Tasks</dt><dd>${done}<small>/${tasks.length}</small></dd></div>
-        <div><dt>Studied</dt><dd id="lgStudied">${fmtStudied(studied)}</dd></div>
-      </dl>
-      <div class="hero-cta-row">
-        <button class="hero-cta${ctaRun ? ' is-run' : ''}${isPaused ? ' is-paused' : ''}" data-act="start" id="cta">
-          ${icon('play').replace('class="ic"', 'class="ic cta-play"')}
-          ${icon('stop').replace('class="ic"', 'class="ic cta-stop"')}
-          <span id="ctaLabel">${ctaRun ? (isPaused ? 'Paused · ' : 'Back to focus · ') + clock(ctaClock) : isToday ? 'Start ' + SESSION_MIN + ' min' : 'Back to today'}</span>
-        </button>
-        ${isToday && !ctaRun ? `<button type="button" class="hero-cta-chev${S.startPicker ? ' open' : ''}" data-act="start-picker" aria-expanded="${!!S.startPicker}" aria-label="Start on a task">${icon('chev')}</button>` : ''}
-      </div>
-      ${isToday && !ctaRun ? energyHomeMarkup() : ''}
-      ${isToday ? qualityHomeMarkup() : ''}
-      ${isToday && !ctaRun && S.startPicker ? `<div class="start-picker">
-        <span class="sp-head">Start on…</span>
-        ${energyPickerMarkup()}
-        ${tasks.filter(t => !t.done && !t.proj).map(t => `<button type="button" class="sp-row" data-act="start-task" data-id="${esc(t.id)}">${icon('play')}<span dir="auto">${esc(tTitle(t))}</span>${t.est ? `<small>${t.est}m</small>` : ''}</button>`).join('') || '<span class="sp-none">No open tasks today.</span>'}
+      ${open ? `<div class="pv-plan">
+        <ol class="pv-steps">
+          <li class="now"><span>دلوقتي</span><b dir="auto">${esc(plan.now.title)}</b><small>${plan.mins}m</small></li>
+          <li><span>بعدها</span><b dir="auto">${esc(plan.next)}</b></li>
+          <li><span>بالليل</span><b dir="auto">${esc(plan.night)}</b></li>
+        </ol>
+        <div class="pv-replies" dir="rtl">
+          ${[['tired','تعبان'],['hour','عندي ساعة'],['later','مش دلوقتي'],['done','خلّصت']].map(([v,l]) =>
+            `<button type="button" class="pv-reply${S.pvReply === v ? ' on' : ''}" data-act="pv-reply" data-val="${v}">${l}</button>`).join('')}
+          <button type="button" class="pv-reply" data-act="pv-why">ليه دي؟</button>
+        </div>
+        ${S.pvWhy ? `<p class="pv-why" dir="rtl">${plan.why.map(esc).join(' · ')}</p>` : ''}
+        ${healthNeedsConnect() ? '<button type="button" class="pv-watch" data-act="connect-health">Connect watch</button>' : ''}
       </div>` : ''}
     </section>`;
   }
@@ -5805,7 +5816,7 @@
               ${trackMark(t)}${t.est ? `<span class="test">${t.est}m</span>${proj ? '' : '<i class="tdot" aria-hidden="true"></i>'}` : ''}
               ${hint ? `<button type="button" class="est-hint" data-est-accept="${hint.min}" data-est-task="${esc(t.id)}" aria-label="Similar tasks took about ${hint.ratio.toFixed(1)} times their estimate, from ${hint.n} done tasks. Set this estimate to ${hint.min} minutes">usually ~${hint.min}m</button><i class="tdot" aria-hidden="true"></i>` : ''}
               ${proj ? '' : `<button class="tsubs${subs.length ? ' has' : ''}${open ? ' open' : ''}" data-act="subs" aria-expanded="${open}" aria-label="${subs.length ? sdone + ' of ' + subs.length + ' subtasks' : 'Add a subtask'}">
-                ${subs.length ? `<span>${sdone}/${subs.length} subtask${subs.length === 1 ? '' : 's'}</span>${icon('chev')}` : `${icon('plus')}<span>Add subtask</span>`}
+                ${subs.length ? `<span>${sdone}/${subs.length}</span>${icon('chev')}` : `<span>Steps</span>${icon('chev')}`}
               </button>`}
             </div>
           </div>
@@ -5838,15 +5849,16 @@
       : emptyBlock('Nothing here yet', 'Add the first task for this day.', 'Add task', 'task');
 
     return `
-    <section class="block">
+    <section class="block pv-tasks">
       <div class="block-head">
-        <h2>Tasks</h2>
+        <h2>Today's tasks</h2>
         <span class="bh-right">
           <span class="count">${done} / ${tasks.length}</span>
           <button type="button" class="add add-inline capture-add" data-act="quick-capture" aria-label="Quick capture" title="Quick capture"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
           <button class="add add-inline" data-add="task" aria-label="Add task">${icon('plus')}</button>
         </span>
       </div>
+      <span class="pv-day-bar" aria-label="Day progress ${tasks.length ? Math.round(done / tasks.length * 100) : 0}%"><i style="width:${tasks.length ? Math.round(done / tasks.length * 100) : 0}%"></i></span>
       ${body}
     </section>` + (isToday ? missedMarkup() + tomorrowMarkup() + dayTemplatesMarkup() : '');
   }
@@ -6245,7 +6257,7 @@
     wkCacheHtml = `
     <section class="block">
       <div class="block-head days-head">
-        <h2 class="days-month"><span id="weekMonth">${MONTH_FULL[base.getMonth()]}</span><small id="weekYear">${base.getFullYear()}</small></h2>
+        <h2 class="days-month"><span id="weekMonth">${MONTH_FULL[base.getMonth()]}</span> <small id="weekYear">${base.getFullYear()}</small><span class="pv-thisweek"> · This week</span></h2>
         <div class="days-tools">
           <button type="button" class="days-today" id="daysToday" hidden>Today</button>
           <button class="cal-btn" data-cal="open" aria-label="Open calendar">${icon('cal')}</button>
@@ -6420,7 +6432,7 @@
 
   function tasksView() {
     if (isDesk()) return deskView();
-    return tasksHead(S.date) + searchMarkup() + heroMarkup(S.date) + tomorrowEveningMarkup() + nextStepMarkup() + weekMarkup() + tasksMarkup(S.date);
+    return tasksHead(S.date) + heroMarkup(S.date) + weekMarkup() + tasksMarkup(S.date);
   }
 
   /* ── desktop: the timer page, ported from the old Where I'm At file ── */
@@ -6468,89 +6480,141 @@
   }
 
   /* ── apps ──────────────────────────────────────────────── */
+  function pvFilterBar(kind, open, summary, activeCount, panelHtml) {
+    return `<div class="pv-filter${open ? ' open' : ''}">
+      <div class="pv-filter-bar" role="button" tabindex="0" data-act="pv-filter-toggle" data-kind="${kind}" aria-expanded="${!!open}">
+        <span class="pv-f-summary">${esc(summary)}</span>
+        ${activeCount ? `<span class="pv-f-badge">${activeCount}</span>` : ''}
+        ${activeCount ? `<button type="button" class="pv-f-clear" data-act="pv-filter-clear" data-kind="${kind}">Clear</button>` : ''}
+        <span class="chev">${icon('chev')}</span>
+      </div>
+      <div class="pv-filter-panel">${panelHtml}</div>
+    </div>`;
+  }
+  function pvChips(items, cur, attr) {
+    return `<div class="pv-f-chips">` + items.map(it =>
+      `<button type="button" class="pv-f-chip${String(cur) === String(it.value) ? ' on' : ''}" ${attr}="${esc(it.value)}">${esc(it.label)}${it.count != null ? ' · ' + it.count : ''}</button>`).join('') + `</div>`;
+  }
+  function appMethodOf(a) {
+    if (a && a.method) return a.method;
+    const sub = String((a && a.sub) || '').toLowerCase();
+    if (sub.includes('linkedin')) return 'LinkedIn';
+    if (sub.includes('wuzzuf')) return 'Wuzzuf';
+    if (sub.includes('mail')) return 'Email';
+    if (sub.includes('site') || sub.includes('careers')) return 'Company site';
+    return sub ? 'Other' : 'Not set';
+  }
+  function appTypeOf(a) {
+    const t = trackOf((a && a.title) || '');
+    return t === 'SOC / Cyber' ? 'SOC' : t === 'IT support' ? 'IT Support' : 'Other';
+  }
+  function pvAppFollow(id) {
+    const a = apps().find(x => String(x.id) === String(id));
+    if (!a) return;
+    if (!a.followDraft) {
+      a.followDraft = 'Hello,\n\nI hope you are well. I applied for the ' + a.title +
+        ' role on ' + shortDate(appApplied(a)) + ' and wanted to follow up on my application. ' +
+        'I remain very interested in the position and would welcome the chance to discuss how my background fits.\n\nThank you for your time.\n\nBest regards,\n' +
+        ((typeof profileName === 'function' && profileName()) || 'Yousef Muhammad');
+      a.u = Date.now(); save();
+    }
+    openSheet('appfollow', { id: a.id });
+  }
+  function pvAppCopy(id) {
+    const a = apps().find(x => String(x.id) === String(id));
+    if (!a) return;
+    if (!a.followDraft) { pvAppFollow(id); return; }
+    copyText(a.followDraft);
+  }
+  function pvAppFollowDone(id) {
+    const a = apps().find(x => String(x.id) === String(id));
+    if (!a) return;
+    a.log = Array.isArray(a.log) ? a.log : [];
+    a.log.push({ at: Date.now(), text: 'Follow-up sent' });
+    a.followUpDate = iso(addDays(parseISO(TODAY), 7));
+    a.u = Date.now(); save(); render();
+    toast('اتسجلت المتابعة، الجاية بعد أسبوع');
+  }
+
   function appsView() {
     if (S.prep) return prepView();
     const all = sortedApps();
-    const total = all.length;
-    const interviews = all.filter(a => a.status === 'Interview').length;
-    const last7 = all.filter(a => createdOf(a) >= Date.now() - 7 * 86400000).length;
-    const tsel = S.appTrack || '';
-    const dueList = followDueApps(all);
-    const inTrack = a => !tsel || (a.track ? TRACK_NAME(a.track) : trackOf(a.title)) === tsel;
-    /* the follow-up filter is also the sort: most overdue first */
-    const filtered = S.appFilter === 'followup'
-      ? dueList.filter(inTrack)
-      : all.filter(a => (S.appFilter === 'all' || a.status === S.appFilter) && inTrack(a));
-
-    const trackNames = ['IT support', 'SOC / Cyber', 'Training'];
-    const counts = { Other: 0 };
-    trackNames.forEach(n => counts[n] = 0);
-    all.forEach(a => {
-      const tr = a.track ? TRACK_NAME(a.track) : trackOf(a.title);
-      counts[tr] = (counts[tr] || 0) + 1;
-    });
-    const rows = [];
-    trackNames.forEach((name, i) => {
-      const n = counts[name] || 0;
-      const pct = total ? Math.round(n / total * 100) : 0;
-      const color = i === 0 ? 'var(--brand)' : i === 1 ? 'var(--indigo)' : 'var(--amber)';
-      rows.push(`<button type="button" class="track${tsel === name ? ' on' : ''}" data-track="${esc(name)}"><span class="tname">${name}</span><span class="tbar"><i style="width:${pct}%;background:${color}"></i></span><span class="tpct">${n}</span></button>`);
-    });
-    if (counts.Other) {
-      const pct = Math.round(counts.Other / total * 100);
-      rows.push(`<button type="button" class="track${tsel === 'Other' ? ' on' : ''}" data-track="Other"><span class="tname">Other</span><span class="tbar"><i style="width:${pct}%;background:var(--muted)"></i></span><span class="tpct">${counts.Other}</span></button>`);
-    }
-
-    const list = filtered.length ? `<div class="list-card"><div class="list-stack">` + filtered.map(a => {
+    const due = followDueApps(all);
+    const needs = all.filter(a => appFollowDue(a) || a.status === 'Interview');
+    const awaiting = all.filter(a => a.status === 'Submitted' && !appFollowDue(a));
+    const rejected = all.filter(a => a.status === 'Rejected');
+    const offers = all.filter(a => a.status === 'Offer');
+    const planned = all.filter(a => a.status === 'Planned');
+    const methods = ['LinkedIn','Wuzzuf','Email','Company site','Other','Not set'];
+    const types = ['SOC','IT Support','Other'];
+    const filtered = all.filter(a =>
+      (S.appFilter === 'all' || (S.appFilter === 'followup' ? appFollowDue(a) : a.status === S.appFilter)) &&
+      (!S.appTrack || appTypeOf(a) === S.appTrack) &&
+      (!S.appMethod || appMethodOf(a) === S.appMethod));
+    const isFiltered = S.appFilter !== 'all' || S.appTrack || S.appMethod;
+    const activeCount = (S.appFilter !== 'all' ? 1 : 0) + (S.appTrack ? 1 : 0) + (S.appMethod ? 1 : 0);
+    const summary = isFiltered
+      ? [S.appFilter !== 'all' ? (S.appFilter === 'followup' ? 'Follow-up due' : S.appFilter) : '', S.appTrack, S.appMethod].filter(Boolean).join(' · ') + ' · ' + filtered.length
+      : 'Filter · status, type, method';
+    const panel =
+      `<div class="pv-f-group"><b>Status</b>` + pvChips(
+        [{value:'all',label:'All',count:all.length},{value:'followup',label:'Follow-up due',count:due.length}]
+        .concat(APP_STATUSES.map(st => ({value:st,label:st,count:all.filter(a=>a.status===st).length}))),
+        S.appFilter, 'data-filter') + `</div>` +
+      `<div class="pv-f-group"><b>Job type</b>` + pvChips(
+        [{value:'',label:'All types',count:all.length}].concat(types.map(t=>({value:t,label:t,count:all.filter(a=>appTypeOf(a)===t).length}))),
+        S.appTrack, 'data-apptype') + `</div>` +
+      `<div class="pv-f-group"><b>Application method</b>` + pvChips(
+        [{value:'',label:'All methods',count:all.length}].concat(methods.map(m=>({value:m,label:m,count:all.filter(a=>appMethodOf(a)===m).length}))),
+        S.appMethod, 'data-appmethod') + `</div>`;
+    const row = a => {
       const k = statusKey(a.status);
-      const tint = k === 'interview' ? ' amber' : k === 'rejected' ? ' coral' : k === 'submitted' ? ' indigo' : '';
       const initial = (a.title || '?').trim().charAt(0).toUpperCase() || '?';
-      const due = appFollowDue(a);
-      const dates = k === 'planned' ? stamp(createdOf(a))
-        : `Applied ${shortDate(appApplied(a))} · Follow up ${shortDate(appFollowUp(a))}`;
-      /* a due row wears its badge instead of the status pill, and an
-         interview row its Prep button: one signal per row, no clutter */
-      const side = due
-        ? `<span class="due-badge" title="Still Submitted ${appWaitDays(a)} days after applying">Follow up · ${appWaitDays(a)}d</span>`
-        : k === 'interview'
-          ? `<button type="button" class="prep-btn" data-prep="${esc(a.id)}" aria-label="Interview prep for ${esc(a.title)}">Prep</button>`
-          : `<span class="st st-${k || 'planned'}"><i></i>${esc(a.status || 'Planned')}</span>`;
-      return `<div class="app-row">
+      return `<div class="app-row pv-app-row">
         <button type="button" class="app-open" data-app="${esc(a.id)}">
-          <span class="ini${tint}">${esc(initial)}</span>
-          <span class="app-main">
-            <b dir="auto">${esc(a.title)}</b>
-            <small dir="auto">${esc(a.sub || 'No source')} · ${dates}</small>
-          </span>
+          <span class="ini">${esc(initial)}</span>
+          <span class="app-main"><b dir="auto">${esc(a.title)}</b>
+          <small dir="auto">${esc(a.sub || 'No source')}</small></span>
+          <span class="st st-${k || 'planned'}"><i></i>${esc(a.status || 'Planned')}</span>
         </button>
-        ${side}
-      </div>`;
-    }).join('') + `</div></div>`
-      : emptyBlock(S.appFilter === 'followup' ? 'No follow-ups due' : 'No applications here',
-          S.appFilter === 'followup' ? 'Nothing Submitted is past its follow-up date.' : 'Nothing matches this filter yet.', '', '');
-
-    const followAlert = dueList.length && S.appFilter !== 'followup'
-      ? `<button type="button" class="follow-alert" data-filter="followup">
-          <b>${dueList.length} follow-up${dueList.length === 1 ? '' : 's'} due</b>
-          <span>Still Submitted past the follow-up date. Tap to see them, most overdue first.</span>
-        </button>` : '';
-
-    return pageHead('Applications', total ? `${total} logged · ${last7} this week` : 'The pipeline is open', 'app', 'Add application')
-      + `<div class="tiles">
-          <div class="tile tile-brand"><span class="tile-ico">${icon('apps')}</span><b>${total}</b><span class="tile-lbl">Total</span></div>
-          <div class="tile tile-indigo"><span class="tile-ico">${icon('chat')}</span><b>${interviews}</b><span class="tile-lbl">Interviews</span></div>
-          <div class="tile tile-amber"><span class="tile-ico">${icon('daily')}</span><b>${last7}</b><span class="tile-lbl">This week</span></div>
+        <p class="pv-app-meta">${esc(appTypeOf(a))} · ${esc(appMethodOf(a))} · Applied ${shortDate(appApplied(a))} · Follow up ${shortDate(appFollowUp(a))}${appFollowDue(a) ? ' · due ' + appWaitDays(a) + 'd' : ''}</p>
+        <div class="pv-app-actions">
+          <button type="button" data-act="pv-app-follow" data-id="${esc(a.id)}">Follow-up draft</button>
+          ${a.followDraft ? `<button type="button" data-act="pv-app-copy" data-id="${esc(a.id)}">Copy</button>` : ''}
+          ${appFollowDue(a) ? `<button type="button" data-act="pv-app-done-follow" data-id="${esc(a.id)}">Sent ✓</button>` : ''}
+          ${a.status === 'Interview' ? `<button type="button" class="prep-btn" data-prep="${esc(a.id)}">Prep</button>` : ''}
         </div>
-        <section class="block">
-          <div class="block-head"><h2>Tracks</h2><span class="meta">by role</span></div>
-          <div class="card pad"><div class="tracks${tsel ? ' act' : ''}">${rows.join('')}</div></div>
-        </section>
-        <section class="block">
-          <div class="block-head"><h2>Pipeline</h2><span class="meta">${esc((tsel ? tsel + ' · ' : '') + (S.appFilter === 'followup' ? 'Follow-up due · ' : S.appFilter !== 'all' ? S.appFilter + ' · ' : '') + filtered.length + ' of ' + total)}${(tsel || S.appFilter !== 'all') ? ' <button type="button" class="tclear" data-track-clear="1">Clear</button>' : ''}</span></div>
-          ${followAlert}
-          ${railChips([{ value: 'all', label: 'All' }, { value: 'Planned', label: 'Planned' }, { value: 'Submitted', label: 'Submitted' }, { value: 'Interview', label: 'Interview' }, { value: 'Offer', label: 'Offer' }, { value: 'Rejected', label: 'Rejected' }, ...(dueList.length || S.appFilter === 'followup' ? [{ value: 'followup', label: 'Follow-up' + (dueList.length ? ' · ' + dueList.length : '') }] : [])], S.appFilter, 'filter')}
-          ${list}
-        </section>`;
+      </div>`;
+    };
+    const section = (title, list) => list.length
+      ? `<section class="block"><div class="pv-sec-head"><h2>${title}</h2><span class="pv-count">${list.length}</span></div>
+         <div class="list-card"><div class="list-stack">${list.map(row).join('')}</div></div></section>` : '';
+    const logEntries = [];
+    all.forEach(a => (Array.isArray(a.log) ? a.log : []).forEach(e => logEntries.push({ a, e })));
+    logEntries.sort((x, y) => (y.e.at || 0) - (x.e.at || 0));
+    const before = (store.settings || {}).beforeApply || {};
+    const beforeItems = [['cv','CV matches the role'],['dup','Link checked, not a duplicate'],['salary','Salary expectation ready'],['intro','English intro rehearsed']];
+    return pageHead('Applications', all.length ? all.length + ' logged' : 'The pipeline is open', 'app', 'Add application')
+      + `<div class="pv-overview">
+          <button type="button" class="pv-ov" data-filter="all"><b>${all.length}</b><span>Total</span></button>
+          <button type="button" class="pv-ov" data-filter="followup"><b>${needs.length}</b><span>Needs you</span></button>
+          <button type="button" class="pv-ov" data-filter="Submitted"><b>${awaiting.length}</b><span>Awaiting</span></button>
+          <button type="button" class="pv-ov" data-filter="Rejected"><b>${rejected.length}</b><span>Rejected</span></button>
+        </div>`
+      + pvFilterBar('apps', S.appFilterOpen, summary, activeCount, panel)
+      + (isFiltered
+          ? (filtered.length ? section(summary, filtered)
+              : emptyBlock('No applications here', 'Nothing matches this filter yet. Clear a filter to see more.', '', ''))
+          : section('Needs you', needs) + section('Awaiting', awaiting) + section('Offers', offers)
+            + section('Rejected', rejected) + section('Planned', planned)
+            + (!all.length ? emptyBlock('No applications yet', 'Log the first one and follow-ups will watch themselves.', 'Add application', 'app') : ''))
+      + `<section class="block"><div class="pv-sec-head"><h2>Log</h2><span class="pv-count">${logEntries.length}</span></div>
+          <div class="card pad">${logEntries.length
+            ? logEntries.slice(0, 8).map(({a, e}) => `<p class="pv-log-line"><b dir="auto">${esc(a.title)}</b> · ${esc(e.text || '')} <small>${stamp(e.at)}</small></p>`).join('')
+            : '<p class="muted-note">Follow-ups you send will land here.</p>'}</div></section>`
+      + `<section class="block"><div class="pv-sec-head"><h2>Before you apply</h2></div>
+          <div class="card pad">${beforeItems.map(([k, l]) =>
+            `<button type="button" class="pv-check-line${before[k] ? ' on' : ''}" data-before="${k}" aria-pressed="${!!before[k]}"><span>${before[k] ? '✓' : '○'}</span>${l}</button>`).join('')}</div></section>`;
   }
 
   /* ── interview prep session ────────────────────────────── */
@@ -6614,6 +6678,68 @@
   }
 
   /* ── courses ───────────────────────────────────────────── */
+  function pvCourseSource(link) {
+    const u = String(link || '').toLowerCase();
+    if (/youtube\.com\/playlist|list=/.test(u)) return 'YouTube playlist';
+    if (/youtube\.com|youtu\.be/.test(u)) return 'YouTube video';
+    if (u.includes('udemy.com')) return 'Udemy';
+    if (u.includes('coursera.org')) return 'Coursera';
+    return u ? 'Link' : '';
+  }
+  function pvCourseComposer() {
+    const open = !!S.courseAddOpen;
+    return `<section class="pv-addtrack${open ? ' open' : ''}">
+      <button type="button" class="pv-addtrack-head" data-act="pv-course-add-toggle" aria-expanded="${open}">
+        <span>Add a track</span><span class="chev">${icon('chev')}</span></button>
+      <div class="pv-addtrack-body">
+        <label class="pv-field"><span>Link</span>
+          <input class="f-input" id="pvCourseLink" type="url" inputmode="url" autocomplete="off" placeholder="YouTube playlist, Udemy, any link…"></label>
+        <p class="pv-src" id="pvCourseSrc"></p>
+        <label class="pv-field"><span>Title (optional)</span>
+          <input class="f-input" id="pvCourseTitle" type="text" dir="auto" autocomplete="off" placeholder="Course or book name"></label>
+        <label class="pv-field"><span>Lessons, one per line</span>
+          <textarea class="f-input" id="pvCourseLessons" rows="3" dir="auto" placeholder="Lesson one&#10;Lesson two"></textarea></label>
+        <div class="pv-field-row">
+          <label class="pv-field"><span>Book pages</span>
+            <input class="f-input" id="pvCoursePages" type="number" inputmode="numeric" min="0" placeholder="0"></label>
+          <label class="pv-field"><span>Pages / day</span>
+            <input class="f-input" id="pvCoursePace" type="number" inputmode="numeric" min="1" value="15"></label>
+        </div>
+        <label class="pv-field"><span>Companion notes</span>
+          <textarea class="f-input" id="pvCourseNotes" rows="2" dir="auto" placeholder="Notes that travel with this track"></textarea></label>
+        <label class="pv-check-line"><input type="checkbox" id="pvCourseDaily"> Add to Daily rotation</label>
+        <label class="pv-check-line"><input type="checkbox" id="pvCourseFirst" checked> First lesson to today's tasks</label>
+        <button type="button" class="btn-main" data-act="pv-course-add">Add track</button>
+      </div>
+    </section>`;
+  }
+  function pvAddCourse() {
+    const val = id => { const el = document.getElementById(id); return el ? el.value.trim() : ''; };
+    const link = safeLink(val('pvCourseLink'));
+    const lessons = val('pvCourseLessons').split(/\n+/).map(x => x.trim()).filter(Boolean);
+    const pages = Math.max(0, Number(val('pvCoursePages')) || 0);
+    let title = val('pvCourseTitle');
+    if (!title && link) title = pvCourseSource(link) + ' · ' + hostOf(link);
+    if (!title && lessons.length) title = lessons[0];
+    if (!title) { toast('حط لينك أو عنوان الأول'); return; }
+    const items = lessons.map(t => ({ id: uid(), title: t, done: false }));
+    const c = { id: uid(), title, sub: pvCourseSource(link), type: pages ? 'book' : 'video',
+      link: link || '', items, pagesTotal: pages, pagesDone: 0,
+      bookPace: Math.max(1, Number(val('pvCoursePace')) || 15),
+      companionNotes: val('pvCourseNotes'), progress: 0, created: Date.now(), u: Date.now() };
+    const dailyEl = document.getElementById('pvCourseDaily');
+    if (dailyEl && dailyEl.checked) c.dailyTrack = Date.now();
+    courses().unshift(c);
+    const firstEl = document.getElementById('pvCourseFirst');
+    if (firstEl && firstEl.checked && items.length && typeof addItemToToday === 'function') {
+      try { addItemToToday(c.id, items[0].id); } catch (e) {}
+    }
+    S.courseAddOpen = false;
+    S.openCourse = c.id; S.courseId = c.id; S.tab = 'course';
+    save(); render(); pageTop(true);
+    toast('اتضاف التراك');
+  }
+
   function coursesView() {
     const all = sortedCourses();
     const total = all.length;
@@ -6660,7 +6786,8 @@
           total ? 'No courses of this type yet.' : 'Add the first course you are working through.',
           total ? '' : 'Add course', total ? '' : 'course');
 
-    return pageHead('Courses', total ? `${active} in progress · ${avg}% average` : 'Books, videos, and paths', 'course', 'Add course')
+    return pageHead('Courses', total ? `${active} in progress · ${avg}% average` : 'Books, videos, and paths', null, '')
+      + pvCourseComposer()
       + featureMarkup
       + trackNote
       + (total ? `<div class="pills-wrap">${railChips([{ value: 'all', label: 'All' }, { value: 'video', label: 'Videos' }, { value: 'book', label: 'Books' }, { value: 'path', label: 'Paths' }], S.courseFilter, 'ctype')}</div>` : '')
@@ -6668,39 +6795,81 @@
   }
 
   /* ── drafts ────────────────────────────────────────────── */
+  function pvNewDraftCat() {
+    const name = (window.prompt('Category name') || '').trim().slice(0, 24);
+    if (!name) return;
+    store.settings = store.settings || {};
+    const cats = store.settings.draftCats || (store.settings.draftCats = []);
+    if (!pvAllDraftCats().includes(name)) cats.push(name);
+    S.draftCat = name;
+    save(); render();
+  }
+  function pvDraftToDaily(id) {
+    const d = drafts().find(x => String(x.id) === String(id));
+    if (!d) return;
+    dailyItems().push({ id: uid(), title: d.name || 'Draft', sub: pvDraftCatOf(d),
+      body: [d.name, d.note, d.link].filter(Boolean).join('\n'),
+      date: TODAY, created: Date.now(), u: Date.now(),
+      sr: { due: TODAY, interval: 0, ease: 2.5, reps: 0, lapses: 0, reviews: 0, last: 0 } });
+    d.archivedAt = Date.now(); d.u = Date.now();
+    save(); render();
+    toast('راحت Daily واتأرشفت من الدرافتس');
+  }
+
   function draftsView() {
     const all = sortedDrafts();
     const active = all.filter(d => !d.archivedAt);
     const archived = all.filter(d => d.archivedAt);
     const base = S.draftArchived ? archived : active;
-    const q = String(S.draftQ || '').trim().toLowerCase();
-    const byCat = S.draftCat === 'all' ? base : base.filter(d => d.cat === S.draftCat);
-    const filtered = q ? byCat.filter(d => [d.name, d.note, d.cat, d.link, safeLink(d.link) ? hostOf(d.link) : ''].join(' ').toLowerCase().includes(q)) : byCat;
+    const cats = pvAllDraftCats();
+    let filtered = S.draftCat === 'all' ? base.slice() : base.filter(d => pvDraftCatOf(d) === S.draftCat);
+    const sort = S.draftSort || 'pinned';
+    if (sort === 'newest') filtered.sort((a, b) => (b.u || b.at || 0) - (a.u || a.at || 0));
+    else if (sort === 'oldest') filtered.sort((a, b) => (a.u || a.at || 0) - (b.u || b.at || 0));
+    else if (sort === 'name') filtered.sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
+    const activeCount = (S.draftCat !== 'all' ? 1 : 0) + (sort !== 'pinned' ? 1 : 0);
+    const summary = (S.draftCat === 'all' ? 'All categories' : S.draftCat) + ' · ' +
+      ({pinned:'Pinned first',newest:'Newest',oldest:'Oldest',name:'Name'})[sort] + ' · ' + filtered.length;
+    const panel =
+      `<div class="pv-f-group"><b>Category</b>` + pvChips(
+        [{value:'all',label:'All',count:base.length}].concat(cats.map(c => ({value:c,label:c,count:base.filter(d=>pvDraftCatOf(d)===c).length}))),
+        S.draftCat, 'data-cat') +
+      `<button type="button" class="pv-f-chip" data-act="pv-draft-cat-new">+ Category</button></div>` +
+      `<div class="pv-f-group"><b>Sort</b>` + pvChips(
+        [{value:'pinned',label:'Pinned first'},{value:'newest',label:'Newest'},{value:'oldest',label:'Oldest'},{value:'name',label:'Name'}],
+        sort, 'data-draftsort') + `</div>`;
     const grid = filtered.length ? `<div class="drafts-grid">` + filtered.map(d => {
       const initial = (d.name || '·').trim().charAt(0).toUpperCase() || '·';
-      return `<button class="draft${d.archivedAt ? ' is-archived' : ''}" data-draft="${esc(d.id)}">
-        <span class="draft-thumb ${catClass(d.cat)}">
-          ${draftImg(d) ? `<img src="${esc(draftImg(d))}" alt="" loading="lazy">` : `<span class="init">${esc(initial)}</span>`}
-          <span class="draft-cat">${esc(d.cat || 'Ideas')}</span>
-          ${d.pinned ? '<span class="draft-pin" aria-label="Pinned">📌</span>' : ''}
-        </span>
-        <span class="draft-body">
-          <span class="draft-name" dir="auto">${esc(en(d.name) || 'Untitled')}</span>
-          ${d.note ? `<span class="draft-note" dir="auto">${esc(d.note)}</span>` : ''}
-          <span class="draft-meta"><span>${stamp(d.u || d.at)}</span>${safeLink(d.link) ? `<span class="draft-link">${icon('link')}${esc(hostOf(d.link))}</span>` : ''}</span>
-        </span>
-      </button>`;
+      const cat = pvDraftCatOf(d);
+      return `<div class="pv-draft-wrap">
+        <button class="draft${d.archivedAt ? ' is-archived' : ''}" data-draft="${esc(d.id)}">
+          <span class="draft-thumb ${catClass(cat)}">
+            ${draftImg(d) ? `<img src="${esc(draftImg(d))}" alt="" loading="lazy">` : `<span class="init">${esc(initial)}</span>`}
+            <span class="draft-cat">${esc(cat)}</span>
+            ${d.pinned ? '<span class="draft-pin" aria-label="Pinned">📌</span>' : ''}
+          </span>
+          <span class="draft-body">
+            <span class="draft-name" dir="auto">${esc(en(d.name) || 'Untitled')}</span>
+            ${d.note ? `<span class="draft-note" dir="auto">${esc(d.note)}</span>` : ''}
+            <span class="draft-meta"><span>${stamp(d.u || d.at)}</span>${safeLink(d.link) ? `<span class="draft-link">${icon('link')}${esc(hostOf(d.link))}</span>` : ''}</span>
+          </span>
+        </button>
+        ${d.archivedAt ? '' : `<button type="button" class="pv-draft-daily" data-act="pv-draft-daily" data-id="${esc(d.id)}">To Daily</button>`}
+      </div>`;
     }).join('') + `</div>`
-      : emptyBlock(q ? 'No matches' : (S.draftArchived ? 'Nothing archived' : (active.length ? 'Nothing in this folder' : 'No drafts yet')),
-          q ? 'Try another word.' : (S.draftArchived ? 'Bought or finished drafts will live here.' : (active.length ? 'Try another category.' : 'Save links, photos, ideas, and things to buy later.')),
-          (!q && !S.draftArchived && !active.length) ? 'Save draft' : '', (!q && !S.draftArchived && !active.length) ? 'draft' : '');
-    const search = `<div class="draft-search">${icon('search')}<input id="draftSearch" type="search" dir="auto" autocomplete="off" placeholder="Search drafts…" value="${esc(S.draftQ || '')}" aria-label="Search drafts">${S.draftQ ? '<button type="button" data-draft-clear aria-label="Clear search">×</button>' : ''}</div>`;
-    const archiveChip = archived.length || S.draftArchived ? `<div class="draft-archive-row"><button type="button" class="draft-archive-toggle${S.draftArchived ? ' on' : ''}" data-draft-archive>${S.draftArchived ? '← Back to drafts' : `Archived · ${archived.length}`}</button></div>` : '';
-    return pageHead('Drafts', S.draftArchived ? `${archived.length} archived` : (active.length ? `${active.length} saved` : 'For later, ideas, and course links'), 'draft', 'Save draft')
-      + search
-      + railChips([{ value: 'all', label: 'All' }, ...DRAFT_CATS.map(c => ({ value: c, label: c }))], S.draftCat, 'cat')
-      + archiveChip
-      + `<div class="drafts-wrap">${grid}</div>`;
+      : emptyBlock(S.draftArchived ? 'Nothing archived' : (active.length ? 'Nothing in this category' : 'No drafts yet'),
+          S.draftArchived ? 'Archived things live here, restorable any time.' : 'Save anything: study, buy, later, ideas, career.',
+          (!S.draftArchived && !active.length) ? 'Save draft' : '', (!S.draftArchived && !active.length) ? 'draft' : '');
+    return pageHead('Drafts', active.length ? active.length + ' kept' : 'Your vault for everything', 'draft', 'Save draft')
+      + `<div class="pv-overview pv-overview-3">
+          <div class="pv-ov"><b>${active.length}</b><span>Kept</span></div>
+          <div class="pv-ov"><b>${active.filter(d => d.pinned).length}</b><span>Pinned</span></div>
+          <div class="pv-ov"><b>${archived.length}</b><span>Archived</span></div>
+        </div>`
+      + pvFilterBar('drafts', S.draftFilterOpen, summary, activeCount, panel)
+      + `<div class="draft-archive-row"><button type="button" class="draft-archive-toggle${S.draftArchived ? ' on' : ''}" data-draft-archive>${S.draftArchived ? '← Back to kept things' : 'Archived · ' + archived.length}</button></div>`
+      + `<section class="block"><div class="pv-sec-head"><h2>${S.draftArchived ? 'Archived' : 'Kept things'}</h2><span class="pv-count">${filtered.length}</span></div>
+         <div class="drafts-wrap">${grid}</div></section>`;
   }
 
   /* ── daily ─────────────────────────────────────────────── */
@@ -6732,45 +6901,31 @@
     return head + card;
   }
 
+  function pvDailyClose() {
+    const el = document.getElementById('pvDayLine');
+    const line = el ? el.value.trim() : '';
+    store.settings = store.settings || {};
+    const closes = store.settings.dayCloses || (store.settings.dayCloses = {});
+    closes[TODAY] = { line, at: Date.now(), studied: studiedMin() };
+    save(); render();
+    toast('اليوم اتقفل، برافو');
+  }
+
   function dailyView() {
     if (S.quiz && S.quiz.queue && S.quiz.i < S.quiz.queue.length) return quizView();
     if (S.quiz) S.quiz = null;
     const all = dailyNotes();
-    const total = all.length;
-
-    if (!total) {
-      return pageHead('Daily', 'One note a day', 'daily', 'Add note')
-        + emptyBlock('No notes yet', 'Write the first thing worth keeping.', 'Add note', 'daily');
-    }
-
     const due = dueNotes();
-    const nextDue = due.length ? '' : srNextDue();
-    const weak = all.filter(it => noteState(it).key === 'weak').length;
-    const topCard = `<section class="daily-top">
-        <div class="daily-top-main">
-          <span class="daily-top-kicker">Daily review</span>
-          <b>${due.length ? due.length + ' due' : 'All caught up'}</b>
-          <small>${due.length
-            ? 'Weakest first' + (weak ? ' · ' + weak + ' weak' : '') + '. A few minutes keeps them.'
-            : (nextDue ? 'Next review ' + shortDate(nextDue) + ' · ' + total + ' note' + (total === 1 ? '' : 's') + ' kept.' : total + ' note' + (total === 1 ? '' : 's') + ' kept.')}</small>
-          <button type="button" class="daily-top-start" data-quiz-start${due.length ? '' : ' disabled'}>${due.length ? 'Start review' : 'Nothing due'}</button>
-        </div>
-        <img class="daily-top-duck" src="assets/duck/duck-tired-alpha.webp" alt="" aria-hidden="true">
-      </section>`;
-
-    const query = String(S.dailyQ || '').trim().toLowerCase();
-    const searched = query ? all.filter(it => noteSearchText(it).includes(query)) : all;
-    const search = `<div class="draft-search daily-search">${icon('search')}<input id="dailySearch" type="search" dir="auto" autocomplete="off" placeholder="Search notes…" value="${esc(S.dailyQ || '')}" aria-label="Search notes">${S.dailyQ ? '<button type="button" data-daily-clear aria-label="Clear search">×</button>' : ''}</div>`;
-
-    const counts = { all: searched.length };
-    NOTE_ORDER.forEach(n => { counts[n] = 0; });
-    searched.forEach(it => { counts[topicOf(it)] = (counts[topicOf(it)] || 0) + 1; });
-    const filter = S.noteFilter || 'all';
-    const filters = `<div class="daily-filters" role="tablist" aria-label="Filter by topic">`
-      + [{ value: 'all', label: 'All' }].concat(NOTE_ORDER.map(n => ({ value: n, label: n }))).map(op =>
-        `<button type="button" class="daily-filter ${topicClass(op.value === 'all' ? 'General' : op.value)}${filter === op.value ? ' on' : ''}" data-notefilter="${esc(op.value)}" role="tab" aria-selected="${filter === op.value}"><i aria-hidden="true"></i>${esc(op.label)}<span>${counts[op.value] || 0}</span></button>`).join('')
-      + `</div>`;
-
+    const piles = { due: [], weak: [], learning: [], mastered: [] };
+    all.forEach(it => { const k = noteState(it).key; if (piles[k]) piles[k].push(it); });
+    const mood = duckMoodFor({ studied: studiedMin(), goal: goal(), running: !!(running || store.live),
+      healthKind: healthDay() ? healthDay().kind : '', sleepMin: healthState && healthState.sleepMin });
+    const hd = healthDay();
+    const verdict = studiedMin() >= goal() ? 'هدف النهارده خلص، يومك محسوب.'
+      : due.length ? 'عندك ' + due.length + ' نوت مستنية، أضعف واحدة الأول.'
+      : 'يوم هادي، خطوة واحدة تكفي.';
+    const state = S.dailyState || '';
+    const shown = state ? (piles[state] || []) : all;
     const rowFor = it => {
       const n = noteShape(it);
       const line = n.def || n.keyPoints[0] || '';
@@ -6781,20 +6936,54 @@
         ${line ? `<small dir="auto">${esc(line)}</small>` : ''}
       </button>`;
     };
-    const groups = noteGroups(searched);
-    const shown = filter === 'all' ? groups : groups.filter(g => g.name === filter);
-    const body = shown.length ? shown.map(g => `<section class="block note-group">
-        <div class="note-group-head ${topicClass(g.name)}"><i aria-hidden="true"></i><b>${esc(g.name)}</b><span>${g.items.length}</span></div>
-        <div class="daily-cards">${g.items.map(rowFor).join('')}</div>
-      </section>`).join('')
-      : emptyBlock(query ? 'No matches' : `No notes in ${filter}`,
-          query ? 'Try another word.' : 'Nothing is filed under this topic yet.', null, null);
-
-    return pageHead('Daily', `${total} note${total === 1 ? '' : 's'} · grouped by topic`, 'daily', 'Add note')
-      + topCard
-      + search
-      + filters
-      + body;
+    const rot = selectedTrackCourses();
+    const rotTasks = tasksOn(TODAY).filter(t => t && (t.trackCourseId || t.feedId));
+    const closes = (store.settings || {}).dayCloses || {};
+    const closeDays = Object.keys(closes).sort().reverse().slice(0, 7);
+    return pageHead('Daily', all.length + ' notes · ' + due.length + ' due', 'daily', 'Add note')
+      + `<section class="pv-zone pv-verdict">
+          <img class="pv-verdict-duck" src="${duckMoodImg(mood)}" alt="">
+          <div class="pv-verdict-mid">
+            <span class="pv-duck-state" dir="rtl">${esc(DUCK_MOOD_AR[mood] || '')}${hd ? ' · ' + esc(hd.line) : ''}</span>
+            <p class="pv-verdict-line" dir="rtl">${esc(verdict)}</p>
+            <small>Studied ${fmtStudied(studiedMin())} of ${fmtStudied(goal())}</small>
+          </div>
+          <button type="button" class="pv-plan-btn" data-act="pv-rescue" dir="rtl">${S.rescue ? 'رجوع' : 'إنقاذ اليوم'}</button>
+        </section>`
+      + `<section class="block pv-zone"><div class="pv-sec-head"><h2>Recall</h2>
+          <span class="pv-count">${due.length} due</span></div>
+          <div class="pv-piles">
+            ${[['due','Due'],['weak','Weak'],['learning','Learning'],['mastered','Mastered']].map(([k,l]) =>
+              `<button type="button" class="pv-pile${state === k ? ' on' : ''}" data-dailystate="${k}"><b>${piles[k].length}</b><span>${l}</span></button>`).join('')}
+          </div>
+          <div class="pv-zone-actions">
+            <button type="button" class="btn-main" data-quiz-start${due.length ? '' : ' disabled'}>Start review · weakest first</button>
+            ${state ? '<button type="button" class="btn-ghost" data-dailystate="">All</button>' : ''}
+          </div>
+          ${shown.length ? `<div class="daily-cards">${shown.map(rowFor).join('')}</div>`
+            : emptyBlock(all.length ? 'Nothing in this pile' : 'No notes yet',
+                all.length ? 'Try another pile.' : 'Write the first thing worth keeping.',
+                all.length ? '' : 'Add note', all.length ? '' : 'daily')}
+        </section>`
+      + `<section class="block pv-zone"><div class="pv-sec-head"><h2>Rotation</h2>
+          <span class="pv-count">${rot.length} ${rot.length === 1 ? 'source' : 'sources'}</span></div>
+          <div class="card pad">
+            ${rotTasks.length ? rotTasks.map(t => `<p class="pv-rot-line"><span>${t.done ? '✓' : '○'}</span><b dir="auto">${esc(tTitle(t))}</b></p>`).join('')
+              : '<p class="muted-note">No rotation tasks today yet.</p>'}
+            ${rot.length ? rot.map(c => `<p class="pv-rot-line"><span>↻</span><b dir="auto">${esc(trackLabel(c))}</b><small>${coursePct(c)}%</small></p>`).join('')
+              : '<p class="muted-note">Mark any courses Daily and they feed one task each, every day.</p>'}
+          </div></section>`
+      + `<section class="block pv-zone"><div class="pv-sec-head"><h2>Close the day</h2></div>
+          <div class="card pad">
+            <label class="pv-field"><span>One line about today</span>
+              <input class="f-input" id="pvDayLine" type="text" dir="auto" maxlength="120"
+                value="${esc((closes[TODAY] || {}).line || '')}" placeholder="What did today teach you?"></label>
+            <button type="button" class="btn-main" data-act="pv-daily-close">Close today</button>
+            ${closeDays.length ? closeDays.map(d => `<p class="pv-log-line"><b>${shortDate(d)}</b> · <span dir="auto">${esc(closes[d].line || '')}</span> <small>${fmtStudied(closes[d].studied || 0)}</small></p>`).join('') : ''}
+            <button type="button" class="btn-ghost" data-nav="history">Session history</button>
+          </div>
+          ${weeklyReviewMarkup()}
+        </section>`;
   }
 
   /* ── profile / settings ────────────────────────────────── */
@@ -7452,14 +7641,33 @@
     const bp = bubblePlugin(); if (!bp || !bp.consume) return;
     try {
       const r = await bp.consume();
-      const notes = (r && Array.isArray(r.notes)) ? r.notes.filter(n => n && String(n.text || '').trim()) : [];
+      const notes = (r && Array.isArray(r.notes)) ? r.notes.filter(n => n && (String(n.text || '').trim() || n.dest)) : [];
       if (!notes.length) return;
       notes.forEach(n => {
-        const parsed = captureParse(n.text);
+        const parsed = captureParse(n.text || '');
+        const cmd = String(n.text || '').trim();
+        if (n.dest === 'cmd' || /^(ضيف مهمة|أنا تعبان|تعبان|رتّب يومي|رتب يومي)/.test(cmd)) {
+          if (/^ضيف مهمة/.test(cmd)) {
+            const title = cmd.replace(/^ضيف مهمة\s*/, '').trim() || 'مهمة جديدة';
+            store.tasks.push({ id: uid(), title, tag: 'General', date: TODAY, notes: '', done: false, subs: [], prio: 'medium', est: 25, created: Date.now(), u: Date.now() });
+            toast('اتضافت: ' + title);
+          } else if (/تعبان/.test(cmd)) { S.pvReply = 'tired'; S.rescue = true; S.pvPlanOpen = true; S.tab = 'tasks'; toast('الخطة بقت خفيفة'); }
+          else { S.pvPlanOpen = true; S.tab = 'tasks'; toast('يومك مترتب في الخطة'); }
+          return;
+        }
+        if (n.dest === 'session') { const plan = pvPlan(); startTimer(plan.now.taskId, plan.mins); return; }
+        if (n.dest === 'tired' || n.dest === 'rescue') { S.pvReply = 'tired'; S.rescue = true; S.pvPlanOpen = true; S.tab = 'tasks'; return; }
+        if (n.dest === 'follow') { S.tab = 'apps'; S.appFilter = 'followup'; return; }
+        if (n.dest === 'weakest') { S.tab = 'daily'; const due = dueNotes(); if (due.length) S.quiz = { queue: due.map(x => x.id), i: 0, revealed: false }; return; }
+        if (n.dest === 'capture') { openSheet('capture', { dest: 'task', text: '', photo: '' }); return; }
+        if (n.dest === 'task') {
+          store.tasks.push({ id: uid(), title: parsed.title, tag: 'General', date: TODAY, notes: parsed.text, done: false, subs: [], prio: 'medium', est: 25, created: Date.now(), u: Date.now() });
+          return;
+        }
         if (n.dest === 'draft') {
-          drafts().push({ id: uid(), name: parsed.title, cat: parsed.link ? 'Courses' : 'Ideas',
+          drafts().push({ id: uid(), name: parsed.title, cat: parsed.link ? 'Later' : 'Ideas',
             at: Number(n.at) || Date.now(), src: null, link: parsed.link, note: parsed.text, u: Date.now() });
-        } else {
+        } else if (cmd) {
           const lines = parsed.text.split(/\n+/).map(x => x.trim()).filter(Boolean);
           dailyItems().push({ id: uid(), title: parsed.title, sub: lines[1] || '', body: parsed.text,
             date: TODAY, created: Number(n.at) || Date.now(), u: Date.now(),
@@ -7598,25 +7806,35 @@
       <button class="back-btn" data-nav="back" aria-label="Back">${icon('back')}<span>Back</span></button>
     </header>
 
-    <section class="pr-head">
-      <span class="avatar avatar-duck" aria-hidden="true"><img src="assets/duck/duck-tired.webp" alt=""></span>
+    <section class="pr-head pv-pr-head">
+      <button type="button" class="avatar avatar-duck pv-room-btn" data-act="duck-room" aria-label="Open the duck's room">
+        <img src="${duckMoodImg(duckMoodFor({ studied: studiedMin(), goal: goal(), running: !!(running || store.live), healthKind: healthDay() ? healthDay().kind : '', sleepMin: healthState && healthState.sleepMin }))}" alt="">
+        <span>Duck's room</span>
+      </button>
       <div class="pr-id">
-        <h2 class="hand" data-edit="name" role="button" tabindex="0" dir="auto">${esc(name)}</h2>
-        <p data-edit="tagline" role="button" tabindex="0" dir="auto">${esc(tagline)}</p>
-        <small>${st ? st + ' day streak' : 'no streak yet'} · ${freezes()} freeze${freezes() === 1 ? '' : 's'} left</small>
+        <h2 data-edit="name" role="button" tabindex="0" dir="auto">${esc(name)}</h2>
+        <p dir="rtl" class="pv-pr-line">${esc(duckLineNow(duckMoodFor({ studied: studiedMin(), goal: goal(), running: !!(running || store.live) })))}</p>
+        <small>🔥 ${st} day streak · ❄ ${freezes()} freezes</small>
+        <div class="pv-pr-row">
+          <span>${healthDay() ? esc(healthDay().line) : 'Sleep: connect watch in Settings'}</span>
+          <button type="button" class="btn-ghost" data-edit="tagline">Edit profile</button>
+        </div>
       </div>
     </section>
 
-    <div class="g4">
-      <div class="g4-cell"><b>${st} ${st === 1 ? 'day' : 'days'}</b><span>Current streak</span></div>
-      <div class="g4-cell"><b>${fmtDur(totalSecs)}</b><span>Total focus time</span></div>
-      <div class="g4-cell"><b>${doneTasks}</b><span>Tasks completed</span></div>
-      <div class="g4-cell"><b>${bestSecs ? fmtDur(bestSecs) : '0m'}</b><span>Best focus day</span></div>
+    <div class="pv-sec-head"><h2>Progress</h2></div>
+    <div class="g4 pv-progress-grid">
+      <div class="g4-cell"><b>${st}</b><span>Streak</span></div>
+      <div class="g4-cell"><b>${freezes()}</b><span>Freezes</span></div>
+      <div class="g4-cell"><b>${fmtDur(totalSecs)}</b><span>Total focus</span></div>
+      <div class="g4-cell"><b>${doneTasks}</b><span>Tasks done</span></div>
+      <div class="g4-cell"><b>${(store.sessions || []).length}</b><span>Sessions</span></div>
+      <div class="g4-cell"><b>${goal() ? Math.round(studiedMin() / goal() * 100) : 0}%</b><span>Today goal</span></div>
+      <div class="g4-cell"><b>${bestSecs ? fmtDur(bestSecs) : '0m'}</b><span>Best day</span></div>
     </div>
 
     ${profileInsightsMarkup(profileInsights(byDay))}
     ${weeklyReviewMarkup()}
-    <button class="btn-ghost pr-share" data-act="share-profile">${icon('share')}<span>Share profile card</span></button>
 
     <div class="sec"><span class="sec-n">01</span>Activity</div>
     <div class="act-card">
@@ -7666,7 +7884,7 @@
     ${achCardMarkup(ach)}
     <button class="week-link" data-nav="review">
       <span class="srl-ico">${icon('cal')}</span>
-      <span class="srl-txt"><b>Week in numbers</b><small>Your week in hours, with a card to share</small></span>
+      <span class="srl-txt"><b>Week in numbers</b><small>Your week in hours, in hours</small></span>
       <span class="srl-chev">${icon('chev')}</span>
     </button>
 
@@ -7759,7 +7977,6 @@
 
     ${profileInsightsMarkup(profileInsights(byDay))}
     ${weeklyReviewMarkup()}
-    <button class="btn-ghost pr-share" data-act="share-profile">${icon('share')}<span>Share profile card</span></button>
 
     <div class="sec"><span class="sec-n">✦</span>Activity</div>
     <div class="act-card">
@@ -7804,7 +8021,7 @@
     ${achCardMarkup(ach)}
     <button class="week-link" data-nav="review">
       <span class="srl-ico">${icon('cal')}</span>
-      <span class="srl-txt"><b>Week in numbers</b><small>Your week in hours, with a card to share</small></span>
+      <span class="srl-txt"><b>Week in numbers</b><small>Your week in hours, in hours</small></span>
       <span class="srl-chev">${icon('chev')}</span>
     </button>
 
@@ -8376,7 +8593,7 @@
     <header class="page-head">
       <div>
         <h1>Achievements</h1>
-        <p class="head-sub">${a.earnedTiers} of ${a.totalTiers} tiers earned</p>
+        <p class="head-sub">${a.list.length} TOTAL · ${a.earnedTiers} of ${a.totalTiers} tiers earned</p>
       </div>
       <button class="back-btn" data-nav="back" aria-label="Back">${icon('back')}<span>Back</span></button>
     </header>
@@ -8394,23 +8611,32 @@
 
   function historyView() {
     const list = (store.sessions || []).slice().sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    const byDay = {};
+    list.forEach(x => { const d = dayOf(x.date) || TODAY; (byDay[d] = byDay[d] || []).push(x); });
+    const days = Object.keys(byDay).sort().reverse();
+    const todayMin = minutesOn(TODAY);
+    const weekMin = days.slice(0, 7).reduce((n, d) => n + minutesOn(d), 0);
     return `
     <header class="page-head">
       <div>
         <h1>Session history</h1>
-        <p class="head-sub">${list.length} session${list.length === 1 ? '' : 's'}</p>
+        <p class="head-sub">${list.length} sessions · today ${fmtStudied(todayMin)} · last 7 days ${fmtStudied(weekMin)}</p>
       </div>
       <button class="back-btn" data-nav="back" aria-label="Back">${icon('back')}<span>Back</span></button>
     </header>
-    ${open && list.length ? `<div class="list-card"><div class="list-stack">${list.map(x => {
-      const t = x.taskId ? store.tasks.find(k => k.id === x.taskId) : null;
-      return `<div class="hist-row">
-        <span class="h-date">${esc(shortDate(dayOf(x.date) || TODAY))}</span>
-        <span class="h-main"><b dir="auto">${esc(t ? tTitle(t) : 'Free focus')}</b><small>${x.manual ? 'Logged by hand' : 'Timer'}</small></span>
-        <span class="h-dur">${fmtDur(sessionSecs(x))}</span>
-      </div>`;
-    }).join('')}</div></div>`
-      : emptyBlock('No sessions yet', 'Run the timer once and it lands here.', '', '')}`;
+    <button type="button" class="btn-main" data-act="log-session" style="width:100%;margin-bottom:12px">Add a session by hand</button>
+    ${days.length ? days.map(d => {
+      const rows = byDay[d];
+      return `<div class="pv-sec-head"><h2>${esc(shortDate(d))}${d === TODAY ? ' · Today' : ''}</h2><span class="pv-count">${fmtStudied(minutesOn(d))}</span></div>
+      <div class="list-card"><div class="list-stack">${rows.map(x => {
+        const t = x.taskId ? store.tasks.find(k => k.id === x.taskId) : null;
+        return `<div class="hist-row">
+          <span class="h-main"><b dir="auto">${esc(t ? tTitle(t) : (x.title || 'Free focus'))}</b><small>${x.manual ? 'Logged by hand' : 'Timer'}</small></span>
+          <span class="h-dur">${fmtDur(sessionSecs(x))}</span>
+          <button type="button" class="pv-f-clear" data-act="pv-session-del" data-id="${esc(x.id || '')}" aria-label="Delete session">✕</button>
+        </div>`;
+      }).join('')}</div></div>`;
+    }).join('') : emptyBlock('No sessions yet', 'Run the timer once and it lands here.', '', '')}`;
   }
 
   function weekShareText() {
@@ -8459,7 +8685,6 @@
       <p>${sessions} session${sessions === 1 ? '' : 's'} · ${done} task${done === 1 ? '' : 's'} done</p>
       ${weekBars(w.byDay).markup}
     </div>
-    <button class="btn-main" data-act="share-week">Share the week</button>
     <p class="profile-note">${esc(text)}</p>`;
   }
 
@@ -8755,18 +8980,17 @@
       <button class="back-btn" data-nav="back" aria-label="Back">${icon('back')}<span>Back</span></button>
     </header>
     <div class="ms-wrap">
+    ${pvFilterBar('jump', S.setJumpOpen, 'Jump to a group', 0,
+      '<div class="pv-jump-list">' + [['study','Study'],['notifications','Notifications'],['appearance','Appearance'],['home','Home screen'],['watch','Watch & health'],['permissions','Permissions'],['data','Data'],['about','About']]
+        .map(([k,l]) => `<button type="button" data-act="pv-jump" data-val="${k}"><span>${l}</span><span>›</span></button>`).join('') + '</div>')}
 
-    <div class="ms-g">
-      <p class="ms-gl">FOCUS</p>
+    <div class="ms-g" id="setg-study">
+      <p class="ms-gl">STUDY <span class="pv-gcount">9</span></p>
       <p class="ms-gw">How long a session runs, and what a good day counts as.</p>
       <div class="set-card">
         <div class="set-line">
-          <span class="set-lbl">Session length<small>One focus block</small></span>
-          <span class="set-num"><input type="number" inputmode="numeric" min="5" max="120" step="5" value="${block}" data-num="sessionMin"><i>min</i></span>
-        </div>
-        <div class="set-line">
-          <span class="set-lbl">Daily goal<small>What counts as a good day</small></span>
-          <span class="set-num"><input type="number" inputmode="numeric" min="10" max="720" step="10" value="${goal}" data-num="dayGoalMin"><i>min</i></span>
+          <span class="set-lbl">Goal &amp; session<small>${goal} min a day · ${block} min a session — set in the Goal popup</small></span>
+          <button type="button" class="btn-ghost" data-act="goal-edit">Edit</button>
         </div>
         <div class="set-line">
           <span class="set-lbl">Short break<small>Between sessions</small></span>
@@ -8785,28 +9009,12 @@
           <span class="set-lbl">Streak freezes<small>Saves a missed day</small></span>
           <span class="set-val">${freezesLeft} left</span>
         </div>
-        <div class="set-line">
-          <span class="set-lbl">Watch day state<small>Sleep, steps and heart rate colour today's card</small></span>
-          <button type="button" class="btn-ghost" data-act="connect-health">${healthState && healthState.granted ? 'Connected' : 'Connect'}</button>
-        </div>
-        <div class="set-line">
-          <span class="set-lbl">Samsung Watch control<small>Send today's goal + Start/Pause/End to your watch notifications</small></span>
-          <button type="button" class="btn-ghost" data-act="watch-controls">Send</button>
-        </div>
-        <div class="set-line">
-          <span class="set-lbl">Phone distraction report<small>Apps opened during a session · needs Android Usage access, granted by you in system settings</small></span>
-          <button type="button" class="btn-ghost" data-act="usage-access">${usageState && usageState.granted ? 'Allowed' : 'Allow'}</button>
-        </div>
-        <div class="set-line">
-          <span class="set-lbl">Duck note bubble<small>${bubbleState && bubbleState.error ? 'Last error: ' + esc(bubbleState.error) : bubbleState && bubbleState.visible ? 'Visible now · tap it to jot a note into Daily/Drafts' : bubbleState && bubbleState.granted ? 'Permission granted · tap Show' : 'Floating duck over other apps · needs "Display over other apps" permission'}</small></span>
-          <button type="button" class="btn-ghost" data-act="bubble-toggle">${bubbleState && bubbleState.running ? 'Hide' : (bubbleState && bubbleState.granted ? 'Show' : 'Allow')}</button>
-        </div>
-      </div>
+              </div>
       <p class="ms-foot">A long break is offered after every fourth session. A missed day spends a freeze instead of breaking the streak; one is earned every 5 days, up to 3.</p>
     </div>
 
-    <div class="ms-g">
-      <p class="ms-gl">REMINDERS</p>
+    <div class="ms-g" id="setg-notifications">
+      <p class="ms-gl">NOTIFICATIONS <span class="pv-gcount">9</span></p>
       <p class="ms-gw">What arrives on your phone, and when.</p>
       <div class="set-card">
         <div class="set-line">
@@ -8828,12 +9036,11 @@
       <p class="ms-foot">Smart notifications by category through the day — morning plan, no-study check, midday progress, Daily review, application follow-ups, streak risk, tomorrow plan and more — each only when your real state calls for it, never in quiet hours (10:30 PM–7 AM). All of it fires from the installed app${wrap ? ' as Android notifications' : ''}.</p>
     </div>
 
-    <div class="ms-g">
-      <p class="ms-gl">APPEARANCE</p>
+    <div class="ms-g" id="setg-appearance">
+      <p class="ms-gl">APPEARANCE <span class="pv-gcount">5</span></p>
       <p class="ms-gw">Only this device. Nothing here syncs.</p>
       <div class="set-card">
-        <div class="set-line"><span class="set-lbl">Theme<small>Only this device</small></span><span class="set-chips">${chip('data-pref', 'theme', 'light', themeMode(), 'Light')}${chip('data-pref', 'theme', 'dark', themeMode(), 'Dark')}${chip('data-pref', 'theme', 'auto', themeMode(), 'Auto')}</span></div>
-        ${shadeRowMarkup()}
+        <div class="set-line"><span class="set-lbl">Theme<small>Four dark themes · only this device</small></span><span class="set-chips">${chip('data-pref', 'pvTheme', 'slate', prefs.pvTheme, 'أردوازي')}${chip('data-pref', 'pvTheme', 'petrol', prefs.pvTheme, 'بترولي')}${chip('data-pref', 'pvTheme', 'charcoal', prefs.pvTheme, 'فحمي')}${chip('data-pref', 'pvTheme', 'night', prefs.pvTheme, 'أخضر ليلي')}</span></div>
         <div class="set-line"><span class="set-lbl">Font<small>How the app reads</small></span><span class="set-chips">${chip('data-pref', 'font', 'hand', prefs.font, 'Hand')}${chip('data-pref', 'font', 'clean', prefs.font, 'Clean')}${chip('data-pref', 'font', 'plain', prefs.font, 'Plain')}</span></div>
         <div class="set-line"><span class="set-lbl">Text size<small>Comfortable reading</small></span><span class="set-chips">${chip('data-pref', 'textSize', 's', prefs.textSize, 'S')}${chip('data-pref', 'textSize', 'm', prefs.textSize, 'M')}${chip('data-pref', 'textSize', 'l', prefs.textSize, 'L')}</span></div>
         ${iconRow()}
@@ -8848,8 +9055,44 @@
       </div>
     </div>
 
-    <div class="ms-g">
-      <p class="ms-gl">YOUR DATA</p>
+    <div class="ms-g" id="setg-home">
+      <p class="ms-gl">HOME SCREEN <span class="pv-gcount">4</span></p>
+      <p class="ms-gw">Widget sizes 1×1 to 4×4 — long-press the widget to resize; content adapts to size.</p>
+      <div class="set-card">
+        <div class="set-line"><span class="set-lbl">Widget sizes<small>1×1 duck · 2×1 next task · 2×2 today · 3×2 plan · 4×2 tasks · 3×3 progress · 4×3 full · 4×4 everything</small></span><span class="set-val">8 sizes</span></div>
+        <div class="set-line"><span class="set-lbl">Duck assistant bubble<small>Floating duck over other apps · tap for «البطه معاك», drag to ✕ to close</small></span>
+          <button type="button" class="btn-ghost" data-act="bubble-toggle">${bubbleState && bubbleState.running ? 'Hide' : (bubbleState && bubbleState.granted ? 'Show' : 'Allow')}</button></div>
+        <div class="set-line"><span class="set-lbl">Bubble size / side / idle<small>Set from the bubble panel footer</small></span><span class="set-val">In panel</span></div>
+        <div class="set-line"><span class="set-lbl">App shortcuts<small>Long-press the app icon: Today, Focus, Daily, New task</small></span><span class="set-val">On</span></div>
+      </div>
+    </div>
+
+    <div class="ms-g" id="setg-watch">
+      <p class="ms-gl">WATCH &amp; HEALTH <span class="pv-gcount">4</span></p>
+      <div class="set-card">
+        <div class="set-line"><span class="set-lbl">Watch day state<small>Sleep, steps and heart rate colour today's card</small></span>
+          <button type="button" class="btn-ghost" data-act="connect-health">${healthState && healthState.granted ? 'Connected' : 'Connect'}</button></div>
+        <div class="set-line"><span class="set-lbl">Samsung Watch control<small>Goal + Start/Pause/End in watch notifications</small></span>
+          <button type="button" class="btn-ghost" data-act="watch-controls">Send</button></div>
+        <div class="set-line"><span class="set-lbl">Sleep line<small>${healthDay() ? esc(healthDay().line) : 'No sleep data yet'}</small></span><span class="set-val">${healthState && healthState.granted ? 'Synced' : 'Off'}</span></div>
+        <div class="set-line"><span class="set-lbl">Phone distraction report<small>Needs Android Usage access</small></span>
+          <button type="button" class="btn-ghost" data-act="usage-access">${usageState && usageState.granted ? 'Allowed' : 'Allow'}</button></div>
+      </div>
+    </div>
+
+    <div class="ms-g" id="setg-permissions">
+      <p class="ms-gl">PERMISSIONS <span class="pv-gcount">5</span></p>
+      <div class="set-card">
+        <div class="set-line"><span class="set-lbl">Notifications<small>Reminders and live timer</small></span><span class="set-val">${esc(notifState())}</span></div>
+        <div class="set-line"><span class="set-lbl">Display over other apps<small>Duck assistant bubble</small></span><span class="set-val">${bubbleState && bubbleState.granted ? 'Allowed' : 'Ask'}</span></div>
+        <div class="set-line"><span class="set-lbl">Health Connect<small>Sleep, steps, heart rate</small></span><span class="set-val">${healthState && healthState.granted ? 'Allowed' : 'Ask'}</span></div>
+        <div class="set-line"><span class="set-lbl">Usage access<small>Distraction report</small></span><span class="set-val">${usageState && usageState.granted ? 'Allowed' : 'Ask'}</span></div>
+        <div class="set-line"><span class="set-lbl">Exact alarms<small>Session-end heads-up on time</small></span><button type="button" class="btn-ghost" data-act="notif-settings">Android settings</button></div>
+      </div>
+    </div>
+
+    <div class="ms-g" id="setg-data">
+      <p class="ms-gl">DATA <span class="pv-gcount">8</span></p>
       <p class="ms-gw">Where your plan lives, and how to keep a copy.</p>
       <div class="set-card">
         <div class="data-status">
@@ -8910,8 +9153,8 @@
       </div>
     </div>
 
-    <div class="ms-g ms-quiet">
-      <p class="ms-gl">ABOUT</p>
+    <div class="ms-g ms-quiet" id="setg-about">
+      <p class="ms-gl">ABOUT <span class="pv-gcount">2</span></p>
       <div class="set-card">
         <div class="set-line"><span class="set-lbl">Version<small>Page build v${esc(pageBuild())} · ${esc(buildDate())}</small></span><span class="set-val">${esc(APP_VER)}</span></div>
         <div class="set-line"><span class="set-lbl">Installed app</span><span class="set-val">${esc(appVersion() || (inWrapper() ? 'unknown' : 'not detected'))}</span></div>
@@ -9207,7 +9450,6 @@
       <header class="focus-top">
         ${distractionButtonMarkup()}
         <span class="focus-top-spacer"></span>
-        <button class="fround" data-fact="share" aria-label="Share today's study">${icon('share')}</button>
         <button class="fround" data-fact="close" aria-label="Close focus">${icon('x')}</button>
       </header>
       <section class="focus-stage">
@@ -9265,7 +9507,6 @@
     <div class="focus-shell${done ? ' is-done' : paused ? ' is-paused' : ' is-running'}">
       <header class="focus-top">
         ${done ? '<span class="focus-top-spacer"></span>' : distractionButtonMarkup() + '<span class="focus-top-spacer"></span>'}
-        <button class="fround" data-fact="share" aria-label="Share today's study">${icon('share')}</button>
         <button class="fround" data-fact="close" aria-label="Close focus">${icon('x')}</button>
       </header>
 
@@ -9941,6 +10182,12 @@
         <input class="f-input" id="appSub" type="text" dir="auto" maxlength="60" autocomplete="off" value="${esc(a ? a.sub : '')}" placeholder="LinkedIn, referral, email…">
       </label>
       <div class="f-field">
+        <span class="f-label">Application method</span>
+        <div class="f-chips" id="methodChips">
+          ${['LinkedIn','Wuzzuf','Email','Company site','Other'].map(m => `<button type="button" class="f-chip${(S.sheet.method || (a ? appMethodOf(a) : 'LinkedIn')) === m ? ' on' : ''}" data-method="${m}">${m}</button>`).join('')}
+        </div>
+      </div>
+      <div class="f-field">
         <span class="f-label">Status</span>
         <div class="f-chips" id="statusChips">
           ${APP_STATUSES.map(s => `<button type="button" class="f-chip${status === s ? ' on' : ''}" data-status="${s}">${s}</button>`).join('')}
@@ -9960,6 +10207,21 @@
       <div class="sheet-actions">
         <button class="btn-main" data-act="sheet-save">${edit ? 'Save changes' : 'Add application'}</button>
         ${edit ? '<button class="btn-ghost danger" data-act="sheet-delete">Delete application</button>' : ''}
+      </div>`;
+  }
+
+  function sheetMarkupAppFollow() {
+    const a = apps().find(x => String(x.id) === String(S.sheet.id));
+    if (!a) return '';
+    return sheetTitle('Follow-up draft') + `
+      <p class="f-hint" dir="auto">${esc(a.title)} · applied ${shortDate(appApplied(a))} · follow up ${shortDate(appFollowUp(a))}</p>
+      <label class="f-field"><span class="f-label">Draft — edit freely</span>
+        <textarea class="f-input f-area" id="followDraft" rows="8" dir="auto">${esc(a.followDraft || '')}</textarea>
+      </label>
+      <div class="sheet-actions">
+        <button class="btn-main" data-act="pv-follow-save" data-id="${esc(a.id)}">Save draft</button>
+        <button class="btn-ghost" data-act="pv-follow-copy" data-id="${esc(a.id)}">Copy</button>
+        <button class="btn-ghost" data-act="pv-app-done-follow" data-id="${esc(a.id)}">Mark sent</button>
       </div>`;
   }
 
@@ -10022,7 +10284,7 @@
     const edit = S.sheet.mode === 'edit';
     const d = edit ? drafts().find(x => x.id === S.sheet.id) : null;
     if (edit && !d) return '';
-    const cat = S.sheet.cat || (d && d.cat) || 'Buy later';
+    const cat = S.sheet.cat || (d && pvDraftCatOf(d)) || 'Later';
     const photo = S.sheet.photoCleared ? '' : (S.sheet.photo || (d && draftImg(d)) || '');
     const link = S.sheet.link != null ? S.sheet.link : ((d && d.link) || '');
     const name = S.sheet.name != null ? S.sheet.name : (d ? d.name : '');
@@ -10054,7 +10316,7 @@
       <div class="f-field">
         <span class="f-label">Category</span>
         <div class="f-chips" id="catChips">
-          ${DRAFT_CATS.map(c => `<button type="button" class="f-chip${cat === c ? ' on' : ''}" data-cat="${c}">${c}</button>`).join('')}
+          ${pvAllDraftCats().map(c => `<button type="button" class="f-chip${cat === c ? ' on' : ''}" data-cat="${esc(c)}">${esc(c)}</button>`).join('')}
         </div>
       </div>
       <div class="sheet-actions">
@@ -10462,6 +10724,7 @@
       case 'task': return sheetMarkupTask();
       case 'app': return sheetMarkupApp();
       case 'appView': return sheetMarkupAppView();
+      case 'appfollow': return sheetMarkupAppFollow();
       case 'course': return sheetMarkupCourse();
       case 'draft': return sheetMarkupDraft();
       case 'daily': return sheetMarkupDaily();
@@ -10495,15 +10758,23 @@
     const title = ($('#appTitle') || {}).value ? $('#appTitle').value.trim() : '';
     const sub = ($('#appSub') || {}).value ? $('#appSub').value.trim() : '';
     if (!title) { shakeEl($('#appTitle')); return; }
+    if (S.sheet.mode !== 'edit') {
+      const dup = apps().find(x => String(x.title || '').trim().toLowerCase() === title.toLowerCase());
+      if (dup && !S.sheet.dupOk) {
+        S.sheet.dupOk = true;
+        toast('في تقديم بنفس الاسم أصلًا — دوس تاني لو متأكد إنه مش تكرار');
+        return;
+      }
+    }
     const appliedDate = validDay(($('#appApplied') || {}).value) || TODAY;
     const followUpDate = validDay(($('#appFollowUp') || {}).value)
       || iso(addDays(parseISO(appliedDate), 7));
     if (S.sheet.mode === 'edit') {
       const a = apps().find(x => x.id === S.sheet.id);
-      if (a) Object.assign(a, { title, sub, status: S.sheet.status || a.status || 'Submitted', appliedDate, followUpDate, u: Date.now() });
+      if (a) Object.assign(a, { title, sub, method: S.sheet.method || a.method || appMethodOf(a), status: S.sheet.status || a.status || 'Submitted', appliedDate, followUpDate, u: Date.now() });
       save(); closeSheet(); render(); toast('Changes saved');
     } else {
-      apps().push({ title, sub, status: S.sheet.status || 'Submitted', progress: 0, time: '', type: 'video', id: uid(), created: Date.now(), appliedDate, followUpDate, src: 'mine', u: Date.now() });
+      apps().push({ title, sub, method: S.sheet.method || 'LinkedIn', status: S.sheet.status || 'Submitted', progress: 0, time: '', type: 'video', id: uid(), created: Date.now(), appliedDate, followUpDate, src: 'mine', u: Date.now() });
       S.appFilter = 'all';
       save(); closeSheet(); render(); toast('Application added');
     }
@@ -10548,7 +10819,7 @@
     const link = safeLink(rawLink);
     if (String(rawLink || '').trim() && !link) { toast('That link does not look right'); return; }
     const current = S.sheet.mode === 'edit' ? drafts().find(x => x.id === S.sheet.id) : null;
-    const cat = S.sheet.cat || (current && current.cat) || 'Buy later';
+    const cat = S.sheet.cat || (current && pvDraftCatOf(current)) || 'Later';
     const photo = S.sheet.photo || '';
     if (!typed && !note && !link && !photo && !(current && current.src && !S.sheet.photoCleared)) { toast('Add a name, note, link, or photo'); return; }
     const name = typed || (link ? hostOf(link) : (note ? note.slice(0, 80) : 'Photo'));
@@ -12467,11 +12738,14 @@
     // top bar: Home keeps freezes + bell; every other screen is streak + profile
     const isHome = S.tab === 'tasks';
     const pb = $('#profileBtn');
-    if (pb) pb.style.display = (isHome || S.tab === 'profile') ? 'none' : '';
+    if (pb) pb.style.display = (isHome || S.tab === 'profile' || S.tab === 'settings') ? 'none' : '';
     const nb = $('#notifBtn');
     if (nb) nb.style.display = isHome ? '' : 'none';
     const fz = document.querySelector('.topbar-r .chip.counter:not(.warm)');
     if (fz) fz.style.display = isHome ? '' : 'none';
+    const warm = document.querySelector('.topbar-r .chip.counter.warm');
+    if (warm) warm.style.display = isHome ? '' : 'none';
+    document.body.classList.toggle('pv-home', isHome);
     if (restoreNeeded()) {
       const warmChip = document.querySelector('.topbar-r .chip.counter.warm');
       if (fz) fz.style.display = 'none';
@@ -12512,6 +12786,9 @@
         <button type="button" class="btn-ghost empty-fresh" data-act="start-fresh">Start fresh on this device</button>
         <span class="empty-note">Only if this is a new phone and the old copy is gone.</span>
       </div></section>`);
+    }
+    if (S.tab === 'tasks') {
+      try { const bp = bubblePlugin(); if (bp && bp.setPlan) { const pl = pvPlan(); bp.setPlan({ title: pl.now.title, mins: pl.now.mins }); } } catch (e) {}
     }
     if (S.tab === 'apps') syncTracker(false);
     if (S.tab === 'tasks' && !isDesk()) {
@@ -12638,6 +12915,76 @@
     const actBtn = e.target.closest('[data-act]');
     if (actBtn && actBtn.dataset.act) {
       const a = actBtn.dataset.act;
+      if (a === 'pv-plan') { S.pvPlanOpen = !S.pvPlanOpen; render(); return; }
+      if (a === 'pv-line') { S.pvLineIx = (S.pvLineIx || 0) + 1; render(); return; }
+      if (a === 'pv-why') { S.pvWhy = !S.pvWhy; render(); return; }
+      if (a === 'pv-reply') {
+        const v = actBtn.dataset.val;
+        if (v === 'done') {
+          const plan = pvPlan();
+          const t = plan.now.taskId ? store.tasks.find(x => String(x.id) === String(plan.now.taskId)) : null;
+          if (t && !t.done) { toggleTask(t.id); }
+          S.pvReply = '';
+          toast('تمام، اللي بعدها');
+        } else {
+          S.pvReply = S.pvReply === v ? '' : v;
+          if (v === 'tired') S.rescue = true;
+        }
+        render(); return;
+      }
+      if (a === 'pv-start') {
+        if (S.date !== TODAY) { S.date = TODAY; S.tab = 'tasks'; render(); return; }
+        if (running || store.live) { openFocus(); return; }
+        const plan = pvPlan();
+        startTimer(plan.now.taskId, plan.mins);
+        return;
+      }
+      if (a === 'pv-filter-toggle') {
+        const k = actBtn.dataset.kind;
+        if (k === 'apps') S.appFilterOpen = !S.appFilterOpen;
+        else if (k === 'drafts') S.draftFilterOpen = !S.draftFilterOpen;
+        else if (k === 'jump') S.setJumpOpen = !S.setJumpOpen;
+        render(); return;
+      }
+      if (a === 'pv-filter-clear') {
+        const k = actBtn.dataset.kind;
+        if (k === 'apps') { S.appFilter = 'all'; S.appTrack = ''; S.appMethod = ''; }
+        if (k === 'drafts') { S.draftCat = 'all'; S.draftSort = 'pinned'; }
+        render(); return;
+      }
+      if (a === 'pv-jump') {
+        S.setJumpOpen = false; render();
+        const el = document.getElementById('setg-' + actBtn.dataset.val);
+        if (el) setTimeout(() => el.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+        return;
+      }
+      if (a === 'pv-course-add-toggle') { S.courseAddOpen = !S.courseAddOpen; render(); return; }
+      if (a === 'pv-course-add') { pvAddCourse(); return; }
+      if (a === 'pv-draft-cat-new') { pvNewDraftCat(); return; }
+      if (a === 'pv-draft-daily') { pvDraftToDaily(actBtn.dataset.id); return; }
+      if (a === 'pv-app-follow') { pvAppFollow(actBtn.dataset.id); return; }
+      if (a === 'pv-app-copy') { pvAppCopy(actBtn.dataset.id); return; }
+      if (a === 'pv-app-done-follow') { pvAppFollowDone(actBtn.dataset.id); return; }
+      if (a === 'pv-daily-close') { pvDailyClose(); return; }
+      if (a === 'pv-session-del') {
+        const id = actBtn.dataset.id;
+        const ix = (store.sessions || []).findIndex(x => String(x.id || '') === String(id));
+        if (ix < 0) return;
+        const gone = store.sessions.splice(ix, 1)[0];
+        save(); render();
+        toastUndo('Session deleted', () => { store.sessions.splice(Math.min(ix, store.sessions.length), 0, gone); save(); render(); });
+        return;
+      }
+      if (a === 'pv-follow-save' || a === 'pv-follow-copy') {
+        const app = apps().find(x => String(x.id) === String(actBtn.dataset.id));
+        const ta = document.getElementById('followDraft');
+        if (app && ta) { app.followDraft = ta.value; app.u = Date.now(); save(); }
+        if (a === 'pv-follow-copy' && ta) copyText(ta.value);
+        else toast('الدرافت اتحفظ');
+        if (a === 'pv-follow-save') { closeSheet(); render(); }
+        return;
+      }
+      if (a === 'pv-rescue') { S.rescue = !S.rescue; S.pvReply = S.rescue ? 'tired' : ''; S.tab = 'tasks'; render(); pageTop(true); return; }
       if (a === 'log-session') { openSheet('log'); return; }
       if (a === 'quick-capture') { openSheet('capture', { dest: 'task', text: '', photo: '' }); return; }
       if (a === 'watch-controls') { sendWatchControls(); return; }
@@ -12942,6 +13289,21 @@
     if (e.target.closest('[data-track-clear]')) { S.appTrack = ''; S.appFilter = 'all'; render(); return; }
     const filter = e.target.closest('[data-filter]');
     if (filter) { S.appFilter = filter.dataset.filter; render(); return; }
+    const appType = e.target.closest('[data-apptype]');
+    if (appType) { S.appTrack = appType.dataset.apptype; render(); return; }
+    const appMethod = e.target.closest('[data-appmethod]');
+    if (appMethod) { S.appMethod = appMethod.dataset.appmethod; render(); return; }
+    const beforeEl = e.target.closest('[data-before]');
+    if (beforeEl) {
+      store.settings = store.settings || {};
+      const b = store.settings.beforeApply || (store.settings.beforeApply = {});
+      b[beforeEl.dataset.before] = !b[beforeEl.dataset.before];
+      save(); render(); return;
+    }
+    const draftSort = e.target.closest('[data-draftsort]');
+    if (draftSort) { S.draftSort = draftSort.dataset.draftsort; render(); return; }
+    const dailyState = e.target.closest('[data-dailystate]');
+    if (dailyState) { S.dailyState = dailyState.dataset.dailystate; render(); return; }
 
     const nf = e.target.closest('[data-notefilter]');
     if (nf) { S.noteFilter = nf.dataset.notefilter; render(); return; }
@@ -13092,7 +13454,7 @@
       if (kind === 'task') { openSheet('task'); return; }
       if (kind === 'app') { openSheet('app', { mode: 'add', status: 'Submitted' }); return; }
       if (kind === 'course') { openSheet('course', { mode: 'add', type: 'video' }); return; }
-      if (kind === 'draft') { openSheet('draft', { mode: 'add', cat: DRAFT_CATS.includes(S.draftCat) ? S.draftCat : 'Buy later' }); return; }
+      if (kind === 'draft') { openSheet('draft', { mode: 'add', cat: pvAllDraftCats().includes(S.draftCat) ? S.draftCat : 'Later' }); return; }
       if (kind === 'daily') { openSheet('daily', { mode: 'add' }); return; }
     }
 
@@ -13569,6 +13931,13 @@
       return;
     }
 
+    const method = e.target.closest('[data-method]');
+    if (method) {
+      S.sheet.method = method.dataset.method;
+      $$('#methodChips .f-chip').forEach(c => c.classList.toggle('on', c === method));
+      return;
+    }
+
     const type = e.target.closest('[data-type]');
     if (type) {
       S.sheet.type = type.dataset.type;
@@ -13586,6 +13955,15 @@
     const act = e.target.closest('[data-act]');
     if (!act) return;
     if (act.dataset.act === 'tsub-add') { addDraftSub(); return; }
+    if (act.dataset.act === 'pv-follow-save' || act.dataset.act === 'pv-follow-copy') {
+      const app = apps().find(x => String(x.id) === String(act.dataset.id));
+      const ta = document.getElementById('followDraft');
+      if (app && ta) { app.followDraft = ta.value; app.u = Date.now(); save(); }
+      if (act.dataset.act === 'pv-follow-copy' && ta) copyText(ta.value);
+      else { toast('الدرافت اتحفظ'); closeSheet(); render(); }
+      return;
+    }
+    if (act.dataset.act === 'pv-app-done-follow') { pvAppFollowDone(act.dataset.id); closeSheet(); return; }
     if (act.dataset.act === 'pick-photo') { const f = $('#photoInput'); if (f) f.click(); return; }
     if (act.dataset.act === 'pick-camera') { const f = $('#camInput'); if (f) f.click(); return; }
     if (act.dataset.act === 'goal-preset') {
@@ -13649,6 +14027,11 @@
   });
 
   $('#view').addEventListener('input', e => {
+    if (e.target.id === 'pvCourseLink') {
+      const el = document.getElementById('pvCourseSrc');
+      if (el) el.textContent = e.target.value.trim() ? 'Source: ' + pvCourseSource(e.target.value) + ' · preview ready, lessons pull when opened' : '';
+      return;
+    }
     if (e.target.id === 'draftSearch') {
       S.draftQ = e.target.value;
       const pos = e.target.selectionStart;
