@@ -168,18 +168,6 @@
     return n;
   }
   function freezesLeft() { return Math.max(0, Number(store.freezes) || 0); }
-  function firstDayKey() {
-    var keys = [];
-    store.sessions.forEach(function (s) { if (s.date) keys.push(s.date); });
-    store.tasks.forEach(function (t) { if (t.date) keys.push(t.date); });
-    if (!keys.length) return todayKey();
-    keys.sort(); return keys[0];
-  }
-  function dayNumber() {
-    var a = firstDayKey().split('-'), b = todayKey().split('-');
-    var diff = Math.round((new Date(+b[0], +b[1] - 1, +b[2]) - new Date(+a[0], +a[1] - 1, +a[2])) / 864e5);
-    return Math.max(1, diff + 1);
-  }
   function openTasksOn(key) {
     return store.tasks.filter(function (t) { return t.date === key && !t.done && !t.parked; });
   }
@@ -322,7 +310,6 @@
     if (eyebrow) {
       var spans = $$('span', eyebrow);
       if (spans[0]) spans[0].textContent = fmtDay(today);
-      if (spans[1]) spans[1].textContent = 'Day ' + dayNumber();
     }
     var h2 = $('.tasks-head h2');
     if (h2) {
@@ -1302,10 +1289,8 @@
     $$('[data-screen="profile"] *').forEach(function (el) {
       if (el.children.length) return;
       var t = el.textContent;
-      if (/^Day 12/.test(t)) el.textContent = 'Day ' + dayNumber() + ' — and counting.';
-      else if (t === '12-day streak') el.textContent = streak() + '-day streak';
+      if (t === '12-day streak') el.textContent = streak() + '-day streak';
       else if (t === '2 freezes') el.textContent = freezesLeft() + ' freezes';
-      else if (t === '12 days in') el.textContent = dayNumber() + ' days in';
       else if (/^Slept 3h 37m/.test(t)) {
         var sl = sleepMin();
         el.textContent = sl !== null ? 'Slept ' + fmtMin(sl) + (sl < 360 ? ' — light day' : ' — good day') : 'Sleep not synced yet';
