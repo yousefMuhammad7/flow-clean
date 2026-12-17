@@ -6,8 +6,8 @@
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#EEF3F0",
-  "theme_color": "#EEF3F0",
+  "background_color": "#0c1714",
+  "theme_color": "#0c1714",
   "icons": [
     {
       "src": "icons/icon-192.png",
@@ -33,7 +33,7 @@
     {
       "name": "New task",
       "short_name": "New task",
-      "url": "./#/new",
+      "url": "./#/tasks",
       "icons": [
         {
           "src": "icons/icon-192.png",
@@ -44,7 +44,7 @@
     {
       "name": "Start focus",
       "short_name": "Focus",
-      "url": "./#/focus",
+      "url": "./#/tasks",
       "icons": [
         {
           "src": "icons/icon-192.png",
