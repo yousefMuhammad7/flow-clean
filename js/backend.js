@@ -3232,12 +3232,14 @@
       toast(name + ' — من إعدادات أندرويد: التطبيقات ← Where I\'m At');
     }
   }
-  function syncBubbleNative(on) {
+  function syncBubbleNative(on, quiet) {
     var bubble = capPlugin('DuckBubble');
-    if (!bubble) { toast('الفلوت شغالة في التطبيق على الموبايل'); return Promise.resolve(false); }
-    if (!on) return bubble.stop().then(function () { toast('البطه نزلت من فوق التطبيقات'); return true; }).catch(function () { return false; });
+    if (!bubble) { if (!quiet) toast('الفلوت شغالة في التطبيق على الموبايل'); return Promise.resolve(false); }
+    prefs.bubbleOn = !!on; savePrefs();
+    if (!on) return bubble.stop().then(function () { if (!quiet) toast('البطه نزلت من فوق التطبيقات'); return true; }).catch(function () { return false; });
     return bubble.status().then(function (s) {
-      if (s && s.granted) return bubble.start().then(function () { pushBubblePlan(); toast('البطه بقت معاك فوق كل التطبيقات'); return true; });
+      if (s && s.granted) return bubble.start().then(function () { pushBubblePlan(); if (!quiet) toast('البطه بقت معاك فوق كل التطبيقات'); return true; });
+      if (quiet) return false; /* never open system settings on launch */
       return bubble.requestAccess().then(function () {
         toast('اسمح بالعرض فوق التطبيقات وبعدين شغّلها تاني');
         return false;
@@ -3348,7 +3350,7 @@
     if (assist) planObserver.observe(assist, { childList: true, subtree: true });
     /* native queues before first widget write */
     consumeWidgetPending().then(function () { return consumeBubbleQueue(); })
-      .then(function () { writeWidgetSummary(); pushBubblePlan(); });
+      .then(function () { writeWidgetSummary(); pushBubblePlan(); if (prefs.bubbleOn !== false) syncBubbleNative(true, true); });
     consumeNativeFocusAction();
     consumeShareIn();
     guard('sw', function () {
