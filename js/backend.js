@@ -1602,6 +1602,9 @@
     if (goalVal) goalVal.textContent = fmtMin(goalMin()) + ' · ' + sessionMin() + 'm';
     var breakVal = $('#breakVal');
     if (breakVal) breakVal.textContent = (Number(settings().shortBreakMin) || 5) + 'm';
+    ['#setSmart', '#notifToggle'].forEach(function (sel) {
+      var t = $(sel); if (t) t.classList.toggle('on', prefs.smartNotif !== false);
+    });
     var quietVal = $('#quietVal');
     if (quietVal) quietVal.textContent = (prefs.quietFrom || '23:00') + ' – ' + (prefs.quietTo || '07:00');
     /* restore toggle states from prefs */
@@ -1664,7 +1667,7 @@
   function renderNotifs() {
     var panel = $('#notifPanel'); if (!panel) return;
     var list = panel.querySelector('.notif-list, .np-list') || panel;
-    var items = notifItems(), read = readNotifIds();
+    var items = notifItems().slice(0, 8), read = readNotifIds();
     var html = items.length ? items.map(function (n) {
       return '<button type="button" class="notif' + (read[n.id] ? '' : ' unread') + '" data-notif-go="' + n.go + '" data-notif-id="' + n.id + '">' +
         '<span class="grow"><b dir="rtl" lang="ar">' + esc(n.title) + '</b><p dir="rtl" lang="ar">' + esc(n.body) + '</p></span></button>';
@@ -1681,8 +1684,8 @@
     var badge = $('#bellBadge');
     var unread = unreadNotifs();
     if (badge) { badge.textContent = unread; badge.style.display = unread ? '' : 'none'; }
-    var head = $$('#notifPanel *').filter(function (el) { return el.children.length === 0 && /3 new/.test(el.textContent); })[0];
-    if (head) head.textContent = unread + ' new · the duck kept them for you';
+    var head = $('#notifSub');
+    if (head) head.textContent = unread ? unread + ' new' : 'All read';
   }
 
   /* ════════════════ focus engine ════════════════ */
@@ -2083,12 +2086,13 @@
       }, extra || {}));
     }
     var quietFrom = prefs.quietFrom || '23:00', quietTo = prefs.quietTo || '07:00';
+    var masterOn = prefs.smartNotif !== false;
     function inQuiet(d) {
       var hm = pad(d.getHours()) + ':' + pad(d.getMinutes());
       return quietFrom > quietTo ? (hm >= quietFrom || hm < quietTo) : (hm >= quietFrom && hm < quietTo);
     }
     /* daily reminder */
-    if (prefs['toggle:Daily reminder'] !== false) {
+    if (masterOn && prefs['toggle:Daily reminder'] !== false) {
       var dailyAt = prefs.dailyReminderAt || '21:00';
       for (var i = 0; i < 7; i++) {
         var key = addDays(today, i);
@@ -2099,7 +2103,7 @@
       }
     }
     /* Friday weekly summary */
-    if (prefs['toggle:Weekly summary'] !== false) {
+    if (masterOn && prefs['toggle:Weekly summary'] !== false) {
       var weeklyAt = prefs.weeklyAt || '21:45';
       for (var j = 0; j < 14; j++) {
         var k2 = addDays(today, j);
@@ -2113,7 +2117,7 @@
       }
     }
     /* follow-ups */
-    if (prefs['toggle:Follow-up reminders'] !== false) {
+    if (masterOn && prefs['toggle:Follow-up reminders'] !== false) {
       apps().filter(function (a) { return a.status !== 'rejected' && a.followUpDate; })
         .slice(0, 10).forEach(function (a, idx) {
           /* stable slot (10:00, then 18:00): recomputing the list on
@@ -2129,7 +2133,7 @@
         });
     }
     /* weakest note morning */
-    if (prefs['toggle:Daily weakest note'] !== false) {
+    if (masterOn && prefs['toggle:Daily weakest note'] !== false) {
       var weak = weakestNote();
       if (weak) {
         var mw = atTime(today, '09:00');
@@ -2139,7 +2143,7 @@
     }
     /* task reminders: the sheet's reminder choice decides when the duck pings.
        Explicit reminders ignore quiet hours — he asked for that exact time. */
-    if (prefs['toggle:Task reminders'] !== false) {
+    if (masterOn && prefs['toggle:Task reminders'] !== false) {
       store.tasks.map(function (t) { return { t: t, at: reminderAt(t) }; })
         .filter(function (x) { return x.at && x.at.getTime() > now() + 30000; })
         .sort(function (a, b) { return a.at - b.at; })
@@ -3507,6 +3511,13 @@
       renderNotifs(); renderProfile();
       return;
     }
+    if ((el = e.target.closest('#setSmart, #notifToggle'))) {
+      setTimeout(function () {
+        prefs.smartNotif = el.classList.contains('on');
+        savePrefs(); save(); renderAll();
+      }, 30);
+      return;
+    }
     /* settings persistence */
     if ((el = e.target.closest('[data-x-toggle], [data-setting]'))) {
       var key = el.dataset.xToggle || el.dataset.setting;
@@ -3535,6 +3546,15 @@
       if (act === 'update') {
         stop(); checkUpdate(true);
         return;
+      }
+      if (act === 'quiet' || act === 'times') {
+        setTimeout(function () {
+          var qf = $('#qFrom'), qt = $('#qTo'), td = $('#tDaily'), tw = $('#tWeekly');
+          if (qf) qf.value = prefs.quietFrom || '23:00';
+          if (qt) qt.value = prefs.quietTo || '07:00';
+          if (td) td.value = prefs.dailyReminderAt || '21:00';
+          if (tw) tw.value = prefs.weeklyAt || '21:45';
+        }, 60);
       }
       return; /* break/quiet/times/shield sheets: preview opens, we persist on save below */
     }
