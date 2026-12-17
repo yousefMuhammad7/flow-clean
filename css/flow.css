@@ -5662,3 +5662,10 @@ input,textarea,select{font-size:16px}
 .pv-duck-actions .pv-start{flex:1;min-height:48px;font-size:15px}
 .pv-duck-actions .pv-plan-btn{flex:0 0 auto;padding:7px 14px}
 @media (max-width:380px){.pv-duck .pv-duck-face{flex-basis:104px;width:104px;height:104px}.pv-duck-line{font-size:17px}}
+
+/* Pages scroll naturally again: no fit-to-screen page locking.
+   Compact cards, collapsible plan and slim filter bars stay as they are;
+   only modal/sheet states may temporarily lock body scroll. */
+html, body { height: auto; max-height: none; }
+body:not(.locked):not(.menu-open):not(.ctx-open) { overflow-y: auto; }
+#view, .view { height: auto; max-height: none; min-height: 0; overflow: visible; }
