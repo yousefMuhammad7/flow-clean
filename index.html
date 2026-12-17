@@ -2725,6 +2725,52 @@
   .da-glance span{font-family:"Cairo",sans-serif;font-size:10.5px;font-weight:800;color:var(--muted)}
   @media (prefers-reduced-motion:reduce){.bs-glance.on{animation:none}}
 
+  /* ══ control contrast: unselected must read on dark sheets ══
+     Chips/segments/filters were card-on-sheet with a .09 hairline
+     and muted text — in charcoal especially they vanished. Lift
+     the fill to --soft2, give every control a real edge, and put
+     readable ink on it; selected keeps the amber/pond accent so
+     the two states never blur, in all four themes. */
+  .chip,.af-chips .chip,.app-overview #appFilters .chip,
+  .vault-overview #draftFilters .chip,.daily-recall .chip{
+    background:var(--soft2);color:var(--ink2);
+    border:1px solid rgba(255,255,255,.24);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.07),0 4px 12px rgba(0,0,0,.28)}
+  .chip .cnt{opacity:.75}
+  .chip.on-v{background:var(--sel);color:var(--amber-deep);
+    border-color:var(--amber);
+    box-shadow:inset 0 0 0 1px var(--amber),0 4px 14px var(--amber-glow)}
+  .chip.on,.af-chips .chip.on,.app-overview #appFilters .chip.on,
+  .vault-overview #draftFilters .chip.on,.daily-recall .chip.on{
+    background:var(--pond);color:#fff;border-color:var(--pond2);
+    box-shadow:inset 0 0 0 1px var(--pond2),0 4px 14px rgba(0,0,0,.35)}
+  .seg{background:var(--bg);border:1px solid rgba(255,255,255,.18);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.05)}
+  .seg button{background:rgba(255,255,255,.07);color:var(--ink2);
+    border:1px solid rgba(255,255,255,.16)}
+  .seg button.on{background:var(--sel);color:var(--ink);
+    border-color:var(--amber);
+    box-shadow:inset 0 0 0 1px var(--amber),0 4px 14px var(--amber-glow)}
+  .mini,.btn.soft,.grade button,.moodbar button,.mood button{
+    background:var(--soft2);color:var(--ink2);
+    border:1px solid rgba(255,255,255,.22)}
+  .mini.hot,.grade button.good{background:var(--amber);color:var(--amber-ink);
+    border-color:transparent}
+  .durs button,.rate button{background:rgba(255,255,255,.14);
+    color:var(--onpond-strong);border:1px solid rgba(255,255,255,.28)}
+  .durs button.on,.rate button.on{background:var(--amber);
+    color:var(--amber-ink);border-color:transparent}
+  .af-toggle{background:var(--soft2);border:1px solid rgba(255,255,255,.22)}
+  .af-toggle:active{background:var(--sel)}
+  .af-sum{color:var(--ink2)}
+  .af-chev{color:var(--muted)}
+  .af-clear{border:1px solid var(--amber)}
+  .field input[type=text],.field input[type=url],.field input[type=number],
+  .field input[type=email],.field input[type=time],.field input[type=date],
+  .field textarea,.custom-min input,.comp-add input{
+    border-color:rgba(255,255,255,.24)}
+  .swatch,.cp-opt{border-color:rgba(255,255,255,.22)}
+  .swatch b{color:var(--ink2)}
 </style>
 </head>
 <body>
