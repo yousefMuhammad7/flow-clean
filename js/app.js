@@ -5057,7 +5057,7 @@
     if (sleepH < 5.5 || hr >= 85) { kind = 'strain'; suggest = 15; }
     else if (sleepH < 6.75 || hr >= 78) { kind = 'low'; suggest = 25; }
     const hh = Math.floor(h.sleepMin / 60), mm = Math.round(h.sleepMin % 60);
-    return { kind, suggest, line: 'Slept ' + hh + 'h' + (mm ? ' ' + mm + 'm' : '') + ' · ' + suggest + ' min sessions fit today' };
+    return { kind, suggest, line: 'Slept ' + hh + 'h' + (mm ? ' ' + mm + 'm' : '') + ' · ' + suggest + 'm sessions' };
   }
   function healthPlugin() {
     const hp = capPlugin('HealthState');
@@ -5130,17 +5130,17 @@
         <img src="assets/duck/duck-tired-alpha.webp" alt="">
         <svg class="duck-overlay" viewBox="0 0 720 323" preserveAspectRatio="xMidYMid meet" focusable="false">
           <g class="duck-ov duck-ov-sleepy">
-            <ellipse cx="316" cy="104" rx="34" ry="24" fill="#fff8ea"/>
-            <ellipse cx="386" cy="104" rx="34" ry="24" fill="#fff8ea"/>
-            <path d="M292 104q24 18 48 0M362 104q24 18 48 0" fill="none" stroke="#26332d" stroke-width="9" stroke-linecap="round"/>
+            <ellipse cx="337" cy="103" rx="32" ry="23" fill="#fff8ea"/>
+            <ellipse cx="418" cy="103" rx="32" ry="23" fill="#fff8ea"/>
+            <path d="M314 103q23 17 46 0M395 103q23 17 46 0" fill="none" stroke="#26332d" stroke-width="8" stroke-linecap="round"/>
             <text x="486" y="72" class="duck-zzz">Z</text>
             <text x="522" y="46" class="duck-zzz duck-zzz-sm">z</text>
             <text x="548" y="28" class="duck-zzz duck-zzz-xs">z</text>
           </g>
           <g class="duck-ov duck-ov-focused">
-            <circle cx="316" cy="104" r="40" fill="rgba(255,255,255,.08)" stroke="#26332d" stroke-width="9"/>
-            <circle cx="386" cy="104" r="40" fill="rgba(255,255,255,.08)" stroke="#26332d" stroke-width="9"/>
-            <path d="M356 100q-5-10-10 0M276 96l-48-18M426 96l48-18" fill="none" stroke="#26332d" stroke-width="9" stroke-linecap="round"/>
+            <ellipse cx="337" cy="103" rx="35" ry="31" fill="rgba(255,255,255,.08)" stroke="#26332d" stroke-width="7"/>
+            <ellipse cx="418" cy="103" rx="35" ry="31" fill="rgba(255,255,255,.08)" stroke="#26332d" stroke-width="7"/>
+            <path d="M372 98q5-8 11 0M302 96l-20-9M453 96l17-9" fill="none" stroke="#26332d" stroke-width="7" stroke-linecap="round"/>
           </g>
           <g class="duck-ov duck-ov-goal">
             <path d="M350 2l42 78h-84z" fill="#63e6be" stroke="#26332d" stroke-width="7" stroke-linejoin="round"/>
