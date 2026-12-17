@@ -1,1 +1,1 @@
-window.FLOW_VERSION = { app: '2.3.1', date: '2026-12-17' };
+window.FLOW_VERSION = { app: '2.3.2', date: '2026-12-17' };
