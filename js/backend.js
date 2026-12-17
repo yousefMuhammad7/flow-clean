@@ -1576,12 +1576,16 @@
     var nameEl = $('#profileName') || $$('[data-screen="profile"] h3, [data-screen="profile"] .pname')[0];
     if (nameEl && prefs.name) nameEl.textContent = prefs.name;
     var totalMin = Math.floor(store.sessions.reduce(function (a, s) { return a + (Number(s.secs) || 0); }, 0) / 60);
+    var studiedDaySet = {};
+    store.sessions.forEach(function (s) { if (s.date && (Number(s.secs) || 0) > 0) studiedDaySet[s.date] = 1; });
+    var daysStudied = Object.keys(studiedDaySet).length;
     var nums = $$('[data-screen="profile"] .stats > div, [data-screen="profile"] .stats > button, [data-screen="profile"] .progress-grid > div');
     nums.forEach(function (cell) {
       var b = cell.querySelector('b'); var spans = cell.querySelectorAll('span'); var s = spans[spans.length - 1];
       if (!b || !s) return;
       if (/streak/.test(s.textContent)) b.textContent = streak();
-      else if (/studied/.test(s.textContent)) b.textContent = fmtMin(totalMin);
+      else if (/days studied/.test(s.textContent)) b.textContent = daysStudied;
+      else if (/hours total|studied/.test(s.textContent)) b.textContent = fmtMin(totalMin);
       else if (/sessions/.test(s.textContent)) b.textContent = store.sessions.length;
       else if (/tasks done/.test(s.textContent)) b.textContent = store.tasks.filter(function (t) { return t.done; }).length;
       else if (/courses/.test(s.textContent)) b.textContent = courses().filter(function (c) { return coursePct(c) >= 100; }).length;

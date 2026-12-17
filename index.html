@@ -1905,7 +1905,11 @@
     box-shadow:var(--shadow);padding:16px 16px 8px;margin-top:12px}
   .pf-ov-head{display:flex;align-items:center;gap:9px;margin-bottom:6px}
   .pf-ov-head h3{margin:0;font-size:15px;font-weight:800;letter-spacing:-.01em;flex:1;min-width:0}
-  .pf-overview .stats{margin-top:4px;gap:0}
+  .pf-overview .stats{margin-top:4px;gap:0;grid-template-columns:repeat(4,1fr)}
+  .pf-overview .stats>div{padding:10px 2px 12px;display:flex;flex-direction:column;align-items:center;gap:3px;background:transparent;box-shadow:none;border-radius:0}
+  .pf-overview .stats>div+div{border-inline-start:1px solid var(--line)}
+  .pf-overview .stats b{font-size:17px;white-space:nowrap}
+  .pf-overview .stats span:last-child{font-size:9.5px;line-height:1.25}
   .pf-overview .stats>button{background:transparent;border:0;box-shadow:none;border-radius:14px;
     padding:10px 4px 12px;display:flex;flex-direction:column;align-items:center;gap:3px}
   .pf-overview .stats>button+button{border-inline-start:1px solid var(--line);border-radius:0}
@@ -3548,7 +3552,8 @@
       <div class="pf-ov-head"><h3>Progress</h3></div>
       <div class="stats">
         <div><span class="pf-ic hot"><svg class="ic" aria-hidden="true"><use href="#np-flame"/></svg></span><b>12</b><span>day streak</span></div>
-        <div><span class="pf-ic"><svg class="ic" aria-hidden="true"><use href="#np-clock"/></svg></span><b>18h 40m</b><span>studied total</span></div>
+        <div><span class="pf-ic"><svg class="ic" aria-hidden="true"><use href="#np-cal"/></svg></span><b id="profileDaysStudied">0</b><span>days studied</span></div>
+        <div><span class="pf-ic"><svg class="ic" aria-hidden="true"><use href="#np-clock"/></svg></span><b id="profileHoursTotal">0m</b><span>hours total</span></div>
         <div><span class="pf-ic"><svg class="ic" aria-hidden="true"><use href="#np-check"/></svg></span><b id="profileSessions">34</b><span>sessions done</span></div>
       </div>
     </div>
