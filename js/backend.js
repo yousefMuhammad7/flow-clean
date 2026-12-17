@@ -2239,7 +2239,7 @@
     if (hp && mp) return hp + ' و' + mp;
     return hp || mp || 'لسه بنبدأ';
   }
-  function shareDayImage() {
+  function shareDayImage(mode) {
     var studied = studiedMinOn(todayKey());
     var goal = goalMin();
     var cs = getComputedStyle(document.documentElement);
@@ -2340,6 +2340,10 @@
       var filename = 'where-im-at-' + todayKey() + '.png';
       var text = 'البطه ارتاحت وخلصت النهاردة — ذاكرت ' + arabicDuration(studied) + ' النهاردة.';
       var plugin = capPlugin('ShareImage');
+      if (mode === 'save' && plugin && plugin.saveOnly) {
+        return plugin.saveOnly({ data: base64, filename: filename })
+          .then(function () { toast('الصورة اتحفظت في الجاليري'); });
+      }
       if (plugin && plugin.saveAndShare) {
         return plugin.saveAndShare({ data: base64, filename: filename, text: text })
           .then(function () { toast('الصورة اتحفظت في المعرض واتفتح الشير'); });
@@ -2347,7 +2351,7 @@
       return new Promise(function (resolve) {
         cv.toBlob(function (blob) {
           var file = blob && window.File ? new File([blob], filename, { type: 'image/png' }) : null;
-          if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
+          if (mode !== 'save' && file && navigator.canShare && navigator.canShare({ files: [file] })) {
             navigator.share({ files: [file], text: text }).catch(function () {});
           } else {
             var a = document.createElement('a');
@@ -2993,7 +2997,11 @@
       return;
     }
     if ((el = e.target.closest('#focusShareDay'))) {
-      stop(); guard('shareDay', function () { shareDayImage(); });
+      stop(); guard('shareDay', function () { shareDayImage('share'); });
+      return;
+    }
+    if ((el = e.target.closest('#focusSaveDay'))) {
+      stop(); guard('saveDay', function () { shareDayImage('save'); });
       return;
     }
     if ((el = e.target.closest('#focusDistract'))) {
