@@ -588,7 +588,8 @@
       var kd = new Date(+kp[0], +kp[1] - 1, +kp[2]);
       var st = dayState(key);
       var cls = 'v-day' + (key === today ? ' today' : '') + (st === 'done' ? ' has' : '') +
-        (st === 'frozen' ? ' frozen' : '') + (st === 'missed' ? ' missed' : '') + (st === 'planned' ? ' planned' : '');
+        (st === 'frozen' ? ' frozen' : '') + (st === 'missed' ? ' missed' : '') + (st === 'planned' ? ' planned' : '') +
+        (st === 'future' ? ' future' : '');
       html += '<button type="button" class="' + cls + '" data-week-day="' + key + '" aria-label="' +
         fmtDay(key) + (key === today ? ', today' : '') + ', ' + st + '">' +
         '<span>' + DOW[kd.getDay()] + '</span><b>' + kd.getDate() + '</b><i></i></button>';

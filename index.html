@@ -1274,6 +1274,21 @@
   .v-week button.today{background:var(--amber)}
   .v-week button.today small,.v-week button.today b{color:var(--amber-ink)}
   .v-week button.today .node{background:var(--amber-ink)}
+  /* backend week strip (span dow + b date + i dot): day-state colours
+     exactly as the big calendar page legend — Done pond2 filled,
+     Today amber, Frozen pond2 ring, Planned amber ring, Rest grab */
+  .v-week button>span{font-size:9px;font-weight:800;color:var(--faint);line-height:1.15}
+  .v-week button>i{width:6px;height:6px;border-radius:50%;background:var(--grab,#3a4a42);margin-top:2px}
+  .v-week button.has{background:var(--pond-soft)}
+  .v-week button.has>i{background:var(--pond2)}
+  .v-week button.frozen{background:var(--pond-soft)}
+  .v-week button.frozen b{color:var(--pond2)}
+  .v-week button.frozen>i{background:transparent;box-shadow:inset 0 0 0 1.5px var(--pond2)}
+  .v-week button.planned b{color:var(--amber)}
+  .v-week button.planned>i{background:transparent;box-shadow:inset 0 0 0 1.5px var(--amber)}
+  .v-week button.missed b,.v-week button.future b{color:var(--faint)}
+  .v-week button.today>span{color:var(--amber-ink)}
+  .v-week button.today>i{background:var(--amber-ink);box-shadow:none}
 
 
   /* ══ the duck's card — in the four themes' own colours ══
