@@ -2269,6 +2269,94 @@
       .then(function (v) { syncing = false; return v; });
   }
 
+  /* ════════════════ in-app date picker ════════════════
+     The native Android date dialog renders huge and white with
+     unreadable text over the dark theme, so every input[type=date]
+     opens this themed calendar instead and writes the same value. */
+  function openDatePicker(input) {
+    var old = $('#wiaDatePicker');
+    if (old) old.remove();
+    if (!$('#wiaDatePickerCss')) {
+      var st = document.createElement('style');
+      st.id = 'wiaDatePickerCss';
+      st.textContent =
+        '#wiaDatePicker{position:fixed;inset:0;z-index:9999;display:flex;align-items:flex-end;justify-content:center;background:rgba(0,0,0,.55)}' +
+        '#wiaDatePicker .wdp-card{width:min(420px,94vw);margin-bottom:calc(14px + env(safe-area-inset-bottom));background:var(--card,#14201b);color:var(--ink,#eef5f0);border:1px solid var(--line,rgba(255,255,255,.14));border-radius:24px;padding:18px;box-shadow:0 24px 60px rgba(0,0,0,.5);font-family:Manrope,sans-serif}' +
+        '#wiaDatePicker .wdp-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}' +
+        '#wiaDatePicker .wdp-title{font-size:17px;font-weight:800}' +
+        '#wiaDatePicker .wdp-nav{width:40px;height:40px;border-radius:14px;border:1px solid var(--line,rgba(255,255,255,.16));background:rgba(255,255,255,.07);color:var(--ink,#eef5f0);font-size:20px;line-height:1}' +
+        '#wiaDatePicker .wdp-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;text-align:center}' +
+        '#wiaDatePicker .wdp-dow{font-size:11px;font-weight:700;opacity:.55;padding:4px 0}' +
+        '#wiaDatePicker .wdp-day{height:42px;border-radius:13px;border:1px solid transparent;background:rgba(255,255,255,.05);color:var(--ink,#eef5f0);font-size:14.5px;font-weight:650}' +
+        '#wiaDatePicker .wdp-day.today{border-color:var(--amber,#f2a93b);color:var(--amber,#f2a93b)}' +
+        '#wiaDatePicker .wdp-day.sel{background:var(--amber,#f2a93b);color:#1a1405;font-weight:850}' +
+        '#wiaDatePicker .wdp-foot{display:flex;gap:8px;margin-top:14px}' +
+        '#wiaDatePicker .wdp-foot button{flex:1;height:44px;border-radius:14px;border:1px solid var(--line,rgba(255,255,255,.16));background:rgba(255,255,255,.07);color:var(--ink,#eef5f0);font-family:Cairo,sans-serif;font-size:14px;font-weight:800}';
+      document.head.appendChild(st);
+    }
+    var sel = /^\d{4}-\d{2}-\d{2}$/.test(input.value || '') ? input.value : todayKey();
+    var view = new Date(+sel.slice(0, 4), +sel.slice(5, 7) - 1, 1);
+    var wrap = document.createElement('div');
+    wrap.id = 'wiaDatePicker';
+    function keyOf(y, m, d) { return y + '-' + pad(m + 1) + '-' + pad(d); }
+    function render() {
+      var y = view.getFullYear(), m = view.getMonth();
+      var first = new Date(y, m, 1).getDay();
+      var days = new Date(y, m + 1, 0).getDate();
+      var title = view.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
+      var html = '<div class="wdp-card"><div class="wdp-head">' +
+        '<button type="button" class="wdp-nav" data-wdp="prev" aria-label="Previous month">‹</button>' +
+        '<span class="wdp-title">' + title + '</span>' +
+        '<button type="button" class="wdp-nav" data-wdp="next" aria-label="Next month">›</button></div>' +
+        '<div class="wdp-grid">' +
+        ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map(function (d) {
+          return '<span class="wdp-dow">' + d + '</span>';
+        }).join('');
+      for (var i = 0; i < first; i++) html += '<span></span>';
+      for (var d = 1; d <= days; d++) {
+        var k = keyOf(y, m, d);
+        html += '<button type="button" class="wdp-day' +
+          (k === todayKey() ? ' today' : '') + (k === sel ? ' sel' : '') +
+          '" data-wdp-day="' + k + '">' + d + '</button>';
+      }
+      html += '</div><div class="wdp-foot" dir="rtl" lang="ar">' +
+        '<button type="button" data-wdp="today">النهاردة</button>' +
+        '<button type="button" data-wdp="clear">مسح</button>' +
+        '<button type="button" data-wdp="close">إلغاء</button></div></div>';
+      wrap.innerHTML = html;
+    }
+    function pick(value) {
+      input.value = value;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+      wrap.remove();
+    }
+    wrap.addEventListener('click', function (e) {
+      var day = e.target.closest('[data-wdp-day]');
+      if (day) { pick(day.dataset.wdpDay); return; }
+      var act = e.target.closest('[data-wdp]');
+      if (act) {
+        var a = act.dataset.wdp;
+        if (a === 'prev') { view.setMonth(view.getMonth() - 1); render(); }
+        else if (a === 'next') { view.setMonth(view.getMonth() + 1); render(); }
+        else if (a === 'today') pick(todayKey());
+        else if (a === 'clear') pick('');
+        else wrap.remove();
+        return;
+      }
+      if (e.target === wrap) wrap.remove();
+    });
+    render();
+    document.body.appendChild(wrap);
+  }
+  document.addEventListener('click', function (e) {
+    var input = e.target.closest && e.target.closest('input[type="date"]');
+    if (!input) return;
+    e.preventDefault(); e.stopPropagation();
+    input.blur();
+    openDatePicker(input);
+  }, true);
+
   /* ════════════════ share today: duck day-card image ════════════════ */
   function arabicDuration(mins) {
     mins = Math.max(0, Math.round(mins));
