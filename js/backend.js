@@ -177,17 +177,49 @@
   function missedTasks() {
     var today = todayKey();
     return store.tasks.filter(function (t) { return !t.done && !t.parked && t.date && t.date < today; })
-      .sort(function (a, b) { return a.date < b.date ? -1 : 1; });
+      .sort(function (a, b) { return a.date !== b.date ? (a.date < b.date ? -1 : 1) : taskOrder(a, b); });
+  }
+  function prioRank(t) {
+    var r = { high: 0, medium: 1, low: 2 }[t && t.prio];
+    return r != null ? r : 1;
+  }
+  function taskOrder(a, b) {
+    var pa = prioRank(a), pb = prioRank(b);
+    if (pa !== pb) return pa - pb;
+    var ta = a.time || '99:99', tb = b.time || '99:99';
+    if (ta !== tb) return ta < tb ? -1 : 1;
+    return (a.created || 0) - (b.created || 0);
   }
   function nextTask() {
     var open = openTasksOn(todayKey());
-    open.sort(function (a, b) {
-      var pa = { high: 0, medium: 1, low: 2 }[a.prio] != null ? { high: 0, medium: 1, low: 2 }[a.prio] : 1;
-      var pb = { high: 0, medium: 1, low: 2 }[b.prio] != null ? { high: 0, medium: 1, low: 2 }[b.prio] : 1;
-      if (pa !== pb) return pa - pb;
-      return (a.time || '99:99') < (b.time || '99:99') ? -1 : 1;
-    });
+    open.sort(taskOrder);
     return open[0] || null;
+  }
+  /* reminder: t.remind is '' (legacy) | 'none' | 'start' | '15m' | '1h' | 'tonight21'.
+     Legacy tasks that only carry a time keep the old behaviour (ping at the time);
+     an explicit 'none' silences even a timed task. */
+  function effectiveRemind(t) {
+    if (!t) return 'none';
+    if (t.remind) return t.remind;
+    return t.time ? 'start' : 'none';
+  }
+  function taskDateTime(t, fallbackTime) {
+    var key = (t && t.date) || todayKey();
+    var p = key.split('-'), hm = ((t && t.time) || fallbackTime || '').split(':');
+    if (hm.length < 2) return null;
+    return new Date(+p[0], +p[1] - 1, +p[2], +hm[0], +hm[1], 0);
+  }
+  function reminderAt(t) {
+    var mode = effectiveRemind(t);
+    if (mode === 'none' || !t || t.done || t.parked) return null;
+    if (mode === 'tonight21') {
+      var key = t.date || todayKey(), p = key.split('-');
+      return new Date(+p[0], +p[1] - 1, +p[2], 21, 0, 0);
+    }
+    var base = taskDateTime(t, '09:00');
+    if (!base) return null;
+    var offset = mode === '15m' ? 15 : mode === '1h' ? 60 : 0;
+    return new Date(base.getTime() - offset * 60000);
   }
   function followUpsDue() {
     var today = todayKey();
@@ -451,10 +483,17 @@
     var bits = [];
     if (t.tag) bits.push('<span class="pill">' + esc(t.tag) + '</span>');
     if (t.prio === 'high') bits.push('<span class="pill hot">High</span>');
+    else if (t.prio === 'low') bits.push('<span class="pill">Low</span>');
     var meta = [];
     if (t.est) meta.push(fmtMin(t.est).toUpperCase());
     if (t.time) meta.push(t.time);
-    if (t.repeat && t.repeat !== 'never') meta.push('REPEATS');
+    var rem = effectiveRemind(t);
+    if (rem !== 'none' && !t.done) {
+      meta.push(rem === 'tonight21' ? 'REMIND 21:00' : rem === '15m' ? 'REMIND -15M' : rem === '1h' ? 'REMIND -1H' : 'REMIND');
+    }
+    if (t.repeat && t.repeat !== 'never') {
+      meta.push({ daily: 'DAILY', weekdays: 'WEEKDAYS', weekly: 'WEEKLY', every3: 'EVERY 3D' }[t.repeat] || 'REPEATS');
+    }
     if (meta.length) bits.push('<span>' + esc(meta.join(' · ')) + '</span>');
     return bits.join('');
   }
@@ -496,11 +535,10 @@
   function renderTasks() {
     var today = todayKey(), tomorrow = addDays(today, 1);
     var open = openTasksOn(today);
-    var nt = nextTask();
-    open.sort(function (a, b) { return (a === nt ? -1 : b === nt ? 1 : (a.time || '99') < (b.time || '99') ? -1 : 1); });
+    open.sort(taskOrder);
     var done = doneTasksOn(today);
     var missed = missedTasks();
-    var tom = store.tasks.filter(function (t) { return t.date === tomorrow && !t.done && !t.parked; });
+    var tom = store.tasks.filter(function (t) { return t.date === tomorrow && !t.done && !t.parked; }).sort(taskOrder);
     var list = $('#taskList');
     if (list) list.innerHTML = open.length
       ? open.map(function (t, i) { return taskRow(t, { now: i === 0 }); }).join('')
@@ -548,21 +586,84 @@
     toast(done ? 'خلصتها، عاش' : 'رجعتها تاني');
     if (done) buzz('MEDIUM');
   }
-  function rollRepeat(t) {
-    var step = t.repeat === 'daily' ? 1 : t.repeat === 'weekly' ? 7 : t.repeat === 'every3' ? 3 : 1;
-    var next = addDays(t.date || todayKey(), step);
-    if (t.repeat === 'weekdays') {
-      var p = next.split('-'); var d = new Date(+p[0], +p[1] - 1, +p[2]);
-      while (d.getDay() === 5 || d.getDay() === 6) { next = addDays(next, 1); p = next.split('-'); d = new Date(+p[0], +p[1] - 1, +p[2]); }
+  function nextRepeatDate(t) {
+    var step = t.repeat === 'weekly' ? 7 : t.repeat === 'every3' ? 3 : 1;
+    /* from the later of the scheduled day and the day it was actually done,
+       so a late completion lands the next one tomorrow, not in the past */
+    var base = t.date || todayKey();
+    var doneDay = t.doneDate || todayKey();
+    if (doneDay > base) base = doneDay;
+    var next = addDays(base, step);
+    function skipWeekend(key) {
+      var p = key.split('-');
+      while ([5, 6].indexOf(new Date(+p[0], +p[1] - 1, +p[2]).getDay()) >= 0) {
+        key = addDays(key, 1); p = key.split('-');
+      }
+      return key;
     }
-    if (t.repeatEnd && next > t.repeatEnd) return;
+    if (t.repeat === 'weekdays') next = skipWeekend(next);
+    if (next < todayKey()) next = todayKey();
+    if (t.repeat === 'weekdays') next = skipWeekend(next);
+    return next;
+  }
+  function rollRepeat(t) {
+    if (!t || !t.repeat || t.repeat === 'never') return null;
+    var next = nextRepeatDate(t);
+    if (t.repeatEnd && next > t.repeatEnd) { t.repeatNextDate = next; return null; }
+    t.repeatNextDate = next;
     var exists = store.tasks.some(function (x) { return x.repeatOf === t.id && x.date === next; });
-    if (exists) return;
+    if (exists) return null;
     var copy = JSON.parse(JSON.stringify(t));
     copy.id = uid('t'); copy.date = next; copy.done = false; copy.doneDate = null; copy.doneAt = null;
-    copy.repeatOf = t.id; copy.created = now(); stamp(copy);
+    copy.repeatOf = t.id; copy.repeatNextDate = ''; copy.parked = false; copy.src = '';
+    copy.created = now(); stamp(copy);
     (copy.subs || []).forEach(function (s) { s.done = false; });
     store.tasks.push(copy);
+    return copy;
+  }
+  /* repeating tasks finished through paths that never rolled (widget, bubble,
+     course lesson, older builds) get their next occurrence on open/midnight.
+     repeatNextDate marks a task as already rolled, so deleting the next
+     occurrence never resurrects it here. */
+  function ensureRepeats() {
+    var floor = addDays(todayKey(), -7), changed = false;
+    store.tasks.slice().forEach(function (t) {
+      if (t.done && t.repeat && t.repeat !== 'never' && !t.repeatNextDate &&
+          (t.doneDate || t.date || '') >= floor) {
+        rollRepeat(t);
+        if (t.repeatNextDate) { stamp(t); changed = true; }
+      }
+    });
+    if (changed) save();
+    return changed;
+  }
+  function postponeTask(t, when) {
+    if (!t) return null;
+    var today = todayKey();
+    if (when === 'hour') {
+      var at = taskDateTime(t);
+      var base = at && at.getTime() > now() ? at : new Date(now());
+      var moved = new Date(base.getTime() + 3600000);
+      t.date = dayKeyOf(moved);
+      t.time = pad(moved.getHours()) + ':' + pad(moved.getMinutes());
+      if (effectiveRemind(t) === 'none') t.remind = 'start';
+    } else if (when === 'tonight') {
+      var p = today.split('-');
+      var tonight = new Date(+p[0], +p[1] - 1, +p[2], 21, 30, 0);
+      if (tonight.getTime() <= now() + 300000) tonight = new Date(tonight.getTime() + 86400000);
+      t.date = dayKeyOf(tonight); t.time = '21:30';
+      if (effectiveRemind(t) === 'none') t.remind = 'start';
+    } else if (when === 'tomorrow' || when === 'nextweek') {
+      var from = (t.date && t.date > today) ? t.date : today;
+      t.date = addDays(from, when === 'tomorrow' ? 1 : 7);
+    } else return null;
+    if (t.done) {
+      t.done = false; t.doneDate = null; t.doneAt = null;
+      mirrorTaskToCourse(t);
+    }
+    t.parked = false;
+    stamp(t);
+    return t;
   }
   function addTask(fields) {
     var t = stamp({
@@ -1433,11 +1534,19 @@
         push(7420, 'سؤال الصبح من البطه', 'أضعف نوت: ' + (weak.title || 'مراجعة') + ' — جاوب من دماغك الأول', mw);
       }
     }
-    /* task reminders */
+    /* task reminders: the sheet's reminder choice decides when the duck pings.
+       Explicit reminders ignore quiet hours — he asked for that exact time. */
     if (prefs['toggle:Task reminders'] !== false) {
-      store.tasks.filter(function (t) { return !t.done && t.date >= today && t.time; })
-        .slice(0, 12).forEach(function (t, idx) {
-          push(7430 + idx, 'عليك: ' + t.title, 'البطه مجهزالك السيشن', atTime(t.date, t.time));
+      store.tasks.map(function (t) { return { t: t, at: reminderAt(t) }; })
+        .filter(function (x) { return x.at && x.at.getTime() > now() + 30000; })
+        .sort(function (a, b) { return a.at - b.at; })
+        .slice(0, 12).forEach(function (x, idx) {
+          var mode = effectiveRemind(x.t);
+          var body = mode === '15m' ? 'كمان ربع ساعة — البطه مجهزالك السيشن'
+            : mode === '1h' ? 'كمان ساعة — البطه مجهزالك السيشن'
+            : mode === 'tonight21' ? 'لسه عليك النهاردة — سيشن صغيرة وتتقفل'
+            : 'وقتها دلوقتي — البطه مجهزالك السيشن';
+          push(7430 + idx, 'عليك: ' + x.t.title, body, x.at);
         });
     }
     guard('notifSchedule', function () {
@@ -1446,6 +1555,17 @@
       ln.cancel({ notifications: ids }).catch(function () {}).then(function () {
         if (list.length) ln.schedule({ notifications: list }).catch(function (e) { logErr('notifSchedule', e); });
       });
+    });
+  }
+  function ensureNotifPermission() {
+    var ln = capPlugin('LocalNotifications');
+    if (!ln || !ln.requestPermissions) return;
+    guard('notifPerm', function () {
+      ln.requestPermissions().then(function (r) {
+        if (r && r.display && r.display !== 'granted') {
+          toast('اسمح للإشعارات من إعدادات أندرويد عشان التذكير يوصلك');
+        }
+      }).catch(function () {});
     });
   }
   function testNotification() {
@@ -1485,6 +1605,18 @@
     });
     return summary;
   }
+
+  function syncShield() {
+    var fs = capPlugin('FocusShield');
+    if (!fs || !fs.configure) return;
+    var S = window.__settingsState || {};
+    var apps = S.shieldApps || {};
+    var keys = Object.keys(apps).filter(function (a) { return apps[a]; })
+      .map(function (a) { return a.toLowerCase().replace(' shorts', ''); });
+    guard('shieldSync', function () {
+      fs.configure({ packages: keys, autoWithFocus: S.shield !== false }).catch(function () {});
+    });
+  }
   function consumeWidgetPending() {
     var wb = capPlugin('WidgetBridge');
     if (!wb) return Promise.resolve();
@@ -1496,7 +1628,7 @@
           var t = store.tasks.filter(function (x) { return x.id === a.taskId; })[0];
           if (t && !t.done) {
             t.done = true; t.doneDate = a.date || todayKey(); t.doneAt = a.at || now();
-            stamp(t); mirrorTaskToCourse(t); changed = true;
+            rollRepeat(t); stamp(t); mirrorTaskToCourse(t); changed = true;
           }
         }
       });
@@ -1542,7 +1674,7 @@
         if (!text && !(n && n.action)) return;
         if (n && n.action === 'tick' && n.taskId) {
           var t = store.tasks.filter(function (x) { return x.id === n.taskId; })[0];
-          if (t && !t.done) { t.done = true; t.doneDate = todayKey(); t.doneAt = now(); stamp(t); mirrorTaskToCourse(t); changed = true; }
+          if (t && !t.done) { t.done = true; t.doneDate = todayKey(); t.doneAt = now(); rollRepeat(t); stamp(t); mirrorTaskToCourse(t); changed = true; }
         } else if (kind === 'task') { addTaskSilent({ title: text }); changed = true; }
         else if (kind === 'daily') { addDailyNote(text); changed = true; }
         else { addDraft(text, (n && n.cat) || 'Later'); changed = true; }
@@ -1988,7 +2120,12 @@
         item.done = !item.done; item.doneAt = item.done ? now() : null;
         stamp(course);
         var linked = store.tasks.filter(function (t) { return t.trackItemId === item.id; })[0];
-        if (linked) { linked.done = item.done; linked.doneDate = item.done ? todayKey() : null; stamp(linked); }
+        if (linked) {
+          linked.done = item.done; linked.doneDate = item.done ? todayKey() : null;
+          linked.doneAt = item.done ? now() : null;
+          if (item.done) rollRepeat(linked);
+          stamp(linked);
+        }
         save(); renderAll();
         toast(item.done ? 'الدرس خلص — والتاسك اتزامنت' : 'رجعنا الدرس');
       }
@@ -2530,32 +2667,147 @@
   }
   function openTaskSheet(t) {
     if (!t) return;
-    var body = makeSheet('taskdetail', t.title, (t.tag || '') + ' · ' + fmtDay(t.date || todayKey()));
+    if (!Array.isArray(t.subs)) t.subs = [];
+    var remind = effectiveRemind(t);
+    var repeat = t.repeat || 'never';
+    var prio = t.prio || 'medium';
+    function chips(id, options, current) {
+      return '<div class="chips" id="' + id + '">' + options.map(function (o) {
+        return '<button type="button" class="chip' + (o[0] === current ? ' on' : '') +
+          '" data-val="' + o[0] + '" aria-pressed="' + (o[0] === current) + '">' + o[1] + '</button>';
+      }).join('') + '</div>';
+    }
+    function field(label, inner) {
+      return '<div class="field"><label>' + label + '</label>' + inner + '</div>';
+    }
+    var sub = (t.tag || 'General') + ' · ' + fmtDay(t.date || todayKey()) + (t.time ? ' · ' + t.time : '');
+    var body = makeSheet('taskdetail', 'Task details', sub);
     body.innerHTML =
-      '<div class="field"><label>Title</label><input type="text" id="tdTitle" value="' + esc(t.title) + '"></div>' +
-      '<div class="field"><label>Notes</label><textarea id="tdNotes" rows="3">' + esc(t.notes || '') + '</textarea></div>' +
-      '<div class="field"><label>Steps — one per line</label><textarea id="tdSteps" rows="3">' +
-      esc((t.subs || []).map(function (s) { return s.title; }).join('\n')) + '</textarea></div>' +
-      '<div class="x-grid2"><div class="field"><label>Day</label><input type="date" id="tdDate" value="' + (t.date || todayKey()) + '"></div>' +
-      '<div class="field"><label>Minutes</label><input type="number" id="tdEst" value="' + (t.est || 25) + '"></div></div>' +
-      '<button type="button" class="btn wide" id="tdSave" style="margin-top:14px">Save task</button>' +
-      '<button type="button" class="btn wide" id="tdStart" style="margin-top:8px">Start focus</button>' +
-      '<button type="button" class="btn wide" id="tdDone" style="margin-top:8px">' + (t.done ? 'Reopen task' : 'Mark done') + '</button>' +
-      '<button type="button" class="btn wide hot" id="tdDelete" style="margin-top:8px">Delete task</button>';
+      field('Title', '<input type="text" id="tdTitle" value="' + esc(t.title) + '">') +
+      '<div class="field"><label>Steps</label><div class="x-steps" id="tdSteps"></div>' +
+      '<div class="comp-add"><input type="text" id="tdStepNew" placeholder="Add a step…" aria-label="New step">' +
+      '<button type="button" class="mini hot" id="tdStepAdd">Add</button></div></div>' +
+      field('Note', '<textarea id="tdNotes" rows="2" placeholder="Anything to remember…">' + esc(t.notes || '') + '</textarea>') +
+      '<div class="x-grid2"><div class="field" style="margin-top:0"><label>Date</label>' +
+      '<input type="date" id="tdDate" value="' + (t.date || todayKey()) + '"></div>' +
+      '<div class="field" style="margin-top:0"><label>Time</label>' +
+      '<input type="time" id="tdTime" value="' + esc(t.time || '') + '"></div></div>' +
+      field('Reminder', chips('tdRem', [['none', 'None'], ['start', 'At start'], ['15m', '15m before'],
+        ['1h', '1h before'], ['tonight21', 'Tonight 9pm']], remind)) +
+      field('Repeat', chips('tdRep', [['never', 'Once'], ['daily', 'Daily'],
+        ['weekdays', 'Weekdays'], ['weekly', 'Weekly']], repeat)) +
+      field('Priority', chips('tdPri', [['low', 'Low'], ['medium', 'Normal'], ['high', 'High']], prio)) +
+      field('Postpone', '<div class="chips" id="tdPost">' +
+        [['hour', 'In 1 hour'], ['tonight', 'Tonight'], ['tomorrow', 'Tomorrow'], ['nextweek', 'Next week']]
+          .map(function (o) {
+            return '<button type="button" class="chip" data-post="' + o[0] + '">' + o[1] + '</button>';
+          }).join('') + '</div>') +
+      '<div class="x-grid2"><div class="field" style="margin-top:0"><label>Minutes</label>' +
+      '<input type="number" id="tdEst" value="' + (t.est || 25) + '"></div>' +
+      '<div class="field" style="margin-top:0"><label>Track</label>' +
+      '<input type="text" id="tdTag" value="' + esc(t.tag || '') + '"></div></div>' +
+      '<div class="x-actions"><button type="button" class="mini hot" id="tdStart">Start focus</button>' +
+      '<button type="button" class="mini" id="tdDone">' + (t.done ? 'Reopen' : 'Mark done') + '</button>' +
+      '<button type="button" class="mini danger" id="tdDelete">Delete</button></div>' +
+      '<button type="button" class="btn wide" id="tdSave" style="margin-top:12px">Save task</button>';
     if (window.__openSheet) window.__openSheet('taskdetail');
-    $('#tdSave').onclick = function () {
+
+    /* steps tick/add persist immediately, same as ticking them in the list */
+    function renderSteps() {
+      var box = $('#tdSteps'); if (!box) return;
+      box.innerHTML = t.subs.map(function (s) {
+        return '<button type="button" class="x-step' + (s.done ? ' done' : '') + '" data-step="' + s.id +
+          '" aria-pressed="' + !!s.done + '"><span class="check"><svg class="ic" aria-hidden="true">' +
+          '<use href="#np-check"/></svg></span><span>' + esc(s.title) + '</span></button>';
+      }).join('') || '<p class="small-note">No steps yet — break it down.</p>';
+    }
+    renderSteps();
+    $('#tdSteps').onclick = function (e) {
+      var b = e.target.closest && e.target.closest('[data-step]'); if (!b) return;
+      var s = t.subs.filter(function (x) { return x.id === b.dataset.step; })[0];
+      if (!s) return;
+      s.done = !s.done; stamp(t); save(); renderAll(); renderSteps(); buzz();
+    };
+    function addStep() {
+      var input = $('#tdStepNew');
+      var v = (input.value || '').trim(); if (!v) return;
+      t.subs.push({ id: uid('s'), title: v, done: false });
+      input.value = '';
+      stamp(t); save(); renderAll(); renderSteps();
+      input.focus();
+    }
+    $('#tdStepAdd').onclick = addStep;
+    $('#tdStepNew').onkeydown = function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); addStep(); }
+    };
+
+    function bindChips(id, onPick) {
+      var group = $('#' + id); if (!group) return;
+      group.onclick = function (e) {
+        var b = e.target.closest && e.target.closest('[data-val]'); if (!b) return;
+        $$('.chip', group).forEach(function (c) {
+          var on = c === b;
+          c.classList.toggle('on', on);
+          c.setAttribute('aria-pressed', String(on));
+        });
+        onPick(b.dataset.val);
+      };
+    }
+    bindChips('tdRem', function (v) {
+      remind = v;
+      /* a start-relative reminder needs a time — prefill one, still editable */
+      var timeInput = $('#tdTime');
+      if ((v === 'start' || v === '15m' || v === '1h') && timeInput && !timeInput.value) {
+        var at = new Date(now() + 3600000);
+        timeInput.value = pad(at.getHours()) + ':' + pad(at.getMinutes());
+      }
+    });
+    bindChips('tdRep', function (v) { repeat = v; });
+    bindChips('tdPri', function (v) { prio = v; });
+
+    function collect() {
       t.title = $('#tdTitle').value.trim() || t.title;
       t.notes = $('#tdNotes').value;
-      var oldSubs = {};
-      (t.subs || []).forEach(function (s) { oldSubs[s.title] = s; });
-      t.subs = $('#tdSteps').value.split('\n').map(function (s) { return s.trim(); }).filter(Boolean)
-        .map(function (s) { return oldSubs[s] || { id: uid('s'), title: s, done: false }; });
-      t.date = $('#tdDate').value || t.date;
-      t.est = parseInt($('#tdEst').value, 10) || t.est;
-      stamp(t); save(); renderAll(); closeSheets(); toast('التاسك اتحفظت');
+      t.date = $('#tdDate').value || t.date || todayKey();
+      t.time = $('#tdTime').value || '';
+      t.est = parseInt($('#tdEst').value, 10) || t.est || 25;
+      t.tag = $('#tdTag').value.trim() || t.tag || 'General';
+      t.prio = prio; t.repeat = repeat; t.remind = remind;
+      if ((remind === 'start' || remind === '15m' || remind === '1h') && !t.time) {
+        var at = new Date(now() + 3600000);
+        t.time = pad(at.getHours()) + ':' + pad(at.getMinutes());
+      }
+      stamp(t);
+    }
+    function reminderLine() {
+      var at = reminderAt(t);
+      if (effectiveRemind(t) === 'none' || t.done) return 'التاسك اتحفظت';
+      if (!at || at.getTime() <= now()) return 'اتحفظت، بس وقت التذكير عدى خلاص';
+      return 'اتحفظت — هنفكرك ' + fmtDay(dayKeyOf(at)) + ' ' +
+        pad(at.getHours()) + ':' + pad(at.getMinutes());
+    }
+    $('#tdPost').onclick = function (e) {
+      var b = e.target.closest && e.target.closest('[data-post]'); if (!b) return;
+      collect();
+      postponeTask(t, b.dataset.post);
+      save(); renderAll(); closeSheets();
+      if (effectiveRemind(t) !== 'none') ensureNotifPermission();
+      toast('اتأجلت لـ ' + fmtDay(t.date) + (t.time ? ' ' + t.time : ''));
     };
-    $('#tdStart').onclick = function () { closeSheets(); startFocus(t, suggestedMin()); };
-    $('#tdDone').onclick = function () { closeSheets(); setTaskDone(t, !t.done); };
+    $('#tdSave').onclick = function () {
+      collect();
+      if (t.done) rollRepeat(t);
+      save(); renderAll(); closeSheets();
+      if (effectiveRemind(t) !== 'none' && !t.done) ensureNotifPermission();
+      toast(reminderLine());
+    };
+    $('#tdStart').onclick = function () {
+      collect(); save(); closeSheets(); startFocus(t, suggestedMin());
+    };
+    $('#tdDone').onclick = function () {
+      var wasDone = t.done;
+      collect(); closeSheets(); setTaskDone(t, !wasDone);
+    };
     $('#tdDelete').onclick = function () { closeSheets(); deleteTask(t); toast('اتمسحت التاسك'); };
   }
   function followDraftText(a) {
@@ -2941,9 +3193,14 @@
     window.__wiaBackend = {
       store: function () { return store; },
       renderAll: renderAll, save: save, syncNow: syncNow,
+      openTaskSheet: openTaskSheet, postponeTask: postponeTask,
+      reminderAt: reminderAt, effectiveRemind: effectiveRemind,
+      rollRepeat: rollRepeat, ensureRepeats: ensureRepeats,
+      scheduleNotifications: scheduleNotifications, taskOrder: taskOrder,
       version: (window.FLOW_VERSION || {}).app || ''
     };
     guard('rotation', ensureRotation);
+    guard('repeats', ensureRepeats);
     /* restore theme */
     var savedTheme = prefs.pvTheme;
     if (savedTheme === 'night') savedTheme = 'pond';
@@ -2987,6 +3244,7 @@
     });
     refreshHealth().then(function () { renderAll(); });
     scheduleNotifications();
+    syncShield();
     autoBackup();
     syncNow();
     checkUpdate(false);
@@ -3043,13 +3301,18 @@
     setInterval(function () {
       if (todayKey() !== lastDay) {
         lastDay = todayKey();
-        ensureRotation(); renderAll(); scheduleNotifications();
+        ensureRotation(); ensureRepeats(); renderAll(); scheduleNotifications();
       }
       if (store.live) renderFocusUI();
+      syncShield();
     }, 30000);
     window.__wiaBackend = {
       store: function () { return store; },
       renderAll: renderAll, save: save, syncNow: syncNow,
+      openTaskSheet: openTaskSheet, postponeTask: postponeTask,
+      reminderAt: reminderAt, effectiveRemind: effectiveRemind,
+      rollRepeat: rollRepeat, ensureRepeats: ensureRepeats,
+      scheduleNotifications: scheduleNotifications, taskOrder: taskOrder,
       version: (window.FLOW_VERSION || {}).app || ''
     };
   }
