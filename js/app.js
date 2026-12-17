@@ -4855,6 +4855,56 @@
        made the whole screen shake on the phone */
     render();
   }
+  /* sliding active pill behind the tab bar: one element that springs
+     between tabs instead of each tab painting its own background.
+     Positioned from the active tab's own box, so it tracks rotation,
+     resize and the desktop top-bar variant without special cases. */
+  let tabPillEl = null;
+  let tabPillPlaced = false;
+  function moveTabPill(animate) {
+    const bar = document.querySelector('.tabbar');
+    if (!bar) return;
+    if (!tabPillEl) {
+      tabPillEl = document.createElement('span');
+      tabPillEl.className = 'tab-pill';
+      tabPillEl.setAttribute('aria-hidden', 'true');
+      bar.prepend(tabPillEl);
+      window.addEventListener('resize', () => moveTabPill(false));
+    }
+    const on = bar.querySelector('.tab.on');
+    if (!on || !on.offsetWidth) { bar.classList.remove('pill-ready'); return; }
+    const place = () => {
+      tabPillEl.style.width = on.offsetWidth + 'px';
+      tabPillEl.style.transform = 'translateX(' + on.offsetLeft + 'px)';
+    };
+    if (!animate || !tabPillPlaced || prefersReduce()) {
+      /* first paint / resize / reduced motion: land exactly, no travel */
+      tabPillEl.style.transition = 'none';
+      place();
+      void tabPillEl.offsetWidth;
+      tabPillEl.style.transition = '';
+    } else {
+      place();
+    }
+    tabPillPlaced = true;
+    bar.classList.add('pill-ready');
+  }
+  /* content answers a tab switch with a whisper, not a reload: a short
+     crossfade and a few px in the direction of travel. The DOM cache
+     and per-tab scroll restore in renderBody are untouched. */
+  let navSoftTimer = 0;
+  function softNavContent(prevTab, nextTab) {
+    if (!prevTab || prevTab === nextTab || prefersReduce()) return;
+    if (!REAL_TABS.includes(prevTab) || !REAL_TABS.includes(nextTab)) return;
+    const v = $('#view');
+    if (!v) return;
+    const dir = tabDirection(prevTab, nextTab, REAL_TABS);
+    v.classList.remove('nav-soft-fwd', 'nav-soft-back');
+    void v.offsetWidth;
+    v.classList.add(dir < 0 ? 'nav-soft-back' : 'nav-soft-fwd');
+    clearTimeout(navSoftTimer);
+    navSoftTimer = setTimeout(() => v.classList.remove('nav-soft-fwd', 'nav-soft-back'), 260);
+  }
   /* numbers climb to their value instead of appearing */
   function countUp(el, to) {
     if (!el) return;
@@ -6329,7 +6379,7 @@
     </button>` : '';
 
     const tracks = selectedTrackCourses();
-    const trackNote = total ? `<section class="track-note"><b>Daily rotation · ${tracks.length}/3</b><span>${tracks.length ? tracks.map(c => esc(trackLabel(c)) + (courseFinished(c) ? ' (finished)' : '')).join(' · ') : 'Choose up to three sources.'} One task from each source every day; unfinished work rolls to tomorrow.</span></section>` : '';
+    const trackNote = total ? `<section class="track-note"><b>Daily rotation · ${tracks.length} ${tracks.length === 1 ? 'source' : 'sources'}</b><span>${tracks.length ? tracks.map(c => esc(trackLabel(c)) + (courseFinished(c) ? ' (finished)' : '')).join(' · ') : 'Mark any courses Daily.'} One task from each source every day; unfinished work rolls to tomorrow.</span></section>` : '';
     const listMarkup = list.length ? `<div class="list-card"><div class="list-stack">` + list.map(c => {
       const type = c.type || 'video';
       const p = coursePct(c);
@@ -6341,7 +6391,7 @@
           <span class="cbody">
             <b dir="auto">${esc(c.title)}</b>
             ${courseLine(c) ? `<small dir="auto">${esc(courseLine(c))}</small>` : ''}
-            ${inTrack ? `<small class="track-state">${finished ? 'Finished · choose a replacement' : 'In daily rotation · ' + esc(trackLabel(c))}</small>` : (finished ? '<small class="track-state finished">Finished</small>' : '')}
+            ${inTrack ? `<small class="track-state">${finished ? 'Finished · no daily task' : 'In daily rotation · ' + esc(trackLabel(c))}</small>` : (finished ? '<small class="track-state finished">Finished</small>' : '')}
             ${courseForecast(c) ? `<small class="course-fc">${esc(courseForecast(c))}</small>` : ''}
             <span class="bar"><i style="width:${p}%"></i></span>
           </span>
@@ -7780,7 +7830,7 @@
       if (pct >= 100) coursesDone++;
       itemsDone += courseItems(c).filter(i => i.done).length;
     });
-    /* full rotation days: all three daily sources ticked on one day */
+    /* full rotation days: every selected daily source ticked on one day */
     const rotByDay = {};
     doneTasks.forEach(t => {
       const ds = t.doneDate || t.date;
@@ -7791,7 +7841,8 @@
       if (!key) return;
       (rotByDay[ds] || (rotByDay[ds] = new Set())).add(key);
     });
-    const rotationDays = Object.values(rotByDay).filter(set => set.size >= 3).length;
+    const rotationNeed = selectedTrackCourses().filter(c => !courseFinished(c)).length;
+    const rotationDays = rotationNeed ? Object.values(rotByDay).filter(set => set.size >= rotationNeed).length : 0;
 
     const notes = dailyNotes();
     const reviews = notes.reduce((a, it) => a + srOf(it).reviews, 0);
@@ -7810,7 +7861,7 @@
       { id: 'coursePct', cat: 'courses', name: 'Course progress', sub: bestTitle ? 'Furthest along: ' + bestTitle : 'Your furthest course', have: bestPct, tiers: [25, 50, 100], unit: '%', fmt: v => v + '%' },
       { id: 'videos', cat: 'courses', name: 'Lessons finished', sub: 'Videos and items ticked in courses', have: itemsDone, tiers: [10, 50, 150], unit: 'lessons' },
       { id: 'coursesDone', cat: 'courses', name: 'Courses completed', sub: 'Taken all the way to 100%', have: coursesDone, tiers: [1, 2, 3], unit: 'courses' },
-      { id: 'rotation', cat: 'courses', name: 'Full rotation days', sub: 'All three daily sources done in one day', have: rotationDays, tiers: [1, 7, 30], unit: 'days' },
+      { id: 'rotation', cat: 'courses', name: 'Full rotation days', sub: 'All daily sources done in one day', have: rotationDays, tiers: [1, 7, 30], unit: 'days' },
       { id: 'reviews', cat: 'daily', name: 'Daily reviews', sub: 'Notes graded in review', have: reviews, tiers: [1, 50, 200], unit: 'reviews' },
       { id: 'mastered', cat: 'daily', name: 'Notes mastered', sub: 'Notes on a 30-day review cycle or longer', have: mastered, tiers: [5, 25, 100], unit: 'notes' },
       { id: 'notes', cat: 'daily', name: 'Notes saved', sub: 'Terms kept in Daily', have: notes.length, tiers: [10, 50, 100], unit: 'notes' },
@@ -10875,7 +10926,7 @@
       </div>
       ${courseForecast(c) ? `<p class="citem-note course-fc-note">${esc(courseForecast(c))}</p>` : ''}
       <div class="track-detail">
-        <span><b>${c.dailyTrack ? (courseFinished(c) ? 'Finished daily source' : 'In daily rotation') : 'Daily rotation'}</b><small>${c.dailyTrack ? (courseFinished(c) ? 'Pick another course from Courses to replace it.' : 'One ' + esc(trackLabel(c)) + ' task every day. Unfinished rolls to tomorrow.') : 'Add this as one of your three parallel daily sources.'}</small></span>
+        <span><b>${c.dailyTrack ? (courseFinished(c) ? 'Finished daily source' : 'In daily rotation') : 'Daily rotation'}</b><small>${c.dailyTrack ? (courseFinished(c) ? 'This source is finished, so it adds no daily task.' : 'One ' + esc(trackLabel(c)) + ' task every day. Unfinished rolls to tomorrow.') : 'Add this to your daily sources. Mark as many as you want.'}</small></span>
         <button type="button" class="track-toggle wide${c.dailyTrack ? ' on' : ''}" data-track-toggle="${esc(c.id)}" aria-pressed="${!!c.dailyTrack}">${c.dailyTrack ? 'Daily ✓' : '+ Daily track'}</button>
       </div>
     </section>
@@ -11413,14 +11464,14 @@
       src: 'plan3', feedId: '', u: Date.now()
     });
   }
-  /* ── daily rotation: up to three parallel sources, chosen in Courses ──
-     Selection lives on the course record (dailyTrack = 1..3), so it syncs and
+  /* ── daily rotation: any number of parallel sources, chosen in Courses ──
+     Selection lives on the course record (dailyTrack = order), so it syncs and
      backs up with the course itself. CCNA / the book / MCSA are preselected
      once, only when they can be identified; after that the choice is his and
      is never re-imposed. Each selected source holds exactly one task on the
      day: unfinished rolls forward unchanged, finished advances to the next
-     unfinished item/range tomorrow, and a finished source stays visible in
-     Courses until he replaces it there. */
+     unfinished item/range tomorrow, and a finished source simply adds no
+     daily task until he unmarks it. */
   function trackSettings() {
     store.settings = store.settings || {};
     if (!store.settings.dailyTrackSkip || typeof store.settings.dailyTrackSkip !== 'object') store.settings.dailyTrackSkip = {};
@@ -11474,9 +11525,8 @@
   function selectedTrackCourses() {
     initDailyTracks();
     return courses().filter(c => c && c.dailyTrack)
-      .sort((a, b) => (Number(a.dailyTrack) || 99) - (Number(b.dailyTrack) || 99)
-        || String(a.title || '').localeCompare(String(b.title || '')))
-      .slice(0, 3);
+      .sort((a, b) => (Number(a.dailyTrack) || 9999) - (Number(b.dailyTrack) || 9999)
+        || String(a.title || '').localeCompare(String(b.title || '')));
   }
   function courseFinished(c) {
     if (!c) return false;
@@ -11643,7 +11693,6 @@
     initDailyTracks();
     const c = courses().find(x => String(x.id) === String(courseId));
     if (!c) return;
-    const selected = selectedTrackCourses();
     if (c.dailyTrack) {
       delete c.dailyTrack;
       c.u = Date.now();
@@ -11651,29 +11700,17 @@
       save(); render(); toast(trackLabel(c) + ' removed from daily rotation');
       return;
     }
-    let replaced = null;
-    if (selected.length >= 3) {
-      replaced = selected.find(x => courseFinished(x)) || null;
-      if (!replaced) {
-        toast('Daily rotation is full (3) — remove one in Courses first');
-        return;
-      }
-      delete replaced.dailyTrack;
-      replaced.u = Date.now();
-    }
     c.dailyTrack = selectedTrackCourses().length + 1;
     c.u = Date.now();
     const st = trackSettings();
     delete st.dailyTrackSkip[String(c.id)];
     ensureDailyTracks();
     save(); render();
-    toast(replaced
-      ? trackLabel(c) + ' replaced ' + trackLabel(replaced) + ' in daily rotation'
-      : trackLabel(c) + ' added to daily rotation');
+    toast(trackLabel(c) + ' added to daily rotation');
   }
   /* tomorrow, as a projection of the rotation: an unfinished source carries
      its row, a finished one shows its next item, a finished source shows
-     nothing until it is replaced in Courses. Never a stored row. */
+     nothing. Never a stored row. */
   function projectedFor(d) {
     if (d !== iso(addDays(parseISO(TODAY), 1))) return [];
     const out = [];
@@ -12111,9 +12148,10 @@
     wkPillX = onBefore ? Math.round(onBefore.getBoundingClientRect().left) : null;
     wkPrevAnchor = wkAnchor;
     if (wkBefore) wkScroll = wkBefore.scrollLeft;
-    /* instant, stable swap: no slide/fade on tab change (it read as a
-       reload), and unchanged tabs re-attach their cached DOM */
+    /* stable swap: unchanged tabs re-attach their cached DOM, and the
+       content only whispers (soft crossfade, few px) on a real switch */
     const viewChanged = setViewHtml(S.tab, currentView());
+    if (tabChanged && viewChanged) softNavContent(prevTab, S.tab);
     if (tabChanged && prevTab && viewChanged) {
       const savedInner = tabMemory.get(S.tab).inner || {};
       $$('#view .pills-scroll, #view [data-scroll-key]').forEach((el, i) => {
@@ -12179,6 +12217,7 @@
       b.classList.toggle('on', on);
       if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
     });
+    moveTabPill(tabChanged && !!prevTab);
     try {
       const h = '#/' + S.tab;
       if (tabChanged && !noPush) pushRoute(S.tab, h);

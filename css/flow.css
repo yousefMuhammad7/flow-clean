@@ -5388,3 +5388,58 @@ body.kb-open .sheet.capture-sheet{bottom:var(--kb,0px);max-height:calc(100dvh - 
 body.kb-open .sheet.capture-sheet .capture-img{max-height:110px}
 body.kb-open .sheet.capture-sheet #captureText{max-height:104px;min-height:72px}
 body.kb-open .sheet.capture-sheet .f-hint{margin:4px 0}
+
+/* ── tab bar motion: sliding active pill, icon/label spring, soft
+   content crossfade. The bar itself never moves; no haptic here. ── */
+.tabbar { isolation: isolate; }
+.tab-pill {
+  position: absolute; top: 7px; left: 0; z-index: 0;
+  height: calc(100% - 14px); width: 0; border-radius: 999px;
+  background: #13241e; pointer-events: none; opacity: 0;
+  transform: translateX(0);
+  transition: transform .45s cubic-bezier(.3,1.28,.38,1),
+    width .45s cubic-bezier(.3,1.28,.38,1), opacity .2s ease;
+  will-change: transform, width;
+}
+html[data-theme="dark"] .tab-pill { background: #63e6be; }
+.tabbar.pill-ready .tab-pill { opacity: 1; }
+/* the pill carries the active background once it exists; before that
+   (or if JS never runs) the tab keeps its own painted background */
+.tabbar.pill-ready .tab { background: transparent !important; }
+.tab {
+  position: relative; z-index: 1;
+  transition: color .25s ease, transform .13s cubic-bezier(.22,1,.36,1);
+}
+.tab-ico {
+  transform: scale(.94); opacity: .72;
+  transition: transform .38s cubic-bezier(.3,1.4,.4,1), opacity .25s ease;
+}
+.tab-lbl {
+  transform: translateY(1px); opacity: .78;
+  transition: transform .38s cubic-bezier(.3,1.4,.4,1), opacity .25s ease;
+}
+.tab.on .tab-ico { transform: translateY(-1px) scale(1.1); opacity: 1; }
+.tab.on .tab-lbl { transform: none; opacity: 1; }
+/* desktop top-bar variant: same pill, squarer and tinted */
+.tabbar-top .tab-pill {
+  top: 2px; height: calc(100% - 4px); border-radius: 12px;
+  background: var(--brand-tint);
+}
+html[data-theme="dark"] .tabbar-top .tab-pill { background: var(--brand-tint); }
+
+/* content whisper on a real tab switch: crossfade + a few px in the
+   direction of travel, short enough to never read as a reload */
+@keyframes navSoftFwd { from { opacity: .86; transform: translateX(7px); } to { opacity: 1; transform: none; } }
+@keyframes navSoftBack { from { opacity: .86; transform: translateX(-7px); } to { opacity: 1; transform: none; } }
+#view.nav-soft-fwd { animation: navSoftFwd .2s cubic-bezier(.22,1,.36,1) both !important; }
+#view.nav-soft-back { animation: navSoftBack .2s cubic-bezier(.22,1,.36,1) both !important; }
+
+html[data-motion="reduce"] .tab-pill,
+html[data-motion="reduce"] .tab-ico,
+html[data-motion="reduce"] .tab-lbl { transition: none !important; }
+html[data-motion="reduce"] #view.nav-soft-fwd,
+html[data-motion="reduce"] #view.nav-soft-back { animation: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  .tab-pill, .tab-ico, .tab-lbl { transition: none !important; }
+  #view.nav-soft-fwd, #view.nav-soft-back { animation: none !important; }
+}
