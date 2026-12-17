@@ -5352,3 +5352,39 @@ html[data-motion="reduce"] .duck-inner,html[data-motion="reduce"] .duck-ov{trans
 /* Native feel: no visible scrollbars anywhere (scrolling itself unchanged) */
 html,body,*{scrollbar-width:none!important;-ms-overflow-style:none!important}
 html::-webkit-scrollbar,body::-webkit-scrollbar,*::-webkit-scrollbar{display:none!important;width:0!important;height:0!important;background:transparent!important}
+
+/* energy suggestion + phone report + course companion */
+.energy-line{display:flex;align-items:center;gap:10px;width:100%;margin-top:10px;padding:11px 13px;border:1px solid rgba(255,255,255,.22);border-radius:16px;background:rgba(255,255,255,.1);color:#fff;font:inherit;text-align:left;cursor:pointer}
+.energy-line:active{transform:scale(.995)}
+.energy-ico{font-size:17px}
+.energy-txt{flex:1;min-width:0}.energy-txt b{display:block;font-size:13.5px}.energy-txt small{display:block;margin-top:2px;font-size:11.5px;color:#b9d8cc}
+.energy-go{flex:none;padding:7px 12px;border-radius:999px;background:#eafff7;color:#0b5c46;font-size:12px;font-weight:800}
+.sp-energy .sp-why{display:block;font-size:11px;color:var(--muted);font-weight:500}
+.phone-report{margin:10px 0;padding:11px 13px;border-radius:14px;background:var(--brand-tint-2);color:var(--ink);font-size:13px;font-weight:700}
+.phone-report-btn{width:100%;border:1px solid var(--line);font:inherit;text-align:left;cursor:pointer}
+.phone-app-row{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-top:1px solid var(--line);font-size:13.5px}
+.phone-app-row small{color:var(--muted);font-weight:700}
+.ctask-pos{display:block;margin-top:2px;color:var(--brand-deep);font-size:11px;font-weight:800}
+.companion{margin-top:14px;padding:14px;border:1px solid var(--line);border-radius:18px;background:var(--brand-tint-2)}
+.companion-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.companion-x{flex:none;width:34px;height:34px;border:0;border-radius:50%;background:var(--surface);color:var(--ink-2);cursor:pointer}
+.companion-pos{margin:6px 0 10px;color:var(--muted);font-size:12.5px}
+.companion-row{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
+.companion-row .f-input{height:46px}
+.companion-time{flex:0 1 104px;text-align:center;font-weight:800}
+.companion-note-in{flex:1 1 160px}
+.companion-row .btn-ghost,.companion-row .btn-main{flex:none;min-height:46px;display:inline-flex;align-items:center;justify-content:center;padding:0 14px;text-decoration:none}
+.companion-notes{list-style:none;margin:12px 0 0;padding:0}
+.companion-notes li{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line);font-size:13.5px}
+.companion-notes span{flex:1;min-width:0}
+.companion-stamp{flex:none;padding:5px 9px;border-radius:999px;background:var(--brand);color:#fff;font-size:12px;font-weight:800;text-decoration:none}
+.companion-del{flex:none;width:32px;height:32px;border:0;border-radius:50%;background:transparent;color:var(--muted);cursor:pointer}
+
+/* quick capture sheet: fit above the keyboard, title + Speak/Screenshot
+   always visible, only the rest scrolls inside */
+body.kb-open .sheet.capture-sheet{bottom:var(--kb,0px);max-height:calc(100dvh - var(--kb,0px) - 10px);overflow-y:auto;overscroll-behavior:contain}
+.sheet.capture-sheet .sheet-head{position:sticky;top:-10px;z-index:3;margin:0 -4px 8px;padding:10px 4px 8px;background:var(--surface)}
+.sheet.capture-sheet .capture-acts{position:sticky;top:58px;z-index:3;margin:0 -4px;padding:6px 4px 10px;background:var(--surface)}
+body.kb-open .sheet.capture-sheet .capture-img{max-height:110px}
+body.kb-open .sheet.capture-sheet #captureText{max-height:104px;min-height:72px}
+body.kb-open .sheet.capture-sheet .f-hint{margin:4px 0}

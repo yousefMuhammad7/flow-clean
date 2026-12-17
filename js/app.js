@@ -141,6 +141,8 @@
     if (!Array.isArray(o.frzLog)) o.frzLog = [];
     if (!Array.isArray(o.distractions)) o.distractions = [];
     if (!Array.isArray(o.qualityRatings)) o.qualityRatings = [];
+    if (!Array.isArray(o.phoneReports)) o.phoneReports = [];
+    o.phoneReports = o.phoneReports.filter(x => x && typeof x === 'object' && x.id);
     o.qualityRatings = o.qualityRatings.filter(x => x && typeof x === 'object' && x.id);
     o.distractions = o.distractions.filter(x => x && typeof x === 'object' && x.id);
     if (!o.weeklyReviews || typeof o.weeklyReviews !== 'object' || Array.isArray(o.weeklyReviews)) o.weeklyReviews = {};
@@ -1740,6 +1742,7 @@
     d.goalBy = store.goalBy || '';
     d.distractions = Array.isArray(store.distractions) ? store.distractions : [];
     d.qualityRatings = Array.isArray(store.qualityRatings) ? store.qualityRatings : [];
+    d.phoneReports = Array.isArray(store.phoneReports) ? store.phoneReports : [];
     d.weeklyReviews = (store.weeklyReviews && typeof store.weeklyReviews === 'object') ? store.weeklyReviews : {};
     d.achievements = (store.achievements && typeof store.achievements === 'object') ? store.achievements : { earned: {} };
     return d;
@@ -1766,6 +1769,7 @@
       goalDay: d.goalDay || '', goalAt: Number(d.goalAt) || 0, goalMins: Number(d.goalMins) || 0, goalBy: d.goalBy || '',
       distractions: Array.isArray(d.distractions) ? d.distractions : [],
       qualityRatings: Array.isArray(d.qualityRatings) ? d.qualityRatings : [],
+      phoneReports: Array.isArray(d.phoneReports) ? d.phoneReports : [],
       weeklyReviews: (d.weeklyReviews && typeof d.weeklyReviews === 'object' && !Array.isArray(d.weeklyReviews)) ? d.weeklyReviews : {},
       achievements: (d.achievements && typeof d.achievements === 'object' && !Array.isArray(d.achievements)) ? d.achievements : { earned: {} }
     });
@@ -1843,6 +1847,16 @@
       if (!Array.isArray(store.qualityRatings)) store.qualityRatings = [];
       const haveQ = new Set(store.qualityRatings.filter(x => x && x.id).map(x => x.id));
       remote.qualityRatings.forEach(x => { if (x && x.id && !haveQ.has(x.id)) { store.qualityRatings.push(x); changed = true; } });
+    }
+    if (Array.isArray(remote.phoneReports)) {
+      if (!Array.isArray(store.phoneReports)) store.phoneReports = [];
+      const haveP = new Map(store.phoneReports.filter(x => x && x.id).map(x => [x.id, x]));
+      remote.phoneReports.forEach(x => {
+        if (!x || !x.id) return;
+        const mine = haveP.get(x.id);
+        if (!mine) { store.phoneReports.push(x); haveP.set(x.id, x); changed = true; }
+        else if ((Number(x.u) || 0) > (Number(mine.u) || 0)) { store.phoneReports[store.phoneReports.indexOf(mine)] = x; haveP.set(x.id, x); changed = true; }
+      });
     }
     if (remote.weeklyReviews && typeof remote.weeklyReviews === 'object' && !Array.isArray(remote.weeklyReviews)) {
       if (!store.weeklyReviews || typeof store.weeklyReviews !== 'object') store.weeklyReviews = {};
@@ -5249,9 +5263,11 @@
         </button>
         ${isToday && !ctaRun ? `<button type="button" class="hero-cta-chev${S.startPicker ? ' open' : ''}" data-act="start-picker" aria-expanded="${!!S.startPicker}" aria-label="Start on a task">${icon('chev')}</button>` : ''}
       </div>
+      ${isToday && !ctaRun ? energyHomeMarkup() : ''}
       ${isToday ? qualityHomeMarkup() : ''}
       ${isToday && !ctaRun && S.startPicker ? `<div class="start-picker">
         <span class="sp-head">Start on…</span>
+        ${energyPickerMarkup()}
         ${tasks.filter(t => !t.done && !t.proj).map(t => `<button type="button" class="sp-row" data-act="start-task" data-id="${esc(t.id)}">${icon('play')}<span dir="auto">${esc(tTitle(t))}</span>${t.est ? `<small>${t.est}m</small>` : ''}</button>`).join('') || '<span class="sp-none">No open tasks today.</span>'}
       </div>` : ''}
     </section>`;
@@ -6897,6 +6913,7 @@
     const info = (S.sheet && S.sheet.info) || {};
     return sheetTitle('How was that session?') + `
       <p class="f-hint">${esc(info.source || 'Focus')} · ${Number(info.mins) || 0} min. One tap teaches the app your best length and time.</p>
+      ${phoneReportSheetMarkup(info)}
       <div class="quality-row">${[1,2,3,4,5].map(n => `<button type="button" data-act="quality-rate" data-rate="${n}" aria-label="Rate ${n} of 5">${n}<small>${['','Lost','Shaky','Okay','Good','Locked in'][n]}</small></button>`).join('')}</div>
       <button type="button" class="btn-ghost" data-act="quality-skip">Skip</button>`;
   }
@@ -6936,6 +6953,212 @@
       ${q.dur ? `<p class="f-hint">Suggestion: plan ${esc(q.dur.k)} blocks${q.time ? ' in the ' + esc(q.time.k) : ''}${q.src ? ', especially for ' + esc(q.src.k) : ''}.</p>` : ''}
     </div></div>`;
   }
+  /* ── energy-based session suggestion ─────────────────────
+     Sleep/watch state sets the ceiling, quality history sets the
+     preferred length/source, today's open tasks pick the source.
+     It only suggests: Start still uses his session length unless
+     he taps the suggestion itself. */
+  function energySuggestion(hourOverride) {
+    const hd = healthDay();
+    const q = qualityInsights();
+    const hour = hourOverride == null ? new Date().getHours() : hourOverride;
+    const open = tasksOn(TODAY).filter(t => t && !t.done && !t.skipped && !t.proj);
+    let level = 'steady', mins = SESSION_MIN, why = 'your usual block';
+    if (hd && hd.kind === 'strain') { level = 'low'; mins = 15; why = 'low sleep · light review fits'; }
+    else if (hd && hd.kind === 'low') { level = 'low'; mins = 25; why = 'short sleep · keep it light'; }
+    else if (hd && hd.kind === 'good') { level = 'high'; mins = 45; why = 'good sleep · hardest thing first'; }
+    if (hour >= 23 || hour < 5) { level = level === 'high' ? 'steady' : 'low'; mins = Math.min(mins, 25); why = 'late night · one small block'; }
+    if (q && q.dur && level !== 'low') {
+      const best = q.dur.k.indexOf('15') === 0 ? 20 : q.dur.k.indexOf('25') === 0 ? 30 : q.dur.k.indexOf('40') === 0 ? 45 : 50;
+      mins = Math.round((mins + best) / 2 / 5) * 5;
+      why += ' · your best length is ' + q.dur.k;
+    }
+    const left = Math.max(0, goal() - studiedMin());
+    if (left > 0) mins = Math.min(mins, Math.max(10, left));
+    mins = Math.max(10, Math.min(60, mins));
+    const srcOf = t => (t.tag && t.tag !== 'General') ? t.tag : tTitle(t);
+    let task = null;
+    if (open.length) {
+      if (level === 'low') task = open.slice().sort((a,b) => (Number(a.est)||25) - (Number(b.est)||25))[0];
+      else if (level === 'high') task = open.slice().sort((a,b) => (Number(b.est)||25) - (Number(a.est)||25))[0];
+      else if (q && q.src) task = open.find(t => srcOf(t) === q.src.k) || open[0];
+      else task = open[0];
+    }
+    const source = task ? srcOf(task) : (level === 'low' ? 'Daily review' : 'Free focus');
+    return { level, mins, why, taskId: task ? task.id : null,
+      taskTitle: task ? tTitle(task) : source, source,
+      label: mins + ' min · ' + (task ? tTitle(task) : source) };
+  }
+  function energyHomeMarkup() {
+    const e = energySuggestion();
+    return `<button type="button" class="energy-line energy-${e.level}" data-act="energy-start" aria-label="Start suggested session: ${esc(e.label)}">
+      <span class="energy-ico" aria-hidden="true">⚡</span>
+      <span class="energy-txt"><b>For your energy now: ${esc(e.label)}</b><small>${esc(e.why)}</small></span>
+      <span class="energy-go">Start</span></button>`;
+  }
+  function energyPickerMarkup() {
+    const e = energySuggestion();
+    return `<button type="button" class="sp-row sp-energy" data-act="energy-start">${icon('play')}<span>⚡ ${esc(e.label)}<small class="sp-why">${esc(e.why)}</small></span><small>suggested</small></button>`;
+  }
+  function startEnergy() {
+    if (running || store.live) { openFocus(); return; }
+    const e = energySuggestion();
+    S.startPicker = false;
+    startTimer(e.taskId, e.mins);
+  }
+
+  /* ── phone distraction report (Android UsageStats) ───────
+     Special access only: Android makes him grant "Usage access"
+     in system settings; the app can never grant it to itself.
+     Without it, no report is invented. */
+  let usageState = null;
+  try { usageState = JSON.parse(localStorage.getItem('wia.usage') || 'null'); } catch (e) {}
+  function usagePlugin() {
+    const up = capPlugin('UsageStats');
+    return up && up.status && up.report ? up : null;
+  }
+  function phoneReports() { if (!Array.isArray(store.phoneReports)) store.phoneReports = []; return store.phoneReports; }
+  function refreshUsageStatus() {
+    const up = usagePlugin(); if (!up) return;
+    up.status().then(r => {
+      if (!r) return;
+      const before = usageState && usageState.granted;
+      usageState = r;
+      try { localStorage.setItem('wia.usage', JSON.stringify(r)); } catch (e) {}
+      if (before !== r.granted && (S.tab === 'settings' || S.tab === 'profile')) render();
+    }).catch(() => {});
+  }
+  async function requestUsageAccess() {
+    const up = usagePlugin();
+    if (!up) { toast('Usage access is only in the installed app'); return; }
+    try {
+      const st = await up.status();
+      usageState = st;
+      if (st && st.granted) { toast('Usage access already allowed'); render(); return; }
+      await up.requestAccess();
+      toast('Allow Usage access for Where I\'m At, then come back');
+    } catch (e) { toast('Could not open Usage access settings'); }
+  }
+  async function capturePhoneReport(info) {
+    const up = usagePlugin();
+    if (!up || !info || !info.startedAt) return null;
+    try {
+      const r = await up.report({ start: Number(info.startedAt), end: Number(info.endedAt) || Date.now() });
+      if (!r) return null;
+      usageState = { available: true, granted: !!r.granted };
+      try { localStorage.setItem('wia.usage', JSON.stringify(usageState)); } catch (e) {}
+      if (!r.granted) return null;
+      const apps = (Array.isArray(r.apps) ? r.apps : []).slice(0, 12).map(a => ({
+        pkg: String(a.pkg || a.package || ''), label: String(a.label || a.pkg || 'App'),
+        opens: Number(a.opens) || 0, secs: Number(a.secs) || 0 }));
+      const rec = { id: 'pr-' + info.startedAt, at: Date.now(), date: TODAY,
+        startedAt: Number(info.startedAt), endedAt: Number(info.endedAt) || Date.now(),
+        source: String(info.source || 'Free focus'), mins: Number(info.mins) || 0,
+        opens: Number(r.opens) || apps.reduce((n,a) => n + a.opens, 0),
+        secs: Number(r.secs) || apps.reduce((n,a) => n + a.secs, 0), apps, u: Date.now() };
+      const list = phoneReports();
+      const at = list.findIndex(x => x && x.id === rec.id);
+      if (at >= 0) list[at] = rec; else list.push(rec);
+      save();
+      if (S.sheet && S.sheet.kind === 'quality') renderSheet();
+      return rec;
+    } catch (e) { return null; }
+  }
+  const fmtPhoneSecs = secs => secs >= 60 ? Math.round(secs / 60) + 'm' : Math.round(secs) + 's';
+  function phoneReportLine(rec) {
+    if (!rec) return '';
+    const top = (rec.apps || [])[0];
+    return rec.opens + ' app open' + (rec.opens === 1 ? '' : 's') + ' · ' + fmtPhoneSecs(rec.secs) + ' away' +
+      (top ? ' · mostly ' + top.label + ' ×' + top.opens : '');
+  }
+  function phoneReportSheetMarkup(info) {
+    const rec = phoneReports().find(x => x && Number(x.startedAt) === Number(info && info.startedAt));
+    if (rec) return `<p class="phone-report">📱 ${esc(phoneReportLine(rec))}</p>`;
+    if (usagePlugin() && !(usageState && usageState.granted)) {
+      return `<button type="button" class="phone-report phone-report-btn" data-act="usage-access">📱 Allow Usage access to see apps opened during sessions</button>`;
+    }
+    return '';
+  }
+  function phoneReportProfileMarkup() {
+    const list = phoneReports().slice().sort((a,b) => (b.at||0) - (a.at||0));
+    if (!list.length) {
+      return `<div class="distract-sum"><span class="ds-ico">📱</span><span class="ds-txt"><b>Phone during sessions</b><small>${usagePlugin() ? 'Allow Usage access in Settings → Phone distraction report, then finish a session to see which apps pulled you away.' : 'Available in the installed app with Android Usage access.'}</small></span></div>`;
+    }
+    const from = iso(addDays(parseISO(TODAY), -6));
+    const week = list.filter(x => x.date >= from && x.date <= TODAY);
+    const byApp = {};
+    week.forEach(r => (r.apps || []).forEach(a => { byApp[a.label] = (byApp[a.label] || 0) + (Number(a.secs) || 0); }));
+    const top = Object.entries(byApp).sort((a,b) => b[1] - a[1])[0];
+    const last = list[0];
+    return `<div class="block"><div class="block-head"><h2>Phone during sessions</h2></div><div class="card pad">
+      <p class="muted-note">Last session: ${esc(phoneReportLine(last))}</p>
+      ${(last.apps || []).slice(0, 5).map(a => `<div class="phone-app-row"><span dir="auto">${esc(a.label)}</span><small>×${a.opens} · ${fmtPhoneSecs(a.secs)}</small></div>`).join('') || '<p class="muted-note">No other apps opened. Clean session.</p>'}
+      ${top ? `<p class="f-hint">Biggest pull this week: ${esc(top[0])} · ${fmtPhoneSecs(top[1])} across ${week.length} reported session${week.length === 1 ? '' : 's'}.</p>` : ''}
+    </div></div>`;
+  }
+
+  /* ── floating duck note bubble ───────────────────────────
+     Native overlay service; notes saved over other apps queue
+     natively and are consumed here into Daily/Drafts. */
+  let bubbleState = null;
+  try { bubbleState = JSON.parse(localStorage.getItem('wia.bubble') || 'null'); } catch (e) {}
+  function bubblePlugin() {
+    const bp = capPlugin('DuckBubble');
+    return bp && bp.status && bp.start ? bp : null;
+  }
+  function saveBubbleState(r) {
+    if (!r) return;
+    bubbleState = r;
+    try { localStorage.setItem('wia.bubble', JSON.stringify(r)); } catch (e) {}
+  }
+  function refreshBubbleStatus() {
+    const bp = bubblePlugin(); if (!bp) return;
+    bp.status().then(r => {
+      const before = bubbleState && (bubbleState.granted + '|' + bubbleState.running);
+      saveBubbleState(r);
+      if (before !== (r.granted + '|' + r.running) && S.tab === 'settings') render();
+    }).catch(() => {});
+  }
+  async function toggleBubble() {
+    const bp = bubblePlugin();
+    if (!bp) { toast('Duck bubble is only in the installed app'); return; }
+    try {
+      let st = await bp.status();
+      saveBubbleState(st);
+      if (!st.granted) {
+        await bp.requestAccess();
+        toast('Allow "Display over other apps" for Where I\'m At, then tap Show');
+        render(); return;
+      }
+      st = st.running ? await bp.stop() : await bp.start();
+      saveBubbleState(st);
+      toast(st.running ? 'Duck bubble on · it floats over other apps' : 'Duck bubble hidden');
+      render();
+    } catch (e) { toast('Could not change the duck bubble'); }
+  }
+  async function consumeBubbleNotes() {
+    const bp = bubblePlugin(); if (!bp || !bp.consume) return;
+    try {
+      const r = await bp.consume();
+      const notes = (r && Array.isArray(r.notes)) ? r.notes.filter(n => n && String(n.text || '').trim()) : [];
+      if (!notes.length) return;
+      notes.forEach(n => {
+        const parsed = captureParse(n.text);
+        if (n.dest === 'draft') {
+          drafts().push({ id: uid(), name: parsed.title, cat: parsed.link ? 'Courses' : 'Ideas',
+            at: Number(n.at) || Date.now(), src: null, link: parsed.link, note: parsed.text, u: Date.now() });
+        } else {
+          const lines = parsed.text.split(/\n+/).map(x => x.trim()).filter(Boolean);
+          dailyItems().push({ id: uid(), title: parsed.title, sub: lines[1] || '', body: parsed.text,
+            date: TODAY, created: Number(n.at) || Date.now(), u: Date.now(),
+            sr: { due: iso(addDays(parseISO(TODAY), 1)), interval: 0, ease: 2.5, reps: 0, lapses: 0, reviews: 0, last: 0 } });
+        }
+      });
+      save(); render();
+      toast(notes.length + ' bubble note' + (notes.length === 1 ? '' : 's') + ' saved 🦆');
+    } catch (e) {}
+  }
+
   function openTimePick(target) {
     const study = studySlots(); const st = store.settings || {};
     const cur = target && target.startsWith('study:') ? study[Number(target.split(':')[1])] : (st.eveningAt || '21:00');
@@ -7107,6 +7330,7 @@
     ${weeklyStatsCard()}
     ${distractionSummaryMarkup()}
     ${qualityProfileMarkup()}
+    ${phoneReportProfileMarkup()}
 
     <div class="block">
       <div class="block-head"><h2>Last 7 days by course and task</h2></div>
@@ -8202,6 +8426,14 @@
         <div class="set-line">
           <span class="set-lbl">Samsung Watch control<small>Send today's goal + Start/Pause/End to your watch notifications</small></span>
           <button type="button" class="btn-ghost" data-act="watch-controls">Send</button>
+        </div>
+        <div class="set-line">
+          <span class="set-lbl">Phone distraction report<small>Apps opened during a session · needs Android Usage access, granted by you in system settings</small></span>
+          <button type="button" class="btn-ghost" data-act="usage-access">${usageState && usageState.granted ? 'Allowed' : 'Allow'}</button>
+        </div>
+        <div class="set-line">
+          <span class="set-lbl">Duck note bubble<small>Floating duck over other apps · tap it to jot a note into Daily/Drafts · needs "Display over other apps" permission</small></span>
+          <button type="button" class="btn-ghost" data-act="bubble-toggle">${bubbleState && bubbleState.running ? 'Hide' : (bubbleState && bubbleState.granted ? 'Show' : 'Allow')}</button>
         </div>
       </div>
       <p class="ms-foot">A long break is offered after every fourth session. A missed day spends a freeze instead of breaking the streak; one is earned every 5 days, up to 3.</p>
@@ -9860,7 +10092,7 @@
 
   function renderSheet() {
     const box = $('#sheet');
-    if (box) box.classList.toggle('dialog', !!(S.sheet && S.sheet.kind === 'goal'));
+    if (box) { box.classList.toggle('dialog', !!(S.sheet && S.sheet.kind === 'goal')); box.classList.toggle('capture-sheet', !!(S.sheet && S.sheet.kind === 'capture')); }
     $('#sheetBody').innerHTML = sheetMarkup();
     syncSystemBars();
   }
@@ -10421,6 +10653,78 @@
     return 'https://www.youtube.com/results?search_query=' + encodeURIComponent(en((i && i.title) || ''));
   }
 
+  /* ── course companion: position + timestamp notes per video ── */
+  function parseTimestamp(raw) {
+    const t = String(raw || '').trim().toLowerCase().replace(/s$/, '');
+    if (!t) return null;
+    if (/^\d+$/.test(t)) return Math.max(0, Number(t));
+    const parts = t.split(':').map(x => x.trim());
+    if (parts.length < 2 || parts.length > 3 || parts.some(x => !/^\d{1,2}$/.test(x))) return null;
+    const nums = parts.map(Number);
+    if (nums.some((n, i) => i > 0 && n > 59)) return null;
+    return nums.reduce((acc, n) => acc * 60 + n, 0);
+  }
+  const fmtTimestamp = sec => {
+    sec = Math.max(0, Math.round(Number(sec) || 0));
+    const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), ss = sec % 60;
+    return (h ? h + ':' + pad(m) : m) + ':' + pad(ss);
+  };
+  function itemUrlAt(c, i, sec) {
+    const base = itemUrl(c, i);
+    const at = Math.max(0, Math.round(Number(sec) || 0));
+    if (!at || !/(youtube\.com|youtu\.be)/i.test(base) || /\/results\?/.test(base)) return base;
+    const clean = base.replace(/([?&])t=[^&]*/i, '$1').replace(/[?&]$/, '');
+    return clean + (clean.indexOf('?') >= 0 ? '&' : '?') + 't=' + at + 's';
+  }
+  function companionItem(c) {
+    if (!S.companion || S.companion.courseId !== c.id) return null;
+    return courseItems(c).find(i => String(i.id) === String(S.companion.itemId)) || null;
+  }
+  function companionMarkup(c) {
+    const i = companionItem(c);
+    if (!i) return '';
+    const pos = Math.max(0, Number(i.posSec) || 0);
+    const notes = (Array.isArray(i.notes) ? i.notes : []).slice().sort((a,b) => (a.sec||0) - (b.sec||0));
+    return `<section class="companion" aria-label="Course companion">
+      <div class="companion-head"><b dir="auto">${esc(en(i.title))}</b>
+        <button type="button" class="companion-x" data-companion-close aria-label="Close companion">${icon('x')}</button></div>
+      <p class="companion-pos">${pos ? 'Stopped at <b>' + fmtTimestamp(pos) + '</b>' : 'No position saved yet'} · type where you stopped, e.g. 12:34</p>
+      <div class="companion-row">
+        <input class="f-input companion-time" id="companionTime" type="text" inputmode="numeric" autocomplete="off" placeholder="12:34" value="${pos ? fmtTimestamp(pos) : ''}" aria-label="Video position, minutes and seconds">
+        <button type="button" class="btn-ghost" data-companion-save>Save position</button>
+        <a class="btn-main companion-resume" href="${esc(safeUrl(itemUrlAt(c, i, pos)) || '#')}" target="_blank" rel="noopener">${pos ? 'Resume at ' + fmtTimestamp(pos) : 'Open video'}</a>
+      </div>
+      <div class="companion-row">
+        <input class="f-input companion-note-in" id="companionNote" type="text" dir="auto" maxlength="180" autocomplete="off" placeholder="Note at this time…" aria-label="Timestamp note">
+        <button type="button" class="btn-ghost" data-companion-note>Add note</button>
+      </div>
+      ${notes.length ? `<ul class="companion-notes">${notes.map(n => `<li>
+        <a class="companion-stamp" href="${esc(safeUrl(itemUrlAt(c, i, n.sec)) || '#')}" target="_blank" rel="noopener">${fmtTimestamp(n.sec)}</a>
+        <span dir="auto">${esc(n.text)}</span>
+        <button type="button" class="companion-del" data-companion-del="${esc(n.id)}" aria-label="Delete note">${icon('x')}</button></li>`).join('')}</ul>`
+        : '<p class="citem-note">No timestamp notes yet.</p>'}
+    </section>`;
+  }
+  function companionSave(noteOnly) {
+    const c = courses().find(x => x.id === S.courseId);
+    const i = c && companionItem(c);
+    if (!c || !i) return;
+    const timeEl = $('#companionTime');
+    const sec = parseTimestamp(timeEl ? timeEl.value : '');
+    if (sec == null) { shakeEl(timeEl); toast('Type a time like 12:34'); return; }
+    i.posSec = sec;
+    if (noteOnly) {
+      const noteEl = $('#companionNote');
+      const text = noteEl ? noteEl.value.trim() : '';
+      if (!text) { shakeEl(noteEl); return; }
+      i.notes = Array.isArray(i.notes) ? i.notes : [];
+      i.notes.push({ id: uid(), sec, text, at: Date.now() });
+    }
+    c.u = Date.now();
+    save(); render();
+    toast(noteOnly ? 'Note saved at ' + fmtTimestamp(sec) : 'Position saved · ' + fmtTimestamp(sec));
+  }
+
   // True once this video has been put into today's tasks.
   function itemInToday(i) {
     const id = i && i.taskId;
@@ -10535,9 +10839,10 @@
       return `
       <li class="ctask${i.done ? ' done' : ''}">
         <button class="ctask-check${i.done ? ' on' : ''}" data-course="${esc(c.id)}" data-course-item="${esc(i.id)}" aria-pressed="${i.done}" aria-label="${i.done ? 'Mark not done' : 'Mark done'}">${i.done ? icon('check') : ''}</button>
-        <span class="ctask-t" dir="auto">${esc(en(i.title))}</span>
+        <span class="ctask-t" dir="auto">${esc(en(i.title))}${Number(i.posSec) ? `<small class="ctask-pos">▶ ${fmtTimestamp(i.posSec)}</small>` : ''}</span>
         <span class="ctask-acts">
-          <a class="ctask-ico" href="${esc(safeUrl(url) || '#')}" target="_blank" rel="noopener" aria-label="Open this video">${icon('link')}</a>
+          <button type="button" class="ctask-ico${S.companion && S.companion.itemId === i.id ? ' taken' : ''}" data-companion="${esc(i.id)}" aria-label="Position and timestamp notes" aria-pressed="${!!(S.companion && S.companion.itemId === i.id)}">◷</button>
+          <a class="ctask-ico" href="${esc(safeUrl(itemUrlAt(c, i, i.posSec)) || '#')}" target="_blank" rel="noopener" aria-label="Open this video${Number(i.posSec) ? ' at ' + fmtTimestamp(i.posSec) : ''}">${icon('link')}</a>
           <button type="button" class="ctask-ico${taken ? ' taken' : ''}" data-course="${esc(c.id)}" data-course-item="${esc(i.id)}" data-item-task="1" aria-label="${taken ? 'Already in today\'s tasks' : 'Add to today\'s tasks'}" aria-pressed="${taken ? 'true' : 'false'}">${icon(taken ? 'check' : 'plus')}</button>
         </span>
       </li>`;
@@ -10574,6 +10879,7 @@
       ${err ? '<p class="citem-note err">Could not read that playlist. Add them by hand below.</p>' : ''}
       ${(!loading && pid && !items.length && !err) ? `<button class="citem-fetch" data-course-fetch="${esc(c.id)}">Pull videos from the playlist</button>` : ''}
       ${bookRows ? `<ul class="ctasks">${bookRows}</ul>` : (rows ? `<ul class="ctasks">${rows}</ul>` : ((loading || pagesTotal > 0) ? '' : '<p class="citem-note">No items yet.</p>'))}
+      ${companionMarkup(c)}
       <div class="citem-add">
         <input class="citem-input" data-course-input="${esc(c.id)}" type="text" dir="auto" maxlength="90" autocomplete="off" enterkeyhint="done" placeholder="${isBook ? 'Add a reading range, e.g. 217-231' : 'Add a video or task…'}">
         <button data-course-add="${esc(c.id)}" aria-label="${isBook ? 'Add a range' : 'Add item'}">${icon('plus')}</button>
@@ -10611,6 +10917,8 @@
           if (old && old.doneAt) rec.doneAt = old.doneAt;
           if (old && old.taskId) rec.taskId = old.taskId;
           if (old && (old.url || old.link)) rec.url = old.url || old.link;
+          if (old && Number(old.posSec)) rec.posSec = Number(old.posSec);
+          if (old && Array.isArray(old.notes) && old.notes.length) rec.notes = old.notes;
           return rec;
         });
         course.u = Date.now();
@@ -10807,7 +11115,7 @@
     return running.loggedSecs;
   }
 
-  function startTimer(taskId) {
+  function startTimer(taskId, minsOverride) {
     if (running) { openFocus(); return; }
     /* a session already in the record is his own clock: bring it back rather
        than start a second one beside it */
@@ -10817,8 +11125,8 @@
       sid: 'ss' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
       taskId: taskId || null,
       startedAt: Date.now(),
-      endsAt: Date.now() + SESSION_MIN * 60000,
-      total: SESSION_MIN * 60000,
+      endsAt: Date.now() + (Number(minsOverride) || SESSION_MIN) * 60000,
+      total: (Number(minsOverride) || SESSION_MIN) * 60000,
       paused: false,
       pauseLeft: 0,
       segStart: Date.now(),
@@ -10869,7 +11177,7 @@
         'ذاكرت ' + studiedMin() + ' دقيقة النهاردة، فاضل ' + left + ' على الهدف' +
         (openN ? ' و' + openN + (openN === 1 ? ' مهمة مفتوحة' : ' مهام مفتوحة') : '، والمهام خلصت'), '#/focus');
     } else snCancel([SN.cheer]);
-    return { mins, taskId, elapsed, total, startedAt, source, plannedMin: Math.round(total / 60000) };
+    return { mins, taskId, elapsed, total, startedAt, endedAt: Date.now(), source, plannedMin: Math.round(total / 60000) };
   }
 
   function endFocus(actionAt) {
@@ -10880,6 +11188,7 @@
     renderFocus();
     render();
     toast(info.elapsed >= 60000 ? 'Logged · ' + info.mins + ' min' : 'Session ended');
+    capturePhoneReport(info);
     if (info.mins >= 1) setTimeout(() => openSheet('quality', { info }), 350);
   }
 
@@ -10899,6 +11208,7 @@
     }
     render();
     if (!S.focusOpen) toast(info.elapsed >= 60000 ? 'Session logged · ' + info.mins + ' min' : 'Session ended');
+    capturePhoneReport(info);
     if (info.mins >= 1) setTimeout(() => openSheet('quality', { info }), 600);
   }
 
@@ -12299,6 +12609,23 @@
     const cFetch = e.target.closest('[data-course-fetch]');
     if (cFetch) { loadPlaylist(cFetch.dataset.courseFetch); return; }
 
+    const compBtn = e.target.closest('[data-companion]');
+    if (compBtn) {
+      const open = S.companion && S.companion.itemId === compBtn.dataset.companion;
+      S.companion = open ? null : { courseId: S.courseId, itemId: compBtn.dataset.companion };
+      render(); return;
+    }
+    if (e.target.closest('[data-companion-close]')) { S.companion = null; render(); return; }
+    if (e.target.closest('[data-companion-save]')) { companionSave(false); return; }
+    if (e.target.closest('[data-companion-note]')) { companionSave(true); return; }
+    const compDel = e.target.closest('[data-companion-del]');
+    if (compDel) {
+      const c = courses().find(x => x.id === S.courseId);
+      const i = c && companionItem(c);
+      if (c && i && Array.isArray(i.notes)) { i.notes = i.notes.filter(n => String(n.id) !== String(compDel.dataset.companionDel)); c.u = Date.now(); save(); render(); }
+      return;
+    }
+
     const cItem = e.target.closest('[data-course-item]');
     if (cItem) {
       if (cItem.dataset.itemTask) { addItemToToday(cItem.dataset.course, cItem.dataset.courseItem); return; }
@@ -12390,6 +12717,9 @@
       if (act === 'global-search') { S.searchOpen = true; render(); const i = $('#globalSearch'); if (i) i.focus(); return; }
       if (act === 'search-close') { S.searchOpen = false; S.searchQ = ''; render(); return; }
       if (act === 'start-picker') { S.startPicker = !S.startPicker; render(); return; }
+      if (act === 'energy-start') { startEnergy(); return; }
+      if (act === 'usage-access') { requestUsageAccess(); return; }
+      if (act === 'bubble-toggle') { toggleBubble(); return; }
       if (act === 'start-task') {
         S.startPicker = false;
         if (running || store.live) openFocus(); else startTimer(actEl.dataset.id || null);
@@ -12517,6 +12847,8 @@
     const keepFieldVisible = () => {
       const el = document.activeElement;
       if (!el || !/^(INPUT|TEXTAREA)$/.test(el.tagName)) return;
+      const capSheet = el.closest && el.closest('.capture-sheet');
+      if (capSheet) { capSheet.scrollTop = 0; return; }
       const r = el.getBoundingClientRect();
       const limit = window.innerHeight - kbHeight - 16;
       if (r.bottom > limit || r.top < 72) {
@@ -12769,6 +13101,7 @@
       if (sa === 'capture-save') { saveCapture(); return; }
       if (sa === 'quality-rate') { saveQuality(Number(shBtn.dataset.rate)); return; }
       if (sa === 'quality-skip') { closeSheet(); return; }
+      if (sa === 'usage-access') { requestUsageAccess(); return; }
       if (sa === 'timepick-save') { saveTimePick(); return; }
       if (sa === 'confirm-no') { S.confirm = null; closeSheet(); return; }
       if (sa === 'confirm-yes') {
@@ -13230,6 +13563,9 @@
   setTimeout(() => { syncOldApp(false); }, 0);
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) return;
+    consumeBubbleNotes();
+    refreshBubbleStatus();
+    refreshUsageStatus();
     if (reconcileMorning()) render();
     checkEvening();
     dailyStateNotifs();
@@ -14206,6 +14542,9 @@
   if (running && !running.paused) scheduleFocusEnd();
   scheduleReminders();
   refreshHealth();
+  refreshUsageStatus();
+  refreshBubbleStatus();
+  consumeBubbleNotes();
   dailyStateNotifs();
   if (running) sessionStateNotifs(false);
   if (breakRun) breakStateNotif();
