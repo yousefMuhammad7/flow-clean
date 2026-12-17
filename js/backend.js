@@ -2532,8 +2532,8 @@
       stop();
       var goalCustom = parseInt((($('#goalCustom') || {}).value || ''), 10);
       var sessCustom = parseInt((($('#sessionCustom') || {}).value || ''), 10);
-      settings().dayGoalMin = goalCustom || chipMinutes(segValue('#goalChips'), goalMin());
-      settings().sessionMin = sessCustom || chipMinutes(segValue('#sessionChips'), sessionMin());
+      settings().dayGoalMin = Math.max(10, Math.min(600, goalCustom || chipMinutes(segValue('#goalChips'), goalMin())));
+      settings().sessionMin = Math.max(1, Math.min(240, sessCustom || chipMinutes(segValue('#sessionChips'), sessionMin())));
       settings().goalMin = settings().sessionMin;
       save(); renderAll(); closeSheets();
       toast('الهدف ' + fmtMin(goalMin()) + ' والسيشن ' + sessionMin() + ' دقيقة');
@@ -2725,6 +2725,23 @@
       if (label === 'Archive' || label === 'Archived drafts') { stop(); openArchiveSheet(); return; }
       if (label === 'Weekly review') { stop(); openWeeklySheet(); return; }
       if (label === 'Achievements' || label === 'See all') { stop(); openAchievementsSheet(); return; }
+    }
+    /* duck-card time area + Settings row: the one Goal popup */
+    if ((el = e.target.closest('#goalChips .chip'))) { var gc = $('#goalCustom'); if (gc) gc.value = ''; }
+    if ((el = e.target.closest('#sessionChips .chip'))) { var sc = $('#sessionCustom'); if (sc) sc.value = ''; }
+    if ((el = e.target.closest('[data-open-sheet="goal"]'))) {
+      stop();
+      [['#goalChips', '#goalCustom', goalMin()], ['#sessionChips', '#sessionCustom', sessionMin()]].forEach(function (cfg) {
+        var matched = false;
+        $$(cfg[0] + ' .chip').forEach(function (c) {
+          var on = Number(c.dataset.min) === cfg[2];
+          c.classList.toggle('on-v', on);
+          if (on) matched = true;
+        });
+        var inp = $(cfg[1]); if (inp) inp.value = matched ? '' : cfg[2];
+      });
+      if (window.__openSheet) window.__openSheet('goal');
+      return;
     }
     /* calendar: week card / icon / old sheet entry open the big page */
     if ((el = e.target.closest('[data-calpage-back]'))) { stop(); closeCalendarPage(); return; }

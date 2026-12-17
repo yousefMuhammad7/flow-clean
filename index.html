@@ -1387,7 +1387,8 @@
   .head-actions{display:flex;gap:8px;align-items:center;flex:none}
   .cc-sleep{display:flex;align-items:center;gap:6px;margin-top:9px;font-size:11px;font-weight:800;color:var(--onpond-soft)}
   .cc-sleep .ic{width:13px;height:13px;color:var(--amber-deep)}
-  .cc-studied{cursor:pointer;text-align:left;padding:0;min-height:0}
+  .cc-studied{cursor:pointer;text-align:left;padding:0;min-height:0;display:block;width:100%;background:none;border:0;font:inherit;color:inherit}
+  .cc-studied:active{opacity:.75}
   .cc-duck{cursor:pointer}
   .weekcard .whead .streakline{display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0}
   .weekcard .whead .streakpill{display:inline-flex;align-items:center;gap:4px;font-size:10.5px;font-weight:800;color:var(--amber-deep);background:var(--amber-soft);padding:4px 9px;border-radius:99px;white-space:nowrap}
@@ -2823,11 +2824,11 @@
             <button type="button" class="cc-toggle" id="cardToggle" aria-expanded="false" aria-controls="cleanCard" aria-label="افتح خطة اليوم تحت الكارت"><span data-toggle-label>الخطة</span><svg class="ic" aria-hidden="true"><use href="#np-chev"/></svg></button>
           </div>
           <button type="button" class="cc-say" id="heroSay" dir="rtl" lang="ar" aria-label="جملة البطه — دوس تجيب اللي بعدها">واحدة واحدة، النهاردة يعدّي.</button>
-          <div class="cc-studied">
+          <button type="button" class="cc-studied" data-open-sheet="goal" aria-label="Studied today — tap to change daily goal and session length">
             <div class="cc-studied-top"><b>1h 22m</b><span>studied today</span></div>
             <div class="cc-bar" role="img" aria-label="1 hour 22 minutes of today's 2 hour goal"><i data-goal-fill style="width:68%"></i></div>
             <p class="cc-cap" data-studied-cap>38m left to today's 2h goal</p>
-          </div>
+          </button>
         </div>
         <button type="button" class="btn cc-start" data-open-sheet="startpicker"><span class="play"><svg class="ic" aria-hidden="true"><use href="#np-play"/></svg></span> <span data-start-label>Start 25m</span></button>
       </div>
