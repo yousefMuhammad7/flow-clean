@@ -1633,20 +1633,27 @@
     };
     store.liveU = now();
     save(); renderAll();
-    nativeFocusStart();
+    nativeFocusStart(true);
     openFocusUI();
     toast('بدأنا — البطه ماسكة الوقت');
   }
   function pauseFocus() {
     if (!store.live || store.live.paused) return;
     store.live.paused = true; store.live.pausedAt = now(); store.liveU = now();
-    save(); nativeFocusSync(); renderFocusUI();
+    save(); nativeFocusAction('pause'); renderFocusUI(); renderAll(); pushBubblePlan();
   }
   function resumeFocus() {
     if (!store.live || !store.live.paused) return;
     store.live.pausedAccum = (store.live.pausedAccum || 0) + (now() - store.live.pausedAt);
     store.live.paused = false; store.live.pausedAt = 0; store.liveU = now();
-    save(); nativeFocusSync(); renderFocusUI();
+    save(); nativeFocusAction('resume'); renderFocusUI(); renderAll(); pushBubblePlan();
+  }
+  /* one session state everywhere: app, notification, float and watch
+     all drive the same native FocusService pause/resume actions */
+  function nativeFocusAction(action) {
+    var fl = capPlugin('FocusLive'); if (!fl) return;
+    if (fl[action]) guard('focus' + action, function () { fl[action](); });
+    else nativeFocusSync();
   }
   function endFocus(natural) {
     var live = store.live; if (!live) return;
@@ -1684,14 +1691,14 @@
       store.goalMins = studiedMinOn(todayKey()); store.goalBy = live.title || '';
     }
   }
-  function nativeFocusStart() {
+  function nativeFocusStart(fresh) {
     var fl = capPlugin('FocusLive'); if (!fl || !store.live) return;
     var leftMs = liveLeftSecs() * 1000;
     guard('focusLive', function () {
       fl.start({
         totalMs: store.live.totalMs, endsAt: now() + leftMs,
         title: store.live.title, body: 'فاضل ' + Math.ceil(leftMs / 60000) + ' دقيقة',
-        paused: !!store.live.paused
+        paused: !!store.live.paused, fresh: !!fresh
       });
     });
   }
@@ -1700,18 +1707,38 @@
     var fl = capPlugin('FocusLive'); if (!fl) return;
     guard('consumeAction', function () {
       fl.consumeAction().then(function (r) {
-        if (!r || !r.action || !store.live) return;
-        if (r.action === 'pause' && !store.live.paused) {
-          store.live.paused = true;
-          store.live.pausedAt = r.pauseStartedAt || now();
-          store.liveU = now(); save(); renderFocusUI();
+        if (!r || !store.live) return;
+        if (r.action === 'end' || r.action === 'stop') { endFocus(false); return; }
+        /* adopt the native final state, whatever sequence of
+           pause/resume happened on notification/float/watch */
+        var changed = false;
+        if (r.nativePausedMs) {
+          store.live.pausedAccum = (store.live.pausedAccum || 0) + r.nativePausedMs;
+          changed = true;
+        }
+        if (r.svcPaused && store.live.paused && r.pauseStartedAt &&
+            r.pauseStartedAt > (store.live.pausedAt || 0)) {
+          /* resume+pause happened natively: newest pause wins */
+          store.live.pausedAt = r.pauseStartedAt; changed = true;
+        } else if (typeof r.svcPaused === 'boolean' && r.svcPaused !== !!store.live.paused) {
+          if (r.svcPaused) {
+            store.live.paused = true;
+            store.live.pausedAt = r.pauseStartedAt || now();
+          } else {
+            if (!r.nativePausedMs && store.live.pausedAt)
+              store.live.pausedAccum = (store.live.pausedAccum || 0) + (now() - store.live.pausedAt);
+            store.live.paused = false; store.live.pausedAt = 0;
+          }
+          changed = true;
+        } else if (r.action === 'pause' && !store.live.paused) {
+          store.live.paused = true; store.live.pausedAt = r.pauseStartedAt || now(); changed = true;
         } else if (r.action === 'resume' && store.live.paused) {
-          if (r.nativePausedMs) store.live.pausedAccum = (store.live.pausedAccum || 0) + r.nativePausedMs;
-          else store.live.pausedAccum = (store.live.pausedAccum || 0) + (now() - store.live.pausedAt);
-          store.live.paused = false; store.live.pausedAt = 0; store.liveU = now();
-          save(); renderFocusUI();
-        } else if (r.action === 'end' || r.action === 'stop') {
-          endFocus(false);
+          if (!r.nativePausedMs)
+            store.live.pausedAccum = (store.live.pausedAccum || 0) + (now() - store.live.pausedAt);
+          store.live.paused = false; store.live.pausedAt = 0; changed = true;
+        }
+        if (changed) {
+          store.liveU = now(); save(); renderFocusUI(); renderAll(); pushBubblePlan();
         }
         if (fl.clearAction) fl.clearAction();
       }).catch(function () {});
@@ -1722,31 +1749,50 @@
     if (wrap) wrap.classList.add('on');
     document.body.classList.add('focusing');
     renderFocusUI();
-    clearInterval(focusTick);
-    focusTick = setInterval(function () {
-      if (!store.live) { clearInterval(focusTick); return; }
+    clearTimeout(focusTick);
+    (function tick() {
+      if (!store.live) return;
       renderFocusUI();
       if (!store.live.paused && liveLeftSecs() <= 0) {
-        clearInterval(focusTick);
         endFocus(true);
         breakSheet();
+        return;
       }
-    }, 500);
+      /* one update per second, aligned to the second boundary */
+      focusTick = setTimeout(tick, 1000 - (Date.now() % 1000) + 20);
+    })();
   }
   function closeFocusUI() {
     var wrap = $('#focusScreen');
     if (wrap) wrap.classList.remove('on');
     document.body.classList.remove('focusing');
-    if (!store.live) clearInterval(focusTick);
+    if (!store.live) clearTimeout(focusTick);
   }
+  var lastFocusLabel = '', lastStepsSig = '';
+  function setText(el, text) { if (el && el.textContent !== text) el.textContent = text; }
   function renderFocusUI() {
     if (!store.live) return;
     var left = liveLeftSecs();
     var mm = Math.floor(left / 60), ss = left % 60;
     var label = mm + ':' + pad(ss);
-    $$('.focus-time, #focusTime, .timer-big, #dialTime').forEach(function (el) { el.textContent = label; });
-    var np = $('#npTime'); if (np) np.textContent = label + ' left';
-    var nb = $('#nowBarTime'); if (nb) nb.textContent = 'Now Bar · ' + label + ' left';
+    if (label === lastFocusLabel && renderFocusUI._paused === !!store.live.paused) {
+      /* still fall through cheaply for steps/title below */
+    }
+    lastFocusLabel = label; renderFocusUI._paused = !!store.live.paused;
+    $$('.focus-time, #focusTime, .timer-big, #dialTime').forEach(function (el) { setText(el, label); });
+    setText($('#npTime'), label + ' left');
+    setText($('#nowBarTime'), 'Now Bar · ' + label + ' left');
+    setText($('#dialLeft'), store.live.paused ? label + ' left — paused' : label + " left — duck's counting");
+    var main = $('#focusMain');
+    if (main) {
+      var icon = store.live.paused ? 'play' : 'pause';
+      if (main.dataset.state !== icon) {
+        main.dataset.state = icon;
+        main.innerHTML = '<svg class="ic" aria-hidden="true"><use href="#np-' + icon + '"/></svg>';
+        main.setAttribute('aria-label', store.live.paused ? 'Resume' : 'Pause');
+      }
+    }
+    setText($('#npPause'), store.live.paused ? 'Resume' : 'Pause');
     var title = $('#focusTitle') || $$('.focus-wrap h3, .focus-title')[0];
     if (title) title.textContent = store.live.title;
     var ringEl = $('.focus-ring circle.fg, .focus-ring .fg');
@@ -1755,11 +1801,13 @@
       ringEl.style.strokeDashoffset = String(829.4 * (1 - left / total));
     }
     $$('#focusPause, [data-focus-pause]').forEach(function (b) {
-      b.textContent = store.live.paused ? 'Resume' : 'Pause';
+      setText(b, store.live.paused ? 'Resume' : 'Pause');
     });
     var stepsBox = $('#focusSteps');
     var task = store.tasks.filter(function (t) { return t.id === store.live.taskId; })[0];
-    if (stepsBox && task && task.subs && task.subs.length) {
+    var stepsSig = task && task.subs ? task.id + ':' + task.subs.map(function (s) { return s.id + (s.done ? 1 : 0); }).join(',') : '';
+    if (stepsBox && task && task.subs && task.subs.length && stepsSig !== lastStepsSig) {
+      lastStepsSig = stepsSig;
       stepsBox.innerHTML = task.subs.map(function (s) {
         return '<button type="button" class="dark-row" data-sub="' + task.id + '|' + s.id + '" style="width:100%">' +
           '<span class="check" style="width:24px;height:24px;min-height:24px;' + (s.done ? 'background:var(--amber);border-color:var(--amber);color:var(--amber-ink)' : '') + '">' +
@@ -1986,6 +2034,22 @@
       if (changed) { save(); renderAll(); }
     }).catch(function () {});
   }
+  function bubbleContext(nt) {
+    var open = openTasksOn(todayKey()).slice().sort(taskOrder);
+    var weak = weakestNote();
+    return {
+      now: store.live ? store.live.title : (nt ? nt.title : ''),
+      nowTaskId: store.live ? (store.live.taskId || '') : (nt ? nt.id : ''),
+      next: open[1] ? open[1].title : (followUpsDue().length ? 'متابعة شغل مستنية' : ''),
+      night: weak ? 'أضعف نوت: ' + (weak.title || 'مراجعة') : 'مراجعة خفيفة وسطر اليوم',
+      mins: suggestedMin(),
+      studied: studiedMinOn(todayKey()), goal: goalMin(), streak: streak(),
+      tasks: open.slice(0, 5).map(function (t) { return { id: t.id, title: t.title, done: !!t.done }; }),
+      follows: followUpsDue().slice(0, 5).map(function (a) { return { id: a.id, title: a.title || '' }; }),
+      weak: weak ? { id: weak.id, title: weak.title || weak.en || '', body: weak.body || weak.ar || '', due: dueNotes().length } : null,
+      live: store.live ? { title: store.live.title, leftMin: Math.ceil(liveLeftSecs() / 60), paused: !!store.live.paused } : null
+    };
+  }
   function pushBubblePlan() {
     var bubble = capPlugin('DuckBubble');
     if (!bubble) return;
@@ -1995,13 +2059,7 @@
         title: nt ? nt.title : 'مراجعة خفيفة',
         mins: suggestedMin(), reaction: bubbleReaction(),
         theme: document.documentElement.dataset.theme || 'pond',
-        context: JSON.stringify({
-          studied: studiedMinOn(todayKey()), goal: goalMin(), streak: streak(),
-          followUps: followUpsDue().length,
-          weakest: (weakestNote() || {}).title || '',
-          tasks: openTasksOn(todayKey()).slice(0, 5).map(function (t) { return { id: t.id, title: t.title }; }),
-          live: store.live ? { title: store.live.title, leftMin: Math.ceil(liveLeftSecs() / 60), paused: !!store.live.paused } : null
-        })
+        context: JSON.stringify(bubbleContext(nt))
       }).catch(function () {});
     });
   }
@@ -3699,7 +3757,11 @@
     autoBackup();
     syncNow();
     checkUpdate(false);
-    if (store.live) openFocusUI();
+    /* always land on Tasks; a live/paused session shows as Resume
+       on the card and focus opens only on an explicit tap */
+    closeFocusUI();
+    var tasksNav = $('.bottomnav [data-go="tasks"]');
+    if (tasksNav) tasksNav.click();
     var app = capPlugin('App');
     if (app && app.addListener) {
       guard('appListeners', function () {

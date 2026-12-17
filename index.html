@@ -222,13 +222,17 @@
   .trow{grid-template-columns:32px 12px 1fr;gap:4px}
   .trow .time{padding-top:21px;font-size:10px}
   .trow .rail i{top:20px;width:9px;height:9px}
-  .task{flex-wrap:wrap;row-gap:0;gap:11px;align-items:center;padding:14px;
-    border-radius:18px;margin-bottom:10px}
-  .task.now{padding:15px 14px;border-radius:20px}
-  .task h4{font-size:15px;letter-spacing:-.01em}
-  .task.now h4{font-size:15.5px}
-  .task .meta{margin-top:6px;gap:5px;font-size:9.5px;letter-spacing:.04em}
-  .task .meta .pill{padding:3px 8px;font-size:9.5px}
+  .task{flex-wrap:wrap;row-gap:0;gap:9px;align-items:center;padding:10px 12px;
+    border-radius:16px;margin-bottom:7px}
+  .task.now{padding:11px 12px;border-radius:18px}
+  .task h4{font-size:14px;letter-spacing:-.01em;line-height:1.3}
+  .task.now h4{font-size:14.5px}
+  .task.now > .check{width:34px;height:34px}
+  .task .meta{margin-top:3px;gap:5px;font-size:9.5px;letter-spacing:.04em;
+    flex-wrap:nowrap;white-space:nowrap;overflow:hidden}
+  .task .meta .pill{padding:2px 7px;font-size:9.5px;flex:none}
+  .trow .time{padding-top:16px}
+  .trow .rail i{top:16px}
   /* subtasks on the card itself: a small arrow + count on the right
      expands the steps inline — no need to open the task */
   .sub-toggle{display:inline-flex;align-items:center;gap:3px;flex:none;align-self:center;
@@ -1560,7 +1564,8 @@
   .np-card p{margin:1px 0 0;font-size:11px;color:var(--onpond-soft);font-weight:700}
   .np-card .mini{background:rgba(255,255,255,.12);color:#fff}
   .np-card .mini.hot{background:var(--amber);color:var(--amber-ink)}
-  .nowbar{display:flex;align-items:center;gap:9px;margin-top:9px;background:rgba(0,0,0,.28);border-radius:99px;padding:8px 14px;font-size:12px;font-weight:800}
+  .nowbar{display:flex;align-items:center;gap:9px;margin-top:9px;background:rgba(0,0,0,.28);border-radius:99px;padding:8px 14px;font-size:12px;font-weight:800;font-variant-numeric:tabular-nums}
+  #dialTime,#npTime,#nowBarTime,.focus-time{font-variant-numeric:tabular-nums}
   .nowbar .grow{flex:1}
   .splash{position:fixed;inset:0;z-index:200;background:var(--bg);display:grid;place-items:center;transition:opacity .45s ease}
   .splash.off{opacity:0;pointer-events:none}
@@ -7178,6 +7183,7 @@
     }
     /* live notif preview + resume label + natural end */
     setInterval(function () {
+      if (window.__wiaBackend) return; /* backend owns the one timer */
       var label = fmt(leftSec) + ' left';
       var np = $('#npTime'); if (np) np.textContent = label;
       var nb = $('#nowBarTime'); if (nb) nb.textContent = 'Now Bar · ' + label;
