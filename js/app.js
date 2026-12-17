@@ -5422,7 +5422,7 @@
           <g class="duck-ov duck-ov-tired">
             <path d="M596 34a42 42 0 1 0 30 72 52 52 0 0 1-30-72z" fill="#f4c95d" stroke="#17160f" stroke-width="6" stroke-linejoin="round"/>
             <ellipse cx="351" cy="151" rx="17" ry="22" fill="#7a3b2e" stroke="#17160f" stroke-width="6"/>
-            <path d="M196 252q154-42 310 0l-8 62q-147 30-294 0z" fill="#2f7f76" stroke="#17160f" stroke-width="7" stroke-linejoin="round"/>
+            <path d="M196 252q154-42 310 0l-8 62q-147 30-294 0z" fill="#2a2210" stroke="#17160f" stroke-width="7" stroke-linejoin="round"/>
             <path d="M214 272q137-34 274 0M226 296q125-28 250 0" fill="none" stroke="#ffc531" stroke-width="7" stroke-linecap="round" opacity=".65"/>
           </g>
         </svg>
@@ -5591,7 +5591,7 @@
     const st = streak();
     return `<div class="pv-sec-head"><h4>Duck's world</h4><span>NEW</span></div>
       <button type="button" class="pv-worldlink" data-act="duck-room">
-        <img src="assets/duck/duck-tired.webp" alt="">
+        <img src="assets/duck/duck-tired-alpha.webp" alt="">
         <span><b>Her room grew a garden</b><small>${st} day streak \u00b7 tap to visit her</small></span>
         <span class="pv-go">\u2192</span>
       </button>`;
@@ -7043,7 +7043,7 @@
       finish();
     };
     img.onerror = finish;
-    img.src = 'assets/duck/duck-tired.webp';
+    img.src = 'assets/duck/duck-tired-alpha.webp';
   }
 
   /* profile as it was before the desktop work: mobile keeps exactly this */
@@ -7590,7 +7590,7 @@
     </header>
 
     <section class="pr-head">
-      <span class="avatar avatar-duck" aria-hidden="true"><img src="assets/duck/duck-tired.webp" alt=""></span>
+      <span class="avatar avatar-duck" aria-hidden="true"><img src="assets/duck/duck-tired-alpha.webp" alt=""></span>
       <div class="pr-id">
         <h2 class="hand" data-edit="name" role="button" tabindex="0" dir="auto">${esc(name)}</h2>
         <p data-edit="tagline" role="button" tabindex="0" dir="auto">${esc(tagline)}</p>
@@ -7740,7 +7740,7 @@
     ${distractionSummaryMarkup()}
 
     <section class="pr-head">
-      <span class="avatar avatar-duck" aria-hidden="true"><img src="assets/duck/duck-tired.webp" alt=""></span>
+      <span class="avatar avatar-duck" aria-hidden="true"><img src="assets/duck/duck-tired-alpha.webp" alt=""></span>
       <div class="pr-id">
         <h2 class="hand" data-edit="name" role="button" tabindex="0" dir="auto">${esc(name)}</h2>
         <p data-edit="tagline" role="button" tabindex="0" dir="auto">${esc(tagline)}</p>
@@ -8523,8 +8523,8 @@
       if (reg && reg.showNotification) {
         return reg.showNotification(title, {
           body, tag: tag || 'flow', renotify: true,
-          icon: 'assets/duck/duck-tired.webp',
-          badge: 'assets/duck/duck-tired.webp'
+          icon: 'assets/duck/duck-tired-alpha.webp',
+          badge: 'assets/duck/duck-tired-alpha.webp'
         });
       }
       if ('Notification' in window && Notification.permission === 'granted') return new Notification(title, { body });
@@ -8558,7 +8558,7 @@
       reg.showNotification(running.paused ? '⏸ الفوكس واقف' : '🎯 فوكس شغال', {
         body: (t ? tTitle(t) + ' · ' : '') + 'فاضل ' + left + ' دقيقة · بينتهي ' + hh + ':' + mm,
         tag: 'focus-live', renotify: false, silent: true,
-        icon: 'assets/duck/duck-tired.webp', badge: 'assets/duck/duck-tired.webp',
+        icon: 'assets/duck/duck-tired-alpha.webp', badge: 'assets/duck/duck-tired-alpha.webp',
         data: { url: './#/focus' }
       });
     }).catch(() => {});
@@ -10288,7 +10288,7 @@
              stroke-dasharray="${Math.round(2 * Math.PI * 50)}" stroke-dashoffset="${Math.round(2 * Math.PI * 50 * (1 - Math.min(1, st.secs / Math.max(1, (store.settings.dayGoalMin || 120) * 60))))}"
              transform="rotate(-90 60 60)"/>
          </svg><b>${total}</b></div>`
-      : `<div class="sh-duck"><span class="sh-bubble">I'm tired</span><img src="assets/duck/duck-tired.webp" alt=""></div>`;
+      : `<div class="sh-duck"><span class="sh-bubble">I'm tired</span><img src="assets/duck/duck-tired-alpha.webp" alt=""></div>`;
     return `
     <div class="sh-card" id="shCard" data-mode="${mode}">
       <div class="sh-top"><span>• TODAY</span><span>${shareDateLabel()}</span></div>
@@ -10395,7 +10395,7 @@
         finish();
       };
       img.onerror = finish;
-      img.src = 'assets/duck/duck-tired.webp';
+      img.src = 'assets/duck/duck-tired-alpha.webp';
     }
   }
 
@@ -10952,7 +10952,7 @@
   function burstConfetti() {
     const host = document.createElement('div');
     host.className = 'confetti';
-    const cols = ['#2f9d74', '#63c9a6', '#c69a63', '#7f8ce0', '#e06a5a'];
+    const cols = ['#ffc531', '#a8aab4', '#c69a63', '#7f8ce0', '#e06a5a'];
     for (let i = 0; i < 16; i++) {
       const d = document.createElement('i');
       d.style.background = cols[i % cols.length];
