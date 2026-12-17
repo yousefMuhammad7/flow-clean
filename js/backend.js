@@ -869,12 +869,22 @@
       '</div></div>';
     var missedBtn = opts.missed
       ? '<button type="button" class="mini" data-carry-task="' + t.id + '">Today</button>' : '';
+    /* ⋮ menu: Edit lives here; tapping the card itself only views */
+    var menuBtn = '<button type="button" class="task-menu-btn" data-task-menu="' + t.id +
+      '" aria-haspopup="menu" aria-expanded="false" aria-label="Task options">' +
+      '<i></i><i></i><i></i></button>';
+    var menu = '<div class="task-menu" data-task-menu-panel="' + t.id + '" role="menu" hidden>' +
+      '<button type="button" role="menuitem" data-task-act="edit" data-task-id="' + t.id + '">Edit</button>' +
+      '<button type="button" role="menuitem" data-task-act="start" data-task-id="' + t.id + '">Start focus</button>' +
+      '<button type="button" role="menuitem" data-task-act="done" data-task-id="' + t.id + '">' +
+        (t.done ? 'Reopen' : 'Mark done') + '</button>' +
+      '<button type="button" role="menuitem" class="danger" data-task-act="delete" data-task-id="' + t.id + '">Delete</button></div>';
     return '<div class="' + rowCls + '" data-task-row="' + t.id + '"><span class="time">' + esc(timeLabel) + '</span><span class="rail"><i></i></span>' +
       '<div class="' + taskCls + '">' + checkBtn +
       '<div class="grow" data-open-task="' + t.id + '"><h4>' + esc(t.title) + '</h4>' +
       '<div class="meta">' + (opts.now ? '<span class="pill solid">Next up</span>' : '') +
       (opts.missed ? '<span class="pill hot">Missed</span>' : '') + taskMeta(t) + '</div></div>' +
-      subToggle + missedBtn + subPanel + '</div></div>';
+      subToggle + missedBtn + menuBtn + menu + subPanel + '</div></div>';
   }
   function emptyRow(text) {
     return '<div class="trow"><span class="time">—</span><span class="rail"><i></i></span>' +
@@ -2966,6 +2976,10 @@
     }
   }, true);
 
+  function closeTaskMenus() {
+    $$('.task-menu').forEach(function (m) { m.hidden = true; });
+    $$('[data-task-menu]').forEach(function (b) { b.setAttribute('aria-expanded', 'false'); });
+  }
   document.addEventListener('click', function (e) {
     var el;
     function stop() { e.preventDefault(); e.stopPropagation(); }
@@ -3018,8 +3032,30 @@
       }
       return;
     }
+    if ((el = e.target.closest('[data-task-menu]'))) {
+      stop();
+      var panel = $('[data-task-menu-panel="' + el.dataset.taskMenu + '"]');
+      var wasOpen = panel && !panel.hidden;
+      closeTaskMenus();
+      if (panel && !wasOpen) {
+        panel.hidden = false;
+        el.setAttribute('aria-expanded', 'true');
+      }
+      return;
+    }
+    if ((el = e.target.closest('[data-task-act]'))) {
+      stop(); closeTaskMenus();
+      var mt = findTask(el.dataset.taskId);
+      if (!mt) return;
+      if (el.dataset.taskAct === 'edit') openTaskSheet(mt);
+      else if (el.dataset.taskAct === 'start') startFocus(mt, suggestedMin());
+      else if (el.dataset.taskAct === 'done') setTaskDone(mt, !mt.done);
+      else if (el.dataset.taskAct === 'delete') { deleteTask(mt); toast('اتمسحت التاسك'); }
+      return;
+    }
+    if (!e.target.closest('.task-menu')) closeTaskMenus();
     if ((el = e.target.closest('[data-open-task]'))) {
-      stop(); openTaskSheet(findTask(el.dataset.openTask));
+      stop(); openTaskView(findTask(el.dataset.openTask));
       return;
     }
     /* applications */
@@ -3684,6 +3720,59 @@
       (sub ? '<p class="sub">' + esc(sub) + '</p>' : '') + '<div class="sheet-body"></div>';
     return sheet.querySelector('.sheet-body');
   }
+
+  /* tapping a task card = read-only details; editing only via ⋮ → Edit */
+  function openTaskView(t) {
+    if (!t) return;
+    if (!Array.isArray(t.subs)) t.subs = [];
+    var subsDone = t.subs.filter(function (x) { return x.done; }).length;
+    var studiedSecs = store.sessions.filter(function (x) { return x.taskId === t.id; })
+      .reduce(function (a, x) { return a + (Number(x.secs) || 0); }, 0);
+    var prioLabel = { low: 'Low', medium: 'Normal', high: 'High' }[t.prio || 'medium'] || 'Normal';
+    var remLabel = { none: 'No reminder', start: 'At start', '15m': '15m before', '1h': '1h before', tonight21: 'Tonight 9pm' }[effectiveRemind(t)] || 'No reminder';
+    var repLabel = { never: 'Once', daily: 'Daily', weekdays: 'Weekdays', weekly: 'Weekly', every3: 'Every 3 days' }[t.repeat || 'never'] || 'Once';
+    var when = fmtDay(t.date || todayKey()) + (t.time ? ' · ' + t.time : '');
+    var status = t.done ? 'Done' : (t.date && t.date < todayKey() ? 'Missed' : 'Open');
+    function stat(val, label) {
+      return '<div class="x-stat"><b>' + esc(val) + '</b><span>' + esc(label) + '</span></div>';
+    }
+    var body = makeSheet('taskview', 'Task details', (t.tag || 'General') + ' · ' + when);
+    body.innerHTML =
+      '<h4 class="tv-title">' + esc(t.title) + '</h4>' +
+      '<div class="tv-chips"><span class="pill solid">' + esc(status) + '</span>' +
+      '<span class="pill">' + esc(t.tag || 'General') + '</span>' +
+      '<span class="pill">' + esc(prioLabel) + ' priority</span></div>' +
+      '<div class="x-grid4">' +
+      stat(fmtMin(t.est || 25), 'planned') +
+      stat(studiedSecs ? fmtMin(Math.round(studiedSecs / 60)) : '0m', 'studied on it') +
+      stat(t.subs.length ? subsDone + '/' + t.subs.length : '—', 'steps done') +
+      stat(when.split(' · ')[0], t.time ? 'at ' + t.time : 'day') +
+      '</div>' +
+      (t.subs.length
+        ? '<div class="field"><label>Steps · ' + subsDone + ' of ' + t.subs.length + '</label>' +
+          '<div class="sub-bar tv-bar"><i style="width:' + Math.round(subsDone / t.subs.length * 100) + '%"></i></div>' +
+          '<div class="x-steps">' + t.subs.map(function (x) {
+            return '<div class="x-step tv-step' + (x.done ? ' done' : '') + '">' +
+              '<span class="check"><svg class="ic" aria-hidden="true"><use href="#np-check"/></svg></span>' +
+              '<span>' + esc(x.title) + '</span></div>';
+          }).join('') + '</div></div>'
+        : '') +
+      (t.notes ? '<div class="field"><label>Note</label><p class="tv-note">' + esc(t.notes) + '</p></div>' : '') +
+      '<div class="tv-rows">' +
+      '<div><span>Track</span><b>' + esc(t.tag || 'General') + '</b></div>' +
+      '<div><span>Date</span><b>' + esc(when) + '</b></div>' +
+      '<div><span>Priority</span><b>' + esc(prioLabel) + '</b></div>' +
+      '<div><span>Reminder</span><b>' + esc(remLabel) + '</b></div>' +
+      '<div><span>Repeat</span><b>' + esc(repLabel) + '</b></div>' +
+      '</div>' +
+      '<div class="x-actions"><button type="button" class="mini hot" id="tvStart">Start focus</button>' +
+      '<button type="button" class="mini" id="tvDone">' + (t.done ? 'Reopen' : 'Mark done') + '</button>' +
+      '<button type="button" class="mini" id="tvEdit">Edit</button></div>';
+    if (window.__openSheet) window.__openSheet('taskview');
+    $('#tvStart').onclick = function () { closeSheets(); startFocus(t, suggestedMin()); };
+    $('#tvDone').onclick = function () { closeSheets(); setTaskDone(t, !t.done); };
+    $('#tvEdit').onclick = function () { openTaskSheet(t); };
+  }
   function openTaskSheet(t) {
     if (!t) return;
     if (!Array.isArray(t.subs)) t.subs = [];
@@ -3700,7 +3789,7 @@
       return '<div class="field"><label>' + label + '</label>' + inner + '</div>';
     }
     var sub = (t.tag || 'General') + ' · ' + fmtDay(t.date || todayKey()) + (t.time ? ' · ' + t.time : '');
-    var body = makeSheet('taskdetail', 'Task details', sub);
+    var body = makeSheet('taskdetail', 'Edit task', sub);
     body.innerHTML =
       field('Title', '<input type="text" id="tdTitle" value="' + esc(t.title) + '">') +
       '<div class="field"><label>Steps</label><div class="x-steps" id="tdSteps"></div>' +
@@ -4229,7 +4318,7 @@
     window.__wiaBackend = {
       store: function () { return store; },
       renderAll: renderAll, save: save, syncNow: syncNow,
-      openTaskSheet: openTaskSheet, postponeTask: postponeTask,
+      openTaskSheet: openTaskSheet, openTaskView: openTaskView, postponeTask: postponeTask,
       reminderAt: reminderAt, effectiveRemind: effectiveRemind,
       rollRepeat: rollRepeat, ensureRepeats: ensureRepeats,
       scheduleNotifications: scheduleNotifications, taskOrder: taskOrder,
@@ -4353,7 +4442,7 @@
     window.__wiaBackend = {
       store: function () { return store; },
       renderAll: renderAll, save: save, syncNow: syncNow,
-      openTaskSheet: openTaskSheet, postponeTask: postponeTask,
+      openTaskSheet: openTaskSheet, openTaskView: openTaskView, postponeTask: postponeTask,
       reminderAt: reminderAt, effectiveRemind: effectiveRemind,
       rollRepeat: rollRepeat, ensureRepeats: ensureRepeats,
       scheduleNotifications: scheduleNotifications, taskOrder: taskOrder,

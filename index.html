@@ -244,6 +244,32 @@
     transition:transform var(--dur-2) var(--ease)}
   .sub-toggle[aria-expanded="true"] .ic{transform:rotate(-90deg)}
   .sub-toggle.all-done{background:var(--pond-soft);color:var(--pond2)}
+  /* ⋮ task menu — Edit lives here, card tap only views */
+  .task-menu-btn{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
+    flex:none;align-self:center;width:28px;min-height:32px;border-radius:99px;padding:6px 0;
+    background:transparent;transition:background var(--dur-1) var(--ease),transform var(--dur-1) var(--ease)}
+  .task-menu-btn i{width:4px;height:4px;border-radius:50%;background:var(--muted);display:block}
+  .task-menu-btn:active{transform:scale(.92);background:var(--soft)}
+  .task.now .task-menu-btn i{background:var(--onpond)}
+  .task-menu{position:absolute;right:10px;top:calc(100% - 6px);z-index:40;min-width:168px;
+    background:var(--card);border:1px solid var(--line);border-radius:16px;padding:6px;
+    box-shadow:var(--shadow-lg);animation:subIn var(--dur-2) var(--ease)}
+  .task-menu[hidden]{display:none}
+  .task-menu button{display:flex;width:100%;text-align:left;padding:10px 12px;min-height:40px;
+    border-radius:11px;font-size:13.5px;font-weight:700;color:var(--ink);align-items:center}
+  .task-menu button:active{background:var(--soft)}
+  .task-menu button.danger{color:#e88a76}
+  /* read-only task details */
+  .tv-title{margin:2px 0 10px;font-size:19px;font-weight:800;line-height:1.35;letter-spacing:-.01em}
+  .tv-chips{display:flex;gap:6px;flex-wrap:wrap}
+  .tv-bar{margin:8px 0 4px}
+  .tv-step{cursor:default}
+  .tv-note{margin:0;font-size:13.5px;line-height:1.6;color:var(--ink2,var(--ink));white-space:pre-wrap}
+  .tv-rows{margin-top:14px;border-top:1px solid var(--line)}
+  .tv-rows div{display:flex;justify-content:space-between;gap:14px;padding:10px 2px;
+    border-bottom:1px solid var(--line);font-size:13px}
+  .tv-rows span{color:var(--muted);font-weight:700}
+  .tv-rows b{font-weight:800;text-align:right}
   .task.done .sub-toggle{background:var(--card)}
   .task.now .sub-toggle{background:rgba(255,255,255,.13);color:var(--onpond)}
   .task.now .sub-toggle .ic{color:var(--amber)}
@@ -4496,7 +4522,8 @@
     var startX = null, dx = 0;
     task.addEventListener('pointerdown', function (e) {
       if (e.target.closest('.check') || e.target.closest('.mini') ||
-          e.target.closest('.sub-toggle') || e.target.closest('.sub-panel')) return;
+          e.target.closest('.sub-toggle') || e.target.closest('.sub-panel') ||
+          e.target.closest('.task-menu-btn') || e.target.closest('.task-menu')) return;
       startX = e.clientX; dx = 0;
     });
     task.addEventListener('pointermove', function (e) {
