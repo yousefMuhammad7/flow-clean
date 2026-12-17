@@ -2030,23 +2030,33 @@
   function breakSheet() {
     var mins = Number(settings().shortBreakMin) || 5;
     toast('خد بريك ' + mins + ' دقايق — البطه هتناديك');
-    var ln = capPlugin('LocalNotifications');
-    if (ln && prefs.toggle && prefs['toggle:Break reminder'] !== false) {
+    if (prefs['toggle:Break reminder'] !== false) {
       guard('breakNotif', function () {
-        ln.schedule({ notifications: [{
-          id: 7301, title: 'البريك خلص', body: 'ارجع نكمّل على مهلنا',
-          schedule: { at: new Date(now() + mins * 60000) },
-          smallIcon: 'ic_stat_duck', channelId: 'wia-reminders-headsup'
-        }] });
+        scheduleOneNative(7301, 'البريك خلص', 'ارجع نكمّل على مهلنا', now() + mins * 60000);
       });
     }
   }
 
   /* ════════════════ native notifications ════════════════ */
-  function scheduleNotifications() {
+  /* Native delivery (DuckReminders): persisted list + exact
+     AlarmManager alarms, re-armed on boot — reminders land with the
+     app closed. Capacitor LocalNotifications is only a fallback. */
+  function scheduleOneNative(id, title, body, atMs) {
+    var dr = capPlugin('DuckReminders');
+    if (dr && dr.scheduleOne) { dr.scheduleOne({ id: id, title: title, body: body, at: atMs }); return true; }
     var ln = capPlugin('LocalNotifications');
-    if (!ln) return;
-    guard('notifChannel', function () {
+    if (ln) ln.schedule({ notifications: [{
+      id: id, title: title, body: body,
+      schedule: { at: new Date(atMs), allowWhileIdle: true },
+      smallIcon: 'ic_stat_duck', channelId: 'wia-reminders-headsup'
+    }] }).catch(function () {});
+    return false;
+  }
+  function scheduleNotifications() {
+    var dr = capPlugin('DuckReminders');
+    var ln = capPlugin('LocalNotifications');
+    if (!dr && !ln) return;
+    if (!dr) guard('notifChannel', function () {
       ln.createChannel({
         id: 'wia-reminders-headsup', name: 'Duck reminders',
         description: 'Smart heads-up from the duck', importance: 5, visibility: 1
@@ -2058,10 +2068,13 @@
       var p = key.split('-'), t = (hhmm || '21:00').split(':');
       return new Date(+p[0], +p[1] - 1, +p[2], +t[0], +t[1], 0);
     }
+    var nativeItems = [];
     function push(id, title, body, when, extra) {
       if (when.getTime() <= now() + 30000) return;
+      nativeItems.push({ id: id, title: title, body: body, at: when.getTime() });
       list.push(Object.assign({
-        id: id, title: title, body: body, schedule: { at: when },
+        id: id, title: title, body: body,
+        schedule: { at: when, allowWhileIdle: true },
         smallIcon: 'ic_stat_duck', channelId: 'wia-reminders-headsup'
       }, extra || {}));
     }
@@ -2075,7 +2088,7 @@
       var dailyAt = prefs.dailyReminderAt || '21:00';
       for (var i = 0; i < 7; i++) {
         var key = addDays(today, i);
-        if (i === 0 && studiedMinOn(today) > 0) continue;
+        if (i === 0 && studiedMinOn(today) >= goalMin()) continue;
         var when = atTime(key, dailyAt);
         if (!inQuiet(when)) push(7200 + i, 'البطه بتسأل عليك',
           'لسه اليوم مفتوح — سيشن صغيرة وتتحسب، والستريك ' + streak() + ' يوم في أمان', when);
@@ -2099,8 +2112,15 @@
     if (prefs['toggle:Follow-up reminders'] !== false) {
       apps().filter(function (a) { return a.status !== 'rejected' && a.followUpDate; })
         .slice(0, 10).forEach(function (a, idx) {
-          var when = atTime(a.followUpDate < today ? today : a.followUpDate, '10:00');
-          if (a.followUpDate <= today) when = new Date(now() + 3600000);
+          /* stable slot (10:00, then 18:00): recomputing the list on
+             every save/open must never postpone a due follow-up */
+          var when;
+          if (a.followUpDate > today) when = atTime(a.followUpDate, '10:00');
+          else {
+            when = atTime(today, '10:00');
+            if (when.getTime() <= now() + 30000) when = atTime(today, '18:00');
+            if (when.getTime() <= now() + 30000) when = atTime(addDays(today, 1), '10:00');
+          }
           push(7401 + idx, 'متابعة شغل مستنية', a.title + ' — متابعة قصيرة تخليك باين', when);
         });
     }
@@ -2108,7 +2128,8 @@
     if (prefs['toggle:Daily weakest note'] !== false) {
       var weak = weakestNote();
       if (weak) {
-        var mw = atTime(addDays(today, 1), '09:00');
+        var mw = atTime(today, '09:00');
+        if (mw.getTime() <= now() + 30000) mw = atTime(addDays(today, 1), '09:00');
         push(7420, 'سؤال الصبح من البطه', 'أضعف نوت: ' + (weak.title || 'مراجعة') + ' — جاوب من دماغك الأول', mw);
       }
     }
@@ -2128,6 +2149,12 @@
         });
     }
     guard('notifSchedule', function () {
+      if (dr && dr.replace) {
+        dr.replace({ items: nativeItems }).then(function (r) {
+          if (r && r.granted === false) ensureNotifPermission();
+        }).catch(function (e) { logErr('notifSchedule', e); });
+        return;
+      }
       var ids = [];
       for (var n = 7200; n < 7460; n++) ids.push({ id: n });
       ln.cancel({ notifications: ids }).catch(function () {}).then(function () {
@@ -2135,7 +2162,20 @@
       });
     });
   }
-  function ensureNotifPermission() {
+  function ensureNotifPermission(force) {
+    /* automatic asks happen once; explicit ones (test/settings) always */
+    if (!force && prefs.notifAsked) return;
+    prefs.notifAsked = now(); savePrefs();
+    var dr = capPlugin('DuckReminders');
+    if (dr && dr.requestPermission) {
+      guard('notifPerm', function () {
+        dr.requestPermission().then(function (r) {
+          if (r && !r.granted) toast('اسمح للإشعارات من إعدادات أندرويد عشان التذكير يوصلك');
+          else scheduleNotifications();
+        }).catch(function () {});
+      });
+      return;
+    }
     var ln = capPlugin('LocalNotifications');
     if (!ln || !ln.requestPermissions) return;
     guard('notifPerm', function () {
@@ -2147,17 +2187,13 @@
     });
   }
   function testNotification() {
-    var ln = capPlugin('LocalNotifications');
-    if (!ln) { toast('دي شكل تنبيهات البطه بالظبط'); return; }
+    if (!capPlugin('DuckReminders') && !capPlugin('LocalNotifications')) {
+      toast('دي شكل تنبيهات البطه بالظبط'); return;
+    }
+    ensureNotifPermission(true);
     guard('testNotif', function () {
-      ln.requestPermissions().then(function () {
-        return ln.schedule({ notifications: [{
-          id: 7299, title: '🔔 تذكير تجريبي', body: 'البطه وصلت — كده الإشعارات شغالة',
-          schedule: { at: new Date(now() + 3000) },
-          smallIcon: 'ic_stat_duck', channelId: 'wia-reminders-headsup'
-        }] });
-      }).then(function () { toast('هيوصلك تنبيه تجريبي كمان ٣ ثواني'); })
-        .catch(function () { toast('اسمح للإشعارات من إعدادات أندرويد'); });
+      scheduleOneNative(7299, '🔔 تذكير تجريبي', 'البطه وصلت — كده الإشعارات شغالة', now() + 3000);
+      toast('هيوصلك تنبيه تجريبي كمان ٣ ثواني — اقفل التطبيق وشوفه');
     });
   }
 
@@ -4202,8 +4238,13 @@
       toast(msg);
     }
     if (name === 'Notifications') {
+      var dr = capPlugin('DuckReminders');
       var ln = capPlugin('LocalNotifications');
-      if (ln) ln.requestPermissions().then(function (r) {
+      if (dr && dr.requestPermission) dr.requestPermission().then(function (r) {
+        done(!!(r && r.granted), r && r.granted ? 'الإشعارات مسموحة' : 'اسمح من إعدادات أندرويد');
+        if (r && r.granted) scheduleNotifications();
+      }).catch(function () { done(false, 'اسمح من إعدادات أندرويد'); });
+      else if (ln) ln.requestPermissions().then(function (r) {
         done(r && r.display === 'granted', r && r.display === 'granted' ? 'الإشعارات مسموحة' : 'اسمح من إعدادات أندرويد');
       }).catch(function () { done(false, 'اسمح من إعدادات أندرويد'); });
       else if ('Notification' in window) Notification.requestPermission().then(function (p) { done(p === 'granted', 'الإشعارات ' + p); });
@@ -4387,6 +4428,7 @@
           consumeWidgetPending(); consumeBubbleQueue(); consumeNativeFocusAction();
           refreshHealth().then(renderAll);
           renderAll();
+          scheduleNotifications();
         });
         /* hardware/gesture back: close sheet/modal first, then go
            back to Tasks, exit only from Tasks with nothing open */
