@@ -2178,10 +2178,12 @@
   [data-screen="drafts"] .draft-add{background:var(--amber);color:var(--amber-ink);
     box-shadow:0 10px 22px var(--amber-glow);
     position:fixed;z-index:35;width:56px;height:56px;border-radius:18px;
-    right:max(18px,calc(50vw - 197px));bottom:calc(80px + var(--safe-bottom,0px));
+    right:max(18px,calc(50vw - 197px));top:auto;
+    bottom:calc(88px + var(--safe-bottom,0px));
     display:grid;place-items:center}
   [data-screen="drafts"] .draft-add .ic{width:24px;height:24px}
   [data-screen="drafts"]:not(.on) .draft-add{display:none}
+  [data-screen="drafts"].on>.head{animation:none}
   [data-screen="drafts"]{padding-bottom:76px}
   .vault-overview{background:var(--card);border:1px solid var(--line);
     border-radius:var(--r-lg);box-shadow:var(--shadow);padding:8px 14px 14px}
@@ -5225,6 +5227,13 @@
      drag = move, drag to ✕ = close. Size / side / idle are
      hers to set in the sheet, and apply to the real bubble. — */
   var bubble = $('#duckBubble'), bubbleOn = true, suppressBubbleClick = false;
+  /* Inside the native app the bubble must never show: the real float
+     lives over OTHER apps only. The in-page duck is preview-only. */
+  if (window.Capacitor && window.Capacitor.isNativePlatform &&
+      window.Capacitor.isNativePlatform()) {
+    bubble.style.display = 'none';
+    var bc = $('#bubbleClose'); if (bc) bc.style.display = 'none';
+  }
   var bubblePreview = $('#bubblePreview'), bubbleSize = 'medium',
       bubbleSide = 'right', bubbleIdle = 'stay', bubbleIdleTimer = 0;
   function setBubble(on, announce) {
