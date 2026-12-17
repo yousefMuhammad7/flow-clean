@@ -3347,11 +3347,19 @@
       fr.readAsDataURL(blob);
     });
   }
+  function photoRecordRefs() {
+    const out = [];
+    drafts().forEach(d => { if (d) out.push({ rec: d, field: 'src' }); });
+    (store.tasks || []).forEach(t => { if (t) out.push({ rec: t, field: 'photoSrc' }); });
+    courses().forEach(c => { if (c) out.push({ rec: c, field: 'photoSrc' }); });
+    dailyItems().forEach(n => { if (n) out.push({ rec: n, field: 'photoSrc' }); });
+    return out;
+  }
   async function collectBackupPhotos() {
     const photos = {};
-    const refs = drafts().filter(d => d && String(d.src || '').indexOf('idb:') === 0);
+    const refs = photoRecordRefs().filter(x => String(x.rec[x.field] || '').indexOf('idb:') === 0);
     for (const d of refs) {
-      const key = d.src.slice(4);
+      const key = d.rec[d.field].slice(4);
       if (photos[key]) continue;
       try {
         const blob = await idbGet(key);
@@ -3454,17 +3462,17 @@
   }
   /* what an <img> should show for a draft: the object URL once loaded,
      the old dataURL until migration, '' while the blob is on its way */
-  function draftImg(d) {
-    const src = d && d.src;
+  function recordImg(src) {
     if (!src) return '';
     if (String(src).indexOf('idb:') === 0) return photoUrls[src.slice(4)] || '';
     return src;
   }
+  function draftImg(d) { return recordImg(d && d.src); }
   function loadPhotoUrls() {
-    const refs = drafts().filter(d => d && String(d.src || '').indexOf('idb:') === 0);
+    const refs = photoRecordRefs().filter(x => String(x.rec[x.field] || '').indexOf('idb:') === 0);
     if (!refs.length) return Promise.resolve(false);
     return Promise.all(refs.map(d => {
-      const key = d.src.slice(4);
+      const key = d.rec[d.field].slice(4);
       if (photoUrls[key]) return Promise.resolve(false);
       return idbGet(key).then(blob => {
         if (blob) { photoUrls[key] = URL.createObjectURL(blob); return true; }
@@ -3474,14 +3482,15 @@
   }
   async function migratePhotos() {
     let changed = false;
-    for (const d of drafts()) {
-      if (!d || typeof d.src !== 'string' || d.src.indexOf('data:image') !== 0) continue;
+    for (const ref of photoRecordRefs()) {
+      const d = ref.rec;
+      if (typeof d[ref.field] !== 'string' || d[ref.field].indexOf('data:image') !== 0) continue;
       try {
         const key = 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-        await idbPut(key, dataUrlToBlob(d.src));
+        await idbPut(key, dataUrlToBlob(d[ref.field]));
         const check = await idbGet(key);
         if (!check) continue;              // not safely stored: keep the dataURL
-        d.src = 'idb:' + key;
+        d[ref.field] = 'idb:' + key;
         changed = true;
       } catch (e) { /* keep the old dataURL, try again next open */ }
     }
@@ -3851,25 +3860,159 @@
     if (ln) ln.cancel({ notifications: [{ id: FOCUS_END_ID }] }).catch(() => {});
   }
 
-  /* 6. text shared in from another app (native ACTION_SEND via the
-     ShareIn plugin, or an appUrlOpen deep link) lands in drafts */
-  function saveSharedText(raw) {
-    const shared = String(raw || '').trim();
-    if (!shared) return;
-    const link = (shared.match(/https?:\/\/\S+/) || [null])[0];
-    const name = shared.replace(link || '', '').trim().slice(0, 80) || (link ? hostOf(link) : shared.slice(0, 80));
-    drafts().push({ id: uid(), name, cat: 'Buy later', at: Date.now(), src: null, link });
-    save();
-    S.tab = 'drafts';
-    render();
-    toast('Saved to drafts');
+  /* 6. share/save from any app: text, a link, or an image is classified
+     first, then shown in one editable confirmation sheet. Nothing is saved
+     until he confirms, and he can move it to another destination there. */
+  const SHARE_DESTS = [['task', 'Task'], ['draft', 'Draft'], ['daily', 'Daily note'], ['course', 'Course']];
+  const pendingSharedIn = [];
+  function classifySharedIn(input) {
+    const rawTitle = String((input && input.title) || '').trim();
+    const rawText = String((input && (input.text || input.url)) || '').trim();
+    const joined = [rawTitle, rawText].filter(Boolean).join('\n').trim();
+    const urlMatch = joined.match(/https?:\/\/[^\s<>"']+/i);
+    const link = urlMatch ? urlMatch[0].replace(/[),.;!?]+$/, '') : '';
+    const host = link ? hostOf(link) : '';
+    const withoutLink = joined.replace(link, ' ').replace(/[ \t]+/g, ' ').trim();
+    const lines = withoutLink.split(/\n+/).map(x => x.trim()).filter(Boolean);
+    let title = (rawTitle.replace(link, '').trim() || lines[0] || (link ? host : '') || 'Shared image')
+      .replace(/\s+/g, ' ').slice(0, 100);
+    let details = lines.filter((x, i) => !(i === 0 && x.replace(/\s+/g, ' ') === title)).join('\n').trim();
+    if (!details && rawText && rawText !== title && rawText !== link) details = rawText.replace(link, '').trim();
+    const hay = (title + '\n' + details + '\n' + host).toLowerCase();
+    const hasImage = !!(input && input.image);
+    const courseHost = /(^|\.)(udemy|coursera|edx|pluralsight|linkedin|skillshare|domestika|alison|futurelearn|khanacademy|codecademy|datacamp)\./.test(host)
+      || /learn\.microsoft\.com|cloudskillsboost\.google|tryhackme\.com|hackthebox\.com/.test(host);
+    const playlist = /[?&]list=[a-z0-9_-]{10,}/i.test(link) || /\/playlist\b/i.test(link);
+    const courseWords = /\b(course|playlist|tutorial series|full course|complete guide|learning path|bootcamp|masterclass)\b|(?:كورس|دورة|بلاي\s*ليست|شرح كامل|سلسلة شرح|مسار تعليمي)(?=\s|:|$)/.test(hay);
+    const shopping = /\b(buy|price|sale|discount|shop|store|product|order now|add to cart)\b|(?:اشتري|للبيع|السعر|خصم|منتج|اطلب)(?=\s|:|$)/.test(hay)
+      || /(^|\.)(amazon|ebay|etsy|aliexpress|noon|jumia|souq|shein)\./.test(host) || /\b\d[\d,.]*\s*(egp|usd|\$|جنيه)\b/.test(hay);
+    const taskWords = /^(todo|to do|remind me|remember to|do|finish|watch|read|call|send|apply|review|study|practice|book|pay|fix|write|prepare|check)\b|^(?:اعمل|خلص|خلّص|ذاكر|راجع|ابعت|قدم|قدّم|اتصل|اكتب|جهز|ادفع|شوف|اسمع|اقرأ|اقرا)(?=\s|:|$)/.test(hay)
+      || /\b(deadline|due|tomorrow|today|tonight|next week)\b|(?:بكرة|بكره|النهاردة|النهارده|الليلة|آخر ميعاد|الديدلاين)(?=\s|:|$)/.test(hay);
+    const dailyWords = /\b(definition|means|is defined as|key points?|remember:|note:|q:|a:|question:|answer:)\b|(?:يعني|تعريف|ملحوظة|ملاحظة|سؤال:|الإجابة|الاجابة)(?=\s|:|$)/.test(hay)
+      || /^[^:\n]{2,60}:\s+\S.{15,}/.test(withoutLink)
+      || (lines.length >= 3 && lines[0].length <= 60 && details.length >= 60);
+    let dest = 'draft', reason = link ? 'A link to keep for later' : 'Saved for later';
+    if (courseHost || playlist || courseWords) { dest = 'course'; reason = playlist ? 'Looks like a playlist' : 'Looks like a course'; }
+    else if (taskWords && !shopping) { dest = 'task'; reason = 'Sounds like something to do'; }
+    else if (dailyWords && !shopping) { dest = 'daily'; reason = 'Looks like a learning note'; }
+    else if (hasImage && !withoutLink) { dest = 'draft'; reason = 'Image saved for later'; }
+    else if (shopping) { dest = 'draft'; reason = 'Looks like something to buy later'; }
+    else if (/youtube\.com|youtu\.be/.test(host)) { dest = 'draft'; reason = 'A video to keep for later'; }
+    const cat = dest === 'course' || courseWords || /youtube\.com|youtu\.be/.test(host) ? 'Courses' : shopping ? 'Buy later' : 'Ideas';
+    const type = /\b(book|pdf|ebook)\b|كتاب/.test(hay) ? 'book' : /\b(path|roadmap)\b|مسار/.test(hay) ? 'path' : 'video';
+    if (dest === 'daily' && !details && withoutLink && withoutLink !== title) details = withoutLink;
+    return { dest, reason, title, details: details.slice(0, 2000), link, cat, type, image: (input && input.image) || '' };
+  }
+  function openSharedIn(input) {
+    const item = classifySharedIn(input || {});
+    if (!item.title && !item.details && !item.link && !item.image) return;
+    if (S.sheet) { pendingSharedIn.push(input); toast('Shared item waiting'); return; }
+    openSheet('sharein', item);
+  }
+  function sheetMarkupShareIn() {
+    const s = S.sheet || {};
+    const dest = SHARE_DESTS.some(x => x[0] === s.dest) ? s.dest : 'draft';
+    return sheetTitle('Save shared item') + `
+      <p class="sharein-reason"><b>${esc((SHARE_DESTS.find(x => x[0] === dest) || [])[1] || 'Draft')}</b><span>${esc(s.reason || 'Check it, then save')}</span></p>
+      <div class="sharein-dests" role="tablist" aria-label="Save to">
+        ${SHARE_DESTS.map(([v, l]) => `<button type="button" class="f-chip${dest === v ? ' on' : ''}" data-share-dest="${v}" aria-selected="${dest === v}">${l}</button>`).join('')}
+      </div>
+      ${s.image ? `<img class="capture-img sharein-img" src="${esc(s.image)}" alt="Shared image">` : ''}
+      <label class="f-field"><span class="f-label">Title</span>
+        <input class="f-input" id="shareInTitle" type="text" dir="auto" maxlength="100" autocomplete="off" value="${esc(s.title || '')}" placeholder="Title">
+      </label>
+      <label class="f-field"><span class="f-label">Details<b>optional</b></span>
+        <textarea class="f-input f-area f-area-sm" id="shareInDetails" dir="auto" rows="3" placeholder="Anything worth keeping">${esc(s.details || '')}</textarea>
+      </label>
+      <label class="f-field"><span class="f-label">Link<b>optional</b></span>
+        <input class="f-input" id="shareInLink" type="url" inputmode="url" autocomplete="off" value="${esc(s.link || '')}" placeholder="https://…">
+      </label>
+      <div class="sheet-actions">
+        <button type="button" class="btn-main" data-act="sharein-save">Save to ${esc((SHARE_DESTS.find(x => x[0] === dest) || [])[1] || 'Draft')}</button>
+        <button type="button" class="btn-ghost" data-act="sheet-close">Discard</button>
+      </div>`;
+  }
+  function readShareInSheet() {
+    if (!S.sheet || S.sheet.kind !== 'sharein') return;
+    S.sheet.title = (($('#shareInTitle') || {}).value || '').trim();
+    S.sheet.details = (($('#shareInDetails') || {}).value || '').trim();
+    S.sheet.link = (($('#shareInLink') || {}).value || '').trim();
+  }
+  function saveSharedIn() {
+    readShareInSheet();
+    const s = Object.assign({}, S.sheet || {});
+    const dest = SHARE_DESTS.some(x => x[0] === s.dest) ? s.dest : 'draft';
+    const link = safeLink(s.link);
+    if (s.link && !link) { toast('That link does not look right'); shakeEl($('#shareInLink')); return; }
+    const title = String(s.title || '').trim() || (link ? hostOf(link) : s.image ? 'Shared image' : '');
+    if (!title && !s.details && !link && !s.image) { toast('Add a title first'); shakeEl($('#shareInTitle')); return; }
+    const finish = photoRef => {
+      const now = Date.now();
+      if (dest === 'task') {
+        const tag = /\bccna\b/i.test(title + ' ' + s.details) ? 'CCNA' : /\bsoc\b|security/i.test(title + ' ' + s.details) ? 'SOC'
+          : /english|إنجليزي|انجليزي/i.test(title + ' ' + s.details) ? 'English' : /\bbook\b|كتاب/i.test(title + ' ' + s.details) ? 'Book' : 'General';
+        store.tasks = Array.isArray(store.tasks) ? store.tasks : [];
+        store.tasks.push({ id: uid(), title, tag, date: TODAY, notes: [s.details, link].filter(Boolean).join('\n'), done: false,
+          subs: [], prio: 'medium', est: 25, kind: '', link: '', time: '', remind: 'off', repeat: 'never', repeatDays: [],
+          repeatStart: '', repeatEnd: '', photoSrc: photoRef || null, created: now, u: now });
+        S.tab = 'tasks'; S.date = TODAY;
+      } else if (dest === 'daily') {
+        const body = [s.details, link].filter(Boolean).join('\n');
+        const lines = String(s.details || '').split(/\n+/).map(x => x.trim()).filter(Boolean);
+        const rec = { id: uid(), title, sub: (lines[0] || '').slice(0, 120), body, date: TODAY, created: now, u: now,
+          photoSrc: photoRef || null, sr: { due: iso(addDays(parseISO(TODAY), 1)), interval: 0, ease: 2.5, reps: 0, lapses: 0, reviews: 0, last: 0 } };
+        if (!hasArabic(title + ' ' + body)) {
+          const paras = lines.filter(x => !/[?؟]\s*$/.test(x));
+          rec.en = { term: title, def: paras[0] || '', points: paras.slice(1), example: '' };
+        }
+        dailyItems().unshift(rec);
+        S.tab = 'daily';
+      } else if (dest === 'course') {
+        const course = { id: uid(), title, sub: String(s.details || '').split(/\n+/)[0].slice(0, 160) || (link ? hostOf(link) : ''),
+          status: '', progress: 0, time: '', type: s.type || 'video', link, photoSrc: photoRef || null, created: now, u: now };
+        courses().push(course);
+        S.courseId = course.id; S.tab = 'course';
+      } else {
+        drafts().push({ id: uid(), name: title, note: String(s.details || '').slice(0, 500), cat: s.cat || 'Ideas',
+          at: now, u: now, src: photoRef || null, link: link || null });
+        S.draftCat = 'all'; S.draftArchived = false; S.tab = 'drafts';
+      }
+      save(); closeSheet(); render();
+      toast(dest === 'task' ? 'Task added' : dest === 'daily' ? 'Daily note added' : dest === 'course' ? 'Course added' : 'Saved to drafts');
+    };
+    if (s.image) storePhoto(s.image).then(finish).catch(() => finish(s.image));
+    else finish(null);
+  }
+  async function consumeWebShareIn() {
+    if (!('caches' in window)) return;
+    try {
+      const cache = await caches.open('wia-share-in');
+      const metaRes = await cache.match(location.origin + '/__wia-share-meta');
+      if (!metaRes) return;
+      const meta = await metaRes.json().catch(() => ({}));
+      let image = '';
+      const imgRes = await cache.match(location.origin + '/__wia-share-image');
+      if (imgRes) {
+        const blob = await imgRes.blob();
+        image = await new Promise(resolve => {
+          const fr = new FileReader();
+          fr.onload = () => resolve(String(fr.result || ''));
+          fr.onerror = () => resolve('');
+          fr.readAsDataURL(blob);
+        });
+      }
+      await cache.delete(location.origin + '/__wia-share-meta');
+      await cache.delete(location.origin + '/__wia-share-image');
+      if (meta.title || meta.text || meta.url || image) openSharedIn({ title: meta.title, text: meta.text, url: meta.url, image });
+    } catch (e) {}
   }
   function wireShareIn() {
     const sh = capPlugin('ShareIn');
     if (sh) {
-      if (sh.addListener) sh.addListener('shared', e => saveSharedText(e && e.text));
-      if (sh.getShared) sh.getShared().then(r => { if (r && r.text) saveSharedText(r.text); }).catch(() => {});
+      if (sh.addListener) sh.addListener('shared', e => openSharedIn(e || {}));
+      if (sh.getShared) sh.getShared().then(r => { if (r && (r.text || r.title || r.image)) openSharedIn(r); }).catch(() => {});
     }
+    consumeWebShareIn();
     const app = capPlugin('App');
     if (app) {
       const openUrl = url => {
@@ -8880,6 +9023,7 @@
         <div class="note-card flashcard ${topicClass(topicOf(it))}">
           <div class="fc-head"><span class="fc-topic">${esc(topicOf(it))}</span><span class="fc-date">${esc(n.date)}</span>${noteBadge(it)}</div>
           <h1 class="viewer-title fc-term" id="viewerTitle" dir="auto">${esc(n.term)}</h1>
+          ${recordImg(it.photoSrc) ? `<figure class="viewer-photo shared-photo"><img src="${esc(recordImg(it.photoSrc))}" alt=""></figure>` : ''}
           ${n.def ? `<section class="note-block nb-def">
             <span class="nb-label">What it is</span>
             <p dir="auto">${esc(n.def)}</p>
@@ -9620,7 +9764,7 @@
     syncSystemBars();
     pushRoute(S.tab, '#/' + S.tab, { sheet: kind });
     sheetPushed = true;
-    setTimeout(() => {
+    if (kind !== 'sharein') setTimeout(() => {
       const f = $('#sheetBody .f-input');
       if (f) f.focus({ preventScroll: true });
     }, 140);
@@ -9638,6 +9782,7 @@
     syncSystemBars();
     if (sheetPushed && !fromPop) { sheetPushed = false; try { history.back(); } catch (e) {} }
     else sheetPushed = false;
+    if (pendingSharedIn.length) setTimeout(() => { if (!S.sheet) openSharedIn(pendingSharedIn.shift()); }, 80);
   }
 
   function sheetTitle(text) {
@@ -10330,6 +10475,7 @@
       case 'done': return sheetMarkupDone();
       case 'opentasks': return sheetMarkupOpenTasks();
       case 'capture': return sheetMarkupCapture();
+      case 'sharein': return sheetMarkupShareIn();
       case 'quality': return sheetMarkupQuality();
       case 'timepick': return sheetMarkupTimePick();
       case 'duckroom': return sheetMarkupDuckRoom();
@@ -10339,7 +10485,7 @@
 
   function renderSheet() {
     const box = $('#sheet');
-    if (box) { box.classList.toggle('dialog', !!(S.sheet && S.sheet.kind === 'goal')); box.classList.toggle('capture-sheet', !!(S.sheet && S.sheet.kind === 'capture')); }
+    if (box) { box.classList.toggle('dialog', !!(S.sheet && S.sheet.kind === 'goal')); box.classList.toggle('capture-sheet', !!(S.sheet && (S.sheet.kind === 'capture' || S.sheet.kind === 'sharein'))); }
     $('#sheetBody').innerHTML = sheetMarkup();
     syncSystemBars();
   }
@@ -11113,6 +11259,7 @@
         </span>
         <span class="cpct">${p}%</span>
       </div>
+      ${recordImg(c.photoSrc) ? `<figure class="viewer-photo shared-photo"><img src="${esc(recordImg(c.photoSrc))}" alt=""></figure>` : ''}
       ${courseForecast(c) ? `<p class="citem-note course-fc-note">${esc(courseForecast(c))}</p>` : ''}
       <div class="track-detail">
         <span><b>${c.dailyTrack ? (courseFinished(c) ? 'Finished daily source' : 'In daily rotation') : 'Daily rotation'}</b><small>${c.dailyTrack ? (courseFinished(c) ? 'This source is finished, so it adds no daily task.' : 'One ' + esc(trackLabel(c)) + ' task every day. Unfinished rolls to tomorrow.') : 'Add this to your daily sources. Mark as many as you want.'}</small></span>
@@ -12129,6 +12276,7 @@
       </div>
     </section>` : ''}
 
+    ${recordImg(t.photoSrc) ? `<section class="block"><figure class="viewer-photo shared-photo"><img src="${esc(recordImg(t.photoSrc))}" alt=""></figure></section>` : ''}
     ${t.notes ? `<section class="block">
       <div class="block-head"><h2>Notes</h2></div>
       <div class="list-card td-notes${S.taskNotesOpen ? ' open' : ''}">
@@ -12802,6 +12950,13 @@
 
     const capDest = e.target.closest('[data-cap-dest]');
     if (capDest) { if (S.sheet) { S.sheet.dest = capDest.dataset.capDest; S.sheet.text = ($('#captureText') || {}).value || S.sheet.text || ''; } renderSheet(); return; }
+    const shareDest = e.target.closest('[data-share-dest]');
+    if (shareDest && S.sheet && S.sheet.kind === 'sharein') {
+      readShareInSheet();
+      S.sheet.dest = shareDest.dataset.shareDest;
+      S.sheet.reason = 'You chose where this goes';
+      renderSheet(); return;
+    }
     const tp = e.target.closest('[data-tp]');
     if (tp && S.sheet && S.sheet.kind === 'timepick') {
       const [part, val] = tp.dataset.tp.split(':');
@@ -13337,6 +13492,7 @@
       if (sa === 'capture-voice') { captureVoice(); return; }
       if (sa === 'capture-shot') { const f = $('#captureFile'); if (f) f.click(); return; }
       if (sa === 'capture-save') { saveCapture(); return; }
+      if (sa === 'sharein-save') { saveSharedIn(); return; }
       if (sa === 'quality-rate') { saveQuality(Number(shBtn.dataset.rate)); return; }
       if (sa === 'quality-skip') { closeSheet(); return; }
       if (sa === 'usage-access') { requestUsageAccess(); return; }
@@ -14789,16 +14945,13 @@
     sheet.addEventListener('pointerup', e => finishSheetGesture(e, false), { passive: true });
     sheet.addEventListener('pointercancel', e => finishSheetGesture(e, true), { passive: true });
 
-    /* shared in from another app -> lands in drafts */
+    /* shared in from another app -> classify, then confirm before saving */
     try {
       const q = new URLSearchParams(location.search);
-      const shared = [q.get('shared_title'), q.get('shared_text'), q.get('shared_url')].filter(Boolean).join(' ').trim();
-      if (shared) {
-        const link = (shared.match(/https?:\/\/\S+/) || [null])[0];
-        drafts().push({ id: uid(), name: shared.slice(0, 80), cat: 'Buy later', at: Date.now(), src: null, link });
-        save(); S.tab = 'drafts';
-        history.replaceState(null, '', location.pathname + '#/drafts');
-        setTimeout(() => toast('Saved to drafts'), 600);
+      const shared = { title: q.get('shared_title') || '', text: q.get('shared_text') || '', url: q.get('shared_url') || '' };
+      if (shared.title || shared.text || shared.url) {
+        history.replaceState(null, '', location.pathname + location.hash);
+        setTimeout(() => openSharedIn(shared), 350);
       }
     } catch (e) {}
   })();

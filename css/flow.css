@@ -5509,3 +5509,12 @@ html[data-theme="dark"][data-shade="sky"]{--brand:#5aa9e6;--brand-deep:#8fd0f5;-
 html[data-theme="dark"][data-shade="dusk"]{--brand:#9a8cf0;--brand-deep:#b7aef2;--brand-tint:#1e1a38;--brand-tint-2:#181430;--mint:#b7aef2;--line:#272147;--line-2:#352d5e}
 html[data-theme="dark"][data-shade="rose"]{--brand:#e07ba0;--brand-deep:#f2a9c4;--brand-tint:#2c1822;--brand-tint-2:#24121b;--mint:#f2a9c4;--line:#3a1f2c;--line-2:#4d2839}
 html[data-theme="dark"][data-shade="gold"]{--brand:#d4af37;--brand-deep:#e8cf7e;--brand-tint:#28200c;--brand-tint-2:#201a0a;--mint:#e8cf7e;--line:#332a10;--line-2:#453a14}
+
+/* share/save from any app: one calm confirmation sheet */
+.sharein-reason{display:flex;align-items:center;gap:8px;margin:4px 0 12px;color:var(--muted);font-size:13px}
+.sharein-reason b{color:var(--brand-deep);background:var(--brand-tint-2);border-radius:999px;padding:4px 10px;white-space:nowrap}
+.sharein-dests{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:0 0 12px}
+.sharein-dests .f-chip{min-width:0;padding-inline:6px}
+.sharein-img{max-height:220px}
+.shared-photo{margin:10px 0}
+@media (max-width:420px){.sharein-dests{grid-template-columns:repeat(2,1fr)}}
