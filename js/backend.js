@@ -790,7 +790,11 @@
   /* ════════════════ RENDER: tasks ════════════════ */
   function taskMeta(t) {
     var bits = [];
-    if (t.tag) bits.push('<span class="pill">' + esc(t.tag) + '</span>');
+    /* course tasks already start with the course name — repeating it
+       as a pill only wastes the one meta line and gets cut off */
+    if (t.tag && String(t.title || '').toLowerCase().indexOf(String(t.tag).toLowerCase()) !== 0) {
+      bits.push('<span class="pill">' + esc(t.tag) + '</span>');
+    }
     if (t.prio === 'high') bits.push('<span class="pill hot">High</span>');
     else if (t.prio === 'low') bits.push('<span class="pill">Low</span>');
     var meta = [];
