@@ -264,7 +264,9 @@
     var p = capPlugin('HealthState');
     if (!p) return Promise.resolve(health);
     return p.getState().then(function (s) {
-      if (s && (s.sleepMin || s.steps)) {
+      // A granted read replaces the cache wholesale, so a corrected sleep
+      // total (or a night that aged out) never leaves a stale number behind.
+      if (s && s.available && (s.granted || s.sleepMin || s.steps)) {
         health = s; health.at = now();
         try { localStorage.setItem('wia.health', JSON.stringify(health)); } catch (_) {}
       }
@@ -283,12 +285,156 @@
     if (studied > 0) return 'steady';
     return sl !== null && sl < 390 ? 'sleepy' : 'steady';
   }
+  /* Energy score: Samsung's is proprietary and not in Health Connect, so
+     the native side computes an equivalent (sleep/activity/resting HR) and
+     flags it computed; this mirrors the formula for cached/older data. */
+  function energyScore() {
+    if (!health) return null;
+    if (health.energyScore) return Math.round(Number(health.energyScore));
+    var sl = sleepMin(), w = 0, sum = 0;
+    if (sl !== null && sl > 0) {
+      sum += 0.55 * (sl <= 480 ? sl / 480 : Math.max(0.75, 1 - (sl - 480) / 960)); w += 0.55;
+    }
+    var d = new Date(), hour = d.getHours() + d.getMinutes() / 60;
+    var frac = Math.max(0.12, Math.min(1, (hour - 6) / 14));
+    sum += 0.25 * Math.max(0, Math.min(1, (Number(health.steps) || 0) / (8000 * frac))); w += 0.25;
+    if (health.restingHr) {
+      sum += 0.20 * Math.max(0, Math.min(1, (90 - Number(health.restingHr)) / 40)); w += 0.20;
+    }
+    return w ? Math.max(1, Math.min(100, Math.round(sum / w * 100))) : null;
+  }
+  function median(nums) {
+    if (!nums.length) return null;
+    var a = nums.slice().sort(function (x, y) { return x - y; });
+    return a[Math.floor(a.length / 2)];
+  }
+  /* Smart session suggestion. Readiness (0-100) blends: sleep duration vs
+     7.5h, sleep quality (efficiency + deep/REM share when synced), energy
+     score, time of day vs his own historical focus hours, and fatigue from
+     what he already studied today vs the goal. The minutes then anchor on
+     his manual session length, adjusted by readiness, by the lengths he
+     actually completes and rates well, by whether he usually accepts or
+     overrides the suggestion, and by the next task's priority/type. The
+     Goal popup stays the manual controller; this only proposes. */
+  var suggestCache = { at: 0, key: '', val: null };
+  function analyzeSuggestion() {
+    var sl = sleepMin(), es = energyScore();
+    var studied = studiedMinOn(todayKey()), goal = goalMin();
+    var key = [sl, es, studied, goal, sessionMin(), new Date().getHours(),
+      health && health.at, store.sessions.length].join('|');
+    if (suggestCache.val && suggestCache.key === key && now() - suggestCache.at < 30000)
+      return suggestCache.val;
+    var reasons = [], parts = [], weights = 0;
+    function add(weight, score, reason) {
+      if (score === null || isNaN(score)) return;
+      parts.push(weight * Math.max(0, Math.min(1, score))); weights += weight;
+      if (reason) reasons.push(reason);
+    }
+    if (sl !== null) add(35, sl / 450,
+      'نمت ' + fmtMin(sl) + (sl < 360 ? ' — نوم قليل، فالسيشن أقصر' : sl >= 420 ? ' — نوم محترم' : ''));
+    if (health && health.sleepEfficiency) {
+      var eff = Number(health.sleepEfficiency);
+      var deepShare = sl ? (Number(health.deepRemMin) || 0) / sl : 0;
+      add(15, 0.6 * eff + 0.4 * Math.min(1, deepShare / 0.35),
+        'جودة النوم ' + Math.round(eff * 100) + '% كفاءة' +
+        (health.deepRemMin ? ' و' + fmtMin(health.deepRemMin) + ' عميق/أحلام' : ''));
+    }
+    if (es !== null) add(25, es / 100,
+      'سكور الطاقة ' + es + (health && health.energyComputed ? ' (محسوب من نومك ونشاطك ونبضك، سامسونج مش بيطلّعه برا)' : ''));
+    /* time of day vs his historical focus hours (last 28 days) */
+    var hour = new Date().getHours(), hourScore = null, bestHour = null;
+    var byHour = {};
+    store.sessions.forEach(function (x) {
+      if (!x.start || x.date < addDays(todayKey(), -28)) return;
+      var h = new Date(x.start).getHours();
+      byHour[h] = (byHour[h] || 0) + (Number(x.secs) || 0);
+    });
+    var hourKeys = Object.keys(byHour);
+    if (hourKeys.length >= 3) {
+      var maxH = Math.max.apply(null, hourKeys.map(function (h) { return byHour[h]; }));
+      bestHour = +hourKeys.sort(function (a, b) { return byHour[b] - byHour[a]; })[0];
+      hourScore = 0.45 + 0.55 * ((byHour[hour] || 0) / maxH);
+      add(10, hourScore, hour === bestHour
+        ? 'دي من ساعات تركيزك المعتادة'
+        : 'أقوى تركيزك عادة حوالين ' + bestHour + ':00');
+    } else {
+      add(10, hour >= 23 || hour < 5 ? 0.25 : hour >= 21 ? 0.55 : 0.8,
+        hour >= 23 || hour < 5 ? 'الوقت متأخر، فالأقصر أنسب' : '');
+    }
+    add(15, studied >= goal ? 0.35 : 1 - 0.65 * (studied / goal),
+      studied >= goal ? 'هدف النهاردة خلص، دي بونص خفيفة'
+        : studied > 0 ? 'ذاكرت ' + fmtMin(studied) + ' وفاضل ' + fmtMin(goal - studied) + ' على الهدف' : '');
+    var readiness = weights ? Math.round(parts.reduce(function (a, b) { return a + b; }, 0) / weights * 100) : 60;
+    /* anchor: manual length, scaled by readiness */
+    var mins = sessionMin() * (0.45 + 0.75 * readiness / 100);
+    /* history: lengths he actually completes (>=10m, last 28 days) */
+    var doneLens = store.sessions
+      .filter(function (x) { return x.date >= addDays(todayKey(), -28) && (Number(x.secs) || 0) >= 600; })
+      .map(function (x) { return Number(x.secs) / 60; });
+    var med = median(doneLens);
+    if (med) {
+      mins = mins * 0.6 + Math.min(90, med) * 0.4;
+      reasons.push('سيشناتك اللي بتكملها عادة حوالين ' + Math.round(med) + ' دقيقة');
+    }
+    /* quality ratings: lengths he rates 4-5 pull the suggestion toward them */
+    var goodLens = (store.qualityRatings || [])
+      .filter(function (q) { return q.rating >= 4 && q.secs >= 600; })
+      .map(function (q) { return q.secs / 60; });
+    var goodMed = median(goodLens);
+    if (goodMed) mins = mins * 0.75 + Math.min(90, goodMed) * 0.25;
+    /* learning: how he treats past suggestions (accept / override / finish) */
+    var log = prefs.suggestLog || [];
+    if (log.length >= 3) {
+      var ratios = log.slice(-12).map(function (e) {
+        return e.suggested ? (e.chosen || e.suggested) / e.suggested : 1;
+      });
+      var bias = Math.max(0.7, Math.min(1.3, median(ratios) || 1));
+      if (Math.abs(bias - 1) > 0.08) {
+        mins *= bias;
+        reasons.push(bias < 1 ? 'إنت عادة بتقصّر عن الاقتراح، فظبطته على مزاجك'
+          : 'إنت عادة بتطوّل عن الاقتراح، فزوّدته شوية');
+      }
+    }
+    /* next task: priority and type */
+    var nt = nextTask();
+    if (nt) {
+      var title = String(nt.title || '');
+      if (prioRank(nt) === 0) { mins *= 1.15; reasons.push('التاسك الجاية أولوية عالية'); }
+      if (/lab|exam|sec\d|incident|kerberos|wireshark/i.test(title)) {
+        mins *= 1.2; reasons.push('«' + title + '» شغل تقيل، محتاج نفس أطول');
+      } else if (/video|فيديو|lesson|درس/i.test(title)) {
+        reasons.push('«' + title + '» فيديو، السيشن على قده');
+      }
+    }
+    /* remaining-to-goal: never propose far beyond what closes the day,
+       unless the goal is already done (then keep it light) */
+    var left = goal - studied;
+    if (left > 0) mins = Math.min(mins, Math.max(15, left));
+    else mins = Math.min(mins, 25);
+    mins = Math.max(10, Math.min(90, Math.round(mins / 5) * 5));
+    var val = { mins: mins, readiness: readiness, energy: es, sleep: sl, reasons: reasons };
+    suggestCache = { at: now(), key: key, val: val };
+    return val;
+  }
   function suggestedMin() {
     if (prefs.energyCheck === false) return sessionMin();
-    var sl = sleepMin();
-    if (sl !== null && sl < 300) return 15;
-    if (sl !== null && sl < 390) return 25;
-    return sessionMin();
+    return analyzeSuggestion().mins;
+  }
+  function recordSuggestionChoice(chosen) {
+    if (prefs.energyCheck === false) return;
+    var a = analyzeSuggestion();
+    prefs.suggestLog = (prefs.suggestLog || []).slice(-59);
+    prefs.suggestLog.push({ at: now(), suggested: a.mins, chosen: chosen,
+      readiness: a.readiness, accepted: chosen === a.mins });
+    savePrefs();
+  }
+  function recordSuggestionOutcome(secs, rating) {
+    var log = prefs.suggestLog || [];
+    var last = log[log.length - 1];
+    if (!last || (last.doneSecs && !rating)) return;
+    if (!last.doneSecs) last.doneSecs = secs;
+    if (rating) last.rating = rating;
+    savePrefs();
   }
 
   /* toast: reuse the preview's own toast element */
@@ -363,8 +509,11 @@
       }
     }
     if (sleepLine) {
+      var esNow = energyScore();
       sleepLine.textContent = sl !== null
-        ? 'Slept ' + fmtMin(sl) + (sl < 360 ? ' — light day' : ' — good to go')
+        ? 'Slept ' + fmtMin(sl) + (esNow !== null
+            ? ' · Energy ' + esNow + (health && health.energyComputed ? ' (computed)' : '')
+            : (sl < 360 ? ' — light day' : ' — good to go'))
         : '';
       sleepLine.hidden = sl === null;
     }
@@ -394,7 +543,9 @@
     }
     if (reasons) {
       var rs = [];
-      if (sl !== null) rs.push('نمت ' + fmtMin(sl) + '، فالسيشن ' + suggestedMin() + ' دقيقة على قد طاقتك.');
+      var sug = analyzeSuggestion();
+      rs.push('اقتراح السيشن ' + sug.mins + ' دقيقة (جاهزية ' + sug.readiness + '٪): ' +
+        sug.reasons.slice(0, 3).join('، ') + '.');
       rs.push('ذاكرت ' + fmtMin(studied) + ' النهاردة — فاضل ' + fmtMin(Math.max(0, goal - studied)) + ' على هدف ' + fmtMin(goal) + '.');
       if (missed) rs.push('في ' + missed + ' مهمة فاتتك ومستنية تحت، ما نسينهاش.');
       if (follow) rs.push('في ' + follow + ' متابعة شغل مستنية ردك، دي وقتها.');
@@ -1458,6 +1609,7 @@
   var focusTick = 0;
   function startFocus(task, mins) {
     mins = Math.max(1, Math.round(mins || suggestedMin()));
+    recordSuggestionChoice(mins);
     store.live = {
       id: uid('live'), taskId: task ? task.id : '', title: task ? task.title : 'Free focus',
       startedAt: now(), totalMs: mins * 60000, paused: false, pausedAccum: 0, pausedAt: 0,
@@ -1483,6 +1635,7 @@
   function endFocus(natural) {
     var live = store.live; if (!live) return;
     var secs = liveElapsedSecs();
+    recordSuggestionOutcome(secs);
     commitSession(live, secs);
     store.live = null; store.liveU = now();
     var fl = capPlugin('FocusLive');
@@ -1621,6 +1774,7 @@
       if (q) {
         store.qualityRatings = store.qualityRatings || [];
         store.qualityRatings.push({ at: now(), rating: +q.dataset.quality, secs: secs, taskId: live.taskId || '' });
+        recordSuggestionOutcome(secs, +q.dataset.quality);
         save();
         toast('اتسجلت — البطه هتظبط طول السيشن على كده');
       }
@@ -2810,8 +2964,10 @@
     var energy = $('#pickerEnergy');
     if (energy) {
       var sl = sleepMin();
+      var sug2 = analyzeSuggestion();
       energy.textContent = sl !== null
-        ? 'Energy: ' + (sl < 300 ? 'low' : sl < 390 ? 'light' : 'good') + ' — slept ' + fmtMin(sl) + ', so ' + suggestedMin() + 'm fits today.'
+        ? 'Energy ' + (sug2.energy !== null ? sug2.energy + (health && health.energyComputed ? ' (computed)' : '') : '—') +
+          ' · slept ' + fmtMin(sl) + ' · readiness ' + sug2.readiness + '% — ' + sug2.mins + 'm suggested.'
         : 'Energy check from your sleep when the watch syncs.';
     }
     $$('#pickDur button, #pickDur .chip').forEach(function (b) {
