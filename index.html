@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-<meta name="theme-color" content="#101116">
+<meta name="theme-color" content="#EEF3F0">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="description" content="Where I'm At — a calm place to see your day.">
 <title>Where I'm At</title>
 <link rel="icon" href="favicon.ico" sizes="48x48">
@@ -13,14 +13,12 @@
 <link rel="icon" type="image/png" sizes="16x16" href="icons/icon-16.png">
 <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon-180.png">
 <link rel="manifest" href="manifest.json">
-<link rel="preload" href="assets/fonts/bricolage-grotesque.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="assets/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="assets/fonts/caveat.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="assets/duck/duck-tired-alpha.webp" as="image">
 <script>
 try {
   var p = JSON.parse(localStorage.getItem('wia.v3.prefs') || '{}');
-  if (p.ledger !== 1 || p.theme === 'dark' || (p.theme !== 'light' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+  if (p.theme === 'dark' || (p.theme !== 'light' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
     document.documentElement.dataset.theme = 'dark';
   }
 } catch (e) {}
@@ -129,7 +127,7 @@ try {
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script src="js/version.js"></script>
-<script src="js/app.js?v=69"></script>
+<script src="js/app.js?v=66"></script>
 <script>
   // In a browser tab Flow runs with no service worker, and this block takes one
   // back from devices that still have the old one registered. Inside the

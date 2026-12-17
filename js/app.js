@@ -2640,7 +2640,7 @@
 
   function loadPrefs() {
     const base = {
-      theme: 'dark', shade: 'pond', ledger: 1, name: '', tagline: '',
+      theme: 'auto', shade: 'pond', name: '', tagline: '',
       font: 'hand', textSize: 'm', motion: false, haptics: true,
       about: { email: '', location: '', role: '', linkedin: '', github: '' }
     };
@@ -2648,12 +2648,6 @@
       const o = JSON.parse(localStorage.getItem(PREFS_KEY) || 'null');
       if (o && typeof o === 'object') {
         if (o.theme === 'dark' || o.theme === 'light' || o.theme === 'auto') base.theme = o.theme;
-        /* the approved ledger redesign opens dark once; Light/Auto stay
-           available afterwards and are never forced again */
-        if (o.ledger !== 1) {
-          base.theme = 'dark';
-          try { localStorage.setItem(PREFS_KEY, JSON.stringify(Object.assign({}, o, { theme: 'dark', ledger: 1 }))); } catch (e) {}
-        }
         if (typeof o.name === 'string') base.name = o.name.slice(0, 24);
         if (typeof o.tagline === 'string') base.tagline = o.tagline.slice(0, 48);
         if (['hand', 'clean', 'plain'].includes(o.font)) base.font = o.font;
@@ -2671,7 +2665,7 @@
 
   /* theme shades unlock with achievement tiers, like her room */
   const SHADES = [
-    { id: 'pond', name: 'Duck', need: 0, sw: '#ffc531' },
+    { id: 'pond', name: 'Pond', need: 0, sw: '#0f9f7a' },
     { id: 'dawn', name: 'Dawn', need: 6, sw: '#c47a1e' },
     { id: 'sky', name: 'Sky', need: 12, sw: '#2e7fc2' },
     { id: 'dusk', name: 'Dusk', need: 22, sw: '#6a5acd' },
@@ -2688,7 +2682,7 @@
   function shadeRowMarkup() {
     const earned = earnedTiersSafe();
     const cur = shadeUnlocked(prefs.shade, earned) ? prefs.shade : 'pond';
-    return `<div class="set-line shade-line"><span class="set-lbl">Colour<small>Duck yellow is home · new shades unlock as her world grows · ${earned} tiers</small></span>
+    return `<div class="set-line shade-line"><span class="set-lbl">Colour<small>New shades unlock as her world grows · ${earned} tiers</small></span>
       <span class="shade-swatches">${SHADES.map(sh => {
         const on = shadeUnlocked(sh.id, earned);
         return `<button type="button" class="shade-sw${cur === sh.id ? ' on' : ''}${on ? '' : ' locked'}"
@@ -2781,7 +2775,7 @@
       }
     } else paint();
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', dark ? '#101116' : '#f4f1e8');
+    if (meta) meta.setAttribute('content', dark ? '#0D1714' : '#EEF3F0');
     syncSystemBars();
   }
 
@@ -3036,13 +3030,13 @@
      light-coloured icons (for dark bars); a sheet or menu dims the page
      behind it, so the bars dim with it. Focus is near-black. */
   function barsForState(dark, focus, sheet) {
-    if (focus) return { statusColor: '#08090c', navColor: '#08090c', lightIcons: true };
+    if (focus) return { statusColor: '#0A1A14', navColor: '#050D09', lightIcons: true };
     if (dark) return sheet
-      ? { statusColor: '#0a0b0e', navColor: '#0a0b0e', lightIcons: true }
-      : { statusColor: '#101116', navColor: '#101116', lightIcons: true };
+      ? { statusColor: '#070E0B', navColor: '#070E0B', lightIcons: true }
+      : { statusColor: '#0D1714', navColor: '#0D1714', lightIcons: true };
     return sheet
-      ? { statusColor: '#ddd5c2', navColor: '#ddd5c2', lightIcons: false }
-      : { statusColor: '#f4f1e8', navColor: '#f4f1e8', lightIcons: false };
+      ? { statusColor: '#C7D1CA', navColor: '#C7D1CA', lightIcons: false }
+      : { statusColor: '#EEF3F0', navColor: '#EEF3F0', lightIcons: false };
   }
   /* item 9: which action set a smart-notification category carries.
      Start / Snooze / Done / Review, only where each one makes sense:
@@ -5145,14 +5139,9 @@
   }
 
   function paintRing(p) {
-    const v = Math.max(0, Math.min(1, p));
-    const seg = document.getElementById('pvSegFill');
-    if (seg) {
-      seg.style.width = (v * 100).toFixed(1) + '%';
-      if (seg.parentElement) seg.parentElement.setAttribute('aria-valuenow', String(Math.round(v * 100)));
-    }
     const f = $('#ringFill');
     if (!f) return;
+    const v = Math.max(0, Math.min(1, p));
     f.style.strokeDashoffset = (RING_C * (1 - v)).toFixed(1);
   }
 
@@ -5162,19 +5151,14 @@
   };
 
   /* ── shared view bits ──────────────────────────────────── */
-  const PAGE_IDX = { Tasks:'02 / TASKS', Applications:'05 / APPLICATIONS', Courses:'03 / COURSES',
-    Drafts:'04 / DRAFTS', Daily:'06 / DAILY', Profile:'08 / PROFILE', Settings:'10 / SETTINGS',
-    Calendar:'02 / CALENDAR', Achievements:'08 / ACHIEVEMENTS', History:'08 / HISTORY',
-    'Interview prep':'05 / PREP', Stats:'08 / STATS', Review:'09 / REVIEW' };
   function pageHead(title, sub, addKind, addLabel) {
     return `
-    <header class="page-head pv-head">
+    <header class="page-head">
       <div>
-        <div class="pv-idx">${esc(PAGE_IDX[title] || title.toUpperCase())}</div>
         <h1>${esc(title)}</h1>
         ${sub ? `<p class="head-sub">${esc(sub)}${real ? '' : ' · <span class="pv">preview data</span>'}</p>` : (real ? '' : '<p class="head-sub"><span class="pv">preview data</span></p>')}
       </div>
-      ${addKind ? `<button class="add pv-iconbtn" data-add="${addKind}" aria-label="${esc(addLabel || 'Add')}">${icon('plus')}</button>` : ''}
+      ${addKind ? `<button class="add" data-add="${addKind}" aria-label="${esc(addLabel || 'Add')}">${icon('plus')}</button>` : ''}
     </header>`;
   }
 
@@ -5290,7 +5274,6 @@
   }
 
   function tasksHead(dateStr) {
-    if (dateStr === TODAY) return '';
     const d = parseISO(dateStr);
     const isToday = dateStr === TODAY;
     const tasks = tasksOn(dateStr);
@@ -5403,27 +5386,27 @@
           <g class="duck-ov duck-ov-sleepy">
             <ellipse cx="337" cy="103" rx="32" ry="23" fill="#fff8ea"/>
             <ellipse cx="418" cy="103" rx="32" ry="23" fill="#fff8ea"/>
-            <path d="M314 103q23 17 46 0M395 103q23 17 46 0" fill="none" stroke="#17160f" stroke-width="8" stroke-linecap="round"/>
+            <path d="M314 103q23 17 46 0M395 103q23 17 46 0" fill="none" stroke="#26332d" stroke-width="8" stroke-linecap="round"/>
             <text x="486" y="72" class="duck-zzz">Z</text>
             <text x="522" y="46" class="duck-zzz duck-zzz-sm">z</text>
             <text x="548" y="28" class="duck-zzz duck-zzz-xs">z</text>
           </g>
           <g class="duck-ov duck-ov-focused">
-            <ellipse cx="337" cy="103" rx="35" ry="31" fill="rgba(255,255,255,.08)" stroke="#17160f" stroke-width="7"/>
-            <ellipse cx="418" cy="103" rx="35" ry="31" fill="rgba(255,255,255,.08)" stroke="#17160f" stroke-width="7"/>
-            <path d="M372 98q5-8 11 0M302 96l-20-9M453 96l17-9" fill="none" stroke="#17160f" stroke-width="7" stroke-linecap="round"/>
+            <ellipse cx="337" cy="103" rx="35" ry="31" fill="rgba(255,255,255,.08)" stroke="#26332d" stroke-width="7"/>
+            <ellipse cx="418" cy="103" rx="35" ry="31" fill="rgba(255,255,255,.08)" stroke="#26332d" stroke-width="7"/>
+            <path d="M372 98q5-8 11 0M302 96l-20-9M453 96l17-9" fill="none" stroke="#26332d" stroke-width="7" stroke-linecap="round"/>
           </g>
           <g class="duck-ov duck-ov-goal">
-            <path d="M350 2l42 78h-84z" fill="#ffc531" stroke="#17160f" stroke-width="7" stroke-linejoin="round"/>
-            <circle cx="350" cy="8" r="14" fill="#f4c95d" stroke="#17160f" stroke-width="6"/>
-            <path d="M188 190q-58-58-92-44 34 54 78 76zM514 190q58-58 92-44-34 54-78 76z" fill="#f07d1a" stroke="#17160f" stroke-width="7" stroke-linejoin="round"/>
-            <g class="duck-confetti"><circle cx="150" cy="58" r="9" fill="#f4c95d"/><circle cx="560" cy="52" r="9" fill="#ffc531"/><rect x="205" y="34" width="18" height="9" rx="4" fill="#f5f1e6" transform="rotate(28 214 38)"/><rect x="492" y="96" width="18" height="9" rx="4" fill="#f4c95d" transform="rotate(-24 501 100)"/><circle cx="610" cy="132" r="8" fill="#f5f1e6"/><circle cx="104" cy="138" r="8" fill="#ffc531"/></g>
+            <path d="M350 2l42 78h-84z" fill="#63e6be" stroke="#26332d" stroke-width="7" stroke-linejoin="round"/>
+            <circle cx="350" cy="8" r="14" fill="#f4c95d" stroke="#26332d" stroke-width="6"/>
+            <path d="M188 190q-58-58-92-44 34 54 78 76zM514 190q58-58 92-44-34 54-78 76z" fill="#f07d1a" stroke="#26332d" stroke-width="7" stroke-linejoin="round"/>
+            <g class="duck-confetti"><circle cx="150" cy="58" r="9" fill="#f4c95d"/><circle cx="560" cy="52" r="9" fill="#63e6be"/><rect x="205" y="34" width="18" height="9" rx="4" fill="#e88ca0" transform="rotate(28 214 38)"/><rect x="492" y="96" width="18" height="9" rx="4" fill="#f4c95d" transform="rotate(-24 501 100)"/><circle cx="610" cy="132" r="8" fill="#e88ca0"/><circle cx="104" cy="138" r="8" fill="#63e6be"/></g>
           </g>
           <g class="duck-ov duck-ov-tired">
-            <path d="M596 34a42 42 0 1 0 30 72 52 52 0 0 1-30-72z" fill="#f4c95d" stroke="#17160f" stroke-width="6" stroke-linejoin="round"/>
-            <ellipse cx="351" cy="151" rx="17" ry="22" fill="#7a3b2e" stroke="#17160f" stroke-width="6"/>
-            <path d="M196 252q154-42 310 0l-8 62q-147 30-294 0z" fill="#2a2210" stroke="#17160f" stroke-width="7" stroke-linejoin="round"/>
-            <path d="M214 272q137-34 274 0M226 296q125-28 250 0" fill="none" stroke="#ffc531" stroke-width="7" stroke-linecap="round" opacity=".65"/>
+            <path d="M596 34a42 42 0 1 0 30 72 52 52 0 0 1-30-72z" fill="#f4c95d" stroke="#26332d" stroke-width="6" stroke-linejoin="round"/>
+            <ellipse cx="351" cy="151" rx="17" ry="22" fill="#7a3b2e" stroke="#26332d" stroke-width="6"/>
+            <path d="M196 252q154-42 310 0l-8 62q-147 30-294 0z" fill="#2f7f76" stroke="#26332d" stroke-width="7" stroke-linejoin="round"/>
+            <path d="M214 272q137-34 274 0M226 296q125-28 250 0" fill="none" stroke="#63e6be" stroke-width="7" stroke-linecap="round" opacity=".65"/>
           </g>
         </svg>
       </span>
@@ -5521,14 +5504,20 @@
   function heroMarkup(dateStr) {
     const isToday = dateStr === TODAY;
     const min = minutesOn(dateStr);
+    /* today's figure is the live one: what is written down plus the stretch of a
+       block that is running right now, so the card climbs in front of him */
     const studied = isToday ? studiedMin() : min;
     const g = goal();
     const tasks = tasksOn(dateStr);
     const done = tasks.filter(t => t.done).length;
+    const sessions = sessionsOn(dateStr).length;
     const open = tasks.length - done;
+    const left = Math.max(0, g - studied);
     const [l1, l2] = statusFor(dateStr);
     const p = g > 0 ? Math.min(1, studied / g) : 0;
     const showTimer = running && isToday;
+    /* a session this device is not running still has to be reachable from the
+       button: a pause must never be answered with an offer of a new session */
     const liveOther = !showTimer && isToday && !!store.live;
     const ctaRun = showTimer || liveOther;
     const isPaused = ctaRun && (showTimer ? !!running.paused : !!store.live.paused);
@@ -5542,59 +5531,51 @@
       : open === 0 ? 'All tasks done'
       : open + ' open task' + (open === 1 ? '' : 's');
     const num = showTimer ? clock(remainingMs()) : studied;
-    const cap = showTimer ? (running.paused ? 'paused' : 'remaining') : '/ ' + g + ' MIN<br>TODAY';
-    const d = parseISO(dateStr);
-    const dateLbl = (DOW[d.getDay()].slice(0, 3) + ' \u00b7 ' + d.getDate() + ' ' + MONTH[d.getMonth()]).toUpperCase();
-    const duckMood = isToday ? duckMoodFor({ studied, goal: g, running: ctaRun, healthKind: hd ? hd.kind : '', sleepMin: healthState && healthState.sleepMin }) : 'focused';
+    const cap = showTimer ? (running.paused ? 'paused' : 'remaining') : 'of ' + g + ' min';
+    const kicker = isToday ? "Today's focus" : dateStr > TODAY ? 'Looking ahead' : 'A day in review';
+    const duckMood = isToday ? duckMoodFor({ studied, goal: g, running: ctaRun, healthKind: hd ? hd.kind : '', sleepMin: healthState && healthState.sleepMin }) : '';
 
     return `
-    <section class="pv-home">
-      <div class="pv-hero${hd ? ' hero-' + hd.kind : ''}"${hd ? ' title="Day state from your watch"' : ''}>
+    <section class="hero${hd ? ' hero-' + hd.kind : ''}"${hd ? ' title="Day state from your watch"' : ''}>
+      <div class="hero-top">
+        <div>
+          <span class="hero-kicker">${kicker}</span>
+          <p class="hero-say">${esc(l1)}<br><span>${esc(l2.replace(/\.$/, ''))}<i>.</i></span></p>
+          ${watchConnect ? `<button type="button" class="hero-note hero-note-btn hero-watch-btn" data-act="connect-health" aria-label="Connect watch through Health Connect">${esc(note)}</button>` : isToday && open > 0 && !hd ? `<button type="button" class="hero-note hero-note-btn" data-act="open-tasks">${esc(note)}</button>` : `<span class="hero-note">${esc(note)}</span>`}
+        </div>
+        <button type="button" class="ring" data-act="goal-edit" aria-label="${studied} of ${g} minutes. Edit the daily goal">
+          ${ringMarkup()}
+          <span class="ring-core">
+            <b id="ringNum"${showTimer ? ' class="time"' : ''}>${num}</b>
+            <span id="ringCap">${cap}</span>
+          </span>
+        </button>
+      </div>
+      ${isToday ? `<button type="button" class="hero-duck mood-${duckMood}" data-act="duck-room" aria-label="The duck is ${duckMood}. Open her room">
         ${duckStageMarkup(duckMood)}
-        <span class="pv-shade" aria-hidden="true"></span>
-        ${isToday ? `<button type="button" class="pv-hero-open" data-act="duck-room" aria-label="The duck is ${duckMood}. Open her room"></button>` : ''}
-        <div class="pv-over">
-          <div class="pv-date">${dateLbl}${isToday ? `<span class="pv-arabic" dir="rtl" lang="ar">${ARABIC_LINE}</span>` : ''}</div>
-          <h3 class="pv-headline">${esc(l1)} ${esc(l2)}</h3>
-          ${watchConnect
-            ? `<button type="button" class="pv-sleep pv-sleep-btn" data-act="connect-health" aria-label="Connect watch through Health Connect">${esc(note)}</button>`
-            : `<div class="pv-sleep">${esc(note)}</div>`}
-          ${isToday ? `<div class="pv-duckline">${esc(DUCK_LINES[duckMood])} <span>her room \u203a</span></div>` : ''}
-        </div>
+        <span class="hero-duck-txt"><span class="hero-duck-line">${DUCK_LINES[duckMood]}</span><small>her room ›</small></span>
+      </button>` : ''}
+      <dl class="hero-stats">
+        <div><dt>Left</dt><dd id="lgLeft">${left}<small>m</small></dd></div>
+        <div><dt>Tasks</dt><dd>${done}<small>/${tasks.length}</small></dd></div>
+        <div><dt>Studied</dt><dd id="lgStudied">${fmtStudied(studied)}</dd></div>
+      </dl>
+      <div class="hero-cta-row">
+        <button class="hero-cta${ctaRun ? ' is-run' : ''}${isPaused ? ' is-paused' : ''}" data-act="start" id="cta">
+          ${icon('play').replace('class="ic"', 'class="ic cta-play"')}
+          ${icon('stop').replace('class="ic"', 'class="ic cta-stop"')}
+          <span id="ctaLabel">${ctaRun ? (isPaused ? 'Paused · ' : 'Back to focus · ') + clock(ctaClock) : isToday ? 'Start ' + SESSION_MIN + ' min' : 'Back to today'}</span>
+        </button>
+        ${isToday && !ctaRun ? `<button type="button" class="hero-cta-chev${S.startPicker ? ' open' : ''}" data-act="start-picker" aria-expanded="${!!S.startPicker}" aria-label="Start on a task">${icon('chev')}</button>` : ''}
       </div>
-      <div class="pv-goal">
-        <div class="pv-nums">
-          <button type="button" class="pv-bigbtn" data-act="goal-edit" aria-label="${studied} of ${g} minutes. Edit the daily goal">
-            <span class="pv-big${showTimer ? ' time' : ''}" id="ringNum">${num}</span>
-            <span class="pv-of" id="ringCap">${cap}</span>
-          </button>
-          <button class="pv-start${ctaRun ? ' is-run' : ''}${isPaused ? ' is-paused' : ''}" data-act="start" id="cta">
-            ${icon('play').replace('class="ic"', 'class="ic cta-play"')}
-            <span id="ctaLabel">${ctaRun ? (isPaused ? 'Paused \u00b7 ' : 'Back to focus \u00b7 ') + clock(ctaClock) : isToday ? 'Start ' + SESSION_MIN + ' min' : 'Back to today'}</span>
-          </button>
-          ${isToday && !ctaRun ? `<button type="button" class="pv-chev${S.startPicker ? ' open' : ''}" data-act="start-picker" aria-expanded="${!!S.startPicker}" aria-label="Start on a task">${icon('chev')}</button>` : ''}
-        </div>
-        <div class="pv-seg" role="progressbar" aria-label="Daily goal" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(p * 100)}"><i id="pvSegFill" style="width:${Math.round(p * 100)}%"></i></div>
-        ${isToday && !ctaRun ? energyHomeMarkup() : ''}
-        ${isToday ? qualityHomeMarkup() : ''}
-        ${isToday && !ctaRun && S.startPicker ? `<div class="start-picker">
-          <span class="sp-head">Start on\u2026</span>
-          ${energyPickerMarkup()}
-          ${tasks.filter(t => !t.done && !t.proj).map(t => `<button type="button" class="sp-row" data-act="start-task" data-id="${esc(t.id)}">${icon('play')}<span dir="auto">${esc(tTitle(t))}</span>${t.est ? `<small>${t.est}m</small>` : ''}</button>`).join('') || '<span class="sp-none">No open tasks today.</span>'}
-        </div>` : ''}
-      </div>
+      ${isToday && !ctaRun ? energyHomeMarkup() : ''}
+      ${isToday ? qualityHomeMarkup() : ''}
+      ${isToday && !ctaRun && S.startPicker ? `<div class="start-picker">
+        <span class="sp-head">Start on…</span>
+        ${energyPickerMarkup()}
+        ${tasks.filter(t => !t.done && !t.proj).map(t => `<button type="button" class="sp-row" data-act="start-task" data-id="${esc(t.id)}">${icon('play')}<span dir="auto">${esc(tTitle(t))}</span>${t.est ? `<small>${t.est}m</small>` : ''}</button>`).join('') || '<span class="sp-none">No open tasks today.</span>'}
+      </div>` : ''}
     </section>`;
-  }
-
-  function duckWorldLinkMarkup() {
-    if (S.date !== TODAY) return '';
-    const st = streak();
-    return `<div class="pv-sec-head"><h4>Duck's world</h4><span>NEW</span></div>
-      <button type="button" class="pv-worldlink" data-act="duck-room">
-        <img src="assets/duck/duck-tired-alpha.webp" alt="">
-        <span><b>Her room grew a garden</b><small>${st} day streak \u00b7 tap to visit her</small></span>
-        <span class="pv-go">\u2192</span>
-      </button>`;
   }
 
   function nextStepMarkup() {
@@ -5858,10 +5839,10 @@
 
     return `
     <section class="block">
-      <div class="block-head pv-sec-head">
-        <h4>${isToday ? 'Today' : 'Tasks'}</h4>
+      <div class="block-head">
+        <h2>Tasks</h2>
         <span class="bh-right">
-          <span class="count">${done} of ${tasks.length} done</span>
+          <span class="count">${done} / ${tasks.length}</span>
           <button type="button" class="add add-inline capture-add" data-act="quick-capture" aria-label="Quick capture" title="Quick capture"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
           <button class="add add-inline" data-add="task" aria-label="Add task">${icon('plus')}</button>
         </span>
@@ -6228,29 +6209,57 @@
 
   function weekMarkup() {
     const base = parseISO(S.date);
-    const start = addDays(base, -((base.getDay() + 1) % 7)); // Saturday first, like the preview
+    let start = wkAnchor ? parseISO(wkAnchor) : null;
+    if (!start) start = addDays(base, -90);
+    else {
+      const at = dayDiff(start, base);
+      /* slide the window a week when he walks to its edge, re-centre only when
+         he jumps somewhere far. Either way the row does not move on screen. */
+      if (at < 14 || at > 166) start = addDays(base, -90);
+    }
+    wkAnchor = iso(start);
+    /* rebuilding 181 cells (each filtering every task and session) on every
+       home render was the priciest markup in the app. The strip only depends
+       on the window, the selected day, today, the day-start setting, whether
+       a session is running, and the store itself — and every store change
+       goes through save(), which bumps storeRev before the render. */
+    const cacheKey = [wkAnchor, S.date, TODAY, dayStartHour(), storeRev, running ? 1 : 0].join('|');
+    if (cacheKey === wkCacheKey && wkCacheHtml) return wkCacheHtml;
     const cells = [];
-    for (let i = 0; i < 7; i++) {
+    for (let i = 0; i < 181; i++) {
       const d = addDays(start, i);
       const ds = iso(d);
       const st = dayStatus(ds);
-      const cls = ['day', 'pv-day'];
+      const cls = ['day'];
       if (st) cls.push('s-' + st);
-      if (st === 'done') cls.push('done');
       if (ds === S.date) cls.push('on');
       if (ds > TODAY) cls.push('future');
       if (ds === TODAY) cls.push('today');
-      cells.push(`<button class="${cls.join(' ')}" data-date="${ds}" aria-label="${longDate(ds)}"${ds === S.date ? ' aria-current="date"' : ''}>${DOW[d.getDay()].slice(0, 3).toUpperCase()}<b>${st === 'done' && ds !== TODAY ? '\u2713' : d.getDate()}</b></button>`);
+      cells.push(`<button class="${cls.join(' ')}" data-date="${ds}" aria-label="${longDate(ds)}"${ds === S.date ? ' aria-current="date"' : ''}>
+        <span class="dow">${DOW1[(d.getDay() + 6) % 7]}</span>
+        <span class="num">${d.getDate()}</span>
+        <span class="dot ${st}"></span>
+      </button>`);
     }
-    return `<section class="pv-weekwrap">
-      <div class="pv-weekhead"><span id="weekMonth">${MONTH_FULL[base.getMonth()]}</span> <span id="weekYear">${base.getFullYear()}</span>
-        <span class="pv-weektools">
+    wkCacheKey = cacheKey;
+    wkCacheHtml = `
+    <section class="block">
+      <div class="block-head days-head">
+        <h2 class="days-month"><span id="weekMonth">${MONTH_FULL[base.getMonth()]}</span><small id="weekYear">${base.getFullYear()}</small></h2>
+        <div class="days-tools">
           <button type="button" class="days-today" id="daysToday" hidden>Today</button>
-          <button class="cal-btn pv-iconbtn" data-cal="open" aria-label="Open calendar">${icon('cal')}</button>
-        </span>
+          <button class="cal-btn" data-cal="open" aria-label="Open calendar">${icon('cal')}</button>
+        </div>
       </div>
-      <div class="pv-week" id="weekStrip">${cells.join('')}</div>
+      <div class="week" id="weekStrip">${cells.join('')}</div>
+      <div class="week-legend" aria-hidden="true">
+        <span><i class="done"></i>Done</span>
+        <span><i class="miss"></i>Missed</span>
+        <span><i class="frozen"></i>Frozen</span>
+        <span><i class="planned"></i>Planned</span>
+      </div>
     </section>`;
+    return wkCacheHtml;
   }
 
   function centerWeek() {
@@ -6411,7 +6420,7 @@
 
   function tasksView() {
     if (isDesk()) return deskView();
-    return tasksHead(S.date) + searchMarkup() + heroMarkup(S.date) + weekMarkup() + tasksMarkup(S.date) + tomorrowEveningMarkup() + duckWorldLinkMarkup();
+    return tasksHead(S.date) + searchMarkup() + heroMarkup(S.date) + tomorrowEveningMarkup() + nextStepMarkup() + weekMarkup() + tasksMarkup(S.date);
   }
 
   /* ── desktop: the timer page, ported from the old Where I'm At file ── */
@@ -7005,24 +7014,24 @@
     cv.width = W; cv.height = H;
     const g = cv.getContext('2d');
     const grad = g.createLinearGradient(0, 0, 0, H);
-    grad.addColorStop(0, '#0a0a09'); grad.addColorStop(1, '#11110f');
+    grad.addColorStop(0, '#fff7ea'); grad.addColorStop(1, '#dbe8f7');
     g.fillStyle = grad; g.fillRect(0, 0, W, H);
-    g.fillStyle = '#a49d8d'; g.font = '600 22px Archivo, "IBM Plex Sans Arabic", system-ui, sans-serif';
+    g.fillStyle = '#2f3b4a'; g.font = '600 22px Sora, system-ui, sans-serif';
     g.textAlign = 'left'; g.fillText('• PROFILE', 60, 82);
     g.textAlign = 'right'; g.fillText(shareDateLabel(), W - 60, 82);
-    g.textAlign = 'center'; g.fillStyle = '#f5f1e6';
-    g.font = '800 120px \"Bricolage Grotesque\", Archivo, "IBM Plex Sans Arabic", system-ui, sans-serif';
+    g.textAlign = 'center'; g.fillStyle = '#1f2d40';
+    g.font = '700 120px Sora, system-ui, sans-serif';
     g.fillText(shareTotalText(total), W / 2, 290);
-    g.fillStyle = '#a49d8d'; g.font = '600 22px Archivo, "IBM Plex Sans Arabic", system-ui, sans-serif';
+    g.fillStyle = '#7b8798'; g.font = '600 22px Sora, system-ui, sans-serif';
     g.fillText('TOTAL FOCUS', W / 2, 335);
     const finish = () => {
-      g.fillStyle = '#ffc531'; g.font = '700 54px Caveat, "Segoe Script", cursive';
+      g.fillStyle = '#d9701f'; g.font = '700 54px Caveat, "Segoe Script", cursive';
       g.fillText(profileName() + ' — where i’m at', W / 2, 1010);
-      g.fillStyle = '#f5f1e6'; g.font = '800 40px \"Bricolage Grotesque\", Archivo, "IBM Plex Sans Arabic", system-ui, sans-serif';
+      g.fillStyle = '#1f2d40'; g.font = '700 40px Sora, system-ui, sans-serif';
       g.fillText(String(st), 200, 1170);
       g.fillText(String(ins.longest), W / 2, 1170);
       g.fillText(String(done), W - 200, 1170);
-      g.fillStyle = '#a49d8d'; g.font = '600 18px Archivo, "IBM Plex Sans Arabic", system-ui, sans-serif';
+      g.fillStyle = '#7b8798'; g.font = '600 18px Sora, system-ui, sans-serif';
       g.fillText('DAY STREAK', 200, 1205);
       g.fillText('LONGEST', W / 2, 1205);
       g.fillText('TASKS DONE', W - 200, 1205);
@@ -7043,7 +7052,7 @@
       finish();
     };
     img.onerror = finish;
-    img.src = 'assets/duck/duck-tired-alpha.webp';
+    img.src = 'assets/duck/duck-tired.webp';
   }
 
   /* profile as it was before the desktop work: mobile keeps exactly this */
@@ -7590,7 +7599,7 @@
     </header>
 
     <section class="pr-head">
-      <span class="avatar avatar-duck" aria-hidden="true"><img src="assets/duck/duck-tired-alpha.webp" alt=""></span>
+      <span class="avatar avatar-duck" aria-hidden="true"><img src="assets/duck/duck-tired.webp" alt=""></span>
       <div class="pr-id">
         <h2 class="hand" data-edit="name" role="button" tabindex="0" dir="auto">${esc(name)}</h2>
         <p data-edit="tagline" role="button" tabindex="0" dir="auto">${esc(tagline)}</p>
@@ -7740,7 +7749,7 @@
     ${distractionSummaryMarkup()}
 
     <section class="pr-head">
-      <span class="avatar avatar-duck" aria-hidden="true"><img src="assets/duck/duck-tired-alpha.webp" alt=""></span>
+      <span class="avatar avatar-duck" aria-hidden="true"><img src="assets/duck/duck-tired.webp" alt=""></span>
       <div class="pr-id">
         <h2 class="hand" data-edit="name" role="button" tabindex="0" dir="auto">${esc(name)}</h2>
         <p data-edit="tagline" role="button" tabindex="0" dir="auto">${esc(tagline)}</p>
@@ -8523,8 +8532,8 @@
       if (reg && reg.showNotification) {
         return reg.showNotification(title, {
           body, tag: tag || 'flow', renotify: true,
-          icon: 'assets/duck/duck-tired-alpha.webp',
-          badge: 'assets/duck/duck-tired-alpha.webp'
+          icon: 'assets/duck/duck-tired.webp',
+          badge: 'assets/duck/duck-tired.webp'
         });
       }
       if ('Notification' in window && Notification.permission === 'granted') return new Notification(title, { body });
@@ -8558,7 +8567,7 @@
       reg.showNotification(running.paused ? '⏸ الفوكس واقف' : '🎯 فوكس شغال', {
         body: (t ? tTitle(t) + ' · ' : '') + 'فاضل ' + left + ' دقيقة · بينتهي ' + hh + ':' + mm,
         tag: 'focus-live', renotify: false, silent: true,
-        icon: 'assets/duck/duck-tired-alpha.webp', badge: 'assets/duck/duck-tired-alpha.webp',
+        icon: 'assets/duck/duck-tired.webp', badge: 'assets/duck/duck-tired.webp',
         data: { url: './#/focus' }
       });
     }).catch(() => {});
@@ -9394,24 +9403,24 @@
     cv.width = W; cv.height = H;
     const g = cv.getContext('2d');
     const grad = g.createLinearGradient(0, 0, 0, H);
-    grad.addColorStop(0, '#0a0a09'); grad.addColorStop(.55, '#101116'); grad.addColorStop(1, '#101116');
+    grad.addColorStop(0, '#0a1a14'); grad.addColorStop(.55, '#07120d'); grad.addColorStop(1, '#050d09');
     g.fillStyle = grad; g.fillRect(0, 0, W, H);
     const glow = g.createRadialGradient(W / 2, 430, 40, W / 2, 430, 460);
-    glow.addColorStop(0, 'rgba(255,210,31,.14)'); glow.addColorStop(1, 'rgba(255,210,31,0)');
+    glow.addColorStop(0, 'rgba(99,230,190,.14)'); glow.addColorStop(1, 'rgba(99,230,190,0)');
     g.fillStyle = glow; g.fillRect(0, 0, W, H);
     g.textAlign = 'center';
     const finish = () => {
-      g.fillStyle = 'rgba(245,241,230,.55)';
-      g.font = '600 26px Archivo, "IBM Plex Sans Arabic", system-ui, sans-serif';
+      g.fillStyle = 'rgba(230,245,238,.55)';
+      g.font = '600 26px Sora, system-ui, sans-serif';
       g.fillText(st.dateText, W / 2, 120);
-      g.fillStyle = 'rgba(245,241,230,.82)';
+      g.fillStyle = 'rgba(230,245,238,.82)';
       g.font = '600 52px Caveat, "Segoe Script", cursive';
       g.fillText('uff... one more task.', W / 2, 640);
       g.fillStyle = '#ffffff';
-      g.font = '800 150px \"Bricolage Grotesque\", Archivo, "IBM Plex Sans Arabic", system-ui, sans-serif';
+      g.font = '700 150px Sora, system-ui, sans-serif';
       g.fillText(st.clockText, W / 2, 800);
-      g.fillStyle = 'rgba(245,241,230,.66)';
-      g.font = '600 30px Archivo, "IBM Plex Sans Arabic", system-ui, sans-serif';
+      g.fillStyle = 'rgba(230,245,238,.66)';
+      g.font = '600 30px Sora, system-ui, sans-serif';
       g.fillText(st.cap, W / 2, 852);
       const bx = 90, bw = W - 180, by = 905;
       g.fillStyle = 'rgba(255,255,255,.16)';
@@ -9419,20 +9428,20 @@
       if (g.roundRect) g.roundRect(bx, by, bw, 8, 4); else g.rect(bx, by, bw, 8);
       g.fill();
       if (st.pct > 0) {
-        g.fillStyle = '#ffc531';
+        g.fillStyle = '#63e6be';
         g.beginPath();
         if (g.roundRect) g.roundRect(bx, by, Math.max(8, bw * st.pct / 100), 8, 4); else g.rect(bx, by, bw * st.pct / 100, 8);
         g.fill();
       }
-      g.fillStyle = 'rgba(245,241,230,.75)';
-      g.font = '600 30px Archivo, "IBM Plex Sans Arabic", system-ui, sans-serif';
+      g.fillStyle = 'rgba(230,245,238,.75)';
+      g.font = '600 30px Sora, system-ui, sans-serif';
       g.fillText(st.goalText, W / 2, 972);
-      g.fillStyle = 'rgba(245,241,230,.55)';
-      g.font = '600 28px Archivo, "IBM Plex Sans Arabic", system-ui, sans-serif';
+      g.fillStyle = 'rgba(230,245,238,.55)';
+      g.font = '600 28px Sora, system-ui, sans-serif';
       g.fillText(st.statsText + (st.sleepText ? ' · ' + st.sleepText.toLowerCase() : ''), W / 2, 1032);
       /* the day itself: what got ticked, then the week as seven bars */
-      g.font = '600 27px Archivo, "IBM Plex Sans Arabic", system-ui, sans-serif';
-      g.fillStyle = 'rgba(255,210,31,.92)';
+      g.font = '600 27px Sora, system-ui, sans-serif';
+      g.fillStyle = 'rgba(185,244,223,.85)';
       st.doneTitles.forEach((t, i) => {
         const label = '✓ ' + (t.length > 38 ? t.slice(0, 37) + '…' : t);
         g.fillText(label, W / 2, 1092 + i * 40);
@@ -9441,12 +9450,12 @@
       st.week.forEach((v, i) => {
         const bw2 = 34, bh = Math.max(6, v / wMax * 64);
         const x = W / 2 - 3 * 52 - bw2 / 2 + i * 52;
-        g.fillStyle = i === 6 ? '#ffc531' : 'rgba(255,255,255,.28)';
+        g.fillStyle = i === 6 ? '#63e6be' : 'rgba(255,255,255,.28)';
         g.beginPath();
         if (g.roundRect) g.roundRect(x, 1230 - bh, bw2, bh, 6); else g.rect(x, 1230 - bh, bw2, bh);
         g.fill();
       });
-      g.fillStyle = 'rgba(245,241,230,.55)';
+      g.fillStyle = 'rgba(230,245,238,.55)';
       g.font = '600 44px Caveat, "Segoe Script", cursive';
       g.fillText("where i'm at.", W / 2, 1310);
       cv.toBlob(blob => {
@@ -10283,12 +10292,12 @@
     const total = shareTotalText(st.secs);
     const art = mode === 'rings'
       ? `<div class="sh-ring"><svg viewBox="0 0 120 120" aria-hidden="true">
-           <circle cx="60" cy="60" r="50" fill="none" stroke="#2a2924" stroke-width="11"/>
-           <circle cx="60" cy="60" r="50" fill="none" stroke="#ffc531" stroke-width="11" stroke-linecap="round"
+           <circle cx="60" cy="60" r="50" fill="none" stroke="#dfe8f4" stroke-width="11"/>
+           <circle cx="60" cy="60" r="50" fill="none" stroke="#2f5fa8" stroke-width="11" stroke-linecap="round"
              stroke-dasharray="${Math.round(2 * Math.PI * 50)}" stroke-dashoffset="${Math.round(2 * Math.PI * 50 * (1 - Math.min(1, st.secs / Math.max(1, (store.settings.dayGoalMin || 120) * 60))))}"
              transform="rotate(-90 60 60)"/>
          </svg><b>${total}</b></div>`
-      : `<div class="sh-duck"><span class="sh-bubble">I'm tired</span><img src="assets/duck/duck-tired-alpha.webp" alt=""></div>`;
+      : `<div class="sh-duck"><span class="sh-bubble">I'm tired</span><img src="assets/duck/duck-tired.webp" alt=""></div>`;
     return `
     <div class="sh-card" id="shCard" data-mode="${mode}">
       <div class="sh-top"><span>• TODAY</span><span>${shareDateLabel()}</span></div>
@@ -10332,31 +10341,31 @@
     cv.width = W; cv.height = H;
     const g = cv.getContext('2d');
     const grad = g.createLinearGradient(0, 0, 0, H);
-    grad.addColorStop(0, '#0a0a09'); grad.addColorStop(1, '#11110f');
+    grad.addColorStop(0, '#fff7ea'); grad.addColorStop(1, '#dbe8f7');
     g.fillStyle = grad; g.fillRect(0, 0, W, H);
     g.textAlign = 'center';
-    g.fillStyle = '#a49d8d';
-    g.font = '600 22px Archivo, "IBM Plex Sans Arabic", system-ui, sans-serif';
+    g.fillStyle = '#2f3b4a';
+    g.font = '600 22px Sora, system-ui, sans-serif';
     g.textAlign = 'left'; g.fillText('• TODAY', 60, 82);
     g.textAlign = 'right'; g.fillText(shareDateLabel(), W - 60, 82);
     g.textAlign = 'center';
-    g.fillStyle = '#f5f1e6';
-    g.font = '800 130px \"Bricolage Grotesque\", Archivo, "IBM Plex Sans Arabic", system-ui, sans-serif';
+    g.fillStyle = '#1f2d40';
+    g.font = '700 130px Sora, system-ui, sans-serif';
     g.fillText(total, W / 2, 300);
-    g.fillStyle = '#a49d8d';
-    g.font = '600 22px Archivo, "IBM Plex Sans Arabic", system-ui, sans-serif';
+    g.fillStyle = '#7b8798';
+    g.font = '600 22px Sora, system-ui, sans-serif';
     g.fillText('FOCUSED TODAY', W / 2, 345);
     const finish = () => {
-      g.fillStyle = '#ffc531';
+      g.fillStyle = '#d9701f';
       g.font = '700 54px Caveat, "Segoe Script", cursive';
       g.fillText('Finally done for today', W / 2, 1010);
-      g.fillStyle = '#f5f1e6';
-      g.font = '800 40px \"Bricolage Grotesque\", Archivo, "IBM Plex Sans Arabic", system-ui, sans-serif';
+      g.fillStyle = '#1f2d40';
+      g.font = '700 40px Sora, system-ui, sans-serif';
       g.fillText(String(st.sessions), 200, 1170);
       g.fillText(st.done + ' of ' + st.total, W / 2, 1170);
       g.fillText(String(st.streak), W - 200, 1170);
-      g.fillStyle = '#a49d8d';
-      g.font = '600 18px Archivo, "IBM Plex Sans Arabic", system-ui, sans-serif';
+      g.fillStyle = '#7b8798';
+      g.font = '600 18px Sora, system-ui, sans-serif';
       g.fillText('SESSIONS', 200, 1205);
       g.fillText('TASKS', W / 2, 1205);
       g.fillText('DAY STREAK', W - 200, 1205);
@@ -10372,10 +10381,10 @@
     };
     if (mode === 'rings') {
       const r = 150, cx = W / 2, cy = 700;
-      g.lineWidth = 26; g.strokeStyle = '#2a2924';
+      g.lineWidth = 26; g.strokeStyle = '#dfe8f4';
       g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.stroke();
       const goal = Math.max(1, (store.settings.dayGoalMin || 120) * 60);
-      g.strokeStyle = '#ffc531'; g.lineCap = 'round';
+      g.strokeStyle = '#2f5fa8'; g.lineCap = 'round';
       g.beginPath(); g.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, st.secs / goal)); g.stroke();
       finish();
     } else {
@@ -10383,19 +10392,19 @@
       img.onload = () => {
         const w = 460, h = Math.round(img.height * (w / img.width));
         g.drawImage(img, (W - w) / 2, 430, w, h);
-        g.fillStyle = '#11110f';
-        g.strokeStyle = '#ffc531'; g.lineWidth = 3;
+        g.fillStyle = '#fff';
+        g.strokeStyle = '#2f3b4a'; g.lineWidth = 3;
         const bx = W / 2 - 150, by = 385, bw = 300, bh = 92;
         g.beginPath();
         if (g.roundRect) g.roundRect(bx, by, bw, bh, 24); else g.rect(bx, by, bw, bh);
         g.fill(); g.stroke();
-        g.fillStyle = '#ffc531';
+        g.fillStyle = '#d9701f';
         g.font = '700 46px Caveat, "Segoe Script", cursive';
         g.fillText("I'm tired", W / 2, by + 62);
         finish();
       };
       img.onerror = finish;
-      img.src = 'assets/duck/duck-tired-alpha.webp';
+      img.src = 'assets/duck/duck-tired.webp';
     }
   }
 
@@ -10952,7 +10961,7 @@
   function burstConfetti() {
     const host = document.createElement('div');
     host.className = 'confetti';
-    const cols = ['#ffc531', '#a8aab4', '#c69a63', '#7f8ce0', '#e06a5a'];
+    const cols = ['#2f9d74', '#63c9a6', '#c69a63', '#7f8ce0', '#e06a5a'];
     for (let i = 0; i < 16; i++) {
       const d = document.createElement('i');
       d.style.background = cols[i % cols.length];

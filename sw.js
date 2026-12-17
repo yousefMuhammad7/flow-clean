@@ -7,7 +7,7 @@
    never in a browser tab. */
 const CACHE = 'wia-shell-v4';
 const SHARE_CACHE = 'wia-share-in';
-const ASSETS = ['./', './index.html', './css/flow.css', './js/version.js', './js/app.js', './manifest.json', './assets/fonts/caveat.woff2', './assets/fonts/3-aref-ruqaa.woff2', './assets/fonts/bricolage-grotesque.woff2', './assets/fonts/archivo.woff2', './assets/fonts/ibm-plex-mono-400.woff2', './assets/fonts/ibm-plex-mono-500.woff2', './assets/fonts/ibm-plex-mono-600.woff2', './assets/fonts/ibm-plex-sans-arabic-400.woff2', './assets/fonts/ibm-plex-sans-arabic-500.woff2', './assets/fonts/ibm-plex-sans-arabic-600.woff2', './assets/fonts/ibm-plex-sans-arabic-700.woff2', './assets/duck/duck-tired.webp', './icons/icon-192.png', './icons/icon-512.png'];
+const ASSETS = ['./', './index.html', './css/flow.css', './js/version.js', './js/app.js', './manifest.json', './assets/fonts/caveat.woff2', './assets/fonts/3-aref-ruqaa.woff2', './assets/duck/duck-tired.webp', './icons/icon-192.png', './icons/icon-512.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).catch(() => {}).then(() => self.skipWaiting()));
