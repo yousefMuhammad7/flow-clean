@@ -148,6 +148,8 @@
     if (!o.weeklyReviews || typeof o.weeklyReviews !== 'object' || Array.isArray(o.weeklyReviews)) o.weeklyReviews = {};
     if (!o.achievements || typeof o.achievements !== 'object' || Array.isArray(o.achievements)) o.achievements = {};
     if (!o.achievements.earned || typeof o.achievements.earned !== 'object' || Array.isArray(o.achievements.earned)) o.achievements.earned = {};
+    if (!o.milestones || typeof o.milestones !== 'object' || Array.isArray(o.milestones)) o.milestones = {};
+    if (!o.milestones.seen || typeof o.milestones.seen !== 'object' || Array.isArray(o.milestones.seen)) o.milestones.seen = {};
     return o;
   }
 
@@ -1745,6 +1747,7 @@
     d.phoneReports = Array.isArray(store.phoneReports) ? store.phoneReports : [];
     d.weeklyReviews = (store.weeklyReviews && typeof store.weeklyReviews === 'object') ? store.weeklyReviews : {};
     d.achievements = (store.achievements && typeof store.achievements === 'object') ? store.achievements : { earned: {} };
+    d.milestones = (store.milestones && typeof store.milestones === 'object') ? store.milestones : { seen: {} };
     return d;
   }
   function storeFromDoc(d) {
@@ -1771,7 +1774,8 @@
       qualityRatings: Array.isArray(d.qualityRatings) ? d.qualityRatings : [],
       phoneReports: Array.isArray(d.phoneReports) ? d.phoneReports : [],
       weeklyReviews: (d.weeklyReviews && typeof d.weeklyReviews === 'object' && !Array.isArray(d.weeklyReviews)) ? d.weeklyReviews : {},
-      achievements: (d.achievements && typeof d.achievements === 'object' && !Array.isArray(d.achievements)) ? d.achievements : { earned: {} }
+      achievements: (d.achievements && typeof d.achievements === 'object' && !Array.isArray(d.achievements)) ? d.achievements : { earned: {} },
+      milestones: (d.milestones && typeof d.milestones === 'object' && !Array.isArray(d.milestones)) ? d.milestones : { seen: {} }
     });
   }
   function syncMerge(remote) {
@@ -1881,6 +1885,15 @@
       });
       if (remote.achievements.seeded && !store.achievements.seeded) { store.achievements.seeded = 1; changed = true; }
       if ((Number(remote.achievements.u) || 0) > (Number(store.achievements.u) || 0)) store.achievements.u = Number(remote.achievements.u) || 0;
+    }
+    if (remote.milestones && typeof remote.milestones === 'object' && !Array.isArray(remote.milestones)) {
+      if (!store.milestones || typeof store.milestones !== 'object') store.milestones = { seen: {} };
+      if (!store.milestones.seen || typeof store.milestones.seen !== 'object') store.milestones.seen = {};
+      const rSeen = (remote.milestones.seen && typeof remote.milestones.seen === 'object') ? remote.milestones.seen : {};
+      Object.keys(rSeen).forEach(k => {
+        if (!store.milestones.seen[k]) { store.milestones.seen[k] = Number(rSeen[k]) || 1; changed = true; }
+      });
+      if (remote.milestones.seeded && !store.milestones.seeded) { store.milestones.seeded = 1; changed = true; }
     }
     const rg = Number(remote.goalAt) || 0;
     if (rg > (Number(store.goalAt) || 0)) {
@@ -2627,7 +2640,7 @@
 
   function loadPrefs() {
     const base = {
-      theme: 'auto', name: '', tagline: '',
+      theme: 'auto', shade: 'pond', name: '', tagline: '',
       font: 'hand', textSize: 'm', motion: false, haptics: true,
       about: { email: '', location: '', role: '', linkedin: '', github: '' }
     };
@@ -2639,6 +2652,7 @@
         if (typeof o.tagline === 'string') base.tagline = o.tagline.slice(0, 48);
         if (['hand', 'clean', 'plain'].includes(o.font)) base.font = o.font;
         if (['s', 'm', 'l'].includes(o.textSize)) base.textSize = o.textSize;
+        if (['pond', 'dawn', 'sky', 'dusk', 'rose', 'gold'].includes(o.shade)) base.shade = o.shade;
         base.motion = !!o.motion;
         base.haptics = o.haptics !== false;
         if (typeof o.lastBackup === 'string') base.lastBackup = o.lastBackup;
@@ -2649,8 +2663,39 @@
     return base;
   }
 
+  /* theme shades unlock with achievement tiers, like her room */
+  const SHADES = [
+    { id: 'pond', name: 'Pond', need: 0, sw: '#0f9f7a' },
+    { id: 'dawn', name: 'Dawn', need: 6, sw: '#c47a1e' },
+    { id: 'sky', name: 'Sky', need: 12, sw: '#2e7fc2' },
+    { id: 'dusk', name: 'Dusk', need: 22, sw: '#6a5acd' },
+    { id: 'rose', name: 'Rose', need: 36, sw: '#c2507a' },
+    { id: 'gold', name: 'Gold', need: 45, sw: '#a8841c' }
+  ];
+  const shadeUnlocked = (id, earned) => {
+    const sh = SHADES.find(x => x.id === id) || SHADES[0];
+    return (Number(earned) || 0) >= sh.need;
+  };
+  function earnedTiersSafe() {
+    try { return achievementsData().earnedTiers; } catch (e) { return 0; }
+  }
+  function shadeRowMarkup() {
+    const earned = earnedTiersSafe();
+    const cur = shadeUnlocked(prefs.shade, earned) ? prefs.shade : 'pond';
+    return `<div class="set-line shade-line"><span class="set-lbl">Colour<small>New shades unlock as her world grows · ${earned} tiers</small></span>
+      <span class="shade-swatches">${SHADES.map(sh => {
+        const on = shadeUnlocked(sh.id, earned);
+        return `<button type="button" class="shade-sw${cur === sh.id ? ' on' : ''}${on ? '' : ' locked'}"
+          ${on ? `data-pref="shade" data-val="${sh.id}"` : `data-shade-locked="${sh.need}"`}
+          aria-label="${sh.name}${on ? '' : ', unlocks at ' + sh.need + ' tiers'}"
+          title="${sh.name}${on ? '' : ' · ' + sh.need + ' tiers'}">
+          <i style="background:${sh.sw}"></i><small>${on ? sh.name : sh.need}</small></button>`;
+      }).join('')}</span></div>`;
+  }
+
   function applyPrefs() {
     const r = document.documentElement;
+    r.dataset.shade = shadeUnlocked(prefs.shade, earnedTiersSafe()) ? prefs.shade : 'pond';
     r.dataset.font = prefs.font || 'hand';
     r.dataset.size = prefs.textSize || 'm';
     r.dataset.motion = prefs.motion ? 'reduce' : 'full';
@@ -2664,6 +2709,10 @@
   function setPref(key, val) {
     if (key === 'motion') prefs.motion = !prefs.motion;
     else if (key === 'haptics') { prefs.haptics = prefs.haptics === false; if (prefs.haptics) setTimeout(() => haptic('selection'), 30); }
+    else if (key === 'shade') {
+      if (!shadeUnlocked(val, earnedTiersSafe())) { toast('That shade is still locked'); return; }
+      prefs.shade = val;
+    }
     else prefs[key] = val;
     savePrefs();
     applyPrefs();
@@ -3086,6 +3135,18 @@
         next: next ? tTitle(next) : '', nextId: next ? String(next.id) : '',
         queue: widgetQueue(list, tTitle), dailyDue, at: Date.now()
       };
+      try {
+        const studied = Math.round(studiedMin()), g = goal();
+        const mood = duckMoodFor({ studied, goal: g, running: !!(running || store.live),
+          healthKind: healthDay() ? healthDay().kind : '',
+          sleepMin: healthState && healthState.sleepMin });
+        const moodAr = { sleepy: 'البطه نعسانه', focused: 'البطه مركزة',
+          goal: 'البطه فخورة بيك', tired: 'البطه تعبانه' }[mood] || 'البطه معاك';
+        summary.mood = mood;
+        summary.studied = studied; summary.goal = g; summary.streak = streak();
+        summary.moodLine = moodAr + ' · ' + studied + '/' + g + ' دقيقة'
+          + (streak() > 1 ? ' · ' + streak() + ' أيام ورا بعض' : '');
+      } catch (e) {}
       Promise.resolve(pref.set({ key: 'wia.widget', value: JSON.stringify(summary) }))
         .then(() => {
           const wb = capPlugin('WidgetBridge');
@@ -5225,6 +5286,35 @@
     };
     return `<svg viewBox="0 0 48 56" aria-hidden="true" focusable="false">${paths[id] || paths.plant}</svg>`;
   }
+  /* her room reads the day: sky by the hour, lamp and string lights
+     when it is dim, the plant grows with the streak, books stack up
+     as today's study climbs toward the goal */
+  function duckRoomState(o) {
+    o = o || {};
+    const hour = o.hour == null ? new Date().getHours() : Number(o.hour);
+    const phase = hour >= 5 && hour < 8 ? 'dawn' : hour >= 8 && hour < 17 ? 'day'
+      : hour >= 17 && hour < 20 ? 'dusk' : 'night';
+    const dim = phase !== 'day';
+    const earned = Number(o.earnedTiers) || 0;
+    const studied = Number(o.studied) || 0, g = Number(o.goal) || 0;
+    const goalDone = g > 0 && studied >= g;
+    return {
+      phase, goalDone,
+      lampOn: earned >= 6 && dim,
+      lightsOn: earned >= 12 && (dim || goalDone),
+      plantStage: earned >= 1 ? Math.min(3, 1 + Math.floor((Number(o.streak) || 0) / 7)) : 0,
+      books: g > 0 ? Math.min(5, Math.round(studied / g * 5)) : 0,
+      skyPct: Math.round(Math.max(6, Math.min(94, (hour - 5) / 15 * 100))),
+      /* her world grows past the room: flowers for streak days, a tree
+         and a pond at higher tiers, stars she has earned, a rainbow
+         on goal days */
+      flowers: Math.min(7, Math.max(0, Number(o.streak) || 0)),
+      tree: earned >= 18,
+      pond: earned >= 28,
+      stars: phase === 'night' || phase === 'dusk' ? Math.min(12, earned) : 0,
+      rainbow: goalDone
+    };
+  }
   function sheetMarkupDuckRoom() {
     const ach = achievementsData();
     const mood = duckMoodFor({ studied: studiedMin(), goal: goal(), running: !!(running || store.live), healthKind: healthDay() ? healthDay().kind : '', sleepMin: healthState && healthState.sleepMin });
@@ -5236,13 +5326,35 @@
         <small>${on ? 'in her room' : ach.earnedTiers + ' / ' + it.need + ' tiers'}</small>
       </div>`;
     }).join('');
+    const room = duckRoomState({ studied: studiedMin(), goal: goal(), streak: streak(), earnedTiers: ach.earnedTiers });
+    const hd = healthDay();
+    const tks = tasksOn(TODAY);
+    const chips = [
+      hd ? hd.line.split(' · ')[0] : '',
+      fmtStudied(studiedMin()) + ' studied',
+      streak() + ' day streak',
+      tks.filter(t => t.done).length + '/' + tks.length + ' tasks'
+    ].filter(Boolean).map(c => `<span>${esc(c)}</span>`).join('');
+    const books = Array.from({ length: room.books }, (_, i) =>
+      `<i style="height:${26 + (i % 3) * 7}px"></i>`).join('');
     return `${sheetTitle('Her room')}
-      <div class="duck-room-scene mood-${mood}">
+      <div class="duck-room-scene mood-${mood} room-${room.phase}${room.lampOn ? ' lamp-on' : ''}${room.lightsOn ? ' lights-on' : ''}">
+        <span class="room-window" aria-hidden="true"><i class="room-orb" style="left:${room.skyPct}%"></i>${Array.from({ length: room.stars }, (_, i) => `<i class="room-star" style="left:${8 + (i * 37) % 84}%;top:${10 + (i * 23) % 55}%"></i>`).join('')}${room.rainbow ? '<i class="room-rainbow"></i>' : ''}</span>
+        ${ach.earnedTiers >= 12 ? '<span class="room-lights" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>' : ''}
+        ${ach.earnedTiers >= 22 ? `<span class="room-frame" aria-hidden="true">${duckRoomIcon('frame')}</span>` : ''}
+        ${ach.earnedTiers >= 36 ? `<span class="room-trophy" aria-hidden="true">${duckRoomIcon('trophy')}</span>` : ''}
+        ${room.plantStage ? `<span class="room-plant stage-${room.plantStage}" aria-hidden="true">${duckRoomIcon('plant')}</span>` : ''}
+        ${ach.earnedTiers >= 6 ? `<span class="room-lamp" aria-hidden="true">${duckRoomIcon('lamp')}</span>` : ''}
+        ${books ? `<span class="room-books" aria-hidden="true">${books}</span>` : ''}
         ${duckStageMarkup(mood)}
+        <span class="room-rug" aria-hidden="true"></span>
+        <span class="room-garden" aria-hidden="true">${room.tree ? '<i class="room-tree"></i>' : ''}${Array.from({ length: room.flowers }, (_, i) => `<i class="room-flower f${i % 3}"></i>`).join('')}${room.pond ? '<i class="room-pond"></i>' : ''}</span>
         <p class="duck-room-line">${DUCK_LINES[mood]}</p>
+        <div class="room-chips">${chips}</div>
       </div>
+      <button type="button" class="btn-ghost room-share" data-act="share-today">${icon('share')}<span>Share today in a picture</span></button>
       <div class="duck-room-items">${items}</div>
-      <p class="duck-room-note">${ach.earnedTiers} of ${ach.totalTiers} achievement tiers earned. New tiers put new things in her room.</p>
+      <p class="duck-room-note">${ach.earnedTiers} of ${ach.totalTiers} achievement tiers earned. Her world grows with you — flowers for streak days, a tree at 18 tiers, a pond at 28, stars in her sky.</p>
       <span class="duck-room-bar"><i style="width:${ach.totalTiers ? Math.round(ach.earnedTiers / ach.totalTiers * 100) : 0}%"></i></span>`;
   }
 
@@ -7918,7 +8030,10 @@
   let achCheckTimer = 0;
   function queueAchCheck() {
     clearTimeout(achCheckTimer);
-    achCheckTimer = setTimeout(() => { try { checkAchievements(); } catch (e) {} }, 700);
+    achCheckTimer = setTimeout(() => {
+      try { checkAchievements(); } catch (e) {}
+      try { checkMilestones(); } catch (e) {}
+    }, 700);
   }
   function checkAchievements() {
     if (!store || storeSource === 'empty') return;
@@ -7952,6 +8067,56 @@
     if (S.tab === 'profile' || S.tab === 'achievements') render();
   }
 
+  /* small moments, not just tiers: the goal landing, the list clearing,
+     a streak number worth naming. Each fires once — per day, or once
+     ever for streaks — and the first run seeds silently so an update
+     never celebrates yesterday. */
+  function milestoneMoments(o) {
+    o = o || {};
+    const seen = o.seen || {};
+    const out = [];
+    const studied = Number(o.studied) || 0, g = Number(o.goal) || 0;
+    if (g > 0 && studied >= g) out.push({
+      key: 'goal:' + o.today, kicker: 'Daily goal done',
+      title: 'finally done. proud of us.', sub: 'The duck put the string lights on.'
+    });
+    if ((Number(o.tasksTotal) || 0) >= 2 && o.tasksDone >= o.tasksTotal) out.push({
+      key: 'tasks:' + o.today, kicker: 'List cleared',
+      title: 'every task, ticked.', sub: 'Nothing left hanging over today.'
+    });
+    if ([3, 7, 14, 21, 30, 50, 100].includes(Number(o.streak))) out.push({
+      key: 'streak:' + o.streak, kicker: o.streak + ' day streak',
+      title: 'still here. still going.', sub: 'The plant in her room grew a little.'
+    });
+    return out.filter(m => !seen[m.key]);
+  }
+  function checkMilestones() {
+    if (!store || storeSource === 'empty' || document.hidden) return;
+    if (!store.milestones || typeof store.milestones !== 'object') store.milestones = {};
+    const rec = store.milestones;
+    if (!rec.seen || typeof rec.seen !== 'object') rec.seen = {};
+    const tks = tasksOn(TODAY);
+    const fresh = milestoneMoments({
+      today: TODAY, studied: studiedMin(), goal: goal(),
+      tasksDone: tks.filter(t => t.done).length, tasksTotal: tks.length,
+      streak: streak(), seen: rec.seen
+    });
+    if (!fresh.length && rec.seeded) return;
+    fresh.forEach(m => { rec.seen[m.key] = Date.now(); });
+    /* keep the seen list small: streak keys stay, old day keys go */
+    Object.keys(rec.seen).forEach(k => {
+      if (!k.startsWith('streak:') && !k.endsWith(':' + TODAY)) delete rec.seen[k];
+    });
+    const first = !rec.seeded;
+    rec.seeded = 1; rec.u = Date.now();
+    save();
+    if (!first && fresh.length) celebrateMoments(fresh);
+  }
+  function celebrateMoments(moments) {
+    moments.forEach(m => achQueue.push({ kicker: m.kicker, title: m.title, sub: m.sub }));
+    if (!achCelebrating) showNextAchCelebration();
+  }
+
   let achCelebrating = false;
   const achQueue = [];
   function celebrateAchievements(fresh) {
@@ -7971,7 +8136,7 @@
     host.className = 'ach-celebrate';
     host.setAttribute('role', 'status');
     host.innerHTML = `<img src="assets/duck/duck-tired-alpha.webp" alt="" aria-hidden="true">
-      <div><small>Achievement earned</small><b>${esc(item.title)}</b><span>${esc(item.sub)}</span></div>`;
+      <div><small>${esc(item.kicker || 'Achievement earned')}</small><b>${esc(item.title)}</b><span>${esc(item.sub)}</span></div>`;
     document.body.appendChild(host);
     try { buzz([90, 60, 90]); } catch (e) {}
     try { burstConfetti(); } catch (e) {}
@@ -8525,6 +8690,7 @@
       <p class="ms-gw">Only this device. Nothing here syncs.</p>
       <div class="set-card">
         <div class="set-line"><span class="set-lbl">Theme<small>Only this device</small></span><span class="set-chips">${chip('data-pref', 'theme', 'light', themeMode(), 'Light')}${chip('data-pref', 'theme', 'dark', themeMode(), 'Dark')}${chip('data-pref', 'theme', 'auto', themeMode(), 'Auto')}</span></div>
+        ${shadeRowMarkup()}
         <div class="set-line"><span class="set-lbl">Font<small>How the app reads</small></span><span class="set-chips">${chip('data-pref', 'font', 'hand', prefs.font, 'Hand')}${chip('data-pref', 'font', 'clean', prefs.font, 'Clean')}${chip('data-pref', 'font', 'plain', prefs.font, 'Plain')}</span></div>
         <div class="set-line"><span class="set-lbl">Text size<small>Comfortable reading</small></span><span class="set-chips">${chip('data-pref', 'textSize', 's', prefs.textSize, 'S')}${chip('data-pref', 'textSize', 'm', prefs.textSize, 'M')}${chip('data-pref', 'textSize', 'l', prefs.textSize, 'L')}</span></div>
         ${iconRow()}
@@ -9035,6 +9201,13 @@
         : total + ' of ' + fmtDayTotal(goalMin) + ' goal · ' + Math.round(pct) + '%',
       statsText: sessions + (sessions === 1 ? ' session' : ' sessions')
         + ' · ' + streak() + ' day streak',
+      doneTitles: tasksOn(TODAY).filter(t => t.done).slice(0, 3).map(t => tTitle(t)),
+      sleepText: healthDay() ? healthDay().line.split(' · ')[0] : '',
+      week: (() => {
+        const byDay = focusByDay(); const vals = [];
+        for (let i = 6; i >= 0; i--) vals.push(Math.round((byDay[iso(addDays(parseISO(TODAY), -i))] || 0) / 60));
+        return vals;
+      })(),
       dateText: shareDateLabel(),
       text: total + ' studied today' + (goalDone ? ' · daily goal done' : '')
         + " — where i'm at"
@@ -9121,10 +9294,26 @@
       g.fillText(st.goalText, W / 2, 972);
       g.fillStyle = 'rgba(230,245,238,.55)';
       g.font = '600 28px Sora, system-ui, sans-serif';
-      g.fillText(st.statsText, W / 2, 1032);
+      g.fillText(st.statsText + (st.sleepText ? ' · ' + st.sleepText.toLowerCase() : ''), W / 2, 1032);
+      /* the day itself: what got ticked, then the week as seven bars */
+      g.font = '600 27px Sora, system-ui, sans-serif';
+      g.fillStyle = 'rgba(185,244,223,.85)';
+      st.doneTitles.forEach((t, i) => {
+        const label = '✓ ' + (t.length > 38 ? t.slice(0, 37) + '…' : t);
+        g.fillText(label, W / 2, 1092 + i * 40);
+      });
+      const wMax = Math.max(1, ...st.week);
+      st.week.forEach((v, i) => {
+        const bw2 = 34, bh = Math.max(6, v / wMax * 64);
+        const x = W / 2 - 3 * 52 - bw2 / 2 + i * 52;
+        g.fillStyle = i === 6 ? '#63e6be' : 'rgba(255,255,255,.28)';
+        g.beginPath();
+        if (g.roundRect) g.roundRect(x, 1230 - bh, bw2, bh, 6); else g.rect(x, 1230 - bh, bw2, bh);
+        g.fill();
+      });
       g.fillStyle = 'rgba(230,245,238,.55)';
       g.font = '600 44px Caveat, "Segoe Script", cursive';
-      g.fillText("where i'm at.", W / 2, 1245);
+      g.fillText("where i'm at.", W / 2, 1310);
       cv.toBlob(blob => {
         shareBusy = false;
         if (!blob) { toast('Could not make the image'); return; }
@@ -12293,6 +12482,8 @@
       return;
     }
 
+    const lockedShade = e.target.closest('[data-shade-locked]');
+    if (lockedShade) { toast('Unlocks at ' + lockedShade.dataset.shadeLocked + ' achievement tiers'); return; }
     const prefEl = e.target.closest('[data-pref]');
     if (prefEl) { setPref(prefEl.dataset.pref, prefEl.dataset.val); return; }
 
@@ -12305,6 +12496,7 @@
       if (a === 'time-pick') { openTimePick(actBtn.dataset.target); return; }
       if (a === 'share-week') { shareWeek(); return; }
       if (a === 'share-profile') { shareProfileCard(); return; }
+      if (a === 'share-today') { shareTodayCard(); return; }
       if (a === 'push') { askPush(); return; }
       if (a === 'test-notif') {
         const ln = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.LocalNotifications;
