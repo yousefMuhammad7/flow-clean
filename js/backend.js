@@ -434,10 +434,19 @@
     suggestCache = { at: now(), key: key, val: val };
     return val;
   }
+  /* bad day: rough sleep or low energy lightens the whole plan
+     by itself — small still counts, no guilt */
+  function badDay() {
+    if (prefs.energyCheck === false) return false;
+    var sl = sleepMin(), es = energyScore();
+    return (sl !== null && sl < 330) || (es !== null && es < 40) ||
+      analyzeSuggestion().readiness < 45;
+  }
   function suggestedMin() {
     /* always the analysis (sleep + energy in the background);
        no manual setting changes this number */
-    return analyzeSuggestion().mins;
+    var m = analyzeSuggestion().mins;
+    return badDay() ? Math.min(m, 15) : m;
   }
   /* How much to study TODAY in total: his manual day goal scaled by
      readiness (sleep, energy score, sleep quality, time of day,
@@ -455,7 +464,8 @@
     var typical = median(Object.keys(byDay).map(function (k) { return byDay[k]; })
       .filter(function (m) { return m >= 10; }));
     if (typical) mins = mins * 0.75 + Math.min(240, typical) * 0.25;
-    return Math.max(20, Math.min(240, Math.round(mins / 5) * 5));
+    mins = Math.max(20, Math.min(240, Math.round(mins / 5) * 5));
+    return badDay() ? Math.min(mins, 45) : mins;
   }
   function fmtArMin(m) {
     m = Math.max(0, Math.round(m));
@@ -561,7 +571,9 @@
     var sl = sleepMin(), follow = followUpsDue().length;
     var missed = missedTasks().length, done = doneTasksOn(todayKey()).length;
     if (brief && !box.dataset.modeTouched) {
-      brief.textContent = studied >= goal
+      brief.textContent = badDay() && studied < goal
+        ? 'النهاردة يوم خفيف، ومفيش ذنب: سيشن صغيرة ومراجعة واحدة ويكفي.'
+        : studied >= goal
         ? 'هدف النهاردة خلص يا بطل. الباقي بونص، والنهاردة اتحسب خلاص.'
         : sl !== null && sl < 360
           ? 'نومك قليل، فمش هنضغط: سيشن قصيرة، متابعة واحدة، ونقفل بسطر.'
@@ -576,6 +588,10 @@
         sug.reasons.slice(0, 3).join('، ') + '.');
       rs.push('ذاكرت ' + fmtMin(studied) + ' النهاردة — فاضل ' + fmtMin(Math.max(0, goal - studied)) + ' على هدف ' + fmtMin(goal) + '.');
       if (missed) rs.push('في ' + missed + ' مهمة فاتتك ومستنية تحت، ما نسينهاش.');
+      var proc = procrastinatedTasks()[0];
+      if (proc) rs.push('«' + proc.title + '» بتترحل بقالها شوية — قسمتها لخطوة ٥ دقايق تبدأ بيها.');
+      var bh2 = bestFocusHour();
+      if (bh2 !== null) rs.push('أقوى وقت مذاكرة عندك حوالين ' + bh2 + ':00، هرتب السيشنز حواليه.');
       if (follow) rs.push('في ' + follow + ' متابعة شغل مستنية ردك، دي وقتها.');
       rs.push('الستريك ' + streak() + ' يوم' + (studied > 0 ? ' وفي أمان النهاردة.' : ' — سيشن واحدة تحفظه.'));
       var html = rs.map(function (r) { return '<p dir="rtl" lang="ar">' + esc(r) + '</p>'; }).join('');
@@ -1001,6 +1017,7 @@
       mirrorTaskToCourse(t);
     }
     t.parked = false;
+    t.postponeCount = (Number(t.postponeCount) || 0) + 1;
     stamp(t);
     return t;
   }
@@ -1474,6 +1491,76 @@
     else { sr.ease = Math.min(3, sr.ease + 0.05); sr.interval = sr.reps === 0 ? 3 : Math.min(90, Math.round(sr.interval * sr.ease)); sr.reps++; }
     sr.due = addDays(todayKey(), sr.interval);
     stamp(d); save();
+  }
+  /* tomorrow's plan, arranged at day's end from leftovers and the
+     next course lessons; he wakes up to it ready */
+  function tomorrowPlanItems() {
+    var items = [];
+    openTasksOn(todayKey()).sort(taskOrder).slice(0, 3)
+      .forEach(function (t) { items.push(t.title); });
+    courses().filter(function (c) { return coursePct(c) < 100; }).slice(0, 4)
+      .forEach(function (c) {
+        if (items.length >= 5) return;
+        var item = courseItems(c).filter(function (i) { return !(i && i.done); })[0];
+        var title = item && itemTitle(item) ? c.title + ' — ' + itemTitle(item) : '';
+        if (title && items.indexOf(title) < 0 &&
+            !store.tasks.some(function (t) { return t.title === title && !t.done; }))
+          items.push(title);
+      });
+    return items.slice(0, 5);
+  }
+  function ensureTomorrowPlan() {
+    var hour = new Date().getHours();
+    if (hour < 20) return;
+    var forDay = addDays(todayKey(), 1);
+    if (prefs.tomorrowPlan && prefs.tomorrowPlan.for === forDay) return;
+    var items = tomorrowPlanItems();
+    /* course next lessons become real tomorrow tasks (leftovers
+       already carry over on their own) */
+    items.forEach(function (title) {
+      if (!store.tasks.some(function (t) { return t.title === title && !t.done; })) {
+        var t = addTaskSilent({ title: title, date: forDay });
+        t.src = 'tomorrow-plan';
+        var bh = bestFocusHour();
+        if (bh !== null) t.time = pad(bh) + ':00';
+      }
+    });
+    prefs.tomorrowPlan = { for: forDay, items: items, at: now() };
+    savePrefs(); save();
+  }
+  /* procrastination radar: a task postponed again and again (or
+     missed for days) gets split into one tiny first step */
+  function procrastinatedTasks() {
+    return store.tasks.filter(function (t) {
+      if (t.done || t.parked) return false;
+      var missedDays = t.date && t.date < todayKey() ? daysAgo(t.date) : 0;
+      return (Number(t.postponeCount) || 0) >= 2 || missedDays >= 3;
+    }).sort(taskOrder);
+  }
+  function ensureSmallSteps() {
+    var changed = false;
+    procrastinatedTasks().slice(0, 3).forEach(function (t) {
+      if (t.smallStepAt) return;
+      t.subs = Array.isArray(t.subs) ? t.subs : [];
+      if (!t.subs.some(function (x) { return /٥ دقايق|5 دقايق/.test(x.title || x.t || ''); }))
+        t.subs.unshift({ id: uid('s'), title: 'ابدأ بـ ٥ دقايق بس', done: false });
+      t.smallStepAt = now();
+      stamp(t); changed = true;
+    });
+    if (changed) save();
+  }
+  /* his real focus time, learned from actual sessions (28 days) */
+  function bestFocusHour() {
+    var byHour = {}, total = 0;
+    store.sessions.forEach(function (x) {
+      if (!x.start || x.date < addDays(todayKey(), -28)) return;
+      var h = new Date(x.start).getHours();
+      byHour[h] = (byHour[h] || 0) + (Number(x.secs) || 0);
+      total += Number(x.secs) || 0;
+    });
+    var keys = Object.keys(byHour);
+    if (keys.length < 2 || total < 3600) return null;
+    return +keys.sort(function (a, b) { return byHour[b] - byHour[a]; })[0];
   }
   function ensureRotation() {
     var today = todayKey();
@@ -2141,6 +2228,40 @@
         push(7420, 'سؤال الصبح من البطه', 'أضعف نوت: ' + (weak.title || 'مراجعة') + ' — جاوب من دماغك الأول', mw);
       }
     }
+    /* early warnings: streak at risk and follow-ups get a heads-up
+       with time to act, not after they fall */
+    if (masterOn && prefs['toggle:Daily reminder'] !== false && studiedMinOn(today) === 0 && streak() > 0) {
+      [18, 20].forEach(function (h, i) {
+        var w = atTime(today, h + ':' + (h === 20 ? '30' : '00'));
+        if (!inQuiet(w)) push(7445 + i, 'الستريك قرب يقع',
+          'لسه ما ذاكرتش النهاردة — سيشن ' + suggestedMin() + ' دقيقة تحفظ الستريك ' + streak() + ' يوم', w);
+      });
+    }
+    if (masterOn && prefs['toggle:Follow-up reminders'] !== false) {
+      apps().filter(function (a) {
+        return a.status !== 'rejected' && a.followUpDate === addDays(today, 1);
+      }).slice(0, 5).forEach(function (a, idx) {
+        var w = atTime(today, '18:00');
+        if (!inQuiet(w)) push(7450 + idx, 'متابعة بكرة',
+          a.title + ' — جهّز رسالتك من النهاردة عشان ما تفوتش', w);
+      });
+    }
+    /* session nudge at his learned real focus hour */
+    if (masterOn && studiedMinOn(today) === 0) {
+      var bh3 = bestFocusHour();
+      if (bh3 !== null) {
+        var bw = atTime(today, bh3 + ':00');
+        if (!inQuiet(bw)) push(7460, 'ده وقت تركيزك',
+          'عادة بتذاكر حوالين دلوقتي — سيشن ' + suggestedMin() + ' دقيقة على قدك', bw);
+      }
+    }
+    /* tomorrow's plan ready at day's end */
+    if (masterOn) {
+      var planItems = tomorrowPlanItems();
+      var pw = atTime(today, '21:30');
+      if (planItems.length && !inQuiet(pw)) push(7458, 'خطة بكرة جاهزة',
+        planItems.slice(0, 3).join(' · ') + (planItems.length > 3 ? ' وغيرها' : ''), pw);
+    }
     /* task reminders: the sheet's reminder choice decides when the duck pings.
        Explicit reminders ignore quiet hours — he asked for that exact time. */
     if (masterOn && prefs['toggle:Task reminders'] !== false) {
@@ -2164,7 +2285,7 @@
         return;
       }
       var ids = [];
-      for (var n = 7200; n < 7460; n++) ids.push({ id: n });
+      for (var n = 7200; n < 7480; n++) ids.push({ id: n });
       ln.cancel({ notifications: ids }).catch(function () {}).then(function () {
         if (list.length) ln.schedule({ notifications: list }).catch(function (e) { logErr('notifSchedule', e); });
       });
@@ -2312,6 +2433,9 @@
     } else if (studied >= goal) {
       say = 'هدف النهاردة خلص يا بطل، الباقي بونص.';
       why = 'ذاكرت ' + fmtMin(studied) + ' واليوم اتحسب خلاص.';
+    } else if (badDay()) {
+      say = 'النهاردة خفيف، ومفيش ذنب.';
+      why = 'سيشن ' + suggestedMin() + ' دقيقة ومراجعة واحدة ويكفي.';
     } else if (sl !== null && sl < 360) {
       say = 'نومك قليل، فمش هنضغط النهاردة.';
       why = 'نمت ' + fmtMin(sl) + (es !== null ? ' وطاقتك ' + es : '') +
@@ -2396,6 +2520,10 @@
         else if (kind === 'reply' || kind === 'session-native') {
           /* plan replies / native sessions are adopted by their own
              paths; never turn them into junk drafts */
+        } else if (/youtube\.com|youtu\.be|udemy\.com/.test(text)) {
+          var link0 = (text.match(/https?:\/\/[^\s]+/) || [text])[0];
+          addCourseFromLink(link0, '');
+          changed = true;
         } else {
           /* quick capture from the bubble: anything typed or a link
              lands in Drafts, categorised by what it looks like */
@@ -2858,11 +2986,30 @@
         if (/youtube\.com|youtu\.be|udemy\.com/.test(text)) {
           addCourseFromLink((r.text || '').trim(), r.title || '');
           toast('اللينك بقى كورس في Tracks');
+          save(); renderAll();
+        } else if (r.image) {
+          /* screenshot: OCR it, keep image + text as a draft */
+          var cap = capPlugin('Capture');
+          var finish = function (ocrText) {
+            var d = addDraft(ocrText || text || 'Screenshot', 'Later', '');
+            d.src = r.image;
+            if (ocrText) d.note = ocrText;
+            save(); renderAll();
+            toast(ocrText ? 'طلعنا النص واتحفظ درافت' : 'اتحفظت الصورة في الدرافتس');
+          };
+          if (cap && cap.ocr) cap.ocr({ data: r.image })
+            .then(function (o) { finish(o && o.text ? o.text.trim() : ''); })
+            .catch(function () { finish(''); });
+          else finish('');
         } else {
-          addDraft(text || 'Shared image', isLink ? 'Later' : 'Ideas', isLink ? r.text.trim() : '');
+          var low = text.toLowerCase();
+          var cat = /linkedin|job|career|وظيف|شغل/.test(low) ? 'Career'
+            : /amazon|shein|shop|buy|اشتري|سعر/.test(low) ? 'Buy'
+            : /course|ccna|mcsa|كورس|درس/.test(low) ? 'Study' : (isLink ? 'Later' : 'Ideas');
+          addDraft(text || 'Shared', cat, isLink ? r.text.trim() : '');
           toast('اتحفظ في الدرافتس');
+          save(); renderAll();
         }
-        save(); renderAll();
       }).catch(function () {});
       if (share.addListener) share.addListener('shared', function () { consumeShareIn(); });
     });
@@ -4398,6 +4545,8 @@
       version: (window.FLOW_VERSION || {}).app || ''
     };
     guard('rotation', ensureRotation);
+    guard('tomorrowPlan', ensureTomorrowPlan);
+    guard('smallSteps', ensureSmallSteps);
     guard('repeats', ensureRepeats);
     /* restore theme */
     var savedTheme = prefs.pvTheme;
@@ -4466,6 +4615,7 @@
         });
         app.addListener('resume', function () {
           consumeWidgetPending(); consumeBubbleQueue(); consumeNativeFocusAction();
+          ensureTomorrowPlan();
           refreshHealth().then(renderAll);
           renderAll();
           scheduleNotifications();
@@ -4509,7 +4659,7 @@
     setInterval(function () {
       if (todayKey() !== lastDay) {
         lastDay = todayKey();
-        ensureRotation(); ensureRepeats(); renderAll(); scheduleNotifications();
+        ensureRotation(); ensureRepeats(); ensureTomorrowPlan(); renderAll(); scheduleNotifications();
       }
       if (store.live) renderFocusUI();
       syncShield();
