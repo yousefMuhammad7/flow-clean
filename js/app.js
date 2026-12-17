@@ -5145,9 +5145,14 @@
   }
 
   function paintRing(p) {
+    const v = Math.max(0, Math.min(1, p));
+    const seg = document.getElementById('pvSegFill');
+    if (seg) {
+      seg.style.width = (v * 100).toFixed(1) + '%';
+      if (seg.parentElement) seg.parentElement.setAttribute('aria-valuenow', String(Math.round(v * 100)));
+    }
     const f = $('#ringFill');
     if (!f) return;
-    const v = Math.max(0, Math.min(1, p));
     f.style.strokeDashoffset = (RING_C * (1 - v)).toFixed(1);
   }
 
@@ -5157,14 +5162,19 @@
   };
 
   /* ── shared view bits ──────────────────────────────────── */
+  const PAGE_IDX = { Tasks:'02 / TASKS', Applications:'05 / APPLICATIONS', Courses:'03 / COURSES',
+    Drafts:'04 / DRAFTS', Daily:'06 / DAILY', Profile:'08 / PROFILE', Settings:'10 / SETTINGS',
+    Calendar:'02 / CALENDAR', Achievements:'08 / ACHIEVEMENTS', History:'08 / HISTORY',
+    'Interview prep':'05 / PREP', Stats:'08 / STATS', Review:'09 / REVIEW' };
   function pageHead(title, sub, addKind, addLabel) {
     return `
-    <header class="page-head">
+    <header class="page-head pv-head">
       <div>
+        <div class="pv-idx">${esc(PAGE_IDX[title] || title.toUpperCase())}</div>
         <h1>${esc(title)}</h1>
         ${sub ? `<p class="head-sub">${esc(sub)}${real ? '' : ' · <span class="pv">preview data</span>'}</p>` : (real ? '' : '<p class="head-sub"><span class="pv">preview data</span></p>')}
       </div>
-      ${addKind ? `<button class="add" data-add="${addKind}" aria-label="${esc(addLabel || 'Add')}">${icon('plus')}</button>` : ''}
+      ${addKind ? `<button class="add pv-iconbtn" data-add="${addKind}" aria-label="${esc(addLabel || 'Add')}">${icon('plus')}</button>` : ''}
     </header>`;
   }
 
@@ -5280,6 +5290,7 @@
   }
 
   function tasksHead(dateStr) {
+    if (dateStr === TODAY) return '';
     const d = parseISO(dateStr);
     const isToday = dateStr === TODAY;
     const tasks = tasksOn(dateStr);
@@ -5510,20 +5521,14 @@
   function heroMarkup(dateStr) {
     const isToday = dateStr === TODAY;
     const min = minutesOn(dateStr);
-    /* today's figure is the live one: what is written down plus the stretch of a
-       block that is running right now, so the card climbs in front of him */
     const studied = isToday ? studiedMin() : min;
     const g = goal();
     const tasks = tasksOn(dateStr);
     const done = tasks.filter(t => t.done).length;
-    const sessions = sessionsOn(dateStr).length;
     const open = tasks.length - done;
-    const left = Math.max(0, g - studied);
     const [l1, l2] = statusFor(dateStr);
     const p = g > 0 ? Math.min(1, studied / g) : 0;
     const showTimer = running && isToday;
-    /* a session this device is not running still has to be reachable from the
-       button: a pause must never be answered with an offer of a new session */
     const liveOther = !showTimer && isToday && !!store.live;
     const ctaRun = showTimer || liveOther;
     const isPaused = ctaRun && (showTimer ? !!running.paused : !!store.live.paused);
@@ -5537,51 +5542,59 @@
       : open === 0 ? 'All tasks done'
       : open + ' open task' + (open === 1 ? '' : 's');
     const num = showTimer ? clock(remainingMs()) : studied;
-    const cap = showTimer ? (running.paused ? 'paused' : 'remaining') : 'of ' + g + ' min';
-    const kicker = isToday ? "Today's focus" : dateStr > TODAY ? 'Looking ahead' : 'A day in review';
-    const duckMood = isToday ? duckMoodFor({ studied, goal: g, running: ctaRun, healthKind: hd ? hd.kind : '', sleepMin: healthState && healthState.sleepMin }) : '';
+    const cap = showTimer ? (running.paused ? 'paused' : 'remaining') : '/ ' + g + ' MIN<br>TODAY';
+    const d = parseISO(dateStr);
+    const dateLbl = (DOW[d.getDay()].slice(0, 3) + ' \u00b7 ' + d.getDate() + ' ' + MONTH[d.getMonth()]).toUpperCase();
+    const duckMood = isToday ? duckMoodFor({ studied, goal: g, running: ctaRun, healthKind: hd ? hd.kind : '', sleepMin: healthState && healthState.sleepMin }) : 'focused';
 
     return `
-    <section class="hero${hd ? ' hero-' + hd.kind : ''}"${hd ? ' title="Day state from your watch"' : ''}>
-      <div class="hero-top">
-        <div>
-          <span class="hero-kicker">${kicker}</span>
-          <p class="hero-say">${esc(l1)}<br><span>${esc(l2.replace(/\.$/, ''))}<i>.</i></span></p>
-          ${watchConnect ? `<button type="button" class="hero-note hero-note-btn hero-watch-btn" data-act="connect-health" aria-label="Connect watch through Health Connect">${esc(note)}</button>` : isToday && open > 0 && !hd ? `<button type="button" class="hero-note hero-note-btn" data-act="open-tasks">${esc(note)}</button>` : `<span class="hero-note">${esc(note)}</span>`}
-        </div>
-        <button type="button" class="ring" data-act="goal-edit" aria-label="${studied} of ${g} minutes. Edit the daily goal">
-          ${ringMarkup()}
-          <span class="ring-core">
-            <b id="ringNum"${showTimer ? ' class="time"' : ''}>${num}</b>
-            <span id="ringCap">${cap}</span>
-          </span>
-        </button>
-      </div>
-      ${isToday ? `<button type="button" class="hero-duck mood-${duckMood}" data-act="duck-room" aria-label="The duck is ${duckMood}. Open her room">
+    <section class="pv-home">
+      <div class="pv-hero${hd ? ' hero-' + hd.kind : ''}"${hd ? ' title="Day state from your watch"' : ''}>
         ${duckStageMarkup(duckMood)}
-        <span class="hero-duck-txt"><span class="hero-duck-line">${DUCK_LINES[duckMood]}</span><small>her room ›</small></span>
-      </button>` : ''}
-      <dl class="hero-stats">
-        <div><dt>Left</dt><dd id="lgLeft">${left}<small>m</small></dd></div>
-        <div><dt>Tasks</dt><dd>${done}<small>/${tasks.length}</small></dd></div>
-        <div><dt>Studied</dt><dd id="lgStudied">${fmtStudied(studied)}</dd></div>
-      </dl>
-      <div class="hero-cta-row">
-        <button class="hero-cta${ctaRun ? ' is-run' : ''}${isPaused ? ' is-paused' : ''}" data-act="start" id="cta">
-          ${icon('play').replace('class="ic"', 'class="ic cta-play"')}
-          ${icon('stop').replace('class="ic"', 'class="ic cta-stop"')}
-          <span id="ctaLabel">${ctaRun ? (isPaused ? 'Paused · ' : 'Back to focus · ') + clock(ctaClock) : isToday ? 'Start ' + SESSION_MIN + ' min' : 'Back to today'}</span>
-        </button>
-        ${isToday && !ctaRun ? `<button type="button" class="hero-cta-chev${S.startPicker ? ' open' : ''}" data-act="start-picker" aria-expanded="${!!S.startPicker}" aria-label="Start on a task">${icon('chev')}</button>` : ''}
+        <span class="pv-shade" aria-hidden="true"></span>
+        ${isToday ? `<button type="button" class="pv-hero-open" data-act="duck-room" aria-label="The duck is ${duckMood}. Open her room"></button>` : ''}
+        <div class="pv-over">
+          <div class="pv-date">${dateLbl}${isToday ? `<span class="pv-arabic" dir="rtl" lang="ar">${ARABIC_LINE}</span>` : ''}</div>
+          <h3 class="pv-headline">${esc(l1)} ${esc(l2)}</h3>
+          ${watchConnect
+            ? `<button type="button" class="pv-sleep pv-sleep-btn" data-act="connect-health" aria-label="Connect watch through Health Connect">${esc(note)}</button>`
+            : `<div class="pv-sleep">${esc(note)}</div>`}
+          ${isToday ? `<div class="pv-duckline">${esc(DUCK_LINES[duckMood])} <span>her room \u203a</span></div>` : ''}
+        </div>
       </div>
-      ${isToday && !ctaRun ? energyHomeMarkup() : ''}
-      ${isToday ? qualityHomeMarkup() : ''}
-      ${isToday && !ctaRun && S.startPicker ? `<div class="start-picker">
-        <span class="sp-head">Start on…</span>
-        ${energyPickerMarkup()}
-        ${tasks.filter(t => !t.done && !t.proj).map(t => `<button type="button" class="sp-row" data-act="start-task" data-id="${esc(t.id)}">${icon('play')}<span dir="auto">${esc(tTitle(t))}</span>${t.est ? `<small>${t.est}m</small>` : ''}</button>`).join('') || '<span class="sp-none">No open tasks today.</span>'}
-      </div>` : ''}
+      <div class="pv-goal">
+        <div class="pv-nums">
+          <button type="button" class="pv-bigbtn" data-act="goal-edit" aria-label="${studied} of ${g} minutes. Edit the daily goal">
+            <span class="pv-big${showTimer ? ' time' : ''}" id="ringNum">${num}</span>
+            <span class="pv-of" id="ringCap">${cap}</span>
+          </button>
+          <button class="pv-start${ctaRun ? ' is-run' : ''}${isPaused ? ' is-paused' : ''}" data-act="start" id="cta">
+            ${icon('play').replace('class="ic"', 'class="ic cta-play"')}
+            <span id="ctaLabel">${ctaRun ? (isPaused ? 'Paused \u00b7 ' : 'Back to focus \u00b7 ') + clock(ctaClock) : isToday ? 'Start ' + SESSION_MIN + ' min' : 'Back to today'}</span>
+          </button>
+          ${isToday && !ctaRun ? `<button type="button" class="pv-chev${S.startPicker ? ' open' : ''}" data-act="start-picker" aria-expanded="${!!S.startPicker}" aria-label="Start on a task">${icon('chev')}</button>` : ''}
+        </div>
+        <div class="pv-seg" role="progressbar" aria-label="Daily goal" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(p * 100)}"><i id="pvSegFill" style="width:${Math.round(p * 100)}%"></i></div>
+        ${isToday && !ctaRun ? energyHomeMarkup() : ''}
+        ${isToday ? qualityHomeMarkup() : ''}
+        ${isToday && !ctaRun && S.startPicker ? `<div class="start-picker">
+          <span class="sp-head">Start on\u2026</span>
+          ${energyPickerMarkup()}
+          ${tasks.filter(t => !t.done && !t.proj).map(t => `<button type="button" class="sp-row" data-act="start-task" data-id="${esc(t.id)}">${icon('play')}<span dir="auto">${esc(tTitle(t))}</span>${t.est ? `<small>${t.est}m</small>` : ''}</button>`).join('') || '<span class="sp-none">No open tasks today.</span>'}
+        </div>` : ''}
+      </div>
     </section>`;
+  }
+
+  function duckWorldLinkMarkup() {
+    if (S.date !== TODAY) return '';
+    const st = streak();
+    return `<div class="pv-sec-head"><h4>Duck's world</h4><span>NEW</span></div>
+      <button type="button" class="pv-worldlink" data-act="duck-room">
+        <img src="assets/duck/duck-tired.webp" alt="">
+        <span><b>Her room grew a garden</b><small>${st} day streak \u00b7 tap to visit her</small></span>
+        <span class="pv-go">\u2192</span>
+      </button>`;
   }
 
   function nextStepMarkup() {
@@ -5845,10 +5858,10 @@
 
     return `
     <section class="block">
-      <div class="block-head">
-        <h2>Tasks</h2>
+      <div class="block-head pv-sec-head">
+        <h4>${isToday ? 'Today' : 'Tasks'}</h4>
         <span class="bh-right">
-          <span class="count">${done} / ${tasks.length}</span>
+          <span class="count">${done} of ${tasks.length} done</span>
           <button type="button" class="add add-inline capture-add" data-act="quick-capture" aria-label="Quick capture" title="Quick capture"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
           <button class="add add-inline" data-add="task" aria-label="Add task">${icon('plus')}</button>
         </span>
@@ -6215,57 +6228,29 @@
 
   function weekMarkup() {
     const base = parseISO(S.date);
-    let start = wkAnchor ? parseISO(wkAnchor) : null;
-    if (!start) start = addDays(base, -90);
-    else {
-      const at = dayDiff(start, base);
-      /* slide the window a week when he walks to its edge, re-centre only when
-         he jumps somewhere far. Either way the row does not move on screen. */
-      if (at < 14 || at > 166) start = addDays(base, -90);
-    }
-    wkAnchor = iso(start);
-    /* rebuilding 181 cells (each filtering every task and session) on every
-       home render was the priciest markup in the app. The strip only depends
-       on the window, the selected day, today, the day-start setting, whether
-       a session is running, and the store itself — and every store change
-       goes through save(), which bumps storeRev before the render. */
-    const cacheKey = [wkAnchor, S.date, TODAY, dayStartHour(), storeRev, running ? 1 : 0].join('|');
-    if (cacheKey === wkCacheKey && wkCacheHtml) return wkCacheHtml;
+    const start = addDays(base, -((base.getDay() + 1) % 7)); // Saturday first, like the preview
     const cells = [];
-    for (let i = 0; i < 181; i++) {
+    for (let i = 0; i < 7; i++) {
       const d = addDays(start, i);
       const ds = iso(d);
       const st = dayStatus(ds);
-      const cls = ['day'];
+      const cls = ['day', 'pv-day'];
       if (st) cls.push('s-' + st);
+      if (st === 'done') cls.push('done');
       if (ds === S.date) cls.push('on');
       if (ds > TODAY) cls.push('future');
       if (ds === TODAY) cls.push('today');
-      cells.push(`<button class="${cls.join(' ')}" data-date="${ds}" aria-label="${longDate(ds)}"${ds === S.date ? ' aria-current="date"' : ''}>
-        <span class="dow">${DOW1[(d.getDay() + 6) % 7]}</span>
-        <span class="num">${d.getDate()}</span>
-        <span class="dot ${st}"></span>
-      </button>`);
+      cells.push(`<button class="${cls.join(' ')}" data-date="${ds}" aria-label="${longDate(ds)}"${ds === S.date ? ' aria-current="date"' : ''}>${DOW[d.getDay()].slice(0, 3).toUpperCase()}<b>${st === 'done' && ds !== TODAY ? '\u2713' : d.getDate()}</b></button>`);
     }
-    wkCacheKey = cacheKey;
-    wkCacheHtml = `
-    <section class="block">
-      <div class="block-head days-head">
-        <h2 class="days-month"><span id="weekMonth">${MONTH_FULL[base.getMonth()]}</span><small id="weekYear">${base.getFullYear()}</small></h2>
-        <div class="days-tools">
+    return `<section class="pv-weekwrap">
+      <div class="pv-weekhead"><span id="weekMonth">${MONTH_FULL[base.getMonth()]}</span> <span id="weekYear">${base.getFullYear()}</span>
+        <span class="pv-weektools">
           <button type="button" class="days-today" id="daysToday" hidden>Today</button>
-          <button class="cal-btn" data-cal="open" aria-label="Open calendar">${icon('cal')}</button>
-        </div>
+          <button class="cal-btn pv-iconbtn" data-cal="open" aria-label="Open calendar">${icon('cal')}</button>
+        </span>
       </div>
-      <div class="week" id="weekStrip">${cells.join('')}</div>
-      <div class="week-legend" aria-hidden="true">
-        <span><i class="done"></i>Done</span>
-        <span><i class="miss"></i>Missed</span>
-        <span><i class="frozen"></i>Frozen</span>
-        <span><i class="planned"></i>Planned</span>
-      </div>
+      <div class="pv-week" id="weekStrip">${cells.join('')}</div>
     </section>`;
-    return wkCacheHtml;
   }
 
   function centerWeek() {
@@ -6426,7 +6411,7 @@
 
   function tasksView() {
     if (isDesk()) return deskView();
-    return tasksHead(S.date) + searchMarkup() + heroMarkup(S.date) + tomorrowEveningMarkup() + nextStepMarkup() + weekMarkup() + tasksMarkup(S.date);
+    return tasksHead(S.date) + searchMarkup() + heroMarkup(S.date) + weekMarkup() + tasksMarkup(S.date) + tomorrowEveningMarkup() + duckWorldLinkMarkup();
   }
 
   /* ── desktop: the timer page, ported from the old Where I'm At file ── */
