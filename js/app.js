@@ -7114,9 +7114,9 @@
   function refreshBubbleStatus() {
     const bp = bubblePlugin(); if (!bp) return;
     bp.status().then(r => {
-      const before = bubbleState && (bubbleState.granted + '|' + bubbleState.running);
+      const before = bubbleState && (bubbleState.granted + '|' + bubbleState.running + '|' + bubbleState.visible + '|' + bubbleState.error);
       saveBubbleState(r);
-      if (before !== (r.granted + '|' + r.running) && S.tab === 'settings') render();
+      if (before !== (r.granted + '|' + r.running + '|' + r.visible + '|' + r.error) && S.tab === 'settings') render();
     }).catch(() => {});
   }
   async function toggleBubble() {
@@ -7130,9 +7130,16 @@
         toast('Allow "Display over other apps" for Where I\'m At, then tap Show');
         render(); return;
       }
-      st = st.running ? await bp.stop() : await bp.start();
+      if (st.running) {
+        st = await bp.stop();
+      } else {
+        await bp.start();
+        await new Promise(r => setTimeout(r, 800));
+        st = await bp.status();
+      }
       saveBubbleState(st);
-      toast(st.running ? 'Duck bubble on · it floats over other apps' : 'Duck bubble hidden');
+      toast(st.running && st.visible ? 'Duck bubble on · it floats over other apps'
+        : st.error ? 'Duck bubble failed: ' + st.error : 'Duck bubble hidden');
       render();
     } catch (e) { toast('Could not change the duck bubble'); }
   }
@@ -8432,7 +8439,7 @@
           <button type="button" class="btn-ghost" data-act="usage-access">${usageState && usageState.granted ? 'Allowed' : 'Allow'}</button>
         </div>
         <div class="set-line">
-          <span class="set-lbl">Duck note bubble<small>Floating duck over other apps · tap it to jot a note into Daily/Drafts · needs "Display over other apps" permission</small></span>
+          <span class="set-lbl">Duck note bubble<small>${bubbleState && bubbleState.error ? 'Last error: ' + esc(bubbleState.error) : bubbleState && bubbleState.visible ? 'Visible now · tap it to jot a note into Daily/Drafts' : bubbleState && bubbleState.granted ? 'Permission granted · tap Show' : 'Floating duck over other apps · needs "Display over other apps" permission'}</small></span>
           <button type="button" class="btn-ghost" data-act="bubble-toggle">${bubbleState && bubbleState.running ? 'Hide' : (bubbleState && bubbleState.granted ? 'Show' : 'Allow')}</button>
         </div>
       </div>
@@ -13612,17 +13619,49 @@
       return false;
     }
   }
+  const validVer = v => /^\d+\.\d+\.\d+$/.test(String(v || ''));
+  function verNewer(a, b) {
+    if (!validVer(a) || !validVer(b)) return false;
+    const pa = String(a).split('.').map(Number), pb = String(b).split('.').map(Number);
+    for (let i = 0; i < 3; i++) {
+      if (pa[i] !== pb[i]) return pa[i] > pb[i];
+    }
+    return false;
+  }
+  /* what a fetched version actually means for the build running here:
+     only a strictly newer, well-formed version is an update. Equal is
+     current, older is a stale cache/CDN answer, anything else is noise -
+     none of those may raise the banner. */
+  function updateState(remote) {
+    if (!validVer(remote) || !validVer(APP_VER)) return 'invalid';
+    if (remote === APP_VER) return 'current';
+    return verNewer(remote, APP_VER) ? 'newer' : 'stale';
+  }
+  function seenUpdateVer() {
+    try { return String(localStorage.getItem('wia.v3.updateSeen') || ''); } catch (e) { return ''; }
+  }
   function showUpdateBanner(ver) {
-    if (document.getElementById('updateBar')) return;
-    const bar = document.createElement('div');
-    bar.id = 'updateBar';
-    bar.innerHTML = '<span>في تحديث جديد للتطبيق</span><button type="button" id="updateNow">حدّث دلوقتي</button>';
-    document.body.appendChild(bar);
-    buzz(12);
+    const native = inNativeApp();
+    /* in the installed app the banner is information, not an action: the
+       newer web build reaches him inside a new APK, it cannot install
+       itself from here. Say exactly that, once per version - dismissing
+       it must not bring it back on the next open. */
+    const seen = seenUpdateVer();
+    if (native && validVer(seen) && !verNewer(ver, seen)) return;
+    let bar = document.getElementById('updateBar');
+    if (!bar) {
+      bar = document.createElement('div');
+      bar.id = 'updateBar';
+      document.body.appendChild(bar);
+      buzz(12);
+    }
+    bar.innerHTML = native
+      ? '<span>في نسخة أحدث ' + ver + ' — هتوصلك مع تحديث APK</span><button type="button" id="updateNow">تمام</button>'
+      : '<span>في تحديث جديد ' + ver + '</span><button type="button" id="updateNow">حدّث دلوقتي</button>';
     bar.querySelector('#updateNow').addEventListener('click', () => {
-      if (window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) {
+      if (native) {
+        try { localStorage.setItem('wia.v3.updateSeen', ver); } catch (e) {}
         bar.remove();
-        toast('التحديث هيوصلك في نسخة APK جديدة');
         return;
       }
       try { sessionStorage.removeItem('wia.v3.reloadFor'); } catch (e) {}
@@ -13630,17 +13669,18 @@
       catch (e) { location.reload(); }
     });
   }
-  const inNativeApp = () => !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
-  function verNewer(a, b) {
-    const pa = String(a).split('.').map(Number), pb = String(b).split('.').map(Number);
-    for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
-      if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) > (pb[i] || 0);
-    }
-    return false;
+  function clearUpdateBanner() {
+    newVer = '';
+    if (reloadTimer) { clearInterval(reloadTimer); reloadTimer = 0; }
+    const bar = document.getElementById('updateBar');
+    if (bar) bar.remove();
   }
+  const inNativeApp = () => !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+  let lastVerCheck = 0;
   function checkVersion() {
-    if (newVer) { if (!inNativeApp()) reloadForUpdate(); return; }
-    if (!window.fetch) return;
+    if (!window.fetch || !validVer(APP_VER)) return;
+    if (Date.now() - lastVerCheck < 60000) return;
+    lastVerCheck = Date.now();
     /* installed app: ask the live site what the newest web version is and
        only show the banner - never swap code under the native bridge */
     const url = inNativeApp()
@@ -13650,10 +13690,12 @@
       .then(r => (r && r.ok ? r.text() : ''))
       .then(t => {
         const m = /app:\s*'([^']+)'/.exec(t || '');
-        if (m && m[1] && (inNativeApp() ? verNewer(m[1], APP_VER) : m[1] !== APP_VER)) {
-          newVer = m[1];
-          showUpdateBanner(m[1]);
-          if (!inNativeApp()) reloadForUpdate();
+        const remote = m ? m[1] : '';
+        if (updateState(remote) !== 'newer') { clearUpdateBanner(); return; }
+        newVer = remote;
+        showUpdateBanner(remote);
+        if (!inNativeApp()) {
+          reloadForUpdate();
           /* whatever is holding it back ends at some point - a sheet closing, a
              session finishing, the keyboard going away - so keep looking */
           if (!reloadTimer) reloadTimer = setInterval(reloadForUpdate, 2000);
