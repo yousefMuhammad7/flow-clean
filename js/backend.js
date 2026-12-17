@@ -1828,7 +1828,9 @@
   function renderFocusQueue() {
     var sec = $('#focusQueueSec'), box = $('#focusQueue');
     if (!sec || !box) return;
-    if (!store.live) { sec.hidden = true; lastQueueSig = ''; return; }
+    var fold = sec.closest ? sec.closest('details') : null;
+    if (!store.live) { sec.hidden = true; if (fold) fold.hidden = true; lastQueueSig = ''; return; }
+    if (fold) fold.hidden = false;
     var cur = store.live.taskId ? findTask(store.live.taskId) : null;
     var cands = focusQueueCandidates();
     var doneCount = (store.live.doneTaskIds || []).length;
@@ -2168,7 +2170,41 @@
   function bubbleContext(nt) {
     var open = openTasksOn(todayKey()).slice().sort(taskOrder);
     var weak = weakestNote();
+    var studied = studiedMinOn(todayKey()), goal = goalMin();
+    var sl = sleepMin(), es = energyScore();
+    var follow = followUpsDue().length, missed = missedTasks().length;
+    var done = doneTasksOn(todayKey()).length;
+    var say, why;
+    if (store.live && !store.live.paused) {
+      say = 'السيشن شغالة وأنا بعدّ معاك، كمّل.';
+      why = 'فاضل ' + Math.ceil(liveLeftSecs() / 60) + ' دقيقة على «' + store.live.title + '».';
+    } else if (store.live && store.live.paused) {
+      say = 'واقفين مؤقتًا، نرجع نكمل؟';
+      why = 'فاضل ' + Math.ceil(liveLeftSecs() / 60) + ' دقيقة ونخلص السيشن.';
+    } else if (studied >= goal) {
+      say = 'هدف النهاردة خلص يا بطل، الباقي بونص.';
+      why = 'ذاكرت ' + fmtMin(studied) + ' واليوم اتحسب خلاص.';
+    } else if (sl !== null && sl < 360) {
+      say = 'نومك قليل، فمش هنضغط النهاردة.';
+      why = 'نمت ' + fmtMin(sl) + (es !== null ? ' وطاقتك ' + es : '') +
+        ' — سيشن قصيرة على قدك.';
+    } else if (follow > 0) {
+      say = 'في متابعة شغل مستنية ردك، دي وقتها.';
+      why = follow + ' متابعة مستنية، ولسه فاضل ' +
+        fmtMin(Math.max(0, goal - studied)) + ' على هدف النهاردة.';
+    } else if (missed > 0) {
+      say = 'في حاجة فاتتك ومستنياك، ما نسينهاش.';
+      why = missed + ' مهمة فاتت — نبدأ بأهم واحدة فيهم.';
+    } else if (done > 0) {
+      say = 'حلو، بدأت وخلصت ' + done + '، كمّل على مهلك.';
+      why = 'فاضل ' + fmtMin(Math.max(0, goal - studied)) + ' على هدف النهاردة.';
+    } else {
+      say = 'يومك لسه في أوله، نبدأ بسيشن محترمة؟';
+      why = 'اقترحت ' + suggestedMin() + ' دقيقة على قد طاقة النهاردة' +
+        (es !== null ? ' (طاقتك ' + es + ')' : '') + '.';
+    }
     return {
+      say: say, why: why, energy: es, sleep: sl,
       now: store.live ? store.live.title : (nt ? nt.title : ''),
       nowTaskId: store.live ? (store.live.taskId || '') : (nt ? nt.id : ''),
       next: open[1] ? open[1].title : (followUpsDue().length ? 'متابعة شغل مستنية' : ''),
@@ -2210,14 +2246,41 @@
       var changed = false;
       notes.forEach(function (n) {
         var text = typeof n === 'string' ? n : (n.text || '');
-        var kind = (n && n.kind) || 'draft';
+        var kind = (n && (n.kind || n.dest)) || 'draft';
         if (!text && !(n && n.action)) return;
         if (n && n.action === 'tick' && n.taskId) {
           var t = store.tasks.filter(function (x) { return x.id === n.taskId; })[0];
           if (t && !t.done) { t.done = true; t.doneDate = todayKey(); t.doneAt = now(); rollRepeat(t); stamp(t); mirrorTaskToCourse(t); changed = true; }
+        } else if (kind === 'done-task') {
+          var dt = findTask(text);
+          if (dt && !dt.done) { setTaskDone(dt, true); changed = true; }
+        } else if (kind === 'follow-done') {
+          var app = apps().filter(function (a) { return a.id === text; })[0];
+          if (app) { app.followUpDate = addDays(todayKey(), 7); stamp(app); changed = true; }
+        } else if (kind === 'weak-grade') {
+          try {
+            var g = JSON.parse(text);
+            var note = dailyItems().filter(function (d) { return d.id === g.id; })[0];
+            if (note) { gradeNote(note, g.ok ? 'good' : 'again'); changed = true; }
+          } catch (e) { }
         } else if (kind === 'task') { addTaskSilent({ title: text }); changed = true; }
         else if (kind === 'daily') { addDailyNote(text); changed = true; }
-        else { addDraft(text, (n && n.cat) || 'Later'); changed = true; }
+        else if (kind === 'reply' || kind === 'session-native') {
+          /* plan replies / native sessions are adopted by their own
+             paths; never turn them into junk drafts */
+        } else {
+          /* quick capture from the bubble: anything typed or a link
+             lands in Drafts, categorised by what it looks like */
+          var url = (text.match(/https?:\/\/[^\s]+/) || [''])[0];
+          var low = text.toLowerCase();
+          var cat = (n && n.cat) || (
+            /youtube|youtu\.be|course|ccna|mcsa|udemy|كورس|مذاكر|درس|فيديو/.test(low) ? 'Study' :
+            /linkedin|job|career|cv\b|وظيف|شغل|تقديم/.test(low) ? 'Career' :
+            /amazon|shein|shop|buy|price|اشتري|سعر|طلب/.test(low) ? 'Buy' :
+            /idea|فكرة|مشروع/.test(low) ? 'Ideas' : 'Later');
+          addDraft(text, cat, url);
+          changed = true;
+        }
       });
       if (changed) { save(); renderAll(); toast('البطه جابت اللي سجلته من بره'); }
     }).catch(function () {});
