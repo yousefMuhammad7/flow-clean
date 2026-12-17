@@ -2233,6 +2233,30 @@
     display:none;place-items:center;padding:0}
   .draft-add .ic{width:20px;height:20px}
   body:has([data-screen="drafts"].on) .draft-add{display:grid}
+
+  /* one header for Applications / Courses / Drafts / Daily —
+     same shape, sizes and place, profile avatar included;
+     Tasks keeps its own head untouched */
+  [data-screen="jobs"] .head,[data-screen="courses"] .head,
+  [data-screen="drafts"] .head,[data-screen="daily"] .head{
+    display:flex;align-items:flex-start;gap:10px;padding:14px 2px 12px}
+  [data-screen="jobs"] .head .eyebrow,[data-screen="courses"] .head .eyebrow,
+  [data-screen="drafts"] .head .eyebrow,[data-screen="daily"] .head .eyebrow{
+    font-size:11.5px;font-weight:700;line-height:1.3}
+  [data-screen="jobs"] .head h2,[data-screen="courses"] .head h2,
+  [data-screen="drafts"] .head h2,[data-screen="daily"] .head h2{
+    font-size:26px;font-weight:800;margin:2px 0 0;letter-spacing:-.025em;line-height:1.05}
+  [data-screen="jobs"] .head .sub,[data-screen="courses"] .head .sub,
+  [data-screen="drafts"] .head .sub,[data-screen="daily"] .head .sub{
+    font-size:13px;line-height:1.5;margin-top:4px;min-height:39px}
+  [data-screen="jobs"] .head-actions,[data-screen="courses"] .head-actions,
+  [data-screen="drafts"] .head-actions,[data-screen="daily"] .head-actions{
+    display:flex;gap:8px;align-items:center;flex:none}
+  [data-screen="jobs"] .head .avatarbtn,[data-screen="courses"] .head .avatarbtn,
+  [data-screen="drafts"] .head .avatarbtn,[data-screen="daily"] .head .avatarbtn,
+  [data-screen="jobs"] .head .iconbtn,[data-screen="courses"] .head .iconbtn,
+  [data-screen="drafts"] .head .iconbtn,[data-screen="daily"] .head .iconbtn{
+    width:42px;height:42px;min-width:42px;min-height:42px;flex:none}
   [data-screen="drafts"].on>.head{animation:none}
   [data-screen="drafts"]{padding-bottom:104px}
   .vault-overview{background:var(--card);border:1px solid var(--line);
@@ -3299,7 +3323,7 @@
         <h2>Drafts</h2>
         <div class="sub">Study, to buy, for later, ideas — anything worth keeping, each in its category.</div>
       </div>
-      <button type="button" class="avatarbtn" data-go="profile" aria-label="Profile and settings"><img src="assets/duck/img-03d9fc9e9a.webp" alt="" aria-hidden="true"></button>
+      <span class="head-actions"><button type="button" class="avatarbtn" data-go="profile" aria-label="Profile and settings"><img src="assets/duck/img-03d9fc9e9a.webp" alt="" aria-hidden="true"></button></span>
     </div>
 
     <!-- vault overview: the numbers, the filters, the sort — one card -->
