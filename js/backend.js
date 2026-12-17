@@ -1902,6 +1902,7 @@
   function switchFocusTask(task) {
     var live = store.live; if (!live) return;
     bankFocusSegment();
+    fqShowAll = false;
     live.taskId = task ? task.id : '';
     live.title = task ? task.title : 'Free focus';
     live.segStartElapsed = liveElapsedSecs();
@@ -1923,7 +1924,7 @@
     else toast('خلصت كل التاسكات — الوقت الباقي فوكس حر، والسيشن شغالة');
     buzz('MEDIUM');
   }
-  var lastQueueSig = '';
+  var lastQueueSig = '', fqShowAll = false;
   function renderFocusQueue() {
     var sec = $('#focusQueueSec'), box = $('#focusQueue');
     if (!sec || !box) return;
@@ -1933,29 +1934,37 @@
     var cur = store.live.taskId ? findTask(store.live.taskId) : null;
     var cands = focusQueueCandidates();
     var doneCount = (store.live.doneTaskIds || []).length;
-    var sig = (store.live.taskId || '') + '|' + doneCount + '|' +
+    var sig = (store.live.taskId || '') + '|' + doneCount + '|' + (fqShowAll ? 'all' : 'few') + '|' +
       cands.map(function (t) { return t.id; }).join(',');
     sec.hidden = false;
     if (sig === lastQueueSig) return;
     lastQueueSig = sig;
-    var html = '<h4>FINISH &amp; CARRY ON' + (doneCount ? ' · ' + doneCount + ' DONE THIS SESSION' : '') + '</h4>' +
-      '<p class="fq-now">' + esc(cur ? cur.title : 'Free focus') + '</p>';
+    /* one quiet block: where you are, one action, a short switch
+       list (3, the rest behind a small "more"). No repeated heading
+       — the fold summary already says Finish & carry on. */
+    var html = '<p class="fq-now">دلوقتي: <b>' + esc(cur ? cur.title : 'Free focus') + '</b>' +
+      (doneCount ? ' · خلّصت ' + doneCount + ' في السيشن دي' : '') + '</p>';
     if (cur && !cur.done) {
       html += '<button type="button" class="fq-done" id="focusDoneNext" dir="rtl" lang="ar">' +
-        '<svg class="ic" aria-hidden="true"><use href="#np-check"/></svg>خلصت التاسك ده — كمّل الباقي على اللي بعده</button>';
+        '<svg class="ic" aria-hidden="true"><use href="#np-check"/></svg>خلصت التاسك ده — كمّل على اللي بعده</button>';
     }
     if (cands.length) {
+      var shown = fqShowAll ? cands : cands.slice(0, 3);
       html += '<p class="fq-next-label" dir="rtl" lang="ar">' +
-        (cur ? 'أو بدّل لتاسك تاني من غير ما توقف السيشن:' : 'اختار تاسك تكمّل عليه الوقت الباقي:') + '</p>' +
-        cands.slice(0, 6).map(function (t) {
+        (cur ? 'أو بدّل من غير ما توقف:' : 'كمّل الوقت الباقي على:') + '</p>' +
+        shown.map(function (t) {
           return '<button type="button" class="fq-task" data-focus-switch="' + t.id + '">' +
             '<span class="grow">' + esc(t.title) + '</span>' +
             (t.date && t.date < todayKey() ? '<span class="pill">MISSED</span>' : '') +
             (t.est ? '<span class="pill">' + fmtMin(t.est).toUpperCase() + '</span>' : '') +
             '</button>';
-        }).join('');
+        }).join('') +
+        (cands.length > 3
+          ? '<button type="button" class="fq-more" id="focusQueueMore" dir="rtl" lang="ar">' +
+            (fqShowAll ? 'أقل ⌃' : 'و' + (cands.length - 3) + ' تانيين ⌄') + '</button>'
+          : '');
     } else if (!cur || cur.done) {
-      html += '<p class="fq-empty" dir="rtl" lang="ar">مفيش تاسكات تانية النهاردة — كمّل فوكس حر لحد ما الوقت يخلص.</p>';
+      html += '<p class="fq-empty" dir="rtl" lang="ar">مفيش تاسكات تانية النهاردة — كمّل فوكس حر.</p>';
     }
     box.innerHTML = html;
   }
@@ -3411,6 +3420,10 @@
         store.live.totalMs += 5 * 60000; store.liveU = now();
         save(); nativeFocusSync(); renderFocusUI(); toast('زودنا ٥ دقايق');
       }
+      return;
+    }
+    if ((el = e.target.closest('#focusQueueMore'))) {
+      stop(); fqShowAll = !fqShowAll; lastQueueSig = ''; renderFocusQueue();
       return;
     }
     if ((el = e.target.closest('#focusDoneNext'))) {
