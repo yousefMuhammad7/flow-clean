@@ -1627,6 +1627,7 @@
     store.liveU = now();
     save(); renderAll();
     nativeFocusStart(true);
+    ensureShieldPerms();
     openFocusUI();
     toast('بدأنا — البطه ماسكة الوقت');
   }
@@ -1998,6 +1999,13 @@
     return summary;
   }
 
+  var shieldPermWarned = false;
+  function shieldMissing(st) {
+    var miss = [];
+    if (st && !st.usageGranted) miss.push('Usage access');
+    if (st && !st.overlayGranted) miss.push('العرض فوق التطبيقات');
+    return miss;
+  }
   function syncShield() {
     var fs = capPlugin('FocusShield');
     if (!fs || !fs.configure) return;
@@ -2005,8 +2013,39 @@
     var apps = S.shieldApps || {};
     var keys = Object.keys(apps).filter(function (a) { return apps[a]; })
       .map(function (a) { return a.toLowerCase().replace(' shorts', ''); });
+    if (!keys.length) keys = ['instagram', 'facebook', 'tiktok', 'youtube'];
     guard('shieldSync', function () {
-      fs.configure({ packages: keys, autoWithFocus: S.shield !== false }).catch(function () {});
+      fs.configure({ packages: keys, autoWithFocus: S.shield !== false })
+        .then(function (st) {
+          /* real permission state into the UI — it was simulated
+             'Allowed' before, so the shield failed silently */
+          if (st && S.perms) {
+            S.perms['Usage access'] = !!st.usageGranted;
+            S.perms['Display over apps'] = !!st.overlayGranted;
+          }
+          var miss = shieldMissing(st);
+          if (S.shield !== false && miss.length && !shieldPermWarned) {
+            shieldPermWarned = true;
+            toast('الديستراكشن شيلد مش هيشتغل: ناقص إذن ' + miss.join(' و') + ' — ابدأ سيشن وهنفتحلك مكانه');
+          }
+          if (!miss.length) shieldPermWarned = false;
+        }).catch(function () {});
+    });
+  }
+  /* On an explicit session start, ask for the missing special access
+     instead of letting the shield fail silently. */
+  function ensureShieldPerms() {
+    var fs = capPlugin('FocusShield');
+    var S = window.__settingsState || {};
+    if (!fs || !fs.status || S.shield === false) return;
+    guard('shieldPerms', function () {
+      fs.status().then(function (st) {
+        var miss = shieldMissing(st);
+        if (!miss.length) return;
+        toast('الشيلد محتاج إذن ' + miss.join(' و') + ' عشان يحجب — اسمحه وارجع');
+        if (!st.usageGranted && fs.requestUsageAccess) fs.requestUsageAccess();
+        else if (!st.overlayGranted && fs.requestOverlayAccess) fs.requestOverlayAccess();
+      }).catch(function () {});
     });
   }
   function consumeWidgetPending() {
