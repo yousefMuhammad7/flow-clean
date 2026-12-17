@@ -3632,6 +3632,10 @@
       return;
     }
     /* bubble on/off + widget add */
+    if ((el = e.target.closest('#setBubbleSide button, #bubbleSide button'))) {
+      setBubbleSide(el.dataset.bside);
+      return;
+    }
     if ((el = e.target.closest('#bubbleOnToggle, #setBubble'))) {
       setTimeout(function () { syncBubbleNative(el.classList.contains('on')); }, 40);
       return;
@@ -4266,11 +4270,22 @@
       toast(name + ' — من إعدادات أندرويد: التطبيقات ← Where I\'m At');
     }
   }
+  function setBubbleSide(side) {
+    side = side === 'left' ? 'left' : 'right';
+    prefs.bubbleSide = side; savePrefs();
+    $$('#setBubbleSide button, #bubbleSide button').forEach(function (b) {
+      b.classList.toggle('on', b.dataset.bside === side);
+    });
+    var bubble = capPlugin('DuckBubble');
+    if (bubble && bubble.setSide) bubble.setSide({ side: side }).catch(function () {});
+    toast(side === 'left' ? 'البابل هتلزق شمال' : 'البابل هتلزق يمين');
+  }
   function syncBubbleNative(on, quiet) {
     var bubble = capPlugin('DuckBubble');
     if (!bubble) { if (!quiet) toast('الفلوت شغالة في التطبيق على الموبايل'); return Promise.resolve(false); }
     prefs.bubbleOn = !!on; savePrefs();
     if (!on) return bubble.stop().then(function () { if (!quiet) toast('البطه نزلت من فوق التطبيقات'); return true; }).catch(function () { return false; });
+    if (bubble.setSide) bubble.setSide({ side: prefs.bubbleSide === 'left' ? 'left' : 'right' }).catch(function () {});
     return bubble.status().then(function (s) {
       if (s && s.granted) return bubble.start().then(function () { pushBubblePlan(); if (!quiet) toast('البطه بقت معاك فوق كل التطبيقات'); return true; });
       if (quiet) return false; /* never open system settings on launch */
@@ -4384,7 +4399,8 @@
     if (assist) planObserver.observe(assist, { childList: true, subtree: true });
     /* native queues before first widget write */
     consumeWidgetPending().then(function () { return consumeBubbleQueue(); })
-      .then(function () { writeWidgetSummary(); pushBubblePlan(); if (prefs.bubbleOn !== false) syncBubbleNative(true, true); });
+      .then(function () { writeWidgetSummary(); pushBubblePlan(); $$('#setBubbleSide button, #bubbleSide button').forEach(function (b) { b.classList.toggle('on', b.dataset.bside === (prefs.bubbleSide === 'left' ? 'left' : 'right')); });
+      if (prefs.bubbleOn !== false) syncBubbleNative(true, true); });
     consumeNativeFocusAction();
     consumeShareIn();
     guard('sw', function () {
