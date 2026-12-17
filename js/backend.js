@@ -490,6 +490,110 @@
     if (info) info.textContent = fmtDay(today) + ' — today · ' + fmtMin(studiedMinOn(today)) + ' studied so far';
   }
 
+  /* ════════════════ CALENDAR PAGE (big, full screen) ════════════════
+     Tapping the week card / calendar icon opens this page instead of
+     the old sheet: full month, Done/Today/Rest/Planned/Frozen from
+     dayState(), month navigation, and a day detail with its real
+     sessions and tasks. Back returns to Tasks. */
+  var calPageOpen = false, calMonthOffset = 0, calSelKey = null;
+  var CAL_MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+  var CAL_STATE_LABEL = { done: 'Done', today: 'Today', frozen: 'Frozen', planned: 'Planned', missed: 'Rest', future: 'Rest' };
+  function calMonthBase() {
+    var p = todayKey().split('-');
+    return new Date(+p[0], +p[1] - 1 + calMonthOffset, 1);
+  }
+  function calDayDetailHtml(key) {
+    var st = dayState(key), today = todayKey();
+    var studied = studiedMinOn(key);
+    var sessions = store.sessions.filter(function (x) { return x.date === key; })
+      .sort(function (a, b) { return (a.start || 0) - (b.start || 0); });
+    var tasks = store.tasks.filter(function (t) {
+      return !t.parked && (t.date === key || t.doneDate === key);
+    }).sort(taskOrder);
+    var doneN = tasks.filter(function (t) { return t.done; }).length;
+    var note = st === 'done' ? 'ذاكرت ' + fmtMin(studied) + ' — اليوم اتحسب Done.'
+      : st === 'today' ? (studied ? 'ذاكرت ' + fmtMin(studied) + ' لحد دلوقتي، كمّل على مهلك.' : 'النهاردة لسه في أوله — سيشن واحدة تحسبه.')
+      : st === 'frozen' ? 'يوم متجمّد — الفريز حفظ الستريك.'
+      : st === 'planned' ? tasks.length + (tasks.length === 1 ? ' مهمة متخططة' : ' مهام متخططة') + ' لليوم ده.'
+      : key > today ? 'لسه جاي — مفيش حاجة متخططة.'
+      : 'يوم راحة، مفيش مذاكرة — عادي، اللي بعده بيتحسب.';
+    var html = '<div class="cp-day"><h4>' + fmtDay(key) + (key === today ? ' · Today' : '') + '</h4>' +
+      '<span class="cp-state">' + CAL_STATE_LABEL[st] + '</span>' +
+      '<p>' + esc(note) + (tasks.length ? ' · ' + doneN + ' of ' + tasks.length + ' tasks done' : '') + '</p>';
+    if (sessions.length) {
+      html += '<div class="cp-sec">Sessions</div>' + sessions.map(function (x) {
+        var t = x.taskId ? findTask(x.taskId) : null;
+        var when = x.start ? pad(new Date(x.start).getHours()) + ':' + pad(new Date(x.start).getMinutes()) : '';
+        return '<div class="cp-row"><span class="grow"><h5>' + esc(t ? t.title : (x.manual ? 'Manual session' : 'Focus session')) + '</h5>' +
+          (when ? '<small>' + when + '</small>' : '') + '</span><b>' + fmtMin(Math.round((Number(x.secs) || 0) / 60)) + '</b></div>';
+      }).join('');
+    }
+    if (tasks.length) {
+      html += '<div class="cp-sec">Tasks</div>' + tasks.map(function (t) {
+        return '<div class="cp-row' + (t.done ? ' done' : '') + '">' +
+          '<button type="button" class="check sm" data-toggle-task="' + t.id + '" aria-label="Toggle task"><svg class="ic" aria-hidden="true"><use href="#np-check"/></svg></button>' +
+          '<button type="button" class="grow" data-open-task="' + t.id + '" style="background:none;border:0;padding:0;text-align:left;font:inherit;color:inherit;cursor:pointer"><h5>' + esc(t.title) + '</h5>' +
+          (t.tag || t.time ? '<small>' + esc([t.tag, t.time].filter(Boolean).join(' · ')) + '</small>' : '') + '</button></div>';
+      }).join('');
+    }
+    return html + '</div>';
+  }
+  function renderCalendarPage() {
+    var el = document.getElementById('calPage');
+    if (!calPageOpen) { if (el) el.remove(); return; }
+    if (!el) { el = document.createElement('div'); el.id = 'calPage'; document.body.appendChild(el); }
+    var keepScroll = el.scrollTop;
+    var today = todayKey();
+    if (!calSelKey) calSelKey = today;
+    var base = calMonthBase(), year = base.getFullYear(), month = base.getMonth();
+    var blanks = (base.getDay() + 1) % 7; /* week starts Saturday */
+    var days = new Date(year, month + 1, 0).getDate();
+    var grid = '', doneDays = 0, monthStudied = 0, monthTasksDone = 0;
+    for (var b = 0; b < blanks; b++) grid += '<span></span>';
+    for (var d = 1; d <= days; d++) {
+      var key = year + '-' + pad(month + 1) + '-' + pad(d);
+      var st = dayState(key);
+      if (st === 'done') doneDays++;
+      monthStudied += studiedMinOn(key);
+      monthTasksDone += doneTasksOn(key).length;
+      var cls = (st === 'missed' || st === 'future' ? 'rest' : st) +
+        (key === today ? ' today' : '') + (key === calSelKey ? ' sel' : '');
+      grid += '<button type="button" class="' + cls + '" data-calpage-day="' + key + '" aria-label="' +
+        fmtDay(key) + (key === today ? ', today' : '') + ', ' + CAL_STATE_LABEL[st] + '"><b>' + d + '</b><span class="node"></span></button>';
+    }
+    el.innerHTML =
+      '<div class="cp-head"><button type="button" class="iconbtn" data-calpage-back aria-label="Back to tasks">' +
+      '<svg class="ic" style="transform:rotate(90deg)" aria-hidden="true"><use href="#np-chev"/></svg></button>' +
+      '<span class="grow"><h3>Calendar</h3><p>A day counts Done if you studied.</p></span></div>' +
+      '<div class="cp-month"><b>' + CAL_MONTHS[month] + ' ' + year + '</b>' +
+      (calMonthOffset !== 0 ? '<button type="button" class="mini" data-calpage-today>Today</button>' : '') +
+      '<span class="cp-nav"><button type="button" class="iconbtn prev" data-calpage-prev aria-label="Previous month"><svg class="ic" aria-hidden="true"><use href="#np-chev"/></svg></button>' +
+      '<button type="button" class="iconbtn next" data-calpage-next aria-label="Next month"><svg class="ic" aria-hidden="true"><use href="#np-chev"/></svg></button></span></div>' +
+      '<div class="cp-card"><div class="cp-dows" aria-hidden="true"><span>Sat</span><span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span></div>' +
+      '<div class="cp-grid">' + grid + '</div>' +
+      '<div class="cp-legend">' +
+      '<span><i style="background:var(--pond2)"></i>Done</span>' +
+      '<span><i style="background:var(--amber)"></i>Today</span>' +
+      '<span><i style="box-shadow:inset 0 0 0 1.5px var(--pond2)"></i>Frozen</span>' +
+      '<span><i style="box-shadow:inset 0 0 0 1.5px var(--amber)"></i>Planned</span>' +
+      '<span><i style="background:var(--grab,#3a4a42)"></i>Rest</span></div></div>' +
+      '<div class="cp-stats"><div><b>' + doneDays + '</b><span>studied days</span></div>' +
+      '<div><b>' + fmtMin(monthStudied) + '</b><span>studied</span></div>' +
+      '<div><b>' + monthTasksDone + '</b><span>tasks done</span></div></div>' +
+      calDayDetailHtml(calSelKey);
+    el.scrollTop = keepScroll;
+  }
+  function openCalendarPage(selKey) {
+    calPageOpen = true;
+    calSelKey = selKey || todayKey();
+    var tp = todayKey().split('-'), sp = calSelKey.split('-');
+    calMonthOffset = (+sp[0] - +tp[0]) * 12 + (+sp[1] - +tp[1]);
+    renderCalendarPage();
+    var el = document.getElementById('calPage');
+    if (el) el.scrollTop = 0;
+  }
+  function closeCalendarPage() { calPageOpen = false; renderCalendarPage(); }
+
   /* ════════════════ RENDER: tasks ════════════════ */
   function taskMeta(t) {
     var bits = [];
@@ -2055,6 +2159,7 @@
     guard('header', renderHeader);
     guard('duck', renderDuckCard);
     guard('week', renderWeek);
+    guard('calPage', renderCalendarPage);
     guard('tasks', renderTasks);
     guard('jobs', renderJobs);
     guard('courses', renderCourses);
@@ -2621,12 +2726,22 @@
       if (label === 'Weekly review') { stop(); openWeeklySheet(); return; }
       if (label === 'Achievements' || label === 'See all') { stop(); openAchievementsSheet(); return; }
     }
-    /* week / calendar day tap */
+    /* calendar: week card / icon / old sheet entry open the big page */
+    if ((el = e.target.closest('[data-calpage-back]'))) { stop(); closeCalendarPage(); return; }
+    if ((el = e.target.closest('[data-calpage-prev]'))) { stop(); calMonthOffset--; renderCalendarPage(); return; }
+    if ((el = e.target.closest('[data-calpage-next]'))) { stop(); calMonthOffset++; renderCalendarPage(); return; }
+    if ((el = e.target.closest('[data-calpage-today]'))) { stop(); openCalendarPage(todayKey()); return; }
+    if ((el = e.target.closest('[data-calpage-day]'))) {
+      stop(); calSelKey = el.dataset.calpageDay; renderCalendarPage(); return;
+    }
+    if ((el = e.target.closest('[data-cal-open], [data-open-sheet="calendar"]'))) {
+      stop(); openCalendarPage(todayKey()); return;
+    }
     if ((el = e.target.closest('[data-week-day]'))) {
-      stop();
-      var key2 = el.dataset.weekDay;
-      toast(fmtDay(key2) + ' — ' + fmtMin(studiedMinOn(key2)) + ' studied · ' + doneTasksOn(key2).length + ' tasks done');
-      return;
+      stop(); openCalendarPage(el.dataset.weekDay); return;
+    }
+    if ((el = e.target.closest('.weekcard'))) {
+      stop(); openCalendarPage(todayKey()); return;
     }
     if ((el = e.target.closest('[data-cal-key]'))) {
       stop();
@@ -3409,6 +3524,7 @@
                keeps running (notification + timer untouched) */
             closeFocusUI(); return;
           }
+          if (calPageOpen) { closeCalendarPage(); return; }
           if (detailCourseId) { closeCourseDetail(); return; }
           var cur = document.querySelector('.screen.on');
           if (cur && cur.dataset.screen !== 'tasks') {

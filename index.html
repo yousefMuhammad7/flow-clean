@@ -456,6 +456,52 @@
 #courseDetail .cd-head p{font-size:13px;color:var(--muted);margin:3px 0 0}
 #courseDetail .cd-sub{font-size:12.5px;color:var(--muted);margin:12px 2px}
 #courseDetail .cd-card{margin-bottom:0}
+#calPage{position:fixed;inset:0;z-index:54;background:var(--bg);overflow-y:auto;-webkit-overflow-scrolling:touch;padding:calc(14px + var(--safe-top,0px)) 16px calc(28px + var(--safe-bottom,0px))}
+#calPage .cp-head{display:flex;align-items:center;gap:12px}
+#calPage .cp-head h3{font-size:20px;font-weight:800;margin:0;letter-spacing:-.02em}
+#calPage .cp-head p{font-size:13px;color:var(--muted);margin:3px 0 0}
+#calPage .cp-month{display:flex;align-items:center;gap:10px;margin:18px 2px 4px}
+#calPage .cp-month b{flex:1;font-size:17px;font-weight:800;letter-spacing:-.01em}
+#calPage .cp-nav{display:flex;gap:2px;padding:3px;background:var(--soft);border-radius:14px}
+#calPage .cp-nav .iconbtn{width:40px;height:36px;min-height:36px;border-radius:11px}
+#calPage .cp-nav .iconbtn .ic{width:18px;height:18px;display:block}
+#calPage .cp-nav .iconbtn.prev .ic{transform:rotate(180deg)}
+#calPage .cp-card{background:var(--card);border:1px solid var(--line);border-radius:var(--r-md);padding:14px 12px 12px;margin-top:10px}
+#calPage .cp-dows{display:grid;grid-template-columns:repeat(7,1fr);gap:3px}
+#calPage .cp-dows span{text-align:center;font-size:10px;font-weight:800;color:var(--faint)}
+#calPage .cp-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;margin-top:6px}
+#calPage .cp-grid button{display:flex;flex-direction:column;align-items:center;gap:4px;padding:9px 0 8px;border-radius:14px;color:var(--muted);min-height:54px;background:none;border:0;font:inherit;cursor:pointer}
+#calPage .cp-grid b{font-size:15px;font-weight:800;color:var(--ink);font-variant-numeric:tabular-nums;line-height:1}
+#calPage .cp-grid .node{width:6px;height:6px;border-radius:50%;background:transparent}
+#calPage .cp-grid button.done{background:var(--pond-soft)}
+#calPage .cp-grid button.done .node{background:var(--pond2)}
+#calPage .cp-grid button.frozen{background:var(--pond-soft)}
+#calPage .cp-grid button.frozen .node{background:transparent;box-shadow:inset 0 0 0 1.5px var(--pond2)}
+#calPage .cp-grid button.planned .node{background:transparent;box-shadow:inset 0 0 0 1.5px var(--amber)}
+#calPage .cp-grid button.today{background:var(--amber)}
+#calPage .cp-grid button.today b{color:var(--amber-ink)}
+#calPage .cp-grid button.today .node{background:var(--amber-ink)}
+#calPage .cp-grid button.future b,#calPage .cp-grid button.rest b{color:var(--faint)}
+#calPage .cp-grid button.sel{box-shadow:inset 0 0 0 1.5px var(--amber)}
+#calPage .cp-legend{display:flex;flex-wrap:wrap;gap:6px 14px;margin:14px 4px 0;font-size:11.5px;font-weight:700;color:var(--muted)}
+#calPage .cp-legend span{display:inline-flex;align-items:center;gap:6px}
+#calPage .cp-legend i{width:7px;height:7px;border-radius:50%}
+#calPage .cp-stats{display:flex;gap:8px;margin-top:14px}
+#calPage .cp-stats>div{flex:1;background:var(--card);border:1px solid var(--line);border-radius:var(--r-md);padding:12px 10px;text-align:center}
+#calPage .cp-stats b{display:block;font-size:16px;font-weight:800;color:var(--ink)}
+#calPage .cp-stats span{font-size:10.5px;font-weight:700;color:var(--faint)}
+#calPage .cp-day{margin-top:14px;background:var(--card);border:1px solid var(--line);border-radius:var(--r-md);padding:16px}
+#calPage .cp-day h4{margin:0;font-size:16px;font-weight:800}
+#calPage .cp-day .cp-state{display:inline-block;margin-top:6px;padding:4px 10px;border-radius:99px;background:var(--pond-soft);color:var(--pond2);font-size:11px;font-weight:800}
+#calPage .cp-day p{margin:10px 0 0;font-size:13px;color:var(--muted);line-height:1.55}
+#calPage .cp-row{display:flex;align-items:center;gap:11px;padding:11px 2px;width:100%;text-align:left;background:none;border:0;font:inherit;color:inherit;cursor:pointer}
+#calPage .cp-row+.cp-row{border-top:1px solid var(--line)}
+#calPage .cp-row .grow{flex:1;min-width:0}
+#calPage .cp-row h5{margin:0;font-size:13.5px;font-weight:700;line-height:1.35}
+#calPage .cp-row.done h5{color:var(--faint);text-decoration:line-through}
+#calPage .cp-row small{color:var(--muted);font-size:11.5px}
+#calPage .cp-sec{margin:16px 2px 2px;font-size:12px;font-weight:800;color:var(--faint);letter-spacing:.04em;text-transform:uppercase}
+.weekcard{cursor:pointer}
 .course .cbody .bar{margin-bottom:12px}
 .video{display:flex;gap:11px;align-items:center;padding:11px 2px;width:100%;text-align:left}
 .video+.video{border-top:1px solid var(--line)}
@@ -2787,7 +2833,7 @@
       </div>
 
       <div class="weekcard">
-        <div class="whead"><span class="monthline"><b>December</b><span>2026 · This week</span></span></div>
+        <div class="whead"><span class="monthline"><b>December</b><span>2026 · This week</span></span><button type="button" class="calopen" data-cal-open aria-label="Open calendar"><svg class="ic" aria-hidden="true"><use href="#np-cal"/></svg></button></div>
         <div class="v-week" data-week aria-label="This week, December 2026"></div>
       </div>
     </div>
