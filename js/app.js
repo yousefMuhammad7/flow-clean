@@ -2640,7 +2640,7 @@
 
   function loadPrefs() {
     const base = {
-      theme: 'auto', shade: 'pond', name: '', tagline: '',
+      theme: 'dark', shade: 'pond', ledger: 1, name: '', tagline: '',
       font: 'hand', textSize: 'm', motion: false, haptics: true,
       about: { email: '', location: '', role: '', linkedin: '', github: '' }
     };
@@ -2648,6 +2648,12 @@
       const o = JSON.parse(localStorage.getItem(PREFS_KEY) || 'null');
       if (o && typeof o === 'object') {
         if (o.theme === 'dark' || o.theme === 'light' || o.theme === 'auto') base.theme = o.theme;
+        /* the approved ledger redesign opens dark once; Light/Auto stay
+           available afterwards and are never forced again */
+        if (o.ledger !== 1) {
+          base.theme = 'dark';
+          try { localStorage.setItem(PREFS_KEY, JSON.stringify(Object.assign({}, o, { theme: 'dark', ledger: 1 }))); } catch (e) {}
+        }
         if (typeof o.name === 'string') base.name = o.name.slice(0, 24);
         if (typeof o.tagline === 'string') base.tagline = o.tagline.slice(0, 48);
         if (['hand', 'clean', 'plain'].includes(o.font)) base.font = o.font;
@@ -2665,7 +2671,7 @@
 
   /* theme shades unlock with achievement tiers, like her room */
   const SHADES = [
-    { id: 'pond', name: 'Pond', need: 0, sw: '#0f9f7a' },
+    { id: 'pond', name: 'Duck', need: 0, sw: '#ffc531' },
     { id: 'dawn', name: 'Dawn', need: 6, sw: '#c47a1e' },
     { id: 'sky', name: 'Sky', need: 12, sw: '#2e7fc2' },
     { id: 'dusk', name: 'Dusk', need: 22, sw: '#6a5acd' },
@@ -2682,7 +2688,7 @@
   function shadeRowMarkup() {
     const earned = earnedTiersSafe();
     const cur = shadeUnlocked(prefs.shade, earned) ? prefs.shade : 'pond';
-    return `<div class="set-line shade-line"><span class="set-lbl">Colour<small>New shades unlock as her world grows · ${earned} tiers</small></span>
+    return `<div class="set-line shade-line"><span class="set-lbl">Colour<small>Duck yellow is home · new shades unlock as her world grows · ${earned} tiers</small></span>
       <span class="shade-swatches">${SHADES.map(sh => {
         const on = shadeUnlocked(sh.id, earned);
         return `<button type="button" class="shade-sw${cur === sh.id ? ' on' : ''}${on ? '' : ' locked'}"
@@ -2775,7 +2781,7 @@
       }
     } else paint();
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', dark ? '#0D1714' : '#EEF3F0');
+    if (meta) meta.setAttribute('content', dark ? '#101116' : '#f4f1e8');
     syncSystemBars();
   }
 
@@ -3030,13 +3036,13 @@
      light-coloured icons (for dark bars); a sheet or menu dims the page
      behind it, so the bars dim with it. Focus is near-black. */
   function barsForState(dark, focus, sheet) {
-    if (focus) return { statusColor: '#0A1A14', navColor: '#050D09', lightIcons: true };
+    if (focus) return { statusColor: '#08090c', navColor: '#08090c', lightIcons: true };
     if (dark) return sheet
-      ? { statusColor: '#070E0B', navColor: '#070E0B', lightIcons: true }
-      : { statusColor: '#0D1714', navColor: '#0D1714', lightIcons: true };
+      ? { statusColor: '#0a0b0e', navColor: '#0a0b0e', lightIcons: true }
+      : { statusColor: '#101116', navColor: '#101116', lightIcons: true };
     return sheet
-      ? { statusColor: '#C7D1CA', navColor: '#C7D1CA', lightIcons: false }
-      : { statusColor: '#EEF3F0', navColor: '#EEF3F0', lightIcons: false };
+      ? { statusColor: '#ddd5c2', navColor: '#ddd5c2', lightIcons: false }
+      : { statusColor: '#f4f1e8', navColor: '#f4f1e8', lightIcons: false };
   }
   /* item 9: which action set a smart-notification category carries.
      Start / Snooze / Done / Review, only where each one makes sense:
@@ -5386,27 +5392,27 @@
           <g class="duck-ov duck-ov-sleepy">
             <ellipse cx="337" cy="103" rx="32" ry="23" fill="#fff8ea"/>
             <ellipse cx="418" cy="103" rx="32" ry="23" fill="#fff8ea"/>
-            <path d="M314 103q23 17 46 0M395 103q23 17 46 0" fill="none" stroke="#26332d" stroke-width="8" stroke-linecap="round"/>
+            <path d="M314 103q23 17 46 0M395 103q23 17 46 0" fill="none" stroke="#17160f" stroke-width="8" stroke-linecap="round"/>
             <text x="486" y="72" class="duck-zzz">Z</text>
             <text x="522" y="46" class="duck-zzz duck-zzz-sm">z</text>
             <text x="548" y="28" class="duck-zzz duck-zzz-xs">z</text>
           </g>
           <g class="duck-ov duck-ov-focused">
-            <ellipse cx="337" cy="103" rx="35" ry="31" fill="rgba(255,255,255,.08)" stroke="#26332d" stroke-width="7"/>
-            <ellipse cx="418" cy="103" rx="35" ry="31" fill="rgba(255,255,255,.08)" stroke="#26332d" stroke-width="7"/>
-            <path d="M372 98q5-8 11 0M302 96l-20-9M453 96l17-9" fill="none" stroke="#26332d" stroke-width="7" stroke-linecap="round"/>
+            <ellipse cx="337" cy="103" rx="35" ry="31" fill="rgba(255,255,255,.08)" stroke="#17160f" stroke-width="7"/>
+            <ellipse cx="418" cy="103" rx="35" ry="31" fill="rgba(255,255,255,.08)" stroke="#17160f" stroke-width="7"/>
+            <path d="M372 98q5-8 11 0M302 96l-20-9M453 96l17-9" fill="none" stroke="#17160f" stroke-width="7" stroke-linecap="round"/>
           </g>
           <g class="duck-ov duck-ov-goal">
-            <path d="M350 2l42 78h-84z" fill="#63e6be" stroke="#26332d" stroke-width="7" stroke-linejoin="round"/>
-            <circle cx="350" cy="8" r="14" fill="#f4c95d" stroke="#26332d" stroke-width="6"/>
-            <path d="M188 190q-58-58-92-44 34 54 78 76zM514 190q58-58 92-44-34 54-78 76z" fill="#f07d1a" stroke="#26332d" stroke-width="7" stroke-linejoin="round"/>
-            <g class="duck-confetti"><circle cx="150" cy="58" r="9" fill="#f4c95d"/><circle cx="560" cy="52" r="9" fill="#63e6be"/><rect x="205" y="34" width="18" height="9" rx="4" fill="#e88ca0" transform="rotate(28 214 38)"/><rect x="492" y="96" width="18" height="9" rx="4" fill="#f4c95d" transform="rotate(-24 501 100)"/><circle cx="610" cy="132" r="8" fill="#e88ca0"/><circle cx="104" cy="138" r="8" fill="#63e6be"/></g>
+            <path d="M350 2l42 78h-84z" fill="#ffc531" stroke="#17160f" stroke-width="7" stroke-linejoin="round"/>
+            <circle cx="350" cy="8" r="14" fill="#f4c95d" stroke="#17160f" stroke-width="6"/>
+            <path d="M188 190q-58-58-92-44 34 54 78 76zM514 190q58-58 92-44-34 54-78 76z" fill="#f07d1a" stroke="#17160f" stroke-width="7" stroke-linejoin="round"/>
+            <g class="duck-confetti"><circle cx="150" cy="58" r="9" fill="#f4c95d"/><circle cx="560" cy="52" r="9" fill="#ffc531"/><rect x="205" y="34" width="18" height="9" rx="4" fill="#f5f1e6" transform="rotate(28 214 38)"/><rect x="492" y="96" width="18" height="9" rx="4" fill="#f4c95d" transform="rotate(-24 501 100)"/><circle cx="610" cy="132" r="8" fill="#f5f1e6"/><circle cx="104" cy="138" r="8" fill="#ffc531"/></g>
           </g>
           <g class="duck-ov duck-ov-tired">
-            <path d="M596 34a42 42 0 1 0 30 72 52 52 0 0 1-30-72z" fill="#f4c95d" stroke="#26332d" stroke-width="6" stroke-linejoin="round"/>
-            <ellipse cx="351" cy="151" rx="17" ry="22" fill="#7a3b2e" stroke="#26332d" stroke-width="6"/>
-            <path d="M196 252q154-42 310 0l-8 62q-147 30-294 0z" fill="#2f7f76" stroke="#26332d" stroke-width="7" stroke-linejoin="round"/>
-            <path d="M214 272q137-34 274 0M226 296q125-28 250 0" fill="none" stroke="#63e6be" stroke-width="7" stroke-linecap="round" opacity=".65"/>
+            <path d="M596 34a42 42 0 1 0 30 72 52 52 0 0 1-30-72z" fill="#f4c95d" stroke="#17160f" stroke-width="6" stroke-linejoin="round"/>
+            <ellipse cx="351" cy="151" rx="17" ry="22" fill="#7a3b2e" stroke="#17160f" stroke-width="6"/>
+            <path d="M196 252q154-42 310 0l-8 62q-147 30-294 0z" fill="#2f7f76" stroke="#17160f" stroke-width="7" stroke-linejoin="round"/>
+            <path d="M214 272q137-34 274 0M226 296q125-28 250 0" fill="none" stroke="#ffc531" stroke-width="7" stroke-linecap="round" opacity=".65"/>
           </g>
         </svg>
       </span>
@@ -7014,24 +7020,24 @@
     cv.width = W; cv.height = H;
     const g = cv.getContext('2d');
     const grad = g.createLinearGradient(0, 0, 0, H);
-    grad.addColorStop(0, '#fff7ea'); grad.addColorStop(1, '#dbe8f7');
+    grad.addColorStop(0, '#0a0a09'); grad.addColorStop(1, '#11110f');
     g.fillStyle = grad; g.fillRect(0, 0, W, H);
-    g.fillStyle = '#2f3b4a'; g.font = '600 22px Sora, system-ui, sans-serif';
+    g.fillStyle = '#a49d8d'; g.font = '600 22px Archivo, "IBM Plex Sans Arabic", system-ui, sans-serif';
     g.textAlign = 'left'; g.fillText('• PROFILE', 60, 82);
     g.textAlign = 'right'; g.fillText(shareDateLabel(), W - 60, 82);
-    g.textAlign = 'center'; g.fillStyle = '#1f2d40';
-    g.font = '700 120px Sora, system-ui, sans-serif';
+    g.textAlign = 'center'; g.fillStyle = '#f5f1e6';
+    g.font = '800 120px \"Bricolage Grotesque\", Archivo, "IBM Plex Sans Arabic", system-ui, sans-serif';
     g.fillText(shareTotalText(total), W / 2, 290);
-    g.fillStyle = '#7b8798'; g.font = '600 22px Sora, system-ui, sans-serif';
+    g.fillStyle = '#a49d8d'; g.font = '600 22px Archivo, "IBM Plex Sans Arabic", system-ui, sans-serif';
     g.fillText('TOTAL FOCUS', W / 2, 335);
     const finish = () => {
-      g.fillStyle = '#d9701f'; g.font = '700 54px Caveat, "Segoe Script", cursive';
+      g.fillStyle = '#ffc531'; g.font = '700 54px Caveat, "Segoe Script", cursive';
       g.fillText(profileName() + ' — where i’m at', W / 2, 1010);
-      g.fillStyle = '#1f2d40'; g.font = '700 40px Sora, system-ui, sans-serif';
+      g.fillStyle = '#f5f1e6'; g.font = '800 40px \"Bricolage Grotesque\", Archivo, "IBM Plex Sans Arabic", system-ui, sans-serif';
       g.fillText(String(st), 200, 1170);
       g.fillText(String(ins.longest), W / 2, 1170);
       g.fillText(String(done), W - 200, 1170);
-      g.fillStyle = '#7b8798'; g.font = '600 18px Sora, system-ui, sans-serif';
+      g.fillStyle = '#a49d8d'; g.font = '600 18px Archivo, "IBM Plex Sans Arabic", system-ui, sans-serif';
       g.fillText('DAY STREAK', 200, 1205);
       g.fillText('LONGEST', W / 2, 1205);
       g.fillText('TASKS DONE', W - 200, 1205);
@@ -9403,24 +9409,24 @@
     cv.width = W; cv.height = H;
     const g = cv.getContext('2d');
     const grad = g.createLinearGradient(0, 0, 0, H);
-    grad.addColorStop(0, '#0a1a14'); grad.addColorStop(.55, '#07120d'); grad.addColorStop(1, '#050d09');
+    grad.addColorStop(0, '#0a0a09'); grad.addColorStop(.55, '#101116'); grad.addColorStop(1, '#101116');
     g.fillStyle = grad; g.fillRect(0, 0, W, H);
     const glow = g.createRadialGradient(W / 2, 430, 40, W / 2, 430, 460);
-    glow.addColorStop(0, 'rgba(99,230,190,.14)'); glow.addColorStop(1, 'rgba(99,230,190,0)');
+    glow.addColorStop(0, 'rgba(255,210,31,.14)'); glow.addColorStop(1, 'rgba(255,210,31,0)');
     g.fillStyle = glow; g.fillRect(0, 0, W, H);
     g.textAlign = 'center';
     const finish = () => {
-      g.fillStyle = 'rgba(230,245,238,.55)';
-      g.font = '600 26px Sora, system-ui, sans-serif';
+      g.fillStyle = 'rgba(245,241,230,.55)';
+      g.font = '600 26px Archivo, "IBM Plex Sans Arabic", system-ui, sans-serif';
       g.fillText(st.dateText, W / 2, 120);
-      g.fillStyle = 'rgba(230,245,238,.82)';
+      g.fillStyle = 'rgba(245,241,230,.82)';
       g.font = '600 52px Caveat, "Segoe Script", cursive';
       g.fillText('uff... one more task.', W / 2, 640);
       g.fillStyle = '#ffffff';
-      g.font = '700 150px Sora, system-ui, sans-serif';
+      g.font = '800 150px \"Bricolage Grotesque\", Archivo, "IBM Plex Sans Arabic", system-ui, sans-serif';
       g.fillText(st.clockText, W / 2, 800);
-      g.fillStyle = 'rgba(230,245,238,.66)';
-      g.font = '600 30px Sora, system-ui, sans-serif';
+      g.fillStyle = 'rgba(245,241,230,.66)';
+      g.font = '600 30px Archivo, "IBM Plex Sans Arabic", system-ui, sans-serif';
       g.fillText(st.cap, W / 2, 852);
       const bx = 90, bw = W - 180, by = 905;
       g.fillStyle = 'rgba(255,255,255,.16)';
@@ -9428,20 +9434,20 @@
       if (g.roundRect) g.roundRect(bx, by, bw, 8, 4); else g.rect(bx, by, bw, 8);
       g.fill();
       if (st.pct > 0) {
-        g.fillStyle = '#63e6be';
+        g.fillStyle = '#ffc531';
         g.beginPath();
         if (g.roundRect) g.roundRect(bx, by, Math.max(8, bw * st.pct / 100), 8, 4); else g.rect(bx, by, bw * st.pct / 100, 8);
         g.fill();
       }
-      g.fillStyle = 'rgba(230,245,238,.75)';
-      g.font = '600 30px Sora, system-ui, sans-serif';
+      g.fillStyle = 'rgba(245,241,230,.75)';
+      g.font = '600 30px Archivo, "IBM Plex Sans Arabic", system-ui, sans-serif';
       g.fillText(st.goalText, W / 2, 972);
-      g.fillStyle = 'rgba(230,245,238,.55)';
-      g.font = '600 28px Sora, system-ui, sans-serif';
+      g.fillStyle = 'rgba(245,241,230,.55)';
+      g.font = '600 28px Archivo, "IBM Plex Sans Arabic", system-ui, sans-serif';
       g.fillText(st.statsText + (st.sleepText ? ' · ' + st.sleepText.toLowerCase() : ''), W / 2, 1032);
       /* the day itself: what got ticked, then the week as seven bars */
-      g.font = '600 27px Sora, system-ui, sans-serif';
-      g.fillStyle = 'rgba(185,244,223,.85)';
+      g.font = '600 27px Archivo, "IBM Plex Sans Arabic", system-ui, sans-serif';
+      g.fillStyle = 'rgba(255,210,31,.92)';
       st.doneTitles.forEach((t, i) => {
         const label = '✓ ' + (t.length > 38 ? t.slice(0, 37) + '…' : t);
         g.fillText(label, W / 2, 1092 + i * 40);
@@ -9450,12 +9456,12 @@
       st.week.forEach((v, i) => {
         const bw2 = 34, bh = Math.max(6, v / wMax * 64);
         const x = W / 2 - 3 * 52 - bw2 / 2 + i * 52;
-        g.fillStyle = i === 6 ? '#63e6be' : 'rgba(255,255,255,.28)';
+        g.fillStyle = i === 6 ? '#ffc531' : 'rgba(255,255,255,.28)';
         g.beginPath();
         if (g.roundRect) g.roundRect(x, 1230 - bh, bw2, bh, 6); else g.rect(x, 1230 - bh, bw2, bh);
         g.fill();
       });
-      g.fillStyle = 'rgba(230,245,238,.55)';
+      g.fillStyle = 'rgba(245,241,230,.55)';
       g.font = '600 44px Caveat, "Segoe Script", cursive';
       g.fillText("where i'm at.", W / 2, 1310);
       cv.toBlob(blob => {
@@ -10292,8 +10298,8 @@
     const total = shareTotalText(st.secs);
     const art = mode === 'rings'
       ? `<div class="sh-ring"><svg viewBox="0 0 120 120" aria-hidden="true">
-           <circle cx="60" cy="60" r="50" fill="none" stroke="#dfe8f4" stroke-width="11"/>
-           <circle cx="60" cy="60" r="50" fill="none" stroke="#2f5fa8" stroke-width="11" stroke-linecap="round"
+           <circle cx="60" cy="60" r="50" fill="none" stroke="#2a2924" stroke-width="11"/>
+           <circle cx="60" cy="60" r="50" fill="none" stroke="#ffc531" stroke-width="11" stroke-linecap="round"
              stroke-dasharray="${Math.round(2 * Math.PI * 50)}" stroke-dashoffset="${Math.round(2 * Math.PI * 50 * (1 - Math.min(1, st.secs / Math.max(1, (store.settings.dayGoalMin || 120) * 60))))}"
              transform="rotate(-90 60 60)"/>
          </svg><b>${total}</b></div>`
@@ -10341,31 +10347,31 @@
     cv.width = W; cv.height = H;
     const g = cv.getContext('2d');
     const grad = g.createLinearGradient(0, 0, 0, H);
-    grad.addColorStop(0, '#fff7ea'); grad.addColorStop(1, '#dbe8f7');
+    grad.addColorStop(0, '#0a0a09'); grad.addColorStop(1, '#11110f');
     g.fillStyle = grad; g.fillRect(0, 0, W, H);
     g.textAlign = 'center';
-    g.fillStyle = '#2f3b4a';
-    g.font = '600 22px Sora, system-ui, sans-serif';
+    g.fillStyle = '#a49d8d';
+    g.font = '600 22px Archivo, "IBM Plex Sans Arabic", system-ui, sans-serif';
     g.textAlign = 'left'; g.fillText('• TODAY', 60, 82);
     g.textAlign = 'right'; g.fillText(shareDateLabel(), W - 60, 82);
     g.textAlign = 'center';
-    g.fillStyle = '#1f2d40';
-    g.font = '700 130px Sora, system-ui, sans-serif';
+    g.fillStyle = '#f5f1e6';
+    g.font = '800 130px \"Bricolage Grotesque\", Archivo, "IBM Plex Sans Arabic", system-ui, sans-serif';
     g.fillText(total, W / 2, 300);
-    g.fillStyle = '#7b8798';
-    g.font = '600 22px Sora, system-ui, sans-serif';
+    g.fillStyle = '#a49d8d';
+    g.font = '600 22px Archivo, "IBM Plex Sans Arabic", system-ui, sans-serif';
     g.fillText('FOCUSED TODAY', W / 2, 345);
     const finish = () => {
-      g.fillStyle = '#d9701f';
+      g.fillStyle = '#ffc531';
       g.font = '700 54px Caveat, "Segoe Script", cursive';
       g.fillText('Finally done for today', W / 2, 1010);
-      g.fillStyle = '#1f2d40';
-      g.font = '700 40px Sora, system-ui, sans-serif';
+      g.fillStyle = '#f5f1e6';
+      g.font = '800 40px \"Bricolage Grotesque\", Archivo, "IBM Plex Sans Arabic", system-ui, sans-serif';
       g.fillText(String(st.sessions), 200, 1170);
       g.fillText(st.done + ' of ' + st.total, W / 2, 1170);
       g.fillText(String(st.streak), W - 200, 1170);
-      g.fillStyle = '#7b8798';
-      g.font = '600 18px Sora, system-ui, sans-serif';
+      g.fillStyle = '#a49d8d';
+      g.font = '600 18px Archivo, "IBM Plex Sans Arabic", system-ui, sans-serif';
       g.fillText('SESSIONS', 200, 1205);
       g.fillText('TASKS', W / 2, 1205);
       g.fillText('DAY STREAK', W - 200, 1205);
@@ -10381,10 +10387,10 @@
     };
     if (mode === 'rings') {
       const r = 150, cx = W / 2, cy = 700;
-      g.lineWidth = 26; g.strokeStyle = '#dfe8f4';
+      g.lineWidth = 26; g.strokeStyle = '#2a2924';
       g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.stroke();
       const goal = Math.max(1, (store.settings.dayGoalMin || 120) * 60);
-      g.strokeStyle = '#2f5fa8'; g.lineCap = 'round';
+      g.strokeStyle = '#ffc531'; g.lineCap = 'round';
       g.beginPath(); g.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, st.secs / goal)); g.stroke();
       finish();
     } else {
@@ -10392,13 +10398,13 @@
       img.onload = () => {
         const w = 460, h = Math.round(img.height * (w / img.width));
         g.drawImage(img, (W - w) / 2, 430, w, h);
-        g.fillStyle = '#fff';
-        g.strokeStyle = '#2f3b4a'; g.lineWidth = 3;
+        g.fillStyle = '#11110f';
+        g.strokeStyle = '#ffc531'; g.lineWidth = 3;
         const bx = W / 2 - 150, by = 385, bw = 300, bh = 92;
         g.beginPath();
         if (g.roundRect) g.roundRect(bx, by, bw, bh, 24); else g.rect(bx, by, bw, bh);
         g.fill(); g.stroke();
-        g.fillStyle = '#d9701f';
+        g.fillStyle = '#ffc531';
         g.font = '700 46px Caveat, "Segoe Script", cursive';
         g.fillText("I'm tired", W / 2, by + 62);
         finish();
