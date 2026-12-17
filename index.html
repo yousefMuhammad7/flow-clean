@@ -1554,6 +1554,9 @@
   .focus-extra{width:100%;display:flex;gap:8px;margin-top:14px}
   .focus-extra button{flex:1;padding:11px 6px;border-radius:14px;background:rgba(255,255,255,.09);font-size:12.5px;font-weight:800;color:var(--onpond-2);min-height:44px}
   .focus-extra button.hot{background:var(--amber);color:var(--amber-ink)}
+  .focus-share{width:100%;margin-top:8px;padding:12px;border-radius:14px;background:rgba(255,255,255,.09);border:1px solid rgba(255,255,255,.16);font-family:"Cairo",sans-serif;font-size:14px;font-weight:800;color:var(--onpond-strong);min-height:46px;display:flex;align-items:center;justify-content:center;gap:8px}
+  .focus-share:active{transform:scale(.98)}
+  .focus-share .ic{width:18px;height:18px;color:var(--amber)}
   .notif-preview{width:100%;margin-top:12px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.1);border-radius:var(--r-md);padding:13px 14px;text-align:left}
   .notif-preview h4{margin:0 0 10px;font-size:11px;font-weight:800;color:var(--onpond-soft)}
   .np-card{display:flex;align-items:center;gap:11px;background:rgba(0,0,0,.28);border-radius:16px;padding:11px 12px}
@@ -7138,6 +7141,7 @@
       '<button type="button" id="focusPlus5">+5 min</button>' +
       '<button type="button" id="focusDistract">I got distracted</button>' +
       '<button type="button" class="hot" id="focusEndEarly">End session</button></div>' +
+      '<button type="button" class="focus-share" id="focusShareDay" dir="rtl" lang="ar"><svg class="ic" aria-hidden="true"><use href="#np-img"/></svg>شارك يومك — صورة البطه ووقت مذاكرتك</button>' +
       '<div class="focus-sec"><h4>Task steps · companion note</h4><div id="focusSteps"></div>' +
       '<div class="comp-add"><input type="text" id="focusNote" placeholder="Note at this moment…" aria-label="Companion note during session">' +
       '<button type="button" class="mini hot" id="focusNoteAdd">Add</button></div></div>' +

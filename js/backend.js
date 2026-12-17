@@ -2237,6 +2237,137 @@
       .then(function (v) { syncing = false; return v; });
   }
 
+  /* ════════════════ share today: duck day-card image ════════════════ */
+  function arabicDuration(mins) {
+    mins = Math.max(0, Math.round(mins));
+    var h = Math.floor(mins / 60), m = mins % 60;
+    var hp = h === 0 ? '' : h === 1 ? 'ساعة' : h === 2 ? 'ساعتين' : h <= 10 ? h + ' ساعات' : h + ' ساعة';
+    var mp = m === 0 ? '' : m === 1 ? 'دقيقة' : m === 2 ? 'دقيقتين' : m <= 10 ? m + ' دقايق' : m + ' دقيقة';
+    if (hp && mp) return hp + ' و' + mp;
+    return hp || mp || 'لسه بنبدأ';
+  }
+  function shareDayImage() {
+    var studied = studiedMinOn(todayKey());
+    var goal = goalMin();
+    var cs = getComputedStyle(document.documentElement);
+    function v(name, fallback) {
+      var x = (cs.getPropertyValue(name) || '').trim();
+      return x || fallback;
+    }
+    var bg = v('--bg', '#0c1714'), pond = v('--pond', '#0f4a3e'),
+        pond2 = v('--pond2', '#4cc2a0'), amber = v('--amber', '#f2a93b'),
+        ink = v('--ink', '#eef5f0');
+    var W = 1080, H = 1350;
+    var canvas = document.createElement('canvas');
+    canvas.width = W; canvas.height = H;
+    var ctx = canvas.getContext('2d');
+    function rr(x, y, w, h, r) {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + w, y, x + w, y + h, r);
+      ctx.arcTo(x + w, y + h, x, y + h, r);
+      ctx.arcTo(x, y + h, x, y, r);
+      ctx.arcTo(x, y, x + w, y, r);
+      ctx.closePath();
+    }
+    function draw(img) {
+      var grad = ctx.createLinearGradient(0, 0, W * 0.3, H);
+      grad.addColorStop(0, pond); grad.addColorStop(1, bg);
+      ctx.fillStyle = grad; ctx.fillRect(0, 0, W, H);
+      /* soft theme glows */
+      [[180, 150, 340, pond2], [940, 1180, 380, amber]].forEach(function (c) {
+        var g = ctx.createRadialGradient(c[0], c[1], 0, c[0], c[1], c[2]);
+        g.addColorStop(0, c[3] + '55'); g.addColorStop(1, c[3] + '00');
+        ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+      });
+      /* card */
+      ctx.save();
+      ctx.shadowColor = 'rgba(0,0,0,.45)'; ctx.shadowBlur = 60; ctx.shadowOffsetY = 24;
+      rr(70, 70, W - 140, H - 140, 56);
+      ctx.fillStyle = 'rgba(255,255,255,.06)'; ctx.fill();
+      ctx.restore();
+      rr(70, 70, W - 140, H - 140, 56);
+      ctx.strokeStyle = 'rgba(255,255,255,.16)'; ctx.lineWidth = 2; ctx.stroke();
+      /* duck in an arch, like the home card */
+      var dx = 240, dy = 140, dw = W - 480, dh = 560;
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(dx, dy + dh);
+      ctx.lineTo(dx, dy + dw / 2);
+      ctx.arc(dx + dw / 2, dy + dw / 2, dw / 2, Math.PI, 0);
+      ctx.lineTo(dx + dw, dy + dh);
+      ctx.closePath(); ctx.clip();
+      if (img) {
+        var scale = Math.max(dw / img.naturalWidth, dh / img.naturalHeight);
+        var iw = img.naturalWidth * scale, ih = img.naturalHeight * scale;
+        ctx.drawImage(img, dx + (dw - iw) / 2, dy + (dh - ih) / 2, iw, ih);
+      } else {
+        ctx.fillStyle = '#faf0e6'; ctx.fillRect(dx, dy, dw, dh);
+      }
+      ctx.restore();
+      ctx.textAlign = 'center';
+      ctx.fillStyle = ink;
+      ctx.font = '800 76px Cairo, sans-serif';
+      ctx.fillText('البطه ارتاحت', W / 2, 830);
+      ctx.font = '700 58px Cairo, sans-serif';
+      ctx.fillStyle = amber;
+      ctx.fillText('وخلصت النهاردة', W / 2, 912);
+      /* divider */
+      ctx.strokeStyle = 'rgba(255,255,255,.18)'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(300, 962); ctx.lineTo(W - 300, 962); ctx.stroke();
+      ctx.fillStyle = ink;
+      ctx.font = '700 40px Cairo, sans-serif';
+      ctx.fillText('ذاكرت النهاردة على مدار اليوم', W / 2, 1032);
+      ctx.font = '800 92px Cairo, sans-serif';
+      ctx.fillStyle = amber;
+      ctx.fillText(arabicDuration(studied), W / 2, 1148);
+      ctx.font = '600 34px Cairo, sans-serif';
+      ctx.fillStyle = 'rgba(255,255,255,.72)';
+      var sub = fmtDay(todayKey()) + ' · goal ' + fmtMin(goal) +
+        (studied >= goal ? ' · goal hit' : ' · ' + fmtMin(goal - studied) + ' left');
+      ctx.fillText(sub, W / 2, 1216);
+      ctx.font = '800 36px Manrope, sans-serif';
+      ctx.fillStyle = ink;
+      ctx.fillText("where i'm at.", W / 2, 1272);
+      return canvas;
+    }
+    var img = new Image();
+    var ready = (document.fonts && document.fonts.load)
+      ? Promise.all([document.fonts.load('800 76px Cairo'), document.fonts.load('800 36px Manrope')]).catch(function () {})
+      : Promise.resolve();
+    return ready.then(function () {
+      return new Promise(function (resolve) {
+        img.onload = function () { resolve(draw(img)); };
+        img.onerror = function () { resolve(draw(null)); };
+        img.src = 'assets/duck/img-008991bbf6.webp';
+      });
+    }).then(function (cv) {
+      var dataUrl = cv.toDataURL('image/png');
+      var base64 = dataUrl.split(',')[1];
+      var filename = 'where-im-at-' + todayKey() + '.png';
+      var text = 'البطه ارتاحت وخلصت النهاردة — ذاكرت ' + arabicDuration(studied) + ' النهاردة.';
+      var plugin = capPlugin('ShareImage');
+      if (plugin && plugin.saveAndShare) {
+        return plugin.saveAndShare({ data: base64, filename: filename, text: text })
+          .then(function () { toast('الصورة اتحفظت في المعرض واتفتح الشير'); });
+      }
+      return new Promise(function (resolve) {
+        cv.toBlob(function (blob) {
+          var file = blob && window.File ? new File([blob], filename, { type: 'image/png' }) : null;
+          if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
+            navigator.share({ files: [file], text: text }).catch(function () {});
+          } else {
+            var a = document.createElement('a');
+            a.href = dataUrl; a.download = filename;
+            document.body.appendChild(a); a.click(); a.remove();
+            toast('الصورة نزلت — شاركها من عندك');
+          }
+          resolve();
+        }, 'image/png');
+      });
+    }).catch(function () { toast('معرفناش نعمل الصورة — جرّب تاني'); });
+  }
+
   /* ════════════════ backup / restore / share-in ════════════════ */
   function backupText() {
     return JSON.stringify({
@@ -2866,6 +2997,10 @@
         store.live.totalMs += 5 * 60000; store.liveU = now();
         save(); nativeFocusSync(); renderFocusUI(); toast('زودنا ٥ دقايق');
       }
+      return;
+    }
+    if ((el = e.target.closest('#focusShareDay'))) {
+      stop(); guard('shareDay', function () { shareDayImage(); });
       return;
     }
     if ((el = e.target.closest('#focusDistract'))) {
