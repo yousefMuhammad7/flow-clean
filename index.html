@@ -259,6 +259,12 @@
   .sub-item.done .sub-t{color:var(--faint);text-decoration:line-through}
   .task.now .sub-item.done .sub-t{color:var(--onpond-soft)}
   .sub-empty{margin:2px 2px 6px;font-size:12px;font-weight:700;color:var(--faint)}
+  .sub-add{display:flex;gap:7px;margin-top:8px}
+  .sub-add input{flex:1;min-width:0;border:1px solid var(--line);outline:0;background:var(--card);
+    border-radius:13px;padding:0 12px;height:40px;font-size:13.5px;color:var(--ink)}
+  .sub-add input::placeholder{color:var(--faint)}
+  .task.now .sub-add input{background:rgba(255,255,255,.13);border-color:rgba(255,255,255,.22);color:var(--onpond)}
+  .task.now .sub-add input::placeholder{color:var(--onpond-soft)}
   .swipe-wrap{position:relative;overflow:hidden;border-radius:var(--r-sm);margin-bottom:8px;min-width:0}
   .swipe-wrap .task{margin-bottom:0}
   .swipe-bg{opacity:0;transition:opacity .15s;position:absolute;inset:0;display:flex;justify-content:space-between;align-items:center;padding:0 14px;font-size:11.5px;font-weight:800;border-radius:var(--r-sm);background:var(--soft)}

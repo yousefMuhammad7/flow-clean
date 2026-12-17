@@ -751,27 +751,43 @@
     if (meta.length) bits.push('<span>' + esc(meta.join(' · ')) + '</span>');
     return bits.join('');
   }
+  /* expanded step panels survive re-renders (tick/add re-render the list) */
+  var openSubPanels = {};
   function taskRow(t, opts) {
     opts = opts || {};
     var subs = t.subs || [];
     var subsDone = subs.filter(function (s) { return s.done; }).length;
+    var subOpen = !!openSubPanels[t.id];
     var rowCls = 'trow' + (opts.now ? ' is-now' : '') + (t.done ? ' is-done' : '') + (opts.missed ? ' is-missed' : '');
     var taskCls = 'task' + (opts.now ? ' now' : '') + (t.done ? ' done' : '') + (opts.missed ? ' missed-task' : '') + (opts.future ? ' future' : '');
     var timeLabel = opts.timeLabel || (opts.now ? 'Now' : t.time || 'Today');
     var checkBtn = opts.now
       ? '<button type="button" class="check" data-start-task="' + t.id + '" aria-label="Start focus"><svg class="ic" aria-hidden="true"><use href="#np-play"/></svg></button>'
       : '<button type="button" class="check" data-toggle-task="' + t.id + '" aria-label="Toggle task"><svg class="ic" aria-hidden="true"><use href="#np-check"/></svg></button>';
-    var subToggle = subs.length
-      ? '<button type="button" class="sub-toggle" data-sub-toggle="' + t.id + '" aria-expanded="false" aria-label="Steps ' + subsDone + ' of ' + subs.length + '">' +
-        '<span>' + subsDone + '/' + subs.length + '</span><svg class="ic" aria-hidden="true"><use href="#np-chev"/></svg></button>'
-      : '';
-    var subPanel = subs.length
-      ? '<div class="sub-panel" data-sub-panel="' + t.id + '" hidden>' + subs.map(function (s) {
-          return '<button type="button" class="sub-row' + (s.done ? ' done' : '') + '" data-sub="' + t.id + '|' + s.id + '">' +
-            '<span class="check sm"><svg class="ic" aria-hidden="true"><use href="#np-check"/></svg></span>' +
-            '<span class="grow">' + esc(s.title) + '</span></button>';
-        }).join('') + '</div>'
-      : '';
+    /* the arrow is always there: with steps it shows the count, without
+       it still opens the panel so a first step can be added inline,
+       no need to open the task sheet */
+    var subToggle = '<button type="button" class="sub-toggle' +
+      (subs.length && subsDone === subs.length ? ' all-done' : '') +
+      '" data-sub-toggle="' + t.id + '" aria-expanded="' + subOpen +
+      '" aria-label="Steps ' + subsDone + ' of ' + subs.length + '">' +
+      '<span>' + (subs.length ? subsDone + '/' + subs.length : 'Steps') + '</span>' +
+      '<svg class="ic" aria-hidden="true"><use href="#np-chev"/></svg></button>';
+    var subPanel = '<div class="sub-panel' + (subOpen ? ' open' : '') +
+      '" data-sub-panel="' + t.id + '"' + (subOpen ? '' : ' hidden') + '><div class="sub-list">' +
+      (subs.length
+        ? '<div class="sub-bar"><i style="width:' + Math.round(subsDone / subs.length * 100) + '%"></i></div>' +
+          subs.map(function (s) {
+            return '<button type="button" class="sub-item' + (s.done ? ' done' : '') +
+              '" data-sub="' + t.id + '|' + s.id + '" aria-pressed="' + !!s.done + '">' +
+              '<span class="check"><svg class="ic" aria-hidden="true"><use href="#np-check"/></svg></span>' +
+              '<span class="sub-t">' + esc(s.title) + '</span></button>';
+          }).join('')
+        : '<p class="sub-empty">No steps yet — add the first one.</p>') +
+      '<div class="sub-add"><input type="text" data-sub-add-input="' + t.id +
+      '" placeholder="Add a step…" aria-label="New step" enterkeyhint="done">' +
+      '<button type="button" class="mini hot" data-sub-add="' + t.id + '">Add</button></div>' +
+      '</div></div>';
     var missedBtn = opts.missed
       ? '<button type="button" class="mini" data-carry-task="' + t.id + '">Today</button>' : '';
     return '<div class="' + rowCls + '" data-task-row="' + t.id + '"><span class="time">' + esc(timeLabel) + '</span><span class="rail"><i></i></span>' +
@@ -779,7 +795,7 @@
       '<div class="grow" data-open-task="' + t.id + '"><h4>' + esc(t.title) + '</h4>' +
       '<div class="meta">' + (opts.now ? '<span class="pill solid">Next up</span>' : '') +
       (opts.missed ? '<span class="pill hot">Missed</span>' : '') + taskMeta(t) + '</div></div>' +
-      subToggle + missedBtn + '</div>' + subPanel + '</div>';
+      subToggle + missedBtn + subPanel + '</div></div>';
   }
   function emptyRow(text) {
     return '<div class="trow"><span class="time">—</span><span class="rail"><i></i></span>' +
@@ -2367,6 +2383,29 @@
   }
   function closeSheets() { if (window.__closeSheets) window.__closeSheets(); }
 
+  /* add a step straight from the task list — same store the sheet
+     reads, so it shows there too; panel stays open, input refocused */
+  function addInlineStep(taskId) {
+    var task = findTask(taskId);
+    var input = $('[data-sub-add-input="' + taskId + '"]');
+    if (!task || !input) return;
+    var v = (input.value || '').trim();
+    if (!v) { input.focus(); return; }
+    if (!Array.isArray(task.subs)) task.subs = [];
+    task.subs.push({ id: uid('s'), title: v, done: false });
+    openSubPanels[taskId] = true;
+    stamp(task); save(); renderAll(); renderFocusUI(); buzz();
+    var again = $('[data-sub-add-input="' + taskId + '"]');
+    if (again) again.focus();
+  }
+  document.addEventListener('keydown', function (e) {
+    var input = e.target && e.target.closest && e.target.closest('[data-sub-add-input]');
+    if (input && e.key === 'Enter') {
+      e.preventDefault(); e.stopPropagation();
+      addInlineStep(input.dataset.subAddInput);
+    }
+  }, true);
+
   document.addEventListener('click', function (e) {
     var el;
     function stop() { e.preventDefault(); e.stopPropagation(); }
@@ -2388,11 +2427,25 @@
     }
     if ((el = e.target.closest('[data-sub-toggle]'))) {
       stop();
+      /* .sub-panel is display:none until .open — toggling `hidden`
+         alone never showed it (the reported bug) */
+      var open = !openSubPanels[el.dataset.subToggle];
+      if (open) openSubPanels[el.dataset.subToggle] = true;
+      else delete openSubPanels[el.dataset.subToggle];
       var panel = $('[data-sub-panel="' + el.dataset.subToggle + '"]');
       if (panel) {
-        panel.hidden = !panel.hidden;
-        el.setAttribute('aria-expanded', panel.hidden ? 'false' : 'true');
+        panel.classList.toggle('open', open);
+        panel.hidden = !open;
       }
+      el.setAttribute('aria-expanded', String(open));
+      return;
+    }
+    if ((el = e.target.closest('[data-sub-add]'))) {
+      stop(); addInlineStep(el.dataset.subAdd);
+      return;
+    }
+    if ((el = e.target.closest('[data-sub-add-input]'))) {
+      e.stopPropagation();
       return;
     }
     if ((el = e.target.closest('[data-sub]'))) {
