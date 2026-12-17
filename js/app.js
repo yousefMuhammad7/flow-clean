@@ -9065,7 +9065,7 @@
       <p class="ms-gw">Widget sizes 1×1 to 4×4 — long-press the widget to resize; content adapts to size.</p>
       <div class="set-card">
         <div class="set-line"><span class="set-lbl">Widget sizes<small>1×1 duck · 2×1 next task · 2×2 today · 3×2 plan · 4×2 tasks · 3×3 progress · 4×3 full · 4×4 everything</small></span><span class="set-val">8 sizes</span></div>
-        <div class="set-line"><span class="set-lbl">Duck assistant bubble<small>Floating duck over other apps · tap for «البطه معاك», drag to ✕ to close</small></span>
+        <div class="set-line"><span class="set-lbl">Duck assistant bubble<small>Floating duck over other apps · she reacts to your day · tap for «البطه معاك», drag to ✕ to close</small></span>
           <button type="button" class="btn-ghost" data-act="bubble-toggle">${bubbleState && bubbleState.running ? 'Hide' : (bubbleState && bubbleState.granted ? 'Show' : 'Allow')}</button></div>
         <div class="set-line"><span class="set-lbl">Bubble size / side / idle<small>Set from the bubble panel footer</small></span><span class="set-val">In panel</span></div>
         <div class="set-line"><span class="set-lbl">App shortcuts<small>Long-press the app icon: Today, Focus, Daily, New task</small></span><span class="set-val">On</span></div>
@@ -12793,7 +12793,15 @@
       </div></section>`);
     }
     if (S.tab === 'tasks') {
-      try { const bp = bubblePlugin(); if (bp && bp.setPlan) { const pl = pvPlan(); bp.setPlan({ title: pl.now.title, mins: pl.now.mins }); } } catch (e) {}
+      try { const bp = bubblePlugin(); if (bp && bp.setPlan) { const pl = pvPlan();
+        const mood = duckMoodFor({ studied: studiedMin(), goal: goal(), running: !!(running || store.live),
+          healthKind: healthDay() ? healthDay().kind : '', sleepMin: healthState && healthState.sleepMin });
+        /* floating duck reactions: goal = happy, session = sitting waiting,
+           low sleep / late = sleepy, a plan waiting = curious tilt, else idle */
+        const reaction = mood === 'goal' ? 'happy' : mood === 'focused' && (running || store.live) ? 'sitting'
+          : (mood === 'sleepy' || mood === 'tired') ? 'sleepy'
+          : pl.now.taskId ? 'curious' : 'idle';
+        bp.setPlan({ title: pl.now.title, mins: pl.now.mins, reaction }); } } catch (e) {}
     }
     if (S.tab === 'apps') syncTracker(false);
     if (S.tab === 'tasks' && !isDesk()) {
