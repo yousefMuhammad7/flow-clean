@@ -5410,7 +5410,7 @@
       ? `<p class="tmr-warn">Overloaded by ~${p.total - p.goal} min. Move or drop something, or raise the goal.</p>`
       : `<p class="tmr-sum">${p.total === p.goal ? 'Exactly your goal.' : '~' + (p.goal - p.total) + ' min spare against your goal.'} Suggested order:</p>`;
     const rows = p.list.slice(0, 5).map((t, i) =>
-      `<li><span class="tmr-n">${i + 1}</span><span class="tmr-t" dir="auto">${esc(tTitle(t))}</span><small>${p.estOf(t)}m</small></li>`).join('');
+      `<li><span class="tmr-n">${i + 1}</span><span class="tmr-t" dir="auto" title="${esc(tTitle(t))}">${esc(tTitle(t))}</span><small>${p.estOf(t)}m</small></li>`).join('');
     const more = p.list.length > 5 ? `<p class="tmr-more">+ ${p.list.length - 5} more</p>` : '';
     return `<section class="block block-compact">${line}<div class="tmr-card${p.over ? ' over' : ''}">${verdict}<ol class="tmr-order">${rows}</ol>${more}</div></section>`;
   }
