@@ -1289,6 +1289,31 @@
   .v-week button.missed b,.v-week button.future b{color:var(--faint)}
   .v-week button.today>span{color:var(--amber-ink)}
   .v-week button.today>i{background:var(--amber-ink);box-shadow:none}
+  /* selected day wins over every day-state colour; today keeps a
+     clear amber ring when another day is selected */
+  .weekcard{touch-action:pan-y}
+  .v-week button.sel{background:var(--amber)!important}
+  .v-week button.sel>span,.v-week button.sel b{color:var(--amber-ink)!important}
+  .v-week button.sel>i{background:var(--amber-ink)!important;box-shadow:none!important}
+  .v-week button.today:not(.sel){box-shadow:inset 0 0 0 2px var(--amber)}
+  .v-week button.today:not(.sel) b{color:var(--amber)}
+  .v-week.slide-next{animation:weekNext .22s ease}
+  .v-week.slide-prev{animation:weekPrev .22s ease}
+  @keyframes weekNext{from{transform:translateX(14px);opacity:.35}to{transform:none;opacity:1}}
+  @keyframes weekPrev{from{transform:translateX(-14px);opacity:.35}to{transform:none;opacity:1}}
+  .week-detail{margin-top:8px;border-top:1px solid var(--line);padding-top:8px}
+  .week-detail .wd-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin:0 2px 5px}
+  .week-detail .wd-head b{font-size:12.5px;font-weight:800;color:var(--ink)}
+  .week-detail .wd-state{font-size:10.5px;font-weight:800;color:var(--faint);white-space:nowrap}
+  .week-detail .wd-task{display:flex;align-items:center;gap:8px;width:100%;text-align:left;
+    padding:6px 8px;border-radius:10px;color:var(--ink);font-size:12.5px;font-weight:700}
+  .week-detail .wd-task i{flex:none;width:16px;height:16px;border-radius:50%;
+    border:1.5px solid var(--grab);display:grid;place-items:center;font-style:normal;
+    font-size:10px;color:var(--amber-ink)}
+  .week-detail .wd-task.done{color:var(--faint)}
+  .week-detail .wd-task.done i{background:var(--amber);border-color:var(--amber)}
+  .week-detail .wd-task.done span{text-decoration:line-through}
+  .week-detail .wd-empty{margin:2px;font-size:12px;font-weight:700;color:var(--faint)}
 
 
   /* ══ the duck's card — in the four themes' own colours ══
@@ -3022,7 +3047,7 @@
           <button type="button" class="cc-studied" data-open-sheet="goal" aria-label="Studied today — tap to change daily goal and session length">
             <div class="cc-studied-top"><b>1h 22m</b><span>studied today</span></div>
             <div class="cc-bar" role="img" aria-label="1 hour 22 minutes of today's 2 hour goal"><i data-goal-fill style="width:68%"></i></div>
-            <p class="cc-cap" data-studied-cap>38m left · Slept 3h37 · ⚡82</p>
+            <p class="cc-cap" data-studied-cap dir="rtl" lang="ar">اقتراحي النهاردة: ذاكر ساعتين</p>
           </button>
         </div>
         <button type="button" class="btn cc-start" data-open-sheet="startpicker"><span class="play"><svg class="ic" aria-hidden="true"><use href="#np-play"/></svg></span> <span data-start-label>Start 25m</span></button>
@@ -3031,6 +3056,7 @@
       <div class="weekcard">
         <div class="whead"><span class="monthline"><b>December</b><span>2026 · This week</span></span><button type="button" class="calopen" data-cal-open aria-label="Open calendar"><svg class="ic" aria-hidden="true"><use href="#np-cal"/></svg></button></div>
         <div class="v-week" data-week aria-label="This week, December 2026"></div>
+        <div class="week-detail" data-week-detail aria-live="polite"></div>
       </div>
     </div>
 

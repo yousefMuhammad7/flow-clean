@@ -94,6 +94,24 @@
         return i;
       });
     });
+    /* repair course tasks already saved as "Course — undefined":
+       rebuild from the linked lesson, else the course's next lesson */
+    base.tasks.forEach(function (t) {
+      if (!t || typeof t.title !== 'string' || t.title.indexOf('undefined') < 0) return;
+      var clean = t.title.replace(/\s*[\u2014\u2013-]\s*(undefined|null)\s*$/, '')
+        .replace(/\bundefined\b/g, '').replace(/\s+/g, ' ').trim();
+      var course = base.items.courses.filter(function (c) {
+        return c && (c.id === t.trackCourseId || c.title === t.tag || c.title === clean);
+      })[0];
+      var item = null;
+      if (course) {
+        var items = (course.items || []).filter(function (i) { return itemTitle(i); });
+        item = items.filter(function (i) { return i && i.id === t.trackItemId; })[0] ||
+          items.filter(function (i) { return !(i && i.done); })[0] || items[0] || null;
+      }
+      var lt = item ? itemTitle(item) : '';
+      t.title = clean + (lt && clean.indexOf(lt) < 0 ? ' \u2014 ' + lt : '');
+    });
     return base;
   }
   var store = emptyStore();
@@ -331,16 +349,15 @@
       if (reason) reasons.push(reason);
     }
     if (sl !== null) add(35, sl / 450,
-      'نمت ' + fmtMin(sl) + (sl < 360 ? ' — نوم قليل، فالسيشن أقصر' : sl >= 420 ? ' — نوم محترم' : ''));
+      sl < 360 ? 'نومك قليل، فخففت الاقتراح' : sl >= 420 ? 'نومك محترم، فالاقتراح أطول' : 'نومك على القد');
     if (health && health.sleepEfficiency) {
       var eff = Number(health.sleepEfficiency);
       var deepShare = sl ? (Number(health.deepRemMin) || 0) / sl : 0;
       add(15, 0.6 * eff + 0.4 * Math.min(1, deepShare / 0.35),
-        'جودة النوم ' + Math.round(eff * 100) + '% كفاءة' +
-        (health.deepRemMin ? ' و' + fmtMin(health.deepRemMin) + ' عميق/أحلام' : ''));
+        eff >= 0.9 ? 'جودة نومك حلوة' : eff < 0.8 ? 'نومك كان متقطع شوية' : '');
     }
     if (es !== null) add(25, es / 100,
-      'سكور الطاقة ' + es + (health && health.energyComputed ? ' (محسوب من نومك ونشاطك ونبضك، سامسونج مش بيطلّعه برا)' : ''));
+      es >= 75 ? 'طاقتك عالية النهاردة' : es < 50 ? 'طاقتك واطية، فالاقتراح أخف' : 'طاقتك متوسطة');
     /* time of day vs his historical focus hours (last 28 days) */
     var hour = new Date().getHours(), hourScore = null, bestHour = null;
     var byHour = {};
@@ -420,6 +437,31 @@
     if (prefs.energyCheck === false) return sessionMin();
     return analyzeSuggestion().mins;
   }
+  /* How much to study TODAY in total: his manual day goal scaled by
+     readiness (sleep, energy score, sleep quality, time of day,
+     fatigue) and blended with what he actually studies on a typical
+     day. The card shows only this proposal — never the raw numbers. */
+  function suggestedDayMin() {
+    if (prefs.energyCheck === false) return goalMin();
+    var a = analyzeSuggestion();
+    var mins = goalMin() * (0.5 + 0.65 * a.readiness / 100);
+    var byDay = {};
+    store.sessions.forEach(function (x) {
+      if (x.date && x.date >= addDays(todayKey(), -28) && x.date < todayKey())
+        byDay[x.date] = (byDay[x.date] || 0) + (Number(x.secs) || 0) / 60;
+    });
+    var typical = median(Object.keys(byDay).map(function (k) { return byDay[k]; })
+      .filter(function (m) { return m >= 10; }));
+    if (typical) mins = mins * 0.75 + Math.min(240, typical) * 0.25;
+    return Math.max(20, Math.min(240, Math.round(mins / 5) * 5));
+  }
+  function fmtArMin(m) {
+    m = Math.max(0, Math.round(m));
+    if (m < 60) return m + ' دقيقة';
+    var h = Math.floor(m / 60), r = m % 60;
+    var hs = h === 1 ? 'ساعة' : h === 2 ? 'ساعتين' : h + ' ساعات';
+    return hs + (r ? ' و' + r + ' دقيقة' : '');
+  }
   function recordSuggestionChoice(chosen) {
     if (prefs.energyCheck === false) return;
     var a = analyzeSuggestion();
@@ -490,25 +532,24 @@
     var studied = studiedMinOn(todayKey()), goal = goalMin();
     var top = $('.cc-studied-top b'); if (top) top.textContent = fmtMin(studied);
     var fill = $('[data-goal-fill]');
-    if (fill) fill.style.width = Math.min(100, Math.round(studied / goal * 100)) + '%';
-    /* one short line only: left · slept · energy (tap still opens goal) */
+    /* the card proposes how much to study today — sleep/energy/score
+       stay in the background, no raw numbers on the card */
     var cap = $('[data-studied-cap]');
-    var sl = sleepMin();
     var staleSleep = $('#sleepLine');
     if (staleSleep) staleSleep.remove();
+    var sugDay = suggestedDayMin();
+    if (fill) fill.style.width = Math.min(100, Math.round(studied / sugDay * 100)) + '%';
     if (cap) {
-      var left = goal - studied;
-      var fmtC = function (m) {
-        m = Math.max(0, Math.round(m));
-        if (m < 60) return m + 'm';
-        var h = Math.floor(m / 60), r = m % 60;
-        return h + 'h' + (r ? String(r).padStart(2, '0') : '');
-      };
-      var parts = [left > 0 ? fmtC(left) + ' left' : 'Goal hit \u2713'];
-      if (sl !== null) parts.push('Slept ' + fmtC(sl));
-      var esNow = energyScore();
-      if (esNow !== null) parts.push('\u26a1' + esNow);
-      cap.textContent = parts.join(' \u00b7 ');
+      cap.setAttribute('dir', 'rtl'); cap.setAttribute('lang', 'ar');
+      var leftSug = sugDay - studied;
+      var readiness = prefs.energyCheck === false ? null : analyzeSuggestion().readiness;
+      var why = readiness === null ? ''
+        : readiness < 45 ? ' — خففتها على قد طاقتك'
+        : readiness >= 75 ? ' — طاقتك حلوة فزوّدتها شوية'
+        : ' — على قد طاقتك النهاردة';
+      cap.textContent = leftSug > 0
+        ? 'اقتراحي النهاردة: ذاكر ' + fmtArMin(sugDay) + ' · فاضل ' + fmtArMin(leftSug) + why
+        : 'خلصت اقتراح النهاردة \u2713 الباقي بونص على مزاجك';
     }
     $$('[data-start-label]').forEach(function (el) {
       if (store.live) el.textContent = store.live.paused ? 'Resume session' : 'Session running';
@@ -537,7 +578,7 @@
     if (reasons) {
       var rs = [];
       var sug = analyzeSuggestion();
-      rs.push('اقتراح السيشن ' + sug.mins + ' دقيقة (جاهزية ' + sug.readiness + '٪): ' +
+      rs.push('اقتراحي النهاردة تذاكر ' + fmtArMin(suggestedDayMin()) + '، وسيشن ' + sug.mins + ' دقيقة دلوقتي: ' +
         sug.reasons.slice(0, 3).join('، ') + '.');
       rs.push('ذاكرت ' + fmtMin(studied) + ' النهاردة — فاضل ' + fmtMin(Math.max(0, goal - studied)) + ' على هدف ' + fmtMin(goal) + '.');
       if (missed) rs.push('في ' + missed + ' مهمة فاتتك ومستنية تحت، ما نسينهاش.');
@@ -569,17 +610,28 @@
       }
     }
   }
+  /* home week strip: the selected day is clearly marked (amber),
+     today keeps an amber ring when another day is selected, swipe
+     left/right flips weeks, and tapping a day shows its tasks/state
+     under the strip (the calendar icon still opens the big page) */
+  var weekSelKey = null, weekSwipeAt = 0;
+  var WEEK_STATE = { done: 'Done', today: 'Today', frozen: 'Frozen', planned: 'Planned', missed: 'Rest', future: 'Rest' };
   function renderWeek() {
     var wrap = $('[data-week]'); if (!wrap) return;
     var today = todayKey();
-    var p = today.split('-');
-    var d = new Date(+p[0], +p[1] - 1, +p[2]);
-    var satOffset = (d.getDay() + 1) % 7; /* days since Saturday */
-    var sat = addDays(today, -satOffset);
+    if (!weekSelKey) weekSelKey = today;
+    var sel = weekSelKey;
+    var sp = sel.split('-');
+    var sd = new Date(+sp[0], +sp[1] - 1, +sp[2]);
+    var satOffset = (sd.getDay() + 1) % 7; /* days since Saturday */
+    var sat = addDays(sel, -satOffset);
     var monthLine = $('.weekcard .monthline');
     if (monthLine) {
       var names = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-      monthLine.innerHTML = '<b>' + names[d.getMonth()] + '</b><span>' + d.getFullYear() + ' · This week</span>';
+      var tp = today.split('-'), td = new Date(+tp[0], +tp[1] - 1, +tp[2]);
+      var todaySat = addDays(today, -((td.getDay() + 1) % 7));
+      monthLine.innerHTML = '<b>' + names[sd.getMonth()] + '</b><span>' + sd.getFullYear() +
+        (sat === todaySat ? ' \u00b7 This week' : ' \u00b7 ' + fmtDay(sat) + ' \u2013 ' + fmtDay(addDays(sat, 6))) + '</span>';
     }
     var html = '';
     for (var i = 0; i < 7; i++) {
@@ -587,14 +639,47 @@
       var kp = key.split('-');
       var kd = new Date(+kp[0], +kp[1] - 1, +kp[2]);
       var st = dayState(key);
-      var cls = 'v-day' + (key === today ? ' today' : '') + (st === 'done' ? ' has' : '') +
+      var cls = 'v-day' + (key === sel ? ' sel' : '') + (key === today ? ' today' : '') + (st === 'done' ? ' has' : '') +
         (st === 'frozen' ? ' frozen' : '') + (st === 'missed' ? ' missed' : '') + (st === 'planned' ? ' planned' : '') +
         (st === 'future' ? ' future' : '');
-      html += '<button type="button" class="' + cls + '" data-week-day="' + key + '" aria-label="' +
+      html += '<button type="button" class="' + cls + '" data-week-day="' + key + '" aria-pressed="' + (key === sel) + '" aria-label="' +
         fmtDay(key) + (key === today ? ', today' : '') + ', ' + st + '">' +
         '<span>' + DOW[kd.getDay()] + '</span><b>' + kd.getDate() + '</b><i></i></button>';
     }
     if (wrap.innerHTML !== html) wrap.innerHTML = html;
+    /* selected day detail: state, studied time, and its tasks */
+    var detail = $('[data-week-detail]');
+    if (detail) {
+      var st2 = dayState(sel), studied = studiedMinOn(sel);
+      var tasks = store.tasks.filter(function (t) {
+        return !t.parked && (t.date === sel || t.doneDate === sel);
+      }).sort(taskOrder);
+      var doneN = tasks.filter(function (t) { return t.done; }).length;
+      var dhtml = '<div class="wd-head"><b>' + fmtDay(sel) + (sel === today ? ' \u00b7 Today' : '') + '</b>' +
+        '<span class="wd-state">' + WEEK_STATE[st2] + (studied ? ' \u00b7 ' + fmtMin(studied) + ' studied' : '') +
+        (tasks.length ? ' \u00b7 ' + doneN + '/' + tasks.length + ' done' : '') + '</span></div>';
+      dhtml += tasks.length ? tasks.map(function (t) {
+        return '<button type="button" class="wd-task' + (t.done ? ' done' : '') + '" data-open-task="' + t.id + '">' +
+          '<i>' + (t.done ? '\u2713' : '') + '</i><span>' + esc(t.title) + '</span></button>';
+      }).join('') : '<p class="wd-empty">' + (sel > today ? 'No tasks planned yet.' : sel === today ? 'No tasks today yet.' : 'No tasks that day.') + '</p>';
+      if (detail.innerHTML !== dhtml) detail.innerHTML = dhtml;
+    }
+    /* swipe left = next week, swipe right = previous week */
+    var card = $('.weekcard');
+    if (card && !card.dataset.swipeBound) {
+      card.dataset.swipeBound = '1';
+      var sx = 0, sy = 0;
+      card.addEventListener('pointerdown', function (e) { sx = e.clientX; sy = e.clientY; });
+      card.addEventListener('pointerup', function (e) {
+        var dx = e.clientX - sx, dy = e.clientY - sy;
+        if (Math.abs(dx) < 48 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+        weekSwipeAt = Date.now();
+        weekSelKey = addDays(weekSelKey || todayKey(), dx < 0 ? 7 : -7);
+        var w = $('[data-week]');
+        if (w) { w.classList.remove('slide-next', 'slide-prev'); void w.offsetWidth; w.classList.add(dx < 0 ? 'slide-next' : 'slide-prev'); }
+        renderWeek();
+      });
+    }
     renderCalendar();
   }
   function renderCalendar() {
@@ -1414,10 +1499,10 @@
       })[0];
       if (openOld && !exists) { openOld.date = today; stamp(openOld); changed = true; return; }
       if (exists) return;
-      var item = (c.items || []).filter(function (i) { return !i.done; })[0];
+      var item = courseItems(c).filter(function (i) { return !(i && i.done); })[0];
       var title = c.type === 'book'
         ? c.title + ' — pages ' + ((c.pagesDone || 0) + 1) + '–' + Math.min(c.pagesTotal || 9999, (c.pagesDone || 0) + (c.bookPace || 8))
-        : item ? c.title + ' — ' + item.title : null;
+        : item && itemTitle(item) ? c.title + ' — ' + itemTitle(item) : null;
       if (!title) return;
       store.tasks.push(stamp({
         id: uid('t'), title: title, tag: c.title, date: today, notes: '', done: false, doneDate: null,
@@ -3018,7 +3103,7 @@
       if (c2 && it2) {
         var exists = store.tasks.some(function (t) { return t.trackItemId === it2.id && !t.done; });
         if (exists) { toast('هي أصلًا في تاسكات النهاردة'); return; }
-        addTask({ title: c2.title + ' — ' + it2.title, tag: c2.title, est: 45, trackCourseId: c2.id, trackItemId: it2.id });
+        addTask({ title: c2.title + (itemTitle(it2) ? ' — ' + itemTitle(it2) : ''), tag: c2.title, est: 45, trackCourseId: c2.id, trackItemId: it2.id });
         toast('نزلت في تاسكات النهاردة');
       }
       return;
@@ -3027,9 +3112,9 @@
       stop();
       var c3 = findCourse(el.dataset.courseResume);
       if (c3) {
-        var next = (c3.items || []).filter(function (i) { return !i.done; })[0];
+        var next = courseItems(c3).filter(function (i) { return !(i && i.done); })[0];
         var linkedTask = next && store.tasks.filter(function (t) { return t.trackItemId === next.id && !t.done; })[0];
-        startFocus(linkedTask || { id: '', title: c3.title + (next ? ' — ' + next.title : '') }, suggestedMin());
+        startFocus(linkedTask || { id: '', title: c3.title + (next && itemTitle(next) ? ' — ' + itemTitle(next) : '') }, suggestedMin());
         if (next && next.url) {
           var url = next.url + (next.posSec ? (next.url.indexOf('?') >= 0 ? '&' : '?') + 't=' + next.posSec : '');
           window.open(url, '_blank');
@@ -3446,7 +3531,9 @@
       stop(); openCalendarPage(todayKey()); return;
     }
     if ((el = e.target.closest('[data-week-day]'))) {
-      stop(); openCalendarPage(el.dataset.weekDay); return;
+      stop();
+      if (Date.now() - weekSwipeAt < 350) return; /* that was a swipe */
+      weekSelKey = el.dataset.weekDay; renderWeek(); return;
     }
     if ((el = e.target.closest('.weekcard'))) {
       stop(); openCalendarPage(todayKey()); return;
@@ -3517,10 +3604,9 @@
     if (energy) {
       var sl = sleepMin();
       var sug2 = analyzeSuggestion();
-      energy.textContent = sl !== null
-        ? 'Energy ' + (sug2.energy !== null ? sug2.energy + (health && health.energyComputed ? ' (computed)' : '') : '—') +
-          ' · slept ' + fmtMin(sl) + ' · readiness ' + sug2.readiness + '% — ' + sug2.mins + 'm suggested.'
-        : 'Energy check from your sleep when the watch syncs.';
+      energy.setAttribute('dir', 'rtl'); energy.setAttribute('lang', 'ar');
+      energy.textContent = 'اقتراحي: سيشن ' + fmtArMin(sug2.mins) + '، والنهاردة كله ' +
+        fmtArMin(suggestedDayMin()) + ' على قد طاقتك.';
     }
     $$('#pickDur button, #pickDur .chip').forEach(function (b) {
       b.classList.toggle('on', chipMinutes(b.textContent, 0) === suggestedMin());
@@ -3572,9 +3658,9 @@
     detailCourseId = course.id;
     ensureRotation();
     if (firstToToday) {
-      var first = (course.items || [])[0];
+      var first = courseItems(course)[0];
       if (first) addTaskSilent({
-        title: course.title + ' — ' + first.title, tag: course.title, est: 45
+        title: course.title + (itemTitle(first) ? ' — ' + itemTitle(first) : ''), tag: course.title, est: 45
       });
       var created = store.tasks[store.tasks.length - 1];
       if (created && first) { created.trackCourseId = course.id; created.trackItemId = first.id; }
