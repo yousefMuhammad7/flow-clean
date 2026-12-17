@@ -2965,7 +2965,10 @@
     }
     if ((el = e.target.closest('.cc-start'))) {
       stop();
-      if (store.live) { openFocusUI(); return; }
+      if (store.live) {
+        if (store.live.paused) resumeFocus();
+        openFocusUI(); return;
+      }
       /* let preview open the picker, but prefill real tasks */
       fillStartPicker();
       if (window.__openSheet) window.__openSheet('startpicker');

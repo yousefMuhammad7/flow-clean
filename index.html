@@ -4526,6 +4526,7 @@
   }
   function stopTimer() { if (timer) { clearInterval(timer); timer = null; } }
   $('#focusMain').addEventListener('click', function () {
+    if (window.__wiaBackend) return; /* backend owns focus */ 
     if (timer) { stopTimer(); renderTimer(); toast('Paused — study time counted so far'); return; }
     if (leftSec <= 0) leftSec = totalSec;
     timer = setInterval(function () {
@@ -4535,9 +4536,10 @@
     }, 1000);
     renderTimer();
   });
-  $('#focusReset').addEventListener('click', function () { stopTimer(); leftSec = totalSec; renderTimer(); });
+  $('#focusReset').addEventListener('click', function () { if (window.__wiaBackend) return; /* backend owns focus */ stopTimer(); leftSec = totalSec; renderTimer(); });
   $$('#durRow button').forEach(function (b) {
     b.addEventListener('click', function () {
+      if (window.__wiaBackend) return; /* backend owns focus */ 
       $$('#durRow button').forEach(function (x) { x.classList.remove('on'); });
       b.classList.add('on'); stopTimer();
       totalSec = leftSec = (+b.dataset.min) * 60; renderTimer();
@@ -4553,6 +4555,7 @@
   $('#shieldToggle').addEventListener('click', function () { this.classList.toggle('on'); });
   $$('[data-focus-close]').forEach(function (b) {
     b.addEventListener('click', function () {
+      if (window.__wiaBackend) return; /* backend owns focus */ 
       stopTimer(); renderTimer();
       $('#focusScreen').classList.remove('on');
     });
@@ -7185,24 +7188,28 @@
     }
     renderFocusSteps();
     $('#focusSteps').addEventListener('click', function (e) {
+      if (window.__wiaBackend) return; /* backend owns focus */ 
       var b = e.target.closest('[data-fstep]'); if (!b) return;
       var s = steps[+b.dataset.fstep]; s[1] = s[1] ? 0 : 1; renderFocusSteps();
     });
     $('#focusNoteAdd').addEventListener('click', function () {
+      if (window.__wiaBackend) return; /* backend owns focus */ 
       var v = $('#focusNote').value.trim(); if (!v) { toast('Write the note first'); return; }
       $('#focusNote').value = '';
       toast('Note saved at ' + fmt(totalSec - leftSec) + ' into the session');
     });
     $('#focusPlus5').addEventListener('click', function () {
+      if (window.__wiaBackend) return; /* backend owns focus */ 
       totalSec += 300; leftSec += 300; renderTimer(); toast('+5 minutes — the duck allows it');
     });
     $('#focusDistract').addEventListener('click', function () {
+      if (window.__wiaBackend) return; /* backend owns focus */ 
       distractions++;
       toast('اتسجلت — ' + distractions + (distractions === 1 ? ' مرة تشتت' : ' مرات تشتت') + '، ارجع للدرس');
     });
-    $('#focusEndEarly').addEventListener('click', function () { showSessionEnd(false); });
-    $('#npPause').addEventListener('click', function () { $('#focusMain').click(); });
-    $('#npEnd').addEventListener('click', function () { showSessionEnd(false); });
+    $('#focusEndEarly').addEventListener('click', function () { if (window.__wiaBackend) return; /* backend owns focus */ showSessionEnd(false); });
+    $('#npPause').addEventListener('click', function () { if (window.__wiaBackend) return; /* backend owns focus */ $('#focusMain').click(); });
+    $('#npEnd').addEventListener('click', function () { if (window.__wiaBackend) return; /* backend owns focus */ showSessionEnd(false); });
     var phoneRow = $$('.dark-row[data-np-soon]')[0];
     if (phoneRow) {
       phoneRow.removeAttribute('data-np-soon');
@@ -7220,13 +7227,14 @@
       if (sessionActive && leftSec <= 0 && !endShown) { endShown = true; showSessionEnd(true); }
     }, 500);
     $('#pickerStart').addEventListener('click', function () { sessionActive = true; endShown = false; distractions = 0; });
-    $('#focusMain').addEventListener('click', function () { sessionActive = true; });
+    $('#focusMain').addEventListener('click', function () { if (window.__wiaBackend) return; /* backend owns focus */ sessionActive = true; });
     $$('[data-focus-close]').forEach(function (b) {
       b.addEventListener('click', function () {
         if (sessionActive && leftSec > 0 && leftSec < totalSec) toast('السيشن واقفة عند ' + fmt(leftSec) + ' — Start هيقولك كمّل');
       });
     });
     $('.cc-start').addEventListener('click', function (e) {
+      if (window.__wiaBackend) return; /* backend owns focus */ 
       if (sessionActive && leftSec > 0 && leftSec < totalSec) {
         e.stopPropagation(); e.preventDefault();
         $('#focusScreen').classList.add('on');
