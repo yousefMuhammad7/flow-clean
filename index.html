@@ -1574,6 +1574,18 @@
   .focus-share{width:100%;margin-top:8px;padding:12px;border-radius:14px;background:rgba(255,255,255,.09);border:1px solid rgba(255,255,255,.16);font-family:"Cairo",sans-serif;font-size:14px;font-weight:800;color:var(--onpond-strong);min-height:46px;display:flex;align-items:center;justify-content:center;gap:8px}
   .focus-share:active{transform:scale(.98)}
   .focus-share .ic{width:18px;height:18px;color:var(--amber)}
+  .focus-queue{width:100%;margin-top:12px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.1);border-radius:var(--r-md);padding:13px 14px;text-align:left}
+  .focus-queue h4{margin:0 0 4px;font-size:11px;font-weight:800;color:var(--onpond-soft);letter-spacing:.04em}
+  .focus-queue .fq-now{font-size:14px;font-weight:800;color:var(--onpond-strong);margin:0 0 10px}
+  .focus-queue .fq-done{width:100%;padding:13px;border-radius:14px;background:var(--amber);color:var(--amber-ink);font-family:"Cairo",sans-serif;font-size:15px;font-weight:800;min-height:48px;display:flex;align-items:center;justify-content:center;gap:8px}
+  .focus-queue .fq-done:active{transform:scale(.98)}
+  .focus-queue .fq-done .ic{width:18px;height:18px}
+  .focus-queue .fq-next-label{font-family:"Cairo",sans-serif;font-size:12px;font-weight:800;color:var(--onpond-soft);margin:12px 0 6px}
+  .focus-queue .fq-task{width:100%;display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.1);margin-top:6px;text-align:left;color:var(--onpond-strong);font-size:13.5px;font-weight:700;min-height:44px}
+  .focus-queue .fq-task:active{transform:scale(.99)}
+  .focus-queue .fq-task .grow{flex:1;min-width:0}
+  .focus-queue .fq-task .pill{flex:none}
+  .focus-queue .fq-empty{font-family:"Cairo",sans-serif;font-size:13px;font-weight:700;color:var(--onpond-soft);margin:10px 0 0}
   .notif-preview{width:100%;margin-top:12px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.1);border-radius:var(--r-md);padding:13px 14px;text-align:left}
   .notif-preview h4{margin:0 0 10px;font-size:11px;font-weight:800;color:var(--onpond-soft)}
   .np-card{display:flex;align-items:center;gap:11px;background:rgba(0,0,0,.28);border-radius:16px;padding:11px 12px}
@@ -7183,6 +7195,7 @@
       '<div class="focus-share-row" dir="rtl" lang="ar">' +
       '<button type="button" class="focus-share" id="focusShareDay"><svg class="ic" aria-hidden="true"><use href="#np-img"/></svg>شارك يومك</button>' +
       '<button type="button" class="focus-share" id="focusSaveDay"><svg class="ic" aria-hidden="true"><use href="#np-download"/></svg>حفظ في الجاليري</button></div>' +
+      '<div class="focus-queue" id="focusQueueSec" hidden><div id="focusQueue"></div></div>' +
       '<div class="focus-sec"><h4>Task steps · companion note</h4><div id="focusSteps"></div>' +
       '<div class="comp-add"><input type="text" id="focusNote" placeholder="Note at this moment…" aria-label="Companion note during session">' +
       '<button type="button" class="mini hot" id="focusNoteAdd">Add</button></div></div>' +

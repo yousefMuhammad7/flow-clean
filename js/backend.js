@@ -1623,6 +1623,7 @@
     store.live = {
       id: uid('live'), taskId: task ? task.id : '', title: task ? task.title : 'Free focus',
       startedAt: now(), totalMs: mins * 60000, paused: false, pausedAccum: 0, pausedAt: 0,
+      segments: [], segStartElapsed: 0, doneTaskIds: [],
       device: isNative() ? 'android' : 'web', devId: localStorage.getItem('wia.devid') || ''
     };
     store.liveU = now();
@@ -1664,23 +1665,33 @@
   }
   function commitSession(live, secs) {
     if (secs < 20) return;
-    /* split across the day boundary like before */
-    var start = live.startedAt, remaining = secs, idx = 0;
-    var cursor = new Date(start);
-    while (remaining > 0) {
-      var key = dayKeyOf(cursor.getHours() < dayStartHour()
-        ? new Date(cursor.getTime() - 864e5) : cursor);
-      var boundary = new Date(cursor.getFullYear(), cursor.getMonth(), cursor.getDate() + 1, dayStartHour(), 0, 0);
-      var untilBoundary = Math.floor((boundary.getTime() - cursor.getTime()) / 1000);
-      var chunk = Math.min(remaining, Math.max(1, untilBoundary));
-      store.sessions.push(stamp({
-        id: 's-' + live.id + (idx ? '-' + idx : ''), taskId: live.taskId || '',
-        date: key, start: cursor.getTime(), secs: chunk, manual: false
-      }));
-      remaining -= chunk; idx++;
-      cursor = new Date(cursor.getTime() + chunk * 1000);
-      if (idx > 4) break;
-    }
+    /* bank the final segment, then credit each task its own share;
+       a plain single-task session keeps the exact old shape */
+    if (!Array.isArray(live.segments)) live.segments = [];
+    var segFrom = Number(live.segStartElapsed) || 0;
+    if (secs > segFrom) live.segments.push({ taskId: live.taskId || '', from: segFrom, to: secs });
+    var segs = live.segments.filter(function (g) { return g.to > g.from; });
+    if (!segs.length) segs = [{ taskId: live.taskId || '', from: 0, to: secs }];
+    var idx = 0;
+    segs.forEach(function (g) {
+      /* split across the day boundary like before */
+      var remaining = g.to - g.from;
+      var cursor = new Date(live.startedAt + g.from * 1000);
+      var guardN = 0;
+      while (remaining > 0 && guardN++ <= 4) {
+        var key = dayKeyOf(cursor.getHours() < dayStartHour()
+          ? new Date(cursor.getTime() - 864e5) : cursor);
+        var boundary = new Date(cursor.getFullYear(), cursor.getMonth(), cursor.getDate() + 1, dayStartHour(), 0, 0);
+        var untilBoundary = Math.floor((boundary.getTime() - cursor.getTime()) / 1000);
+        var chunk = Math.min(remaining, Math.max(1, untilBoundary));
+        store.sessions.push(stamp({
+          id: 's-' + live.id + (idx ? '-' + idx : ''), taskId: g.taskId || '',
+          date: key, start: cursor.getTime(), secs: chunk, manual: false
+        }));
+        remaining -= chunk; idx++;
+        cursor = new Date(cursor.getTime() + chunk * 1000);
+      }
+    });
     if (studiedMinOn(todayKey()) >= goalMin() && store.goalDay !== todayKey()) {
       store.goalDay = todayKey(); store.goalAt = now();
       store.goalMins = studiedMinOn(todayKey()); store.goalBy = live.title || '';
@@ -1764,6 +1775,89 @@
     if (!store.live) clearTimeout(focusTick);
   }
   var lastFocusLabel = '', lastStepsSig = '';
+
+  /* ── finish a task mid-session and carry the remaining time onto
+     the next one: the timer (startedAt/totalMs/paused) never resets,
+     only the current task changes. Elapsed time is banked per task
+     in live.segments so each task is credited its own share. ── */
+  function focusQueueCandidates() {
+    var today = todayKey();
+    var open = openTasksOn(today).sort(taskOrder);
+    var missed = missedTasks();
+    var seen = {}, out = [];
+    open.concat(missed).forEach(function (t) {
+      if (seen[t.id]) return; seen[t.id] = 1;
+      if (store.live && t.id === store.live.taskId) return;
+      out.push(t);
+    });
+    return out;
+  }
+  function bankFocusSegment() {
+    var live = store.live; if (!live) return;
+    if (!Array.isArray(live.segments)) live.segments = [];
+    var from = Number(live.segStartElapsed) || 0;
+    var to = liveElapsedSecs();
+    if (to > from) live.segments.push({ taskId: live.taskId || '', from: from, to: to });
+    live.segStartElapsed = to;
+  }
+  function switchFocusTask(task) {
+    var live = store.live; if (!live) return;
+    bankFocusSegment();
+    live.taskId = task ? task.id : '';
+    live.title = task ? task.title : 'Free focus';
+    live.segStartElapsed = liveElapsedSecs();
+    store.liveU = now();
+    save(); nativeFocusSync(); renderFocusUI(); renderAll(); pushBubblePlan();
+  }
+  function finishFocusTaskAndNext() {
+    var live = store.live; if (!live) return;
+    var cur = live.taskId ? findTask(live.taskId) : null;
+    if (!Array.isArray(live.doneTaskIds)) live.doneTaskIds = [];
+    if (cur && !cur.done) {
+      if (live.doneTaskIds.indexOf(cur.id) < 0) live.doneTaskIds.push(cur.id);
+      setTaskDone(cur, true);
+    }
+    var next = focusQueueCandidates()[0] || null;
+    switchFocusTask(next);
+    var leftMin = Math.ceil(liveLeftSecs() / 60);
+    if (next) toast('خلصتها — كمّلنا الـ' + leftMin + ' دقيقة الباقيين على: ' + next.title);
+    else toast('خلصت كل التاسكات — الوقت الباقي فوكس حر، والسيشن شغالة');
+    buzz('MEDIUM');
+  }
+  var lastQueueSig = '';
+  function renderFocusQueue() {
+    var sec = $('#focusQueueSec'), box = $('#focusQueue');
+    if (!sec || !box) return;
+    if (!store.live) { sec.hidden = true; lastQueueSig = ''; return; }
+    var cur = store.live.taskId ? findTask(store.live.taskId) : null;
+    var cands = focusQueueCandidates();
+    var doneCount = (store.live.doneTaskIds || []).length;
+    var sig = (store.live.taskId || '') + '|' + doneCount + '|' +
+      cands.map(function (t) { return t.id; }).join(',');
+    sec.hidden = false;
+    if (sig === lastQueueSig) return;
+    lastQueueSig = sig;
+    var html = '<h4>FINISH &amp; CARRY ON' + (doneCount ? ' · ' + doneCount + ' DONE THIS SESSION' : '') + '</h4>' +
+      '<p class="fq-now">' + esc(cur ? cur.title : 'Free focus') + '</p>';
+    if (cur && !cur.done) {
+      html += '<button type="button" class="fq-done" id="focusDoneNext" dir="rtl" lang="ar">' +
+        '<svg class="ic" aria-hidden="true"><use href="#np-check"/></svg>خلصت التاسك ده — كمّل الباقي على اللي بعده</button>';
+    }
+    if (cands.length) {
+      html += '<p class="fq-next-label" dir="rtl" lang="ar">' +
+        (cur ? 'أو بدّل لتاسك تاني من غير ما توقف السيشن:' : 'اختار تاسك تكمّل عليه الوقت الباقي:') + '</p>' +
+        cands.slice(0, 6).map(function (t) {
+          return '<button type="button" class="fq-task" data-focus-switch="' + t.id + '">' +
+            '<span class="grow">' + esc(t.title) + '</span>' +
+            (t.date && t.date < todayKey() ? '<span class="pill">MISSED</span>' : '') +
+            (t.est ? '<span class="pill">' + fmtMin(t.est).toUpperCase() + '</span>' : '') +
+            '</button>';
+        }).join('');
+    } else if (!cur || cur.done) {
+      html += '<p class="fq-empty" dir="rtl" lang="ar">مفيش تاسكات تانية النهاردة — كمّل فوكس حر لحد ما الوقت يخلص.</p>';
+    }
+    box.innerHTML = html;
+  }
   function setText(el, text) { if (el && el.textContent !== text) el.textContent = text; }
   function renderFocusUI() {
     if (!store.live) return;
@@ -1801,6 +1895,9 @@
     var stepsBox = $('#focusSteps');
     var task = store.tasks.filter(function (t) { return t.id === store.live.taskId; })[0];
     var stepsSig = task && task.subs ? task.id + ':' + task.subs.map(function (s) { return s.id + (s.done ? 1 : 0); }).join(',') : '';
+    if (stepsBox && stepsSig !== lastStepsSig && !(task && task.subs && task.subs.length)) {
+      lastStepsSig = stepsSig; stepsBox.innerHTML = '';
+    }
     if (stepsBox && task && task.subs && task.subs.length && stepsSig !== lastStepsSig) {
       lastStepsSig = stepsSig;
       stepsBox.innerHTML = task.subs.map(function (s) {
@@ -1810,6 +1907,7 @@
           '<span class="grow"><h5 style="' + (s.done ? 'text-decoration:line-through;opacity:.6' : '') + '">' + esc(s.title) + '</h5></span></button>';
       }).join('');
     }
+    renderFocusQueue();
   }
   function showQualitySheet(live, secs, natural) {
     var sheet = $('#sheet-quality');
@@ -3124,6 +3222,19 @@
       if (store.live) {
         store.live.totalMs += 5 * 60000; store.liveU = now();
         save(); nativeFocusSync(); renderFocusUI(); toast('زودنا ٥ دقايق');
+      }
+      return;
+    }
+    if ((el = e.target.closest('#focusDoneNext'))) {
+      stop(); finishFocusTaskAndNext();
+      return;
+    }
+    if ((el = e.target.closest('[data-focus-switch]'))) {
+      stop();
+      var swTask = findTask(el.dataset.focusSwitch);
+      if (swTask && store.live) {
+        switchFocusTask(swTask);
+        toast('بدّلنا على: ' + swTask.title + ' — السيشن مكملة من غير ما تقف');
       }
       return;
     }
