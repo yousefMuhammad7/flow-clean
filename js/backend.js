@@ -491,31 +491,24 @@
     var top = $('.cc-studied-top b'); if (top) top.textContent = fmtMin(studied);
     var fill = $('[data-goal-fill]');
     if (fill) fill.style.width = Math.min(100, Math.round(studied / goal * 100)) + '%';
+    /* one short line only: left · slept · energy (tap still opens goal) */
     var cap = $('[data-studied-cap]');
+    var sl = sleepMin();
+    var staleSleep = $('#sleepLine');
+    if (staleSleep) staleSleep.remove();
     if (cap) {
       var left = goal - studied;
-      cap.textContent = left > 0
-        ? fmtMin(left) + ' left to today\'s ' + fmtMin(goal) + ' goal'
-        : 'Goal hit — ' + fmtMin(studied) + ' today, the rest is bonus';
-    }
-    var sl = sleepMin();
-    var sleepLine = $('#sleepLine');
-    if (!sleepLine) {
-      var studiedBox = $('.cc-studied');
-      if (studiedBox && sl !== null) {
-        sleepLine = document.createElement('p');
-        sleepLine.id = 'sleepLine'; sleepLine.className = 'cc-cap';
-        studiedBox.appendChild(sleepLine);
-      }
-    }
-    if (sleepLine) {
+      var fmtC = function (m) {
+        m = Math.max(0, Math.round(m));
+        if (m < 60) return m + 'm';
+        var h = Math.floor(m / 60), r = m % 60;
+        return h + 'h' + (r ? String(r).padStart(2, '0') : '');
+      };
+      var parts = [left > 0 ? fmtC(left) + ' left' : 'Goal hit \u2713'];
+      if (sl !== null) parts.push('Slept ' + fmtC(sl));
       var esNow = energyScore();
-      sleepLine.textContent = sl !== null
-        ? 'Slept ' + fmtMin(sl) + (esNow !== null
-            ? ' · Energy ' + esNow + (health && health.energyComputed ? ' (computed)' : '')
-            : (sl < 360 ? ' — light day' : ' — good to go'))
-        : '';
-      sleepLine.hidden = sl === null;
+      if (esNow !== null) parts.push('\u26a1' + esNow);
+      cap.textContent = parts.join(' \u00b7 ');
     }
     $$('[data-start-label]').forEach(function (el) {
       if (store.live) el.textContent = store.live.paused ? 'Resume session' : 'Session running';

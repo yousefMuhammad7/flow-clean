@@ -2944,14 +2944,14 @@
         <div class="cc-duck"><img data-duck-img src="assets/duck/img-7c036e93c6.webp" alt="Sleepy duck with her books" width="1180" height="1080" fetchpriority="high"></div>
         <div class="cc-txt">
           <div class="cc-toprow">
-            <button type="button" class="cc-badge" id="heroBadge" aria-label="Duck state: Sleepy — tap to change her state"><svg class="ic" aria-hidden="true"><use href="#np-moon" data-badge-icon/></svg><span data-badge>Sleepy duck</span><svg class="ic chev" aria-hidden="true"><use href="#np-chev"/></svg></button>
+            <button type="button" class="cc-badge" id="heroBadge" aria-label="Duck state: Sleepy — set automatically, tap to see her room"><svg class="ic" aria-hidden="true"><use href="#np-moon" data-badge-icon/></svg><span data-badge>Sleepy duck</span><svg class="ic chev" aria-hidden="true"><use href="#np-chev"/></svg></button>
             <button type="button" class="cc-toggle" id="cardToggle" aria-expanded="false" aria-controls="cleanCard" aria-label="افتح خطة اليوم تحت الكارت"><span data-toggle-label>الخطة</span><svg class="ic" aria-hidden="true"><use href="#np-chev"/></svg></button>
           </div>
           <button type="button" class="cc-say" id="heroSay" dir="rtl" lang="ar" aria-label="جملة البطه — دوس تجيب اللي بعدها">واحدة واحدة، النهاردة يعدّي.</button>
           <button type="button" class="cc-studied" data-open-sheet="goal" aria-label="Studied today — tap to change daily goal and session length">
             <div class="cc-studied-top"><b>1h 22m</b><span>studied today</span></div>
             <div class="cc-bar" role="img" aria-label="1 hour 22 minutes of today's 2 hour goal"><i data-goal-fill style="width:68%"></i></div>
-            <p class="cc-cap" data-studied-cap>38m left to today's 2h goal</p>
+            <p class="cc-cap" data-studied-cap>38m left · Slept 3h37 · ⚡82</p>
           </button>
         </div>
         <button type="button" class="btn cc-start" data-open-sheet="startpicker"><span class="play"><svg class="ic" aria-hidden="true"><use href="#np-play"/></svg></span> <span data-start-label>Start 25m</span></button>
@@ -4590,11 +4590,11 @@
 
   /* duck moods: same duck, every state */
   var moods = {
-    sleepy:  {img:'assets/duck/img-7c036e93c6.webp',  alt:'Sleepy duck with her books',        badge:'Sleepy duck',  icon:'moon', say:'واحدة واحدة، النهاردة يعدّي.', says:['واحدة واحدة، النهاردة يعدّي.','نوم قليل؟ خفيفة النهاردة وتتحسب.','٢٥ دقيقة بس، وبعدين نام بدري.'], title:'Low-sleep day. Keep it light.',      energy:'Energy says 25m today — not 90',        min:25, fill:28, pct:68, cap:"38m left to today's 2h goal", note:'<b>Energy: low</b> — slept 3h 37m, so 25m fits today better than 90.'},
-    steady:  {img:'assets/duck/img-03d9fc9e9a.webp',  alt:'Steady duck reading',        badge:'Steady duck',  icon:'sun', say:'ماشيين حلو، كمّل كده.', says:['ماشيين حلو، كمّل كده.','يوم عادي، جلسة واحدة تظبطه.','على مهلك، بس ما توقفش.'], title:'Steady day. One good session counts.', energy:'Energy says 45m today',                 min:45, fill:50, pct:68, cap:"38m left to today's 2h goal", note:'<b>Energy: steady</b> — a normal 45m session fits today.'},
+    sleepy:  {img:'assets/duck/img-7c036e93c6.webp',  alt:'Sleepy duck with her books',        badge:'Sleepy duck',  icon:'moon', say:'واحدة واحدة، النهاردة يعدّي.', says:['واحدة واحدة، النهاردة يعدّي.','نوم قليل؟ خفيفة النهاردة وتتحسب.','٢٥ دقيقة بس، وبعدين نام بدري.'], title:'Low-sleep day. Keep it light.',      energy:'Energy says 25m today — not 90',        min:25, fill:28, pct:68, cap:"38m left", note:'<b>Energy: low</b> — slept 3h 37m, so 25m fits today better than 90.'},
+    steady:  {img:'assets/duck/img-03d9fc9e9a.webp',  alt:'Steady duck reading',        badge:'Steady duck',  icon:'sun', say:'ماشيين حلو، كمّل كده.', says:['ماشيين حلو، كمّل كده.','يوم عادي، جلسة واحدة تظبطه.','على مهلك، بس ما توقفش.'], title:'Steady day. One good session counts.', energy:'Energy says 45m today',                 min:45, fill:50, pct:68, cap:"38m left", note:'<b>Energy: steady</b> — a normal 45m session fits today.'},
     focused: {img:'assets/duck/img-24223c2b72.webp', alt:'Focused duck writing',       badge:'Focused duck', icon:'target', say:'ششش… أنا بعدّ الوقت.', says:['ششش… أنا بعدّ الوقت.','ركّز، أنا ماسكة الساعة.','دلوقتي مذاكرة وبس.'], title:"Locked in. Timer's running.",          energy:'In session — notifications quiet',      min:45, fill:50, pct:68, cap:'Session running — today is counting', note:'<b>Focused</b> — the duck keeps time in the status bar, nothing else.'},
     goal:    {img:'assets/duck/img-008991bbf6.webp',    alt:'Duck celebrating the goal', badge:'Goal hit',     icon:'award', say:'خلصنا! النهاردة اتحسب خلاص.', says:['خلصنا! النهاردة اتحسب خلاص.','الهدف خلص، الباقي بونص.','النهاردة اتحسب، ارتاح بقى.'], title:'Goal hit. Today already counts.',      energy:'1:22 studied · streak safe at 12',     min:25, fill:68, pct:68, cap:'Today already counts · 38m to 2h', note:'<b>Goal hit</b> — anything more today is a bonus, not a debt.'},
-    tired:   {img:'assets/duck/img-466ecb64be.webp',   alt:'Tired duck resting by her books',         badge:'Tired duck',   icon:'moon', say:'صغيّرة بس تتحسب، وبعدين راحة.', says:['صغيّرة بس تتحسب، وبعدين راحة.','تعبان؟ ١٥ دقيقة وتكفي.','النهاردة على قد الطاقة.'], title:'Rough day. Small still counts.',       energy:'Energy says 15m — then rest',           min:15, fill:17, pct:68, cap:"38m left to today's 2h goal", note:'<b>Energy: tired</b> — 15m of review keeps the streak without forcing it.'}
+    tired:   {img:'assets/duck/img-466ecb64be.webp',   alt:'Tired duck resting by her books',         badge:'Tired duck',   icon:'moon', say:'صغيّرة بس تتحسب، وبعدين راحة.', says:['صغيّرة بس تتحسب، وبعدين راحة.','تعبان؟ ١٥ دقيقة وتكفي.','النهاردة على قد الطاقة.'], title:'Rough day. Small still counts.',       energy:'Energy says 15m — then rest',           min:15, fill:17, pct:68, cap:"38m left", note:'<b>Energy: tired</b> — 15m of review keeps the streak without forcing it.'}
   };
   var currentMood = 'sleepy';
   /* her line is per state, and each state keeps a small rotation:
@@ -4623,7 +4623,7 @@
     paintSay();
     $$('[data-badge-icon]').forEach(function (u) { u.setAttribute('href', '#np-' + m.icon); });
     var hb = $('#heroBadge');
-    if (hb) hb.setAttribute('aria-label', 'Duck state: ' + m.badge.replace(' duck', '') + ' — tap to change her state');
+    if (hb) hb.setAttribute('aria-label', 'Duck state: ' + m.badge.replace(' duck', '') + ' — set automatically, tap to see her room');
     $('#pickerEnergy').innerHTML = m.note;
     syncDuckPlaces();
     $$('[data-moods] button').forEach(function (b) { b.classList.toggle('on', b.dataset.mood === name); });
@@ -6877,14 +6877,21 @@
     openSheet('achievements');
   }
   function openDuckRoom() {
-    var body = makeSheet('duckroom', "The duck's room", 'Her states, her photo of the day, and how she introduces you.');
+    /* her state is automatic (sleep, study, session) — the room only
+       previews the states; tapping one never changes the card */
+    var realMood = ($('#duckHero') || {}).dataset ? $('#duckHero').dataset.mood : currentMood;
+    if (!moods[realMood]) realMood = currentMood;
+    var body = makeSheet('duckroom', "The duck's room", 'Her state sets itself from your sleep, study and session — you do not pick it. Tap a state to preview it here only.');
     var moodDefs2 = [['sleepy', 'Sleepy'], ['steady', 'Steady'], ['focused', 'Focused'], ['goal', 'Goal hit'], ['tired', 'Tired']];
-    body.innerHTML = '<img class="duckroom-img" id="roomImg" src="' + moods[currentMood].img + '" alt="Your duck">' +
+    body.innerHTML = '<img class="duckroom-img" id="roomImg" src="' + moods[realMood].img + '" alt="Your duck">' +
       '<p class="room-say" id="roomSay" dir="rtl" lang="ar">' + currentSay() + '</p>' +
+      '<p dir="rtl" lang="ar" style="margin:2px 0 0;font-size:12px;font-weight:700;color:var(--muted)">حالتها بتتحدد لوحدها من نومك ومذاكرتك والسيشن — اللي تحت دي معاينة بس، مش تحكم.</p>' +
       '<div class="moodpick" id="roomMoods">' + moodDefs2.map(function (m) {
-        return '<button type="button" data-room-mood="' + m[0] + '" class="' + (m[0] === currentMood ? 'on' : '') + '">' +
-          '<span class="face"><img src="' + moods[m[0]].img + '" alt="" aria-hidden="true"></span>' + m[1] + '</button>';
+        return '<button type="button" data-room-mood="' + m[0] + '" aria-label="Preview ' + m[1] + (m[0] === realMood ? ' — her state right now' : '') + '" class="' + (m[0] === realMood ? 'on' : '') + '">' +
+          '<span class="face"><img src="' + moods[m[0]].img + '" alt="" aria-hidden="true"></span>' + m[1] +
+          (m[0] === realMood ? '<small style="font-size:9px;font-weight:900;color:var(--amber-deep)">NOW</small>' : '') + '</button>';
       }).join('') + '</div>' +
+      '<p id="roomPreviewNote" style="margin:8px 0 0;font-size:11.5px;font-weight:700;color:var(--muted)">Now: ' + moods[realMood].badge + ' — set automatically.</p>' +
       '<div class="rows" style="margin-top:14px">' +
       rowBtn('img', 'Photo of the day', 'Sleepy duck with her books — Thu 17 Dec', '', 'pond') +
       rowBtn('flame', 'Celebrate the goal', '38m left to today\'s 2h — she is ready', '', 'hot') +
@@ -6892,10 +6899,13 @@
       rowBtn('palette', 'Shades to unlock', 'New theme shades open with achievements', '2 locked') + '</div>';
     $('#roomMoods').addEventListener('click', function (e) {
       var b = e.target.closest('[data-room-mood]'); if (!b) return;
-      setMood(b.dataset.roomMood);
+      /* preview inside the room only — the card keeps her real state */
       $$('#roomMoods button').forEach(function (x) { x.classList.toggle('on', x === b); });
       $('#roomImg').src = moods[b.dataset.roomMood].img;
-      toast(moods[b.dataset.roomMood].badge + ' — ' + currentSay());
+      var note = $('#roomPreviewNote');
+      if (note) note.textContent = b.dataset.roomMood === realMood
+        ? 'Now: ' + moods[realMood].badge + ' — set automatically.'
+        : 'Previewing ' + moods[b.dataset.roomMood].badge + ' — her real state stays ' + moods[realMood].badge + ', set automatically.';
     });
     body.addEventListener('click', function (e) {
       var r = e.target.closest('[data-xrow]'); if (!r) return;
@@ -7876,7 +7886,7 @@
     else if (S.sleepSync === false || S.watch === false) reasons.push('النوم مش بيتزامن، فالخطة على حسب مودك بس.');
     else reasons.push('نمت ٣ ساعات و٣٧ دقيقة، فالسيشن ' + nowMin + ' دقيقة مش ٩٠.');
     var cap = ($('[data-studied-cap]') || {}).textContent || '';
-    if (cap) reasons.push('ذاكرت ١:٢٢ النهاردة — ' + cap.replace('left to today\'s', 'فاضل على هدف').replace('goal', '') + '.');
+    if (cap) reasons.push('ذاكرت ١:٢٢ النهاردة — ' + cap.replace('left', 'فاضل') + '.');
     if (missed) reasons.push('في مهمة فاتتك امبارح مستنية تحت، ما نسينهاش.');
     if (follow && S.followup !== false) reasons.push('في متابعة شغل ساكتة من ٤ أيام، دي وقتها.');
     if (done) reasons.push('خلصت ' + done + ' النهاردة والستريك ١٢ يوم في أمان.');
