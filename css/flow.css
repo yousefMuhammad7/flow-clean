@@ -5621,3 +5621,27 @@ html[data-theme="dark"] .day-cell.today{background:#243b34!important;color:#eef4
 button{transition:transform .12s,background .2s,color .2s}button:active{transform:scale(.98)}
 .tabbar button:active{transform:scale(.96)}
 @media (prefers-reduced-motion:reduce){.view-enter{animation:none}button{transition:none}}
+
+/* visual audit fixes: contrast, hero overlap, nested cards, tab label fit */
+:root{--faint:#5a6a71!important}
+.pill,.due-badge,.draft-cat,.sr-kind{color:#7d5606!important}
+.hero{min-height:0!important}
+.hero-say{max-width:none!important}
+.hero-duck{position:relative!important;right:auto!important;top:auto!important;width:100%!important;margin-top:14px!important}
+.hero-duck .duck-stage{flex:0 1 190px!important;width:190px!important}
+.hero-note{display:inline-block;margin-top:10px}
+.block{background:transparent!important;box-shadow:none!important;padding:0!important;border-radius:0!important}
+.task,.course-row,.app-row,.draft,.daily-card{margin-bottom:0!important}
+.task h4,.course-row b,.app-row b,.draft-name,.daily-card b{overflow-wrap:anywhere;min-width:0}
+img{max-width:100%}
+input[type="checkbox"],input[type="radio"]{min-height:0!important;padding:0!important;width:20px;height:20px;flex:none}
+.view-enter{animation:newIn .18s ease}
+@keyframes newIn{from{opacity:.55}to{opacity:1}}
+.tabbar button:active{transform:none!important}
+@media (max-width:380px){
+ .tabbar{left:8px!important;right:8px!important;padding:4px!important;gap:1px!important}
+ .tabbar .tab-lbl{font-size:9px!important;letter-spacing:-.02em}
+ .hero{padding:20px 18px!important}
+ .hero-say{font-size:24px!important}
+ .hero-duck .duck-stage{flex-basis:150px!important;width:150px!important}
+}
