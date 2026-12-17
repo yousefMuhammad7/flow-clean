@@ -304,7 +304,7 @@
   .sheet .x{position:absolute;top:14px;right:14px}
   .field{margin-top:14px}
   .field label{display:block;font-size:11.5px;font-weight:800;color:#3d4a52;margin-bottom:7px}
-  .field input[type=text],.field textarea{width:100%;background:#fff;border:1.5px solid transparent;border-radius:15px;
+  .field input[type=text],.field input[type=url],.field input[type=number],.field input[type=email],.field textarea{width:100%;background:#fff;border:1.5px solid transparent;border-radius:15px;
     padding:13px 14px;font-size:14.5px;color:var(--ink);outline:0;resize:none;box-shadow:0 4px 16px rgba(27,36,46,.05)}
   .field input::placeholder,.field textarea::placeholder{color:var(--faint)}
   .field input:focus,.field textarea:focus{border-color:var(--amber);box-shadow:0 0 0 4px var(--amber-soft)}
@@ -447,6 +447,15 @@
 .course.open .chev{transform:rotate(90deg)}
 .course .cbody{display:none;padding:0 15px 15px}
 .course.open .cbody{display:block}
+.course .chead-main{display:flex;align-items:center;gap:12px;flex:1;min-width:0;text-align:left;background:none;border:0;padding:0;color:inherit;font:inherit;cursor:pointer}
+.course .chev-btn{flex:none;width:38px;height:38px;border-radius:12px;display:grid;place-items:center;background:var(--soft);border:0;color:var(--muted);cursor:pointer}
+.course.open .chev-btn .chev{transform:rotate(180deg)}
+#courseDetail{position:fixed;inset:0;z-index:60;background:var(--bg);overflow-y:auto;-webkit-overflow-scrolling:touch;padding:calc(14px + var(--safe-top,0px)) 16px calc(28px + var(--safe-bottom,0px))}
+#courseDetail .cd-head{display:flex;align-items:center;gap:12px}
+#courseDetail .cd-head h3{font-size:20px;font-weight:800;margin:0;letter-spacing:-.02em}
+#courseDetail .cd-head p{font-size:13px;color:var(--muted);margin:3px 0 0}
+#courseDetail .cd-sub{font-size:12.5px;color:var(--muted);margin:12px 2px}
+#courseDetail .cd-card{margin-bottom:0}
 .course .cbody .bar{margin-bottom:12px}
 .video{display:flex;gap:11px;align-items:center;padding:11px 2px;width:100%;text-align:left}
 .video+.video{border-top:1px solid var(--line)}
@@ -589,7 +598,7 @@
   .bottomnav{background:var(--navbg)}
   .capturebar .add{box-shadow:0 10px 22px var(--amber-glow)}
   .task.now > .check{box-shadow:0 8px 20px var(--amber-glow)}
-  .field input[type=text],.field textarea,.pick-task,.custom-min input,
+  .field input[type=text],.field input[type=url],.field input[type=number],.field input[type=email],.field textarea,.pick-task,.custom-min input,
   .comp-add input{background:var(--card)}
   .daycard .pill.pond{background:rgba(255,255,255,.72);color:var(--pond)}
   .swatches{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:6px 0 14px 51px}
@@ -670,7 +679,7 @@
   .scrim{background:rgba(0,0,0,.64)}
   .sheet{border-top:1px solid var(--line);box-shadow:0 -18px 52px rgba(0,0,0,.55)}
   .notif-panel{border:1px solid var(--line);box-shadow:0 24px 56px rgba(0,0,0,.55)}
-  .field input[type=text],.field textarea,.custom-min input,.comp-add input{
+  .field input[type=text],.field input[type=url],.field input[type=number],.field input[type=email],.field textarea,.custom-min input,.comp-add input{
     border:1.5px solid var(--line);box-shadow:none}
   .pick-task{border:1px solid var(--line);box-shadow:none}
   .chip{box-shadow:0 8px 20px rgba(0,0,0,.32)}
@@ -809,7 +818,7 @@
     .dial .dial-duck{width:116px}
     .dial .time{font-size:38px}
     /* no auto-zoom when tapping a field */
-    .field input[type=text],.field textarea,.custom-min input,
+    .field input[type=text],.field input[type=url],.field input[type=number],.field input[type=email],.field textarea,.custom-min input,
     .comp-add input,.journal textarea{font-size:16px}
   }
   @media (max-width:360px){
@@ -2088,7 +2097,13 @@
 
   /* drafts — vault overview: numbers, filters, sort, one card */
   [data-screen="drafts"] .draft-add{background:var(--amber);color:var(--amber-ink);
-    box-shadow:0 10px 22px var(--amber-glow)}
+    box-shadow:0 10px 22px var(--amber-glow);
+    position:fixed;z-index:35;width:56px;height:56px;border-radius:18px;
+    right:max(18px,calc(50vw - 197px));bottom:calc(80px + var(--safe-bottom,0px));
+    display:grid;place-items:center}
+  [data-screen="drafts"] .draft-add .ic{width:24px;height:24px}
+  [data-screen="drafts"]:not(.on) .draft-add{display:none}
+  [data-screen="drafts"]{padding-bottom:76px}
   .vault-overview{background:var(--card);border:1px solid var(--line);
     border-radius:var(--r-lg);box-shadow:var(--shadow);padding:8px 14px 14px}
   .vault-overview .stats{margin-top:0;gap:0}

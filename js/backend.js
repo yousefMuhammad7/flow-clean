@@ -82,6 +82,18 @@
     ['tasks', 'sessions', 'drafts'].forEach(function (k) { if (!Array.isArray(base[k])) base[k] = []; });
     if (!base.settings || typeof base.settings !== 'object') base.settings = {};
     if (!Array.isArray(base.frozen)) base.frozen = base.frozen ? [todayKey()] : [];
+    base.items.courses.forEach(function (c) {
+      if (!c || typeof c !== 'object') return;
+      if (!c.link && /^https?:\/\//.test(String(c.sub || ''))) c.link = c.sub;
+      if (Array.isArray(c.items)) c.items = c.items.map(function (i) {
+        if (typeof i === 'string') return { title: i, done: false, notes: [] };
+        if (i && typeof i === 'object' && !String(i.title || '').trim()) {
+          var t = String(i.name || i.t || i.text || '').trim();
+          if (t) i.title = t;
+        }
+        return i;
+      });
+    });
     return base;
   }
   var store = emptyStore();
@@ -763,18 +775,41 @@
   }
 
   /* ════════════════ RENDER: courses ════════════════ */
+  function itemTitle(i) {
+    if (typeof i === 'string') return i.trim();
+    if (!i) return '';
+    return String(i.title || i.name || i.t || i.text || '').trim();
+  }
+  function courseItems(c) {
+    return (Array.isArray(c && c.items) ? c.items : []).filter(function (i) { return itemTitle(i); });
+  }
+  var playlistRepairTried = {};
+  function repairCourseLessons(c) {
+    if (!c || c.type === 'book') return;
+    if (courseItems(c).length) return;
+    if (!/[?&]list=[\w-]+/.test(c.link || c.sub || '')) return;
+    if (playlistRepairTried[c.id]) return;
+    playlistRepairTried[c.id] = true;
+    if (!c.link && c.sub) c.link = c.sub;
+    pullPlaylist(c);
+  }
   function coursePct(c) {
     if (c.type === 'book' && c.pagesTotal) return Math.min(100, Math.round((c.pagesDone || 0) / c.pagesTotal * 100));
-    if (c.items && c.items.length) return Math.round(c.items.filter(function (i) { return i.done; }).length / c.items.length * 100);
-    return Math.round(Number(c.progress) || 0);
+    var items = courseItems(c);
+    if (items.length) return Math.round(items.filter(function (i) { return i && i.done; }).length / items.length * 100);
+    return Math.max(0, Math.min(100, Math.round(Number(c.progress) || 0)));
   }
   function courseNext(c) {
     if (c.type === 'book') return 'Page ' + (c.pagesDone || 0) + ' of ' + (c.pagesTotal || '?') + ' · ' + (c.bookPace || 8) + ' pages/day';
-    var items = c.items || [];
-    var next = items.filter(function (i) { return !i.done; })[0];
-    if (!items.length) return c.sub || 'No lessons yet — add them from the link';
+    var items = courseItems(c);
+    var next = items.filter(function (i) { return !(i && i.done); })[0];
+    if (!items.length) {
+      repairCourseLessons(c);
+      var sub = String(c.sub || '').trim();
+      return sub && !/^https?:\/\//.test(sub) ? sub : 'Lessons are on their way from the playlist';
+    }
     if (!next) return 'Finished · ' + items.length + ' lessons';
-    return 'Next: ' + next.title;
+    return 'Next: ' + itemTitle(next);
   }
   function ring(p) {
     var circ = 2 * Math.PI * 24;
@@ -789,8 +824,8 @@
       var days = Math.ceil(Math.max(0, c.pagesTotal - (c.pagesDone || 0)) / (c.bookPace || 8));
       return days ? 'in about ' + days + ' days at your pace' : 'finished';
     }
-    var items = c.items || [];
-    var left = items.filter(function (i) { return !i.done; }).length;
+    var items = courseItems(c);
+    var left = items.filter(function (i) { return !(i && i.done); }).length;
     if (!items.length) return 'at your pace';
     if (!left) return 'finished';
     var recent = store.sessions.filter(function (x) { return x.date >= addDays(todayKey(), -28); });
@@ -798,58 +833,114 @@
     return perDay > 0 ? 'in about ' + Math.max(1, Math.round(left / perDay)) + ' days at your pace'
       : left + ' lessons left';
   }
-  function courseCard(c) {
+  var detailCourseId = null;
+  function lessonRowHtml(c, item, idx, nextId) {
+    var isNext = item.id === nextId;
+    return '<div class="video' + (item.done ? ' done' : isNext ? ' now' : '') + '">' +
+      '<button type="button" class="stop" data-lesson-toggle="' + c.id + '|' + item.id + '" aria-label="Toggle lesson done">' +
+      '<svg class="ic" aria-hidden="true"><use href="#np-' + (isNext && !item.done ? 'play' : 'check') + '"/></svg></button>' +
+      '<span class="grow"><h5>' + esc(itemTitle(item)) + '</h5><p>' +
+      (item.done ? 'DONE' : isNext ? 'NEXT UP' + (item.posSec ? ' · RESUME ' + Math.floor(item.posSec / 60) + ':' + pad(item.posSec % 60) : '') : 'LESSON ' + (idx + 1)) +
+      '</p></span>' +
+      (item.done ? '' : '<button type="button" class="add-task" data-lesson-task="' + c.id + '|' + item.id + '" aria-label="Add lesson to today\'s tasks"><svg class="ic" aria-hidden="true"><use href="#np-plus"/></svg></button>') +
+      '<span class="no">' + (idx + 1) + '</span></div>';
+  }
+  function courseBodyHtml(c, full) {
     var p = coursePct(c);
-    var open = openCourseId === c.id;
-    var body = '<div class="bar"><i style="width:' + p + '%"></i></div>' +
-      '<div class="course-tools"><label class="daily-toggle">Daily <button type="button" class="toggle' +
-      (c.dailyTrack != null ? ' on' : '') + '" data-course-daily-real="' + c.id + '" aria-label="Toggle course in Daily rotation"></button></label>' +
-      '<span class="grow">Finish: ' + esc(courseForecast(c)) + '</span>' +
-      '<button type="button" class="mini" data-course-edit-real="' + c.id + '">Edit</button>' +
-      '<button type="button" class="mini" data-course-del-real="' + c.id + '">Delete</button></div>';
+    var body = '<div class="bar"><i style="width:' + p + '%"></i></div>';
+    if (full) {
+      body += '<div class="course-tools"><label class="daily-toggle">Daily <button type="button" class="toggle' +
+        (c.dailyTrack != null ? ' on' : '') + '" data-course-daily-real="' + c.id + '" aria-label="Toggle course in Daily rotation"></button></label>' +
+        '<span class="grow">Finish: ' + esc(courseForecast(c)) + '</span>' +
+        '<button type="button" class="mini" data-course-edit-real="' + c.id + '">Edit</button>' +
+        '<button type="button" class="mini" data-course-del-real="' + c.id + '">Delete</button></div>';
+    }
     if (c.type === 'book') {
       body += '<div class="notes-box"><p class="small-note">Page ' + (c.pagesDone || 0) + ' of ' + (c.pagesTotal || '?') +
         ' · pace ' + (c.bookPace || 8) + ' pages/day' +
         (c.pagesTotal ? ' · about ' + Math.max(1, Math.ceil((c.pagesTotal - (c.pagesDone || 0)) / (c.bookPace || 8))) + ' days left' : '') + '</p>' +
         '<div class="comp-add"><input type="number" min="1" placeholder="Pages read now…" data-book-pages="' + c.id + '" aria-label="Pages read">' +
         '<button type="button" class="mini hot" data-book-add="' + c.id + '">Log pages</button></div></div>';
-    } else if (c.items && c.items.length) {
-      var nextId = (c.items.filter(function (i) { return !i.done; })[0] || {}).id;
-      body += '<div class="playlist">' + c.items.map(function (item, idx) {
-        var isNext = item.id === nextId;
-        return '<div class="video' + (item.done ? ' done' : isNext ? ' now' : '') + '">' +
-          '<button type="button" class="stop" data-lesson-toggle="' + c.id + '|' + item.id + '" aria-label="Toggle lesson done">' +
-          '<svg class="ic" aria-hidden="true"><use href="#np-' + (isNext && !item.done ? 'play' : 'check') + '"/></svg></button>' +
-          '<span class="grow"><h5>' + esc(item.title) + '</h5><p>' +
-          (item.done ? 'DONE' : isNext ? 'NEXT UP' + (item.posSec ? ' · RESUME ' + Math.floor(item.posSec / 60) + ':' + pad(item.posSec % 60) : '') : 'LESSON ' + (idx + 1)) +
-          '</p></span>' +
-          (item.done ? '' : '<button type="button" class="add-task" data-lesson-task="' + c.id + '|' + item.id + '" aria-label="Add lesson to today\'s tasks"><svg class="ic" aria-hidden="true"><use href="#np-plus"/></svg></button>') +
-          '<span class="no">' + (idx + 1) + '</span></div>';
+    } else if (courseItems(c).length) {
+      var validItems = courseItems(c);
+      var nextIdx = -1;
+      validItems.forEach(function (i, ix) { if (nextIdx < 0 && !(i && i.done)) nextIdx = ix; });
+      var nextId = nextIdx >= 0 ? validItems[nextIdx].id : null;
+      var start = full ? 0 : (nextIdx >= 0 ? nextIdx : Math.max(0, validItems.length - 5));
+      var shown = full ? validItems : validItems.slice(start, start + 5);
+      body += '<div class="playlist">' + shown.map(function (item, k) {
+        return lessonRowHtml(c, item, start + k, nextId);
       }).join('') + '</div>';
-      var notes = [];
-      c.items.forEach(function (item) { (item.notes || []).forEach(function (n) { notes.push({ item: item, n: n }); }); });
-      body += '<div class="notes-box"><div class="sec" style="margin:8px 0 2px"><h3 style="font-size:13.5px">Companion notes</h3><span>' + notes.length + ' SAVED</span></div>' +
-        '<div>' + (notes.length ? notes.slice(-6).map(function (x) {
-          return '<div class="note-line"><span class="t">' + Math.floor((x.n.sec || 0) / 60) + ':' + pad((x.n.sec || 0) % 60) + '</span><p>' + esc(x.n.text) + '</p></div>';
-        }).join('') : '<p class="small-note">No companion notes yet — add one while you watch.</p>') + '</div>' +
-        '<div class="comp-add"><input type="text" placeholder="Note at this moment…" data-comp-input="' + c.id + '" aria-label="Companion note">' +
-        '<button type="button" class="mini hot" data-comp-add="' + c.id + '">Add</button></div></div>';
+      if (!full && validItems.length > shown.length) {
+        body += '<button type="button" class="btn wide" data-course-open="' + c.id + '" style="margin-top:10px">All ' + validItems.length + ' lessons</button>';
+      }
+      if (full) {
+        var notes = [];
+        validItems.forEach(function (item) { ((item && item.notes) || []).forEach(function (n) { notes.push({ item: item, n: n }); }); });
+        body += '<div class="notes-box"><div class="sec" style="margin:8px 0 2px"><h3 style="font-size:13.5px">Companion notes</h3><span>' + notes.length + ' SAVED</span></div>' +
+          '<div>' + (notes.length ? notes.slice(-6).map(function (x) {
+            return '<div class="note-line"><span class="t">' + Math.floor((x.n.sec || 0) / 60) + ':' + pad((x.n.sec || 0) % 60) + '</span><p>' + esc(x.n.text) + '</p></div>';
+          }).join('') : '<p class="small-note">No companion notes yet — add one while you watch.</p>') + '</div>' +
+          '<div class="comp-add"><input type="text" placeholder="Note at this moment…" data-comp-input="' + c.id + '" aria-label="Companion note">' +
+          '<button type="button" class="mini hot" data-comp-add="' + c.id + '">Add</button></div></div>';
+      }
+    } else {
+      repairCourseLessons(c);
+      body += '<p class="small-note">Lessons are on their way from the playlist.</p>';
     }
-    var nextItem = (c.items || []).filter(function (i) { return !i.done; })[0];
+    var nextItem = courseItems(c).filter(function (i) { return !(i && i.done); })[0];
     body += '<button type="button" class="btn wide" data-course-resume="' + c.id + '" style="margin-top:13px">' +
       '<svg class="ic sm" aria-hidden="true"><use href="#np-play"/></svg> Resume' +
       (nextItem && nextItem.posSec ? ' at ' + Math.floor(nextItem.posSec / 60) + ':' + pad(nextItem.posSec % 60) : '') + '</button>';
+    return body;
+  }
+  function courseCard(c) {
+    var p = coursePct(c);
+    var open = openCourseId === c.id;
     return '<div class="course' + (open ? ' open' : '') + '" data-course-id="' + c.id + '">' +
-      '<button type="button" class="chead" data-course-head="' + c.id + '" aria-expanded="' + open + '">' + ring(p) +
-      '<span class="grow"><h4>' + esc(c.title) + '</h4><p class="next">' + esc(courseNext(c)) + '</p></span>' +
-      '<svg class="ic chev" aria-hidden="true"><use href="#np-chev"/></svg></button>' +
-      '<div class="cbody">' + body + '</div></div>';
+      '<div class="chead"><button type="button" class="chead-main" data-course-open="' + c.id + '" aria-label="Open course">' + ring(p) +
+      '<span class="grow"><h4>' + esc(c.title) + '</h4><p class="next">' + esc(courseNext(c)) + '</p></span></button>' +
+      '<button type="button" class="chev-btn" data-course-head="' + c.id + '" aria-expanded="' + open + '" aria-label="Preview next lessons">' +
+      '<svg class="ic chev" aria-hidden="true"><use href="#np-chev"/></svg></button></div>' +
+      '<div class="cbody">' + courseBodyHtml(c, false) + '</div></div>';
+  }
+  function renderCourseDetail() {
+    var el = document.getElementById('courseDetail');
+    if (!detailCourseId) { if (el) el.remove(); return; }
+    var c = findCourse(detailCourseId);
+    if (!c) { detailCourseId = null; if (el) el.remove(); return; }
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'courseDetail';
+      document.body.appendChild(el);
+    }
+    var p = coursePct(c);
+    var items = courseItems(c);
+    var done = items.filter(function (i) { return i && i.done; }).length;
+    el.innerHTML = '<div class="cd-head"><button type="button" class="iconbtn" data-course-detail-back aria-label="Back to courses">' +
+      '<svg class="ic" style="transform:rotate(90deg)" aria-hidden="true"><use href="#np-chev"/></svg></button>' +
+      '<span class="grow"><h3>' + esc(c.title) + '</h3><p>' + esc(courseNext(c)) + '</p></span>' + ring(p) + '</div>' +
+      '<p class="cd-sub">' + (c.type === 'book' ? 'Book track' : done + ' of ' + items.length + ' lessons done') +
+      ' · Finish: ' + esc(courseForecast(c)) + '</p>' +
+      '<div class="course open cd-card"><div class="cbody" style="display:block">' + courseBodyHtml(c, true) + '</div></div>';
+    el.scrollTop = el._keepScroll || 0;
+  }
+  function openCourseDetail(id) {
+    detailCourseId = id;
+    renderCourseDetail();
+    var el = document.getElementById('courseDetail');
+    if (el) el.scrollTop = 0;
+  }
+  function closeCourseDetail() {
+    detailCourseId = null;
+    renderCourseDetail();
   }
   function renderCourses() {
+    var det = document.getElementById('courseDetail');
+    if (det) det._keepScroll = det.scrollTop;
     var all = courses();
     var active = all.filter(function (c) { return coursePct(c) < 100; });
     var finished = all.filter(function (c) { return coursePct(c) >= 100; });
-    if (!openCourseId && active.length) openCourseId = active[0].id;
     var tc = $('#trackCount'); if (tc) tc.textContent = active.length + ' ACTIVE';
     var cs = $('#coursesSub');
     if (cs) cs.textContent = all.length
@@ -867,11 +958,12 @@
       var rows = finHead.nextElementSibling;
       if (rows && rows.classList.contains('rows')) {
         rows.innerHTML = finished.length ? finished.map(function (c) {
-          return '<div class="row"><span class="ri pond"><svg class="ic" aria-hidden="true"><use href="#np-check"/></svg></span>' +
-            '<span class="grow"><h4>' + esc(c.title) + '</h4><p>' + ((c.items || []).length ? c.items.length + ' lessons' : 'Completed') + '</p></span></div>';
+          return '<button type="button" class="row" data-course-open="' + c.id + '"><span class="ri pond"><svg class="ic" aria-hidden="true"><use href="#np-check"/></svg></span>' +
+            '<span class="grow"><h4>' + esc(c.title) + '</h4><p>' + (courseItems(c).length ? courseItems(c).length + ' lessons' : 'Completed') + '</p></span></button>';
         }).join('') : '<div class="row"><span class="grow"><h4>None finished yet</h4><p>Finished tracks land here.</p></span></div>';
       }
     }
+    renderCourseDetail();
   }
 
   /* ════════════════ RENDER: drafts (vault) ════════════════ */
@@ -1919,7 +2011,7 @@
       progress: 0, type: 'video', link: link, items: [], created: now()
     });
     store.items.courses.unshift(c);
-    openCourseId = c.id;
+    detailCourseId = c.id;
     pullPlaylist(c);
     return c;
   }
@@ -1935,14 +2027,21 @@
     return fetch('https://wia-yt.yousefmuhammad217.workers.dev/?list=' + encodeURIComponent(m[1]))
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (data) {
-        var videos = (data && (data.videos || data.items)) || [];
+        var videos = (data && (data.videos || data.items || data.titles)) || [];
         if (!videos.length) return false;
         var existing = {};
-        (course.items || []).forEach(function (i) { existing[i.title] = i; });
+        (course.items || []).forEach(function (i) { var t = itemTitle(i); if (t) existing[t] = i; });
+        var prevItems = Array.isArray(course.items) ? course.items : [];
         course.items = videos.map(function (v, idx) {
-          var title = v.title || v.name || ('Lesson ' + (idx + 1));
-          var old = existing[title];
-          return old || { id: uid('v'), title: title, done: false, url: v.url || v.link || '', notes: [] };
+          var title = (typeof v === 'string' ? v : (v.title || v.name || v.t || '')).trim() || ('Lesson ' + (idx + 1));
+          var old = existing[title] || prevItems[idx] || null;
+          var rec = { id: (old && old.id) || uid('v'), title: title, done: !!(old && old.done),
+            url: (typeof v === 'object' && v && (v.url || v.link)) || (old && (old.url || old.link)) || '',
+            notes: (old && Array.isArray(old.notes)) ? old.notes : [] };
+          if (old && old.doneAt) rec.doneAt = old.doneAt;
+          if (old && old.taskId) rec.taskId = old.taskId;
+          if (old && Number(old.posSec)) rec.posSec = Number(old.posSec);
+          return rec;
         });
         if (data.title && (!course.title || /course$/.test(course.title))) course.title = data.title;
         stamp(course); save(); renderAll();
@@ -2105,6 +2204,14 @@
       return;
     }
     /* courses */
+    if ((el = e.target.closest('[data-course-detail-back]'))) {
+      stop(); closeCourseDetail();
+      return;
+    }
+    if ((el = e.target.closest('[data-course-open]'))) {
+      stop(); openCourseDetail(el.dataset.courseOpen);
+      return;
+    }
     if ((el = e.target.closest('[data-course-head]'))) {
       stop();
       openCourseId = openCourseId === el.dataset.courseHead ? null : el.dataset.courseHead;
@@ -2203,6 +2310,7 @@
       stop();
       var cd = findCourse(el.dataset.courseDelReal);
       if (cd) {
+        if (detailCourseId === cd.id) detailCourseId = null;
         store.items.courses = courses().filter(function (x) { return x.id !== cd.id; });
         tomb('cdel', cd.id); save(); renderAll(); toast('اتمسح الكورس');
       }
@@ -2636,7 +2744,7 @@
       var maxTrack = Math.max.apply(null, courses().map(function (c) { return c.dailyTrack == null ? -1 : c.dailyTrack; }).concat([-1]));
       course.dailyTrack = maxTrack + 1;
     }
-    openCourseId = course.id;
+    detailCourseId = course.id;
     ensureRotation();
     if (firstToToday) {
       var first = (course.items || [])[0];
@@ -3025,7 +3133,7 @@
         ? '<div class="x-grid2"><div class="field"><label>Total pages</label><input type="number" id="cePages" value="' + (c.pagesTotal || '') + '"></div>' +
           '<div class="field"><label>Pages done</label><input type="number" id="ceDone" value="' + (c.pagesDone || 0) + '"></div></div>'
         : '<div class="field"><label>Lessons — one per line</label><textarea id="ceLessons" rows="6">' +
-          esc((c.items || []).map(function (i) { return i.title; }).join('\n')) + '</textarea></div>') +
+          esc(courseItems(c).map(itemTitle).join('\n')) + '</textarea></div>') +
       '<button type="button" class="btn wide" id="ceSaveReal">Save course</button>';
     if (window.__openSheet) window.__openSheet('courseedit');
     $('#ceSaveReal').onclick = function () {
@@ -3035,10 +3143,25 @@
         c.pagesTotal = parseInt($('#cePages').value, 10) || c.pagesTotal;
         c.pagesDone = parseInt($('#ceDone').value, 10) || 0;
       } else {
-        var old = {};
-        (c.items || []).forEach(function (i) { old[i.title] = i; });
-        c.items = $('#ceLessons').value.split('\n').map(function (x) { return x.trim(); }).filter(Boolean)
-          .map(function (x) { return old[x] || { id: uid('v'), title: x, done: false, notes: [] }; });
+        var lines = $('#ceLessons').value.split('\n').map(function (x) { return x.trim(); }).filter(Boolean);
+        if (lines.length) {
+          var old = {};
+          (c.items || []).forEach(function (i) { var t = itemTitle(i); if (t) old[t] = i; });
+          var prev = Array.isArray(c.items) ? c.items : [];
+          c.items = lines.map(function (x, idx) {
+            var o = old[x] || prev[idx] || null;
+            if (o && itemTitle(o) === x) return o;
+            var rec = { id: (o && o.id) || uid('v'), title: x, done: !!(o && o.done),
+              url: (o && (o.url || o.link)) || '', notes: (o && Array.isArray(o.notes)) ? o.notes : [] };
+            if (o && o.doneAt) rec.doneAt = o.doneAt;
+            if (o && o.taskId) rec.taskId = o.taskId;
+            if (o && Number(o.posSec)) rec.posSec = Number(o.posSec);
+            return rec;
+          });
+        } else if (c.link) {
+          playlistRepairTried[c.id] = false;
+          repairCourseLessons(c);
+        }
       }
       stamp(c); save(); renderAll(); closeSheets(); toast('الكورس اتحفظ');
     };
@@ -3284,6 +3407,7 @@
                keeps running (notification + timer untouched) */
             closeFocusUI(); return;
           }
+          if (detailCourseId) { closeCourseDetail(); return; }
           var cur = document.querySelector('.screen.on');
           if (cur && cur.dataset.screen !== 'tasks') {
             var nav = $('.bottomnav [data-go="tasks"]');
