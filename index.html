@@ -2258,7 +2258,11 @@
   .app-overview #appFilters .chip{background:var(--soft);box-shadow:none;text-align:center;padding:8px 2px}
   .app-overview #appFilters .chip.on{background:var(--pond);color:#fff}
   /* applications — job cards: meta on its own line, actions in a row */
-  [data-screen="jobs"] .job{border:1px solid var(--line);border-radius:var(--r-lg);padding:16px}
+  [data-screen="jobs"] .job{border:1px solid var(--line);border-radius:var(--r-md);padding:11px 13px;margin-bottom:8px}
+  [data-screen="jobs"] .job .top{gap:8px;align-items:center}
+  [data-screen="jobs"] .job h4{font-size:14px;line-height:1.25}
+  [data-screen="jobs"] .job p.job-line{margin-top:2px;font-size:12px;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  [data-screen="jobs"] .job .pill{flex:none}
   [data-screen="jobs"] .job h4{font-size:15px;line-height:1.35}
   [data-screen="jobs"] .job .foot{margin-top:13px;padding-top:12px;
     border-top:1px solid var(--line);gap:7px}

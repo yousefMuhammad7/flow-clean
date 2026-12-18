@@ -1155,44 +1155,34 @@
       .then(function (n) { trackerBusy = false; return n; });
   }
 
+  /* one line of company, one line of role/source/date, the status pill.
+     Everything else (applied date, CV, follow-up, remind) lives in the sheet:
+     a hundred and ninety of these should read at a glance, not scroll. */
   function jobCard(a) {
     var st = appStatus(a);
     var applied = a.appliedDate || (a.created ? dayKeyOf(new Date(a.created)) : '');
-    var ago = daysAgo(applied);
     var pill = st === 'followup' ? '<span class="pill hot">Follow up</span>'
       : st === 'interview' ? '<span class="pill solid">Interview</span>'
       : st === 'rejected' ? '<span class="pill">Rejected</span>'
       : '<span class="pill pond">Waiting</span>';
-    var sub = st === 'followup'
-      ? 'Applied ' + (ago === 0 ? 'today' : ago + ' days ago') + ' · no reply yet. A short follow-up keeps you visible.'
-      : st === 'rejected' ? 'Closed — logged so you never apply twice.'
-      : st === 'interview' ? 'Interview stage — prep from your weakest notes.'
-      : 'Application in' + (a.followUpDate ? ' · follow-up ' + fmtDay(a.followUpDate) + ' if it\'s still quiet.' : '.');
-    var cv = /soc/i.test(a.method || '') || appType(a) === 'SOC' ? 'SOC CV' : 'IT CV';
-    var actions = st === 'followup'
-      ? '<button type="button" class="mini" data-app-draft="' + a.id + '">Draft</button>' +
-        '<button type="button" class="mini hot" data-app-sent="' + a.id + '">Mark sent</button>'
-      : st === 'interview'
-        ? '<button type="button" class="mini" data-app-prep="' + a.id + '">Prep notes</button>'
-        : st === 'rejected'
-          ? '<button type="button" class="mini" data-app-open="' + a.id + '">Log</button>'
-          : '<button type="button" class="mini" data-app-remind="' + a.id + '">Remind me</button>';
+    var bits = [];
+    if (a.sub) bits.push(a.sub);
+    if (applied) bits.push(fmtDay(applied).slice(4).trim());
     return '<div class="job" data-app-id="' + a.id + '" data-app-status="' + st + '" data-app-type="' + appType(a) +
       '" data-app-method="' + esc(a.method || '') + '">' +
       '<div class="top"><div class="grow" style="flex:1" data-app-open="' + a.id + '">' +
-      '<h4>' + esc(a.title) + '</h4><p>' + esc(a.sub ? a.sub + ' · ' : '') + esc(sub) + '</p></div>' + pill + '</div>' +
-      '<div class="foot"><span class="when">APPLIED ' + (applied ? fmtDay(applied).slice(4).toUpperCase() : '—') + ' · ' + cv + '</span>' +
-      actions + '</div></div>';
+      '<h4>' + esc(a.title) + '</h4><p class="job-line">' + esc(bits.join(' · ') || 'Not recorded') + '</p></div>' + pill + '</div></div>';
   }
+
   function renderJobs() {
     pullTracker(false);
     var all = apps().slice().sort(function (a, b) { return (b.u || 0) - (a.u || 0); });
     var needs = all.filter(function (a) { return appStatus(a) === 'followup' || appStatus(a) === 'interview'; });
     var waiting = all.filter(function (a) { return appStatus(a) === 'waiting'; });
     var rejected = all.filter(function (a) { return appStatus(a) === 'rejected'; });
+    /* no due row, no section: an empty box and two Clear chips were noise */
     var nl = $('#needsList');
-    if (nl) nl.innerHTML = needs.length ? needs.map(jobCard).join('')
-      : '<div class="job"><div class="top"><div class="grow" style="flex:1"><h4>Nothing needs you</h4><p>No follow-up is due today. Log a new application below.</p></div><span class="pill pond">Clear</span></div></div>';
+    if (nl) nl.innerHTML = needs.length ? needs.map(jobCard).join('') : '';
     var wl = $('#waitList');
     if (wl) wl.innerHTML = waiting.length ? waiting.map(jobCard).join('')
       : '<div class="job"><div class="top"><div class="grow" style="flex:1"><h4>No applications yet</h4><p>Log your first one — follow-up is set for you.</p></div></div></div>';
@@ -1271,12 +1261,15 @@
       var cur = kind === 'status' ? jobFilter.status : kind === 'type' ? jobFilter.type : jobFilter.method;
       chip.classList.toggle('on', cur === val);
     });
+    var due = apps().some(function (a) { var s = appStatus(a); return s === 'followup' || s === 'interview'; });
     [['#needsList', '#needsCount'], ['#waitList', '#waitCount'], ['#rejList', '#rejCount']].forEach(function (pair) {
       var list = $(pair[0]), head = $(pair[1]);
       if (!list || !head) return;
       var any = $$('.job', list).some(function (el) { return el.style.display !== 'none'; });
+      var show = pair[0] === '#needsList' ? (due && (!filtering || any)) : (!filtering || any);
       var sec = head.closest('.sec');
-      if (sec) sec.style.display = (filtering && !any) ? 'none' : '';
+      if (sec) sec.style.display = show ? '' : 'none';
+      if (!show) list.style.display = 'none'; else list.style.display = '';
     });
     /* the bar above the panel says what is picked, and Clear wakes up */
     var picked = [jobFilter.status, jobFilter.type, jobFilter.method].filter(function (v) { return v !== 'All'; });
@@ -4846,7 +4839,9 @@
   }
   function openAppSheet(a, focusDraft) {
     if (!a) return;
-    var body = makeSheet('appdetail', a.title, (a.sub || '') + ' · ' + appStatus(a));
+    var cvTag = /soc/i.test(a.method || '') || appType(a) === 'SOC' ? 'SOC CV' : 'IT CV';
+    var appliedLine = a.appliedDate ? 'applied ' + fmtDay(a.appliedDate).slice(4) : 'not dated';
+    var body = makeSheet('appdetail', a.title, (a.sub ? a.sub + ' · ' : '') + appliedLine + ' · ' + cvTag);
     body.innerHTML =
       '<div class="field"><label>Status</label><div class="seg" id="adStatus">' +
       ['applied', 'waiting', 'interview', 'rejected'].map(function (s) {
@@ -4854,6 +4849,7 @@
       }).join('') + '</div></div>' +
       '<div class="x-grid2"><div class="field"><label>Applied</label><input type="date" id="adApplied" value="' + (a.appliedDate || '') + '"></div>' +
       '<div class="field"><label>Follow-up</label><input type="date" id="adFollowDate" value="' + (a.followUpDate || '') + '"></div></div>' +
+      '<button type="button" class="mini" id="adRemindBtn" style="margin-top:8px">Remind me in 3 days</button>' +
       '<div class="field"><label>Follow-up draft — edit, then copy</label><textarea id="adDraftText" rows="7">' + esc(followDraftText(a)) + '</textarea></div>' +
       '<button type="button" class="btn wide" id="adCopyBtn">Copy draft</button>' +
       '<button type="button" class="btn wide" id="adSaveBtn" style="margin-top:8px">Save</button>' +
@@ -4862,6 +4858,14 @@
         return '<p class="small-note">' + fmtDay(dayKeyOf(new Date(l.at))) + ' — ' + esc(l.text) + '</p>';
       }).join('') || '<p class="small-note">No log yet.</p>') + '</div>' +
       '<button type="button" class="btn wide hot" id="adDeleteBtn">Delete application</button>';
+    var remindBtn = $('#adRemindBtn');
+    if (remindBtn) remindBtn.addEventListener('click', function () {
+      if (!a.followUpDate || a.followUpDate <= todayKey()) a.followUpDate = addDays(todayKey(), 3);
+      a.log = a.log || []; a.log.push({ at: now(), text: 'Reminder set for ' + fmtDay(a.followUpDate) });
+      stamp(a); save(); renderAll();
+      var f = $('#adFollowDate'); if (f) f.value = a.followUpDate;
+      toast('هنفكرك ' + fmtDay(a.followUpDate));
+    });
     if (window.__openSheet) window.__openSheet('appdetail');
     if (focusDraft) setTimeout(function () { var d = $('#adDraftText'); if (d) d.focus(); }, 350);
     body.onclick = function (e) {
