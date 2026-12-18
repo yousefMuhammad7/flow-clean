@@ -734,6 +734,56 @@
     '.d-hbar{grid-template-columns:64px 1fr 96px;font-size:11px}',
     '.d-ring{width:76px;height:76px}.d-ring .hole{width:56px;height:56px}',
     '.d-heat{grid-template-rows:repeat(7,11px);gap:3px}.d-heat i{width:9px;height:9px}',
+    /* screenshot review fixes: tasks fit, drafts empty state,
+       daily balance, no duplicated Finished, full book name */
+    '.d-taskspage .d-task{padding:7px 6px;row-gap:5px;min-height:0}',
+    '.d-taskspage .d-stepsbtn{height:24px;font-size:10.5px;padding:0 10px}',
+    '.d-taskspage .d-sec{margin:12px 2px 2px}',
+    '.d-taskspage .d-card .d-week{margin:10px 0 4px}',
+    '.d-taskspage .d-week div{padding:5px 0}',
+    '.d-taskspage .d-dayprog{margin:10px 0 3px}',
+    '.d-draftempty{min-height:min(52vh,420px);display:flex;flex-direction:column;',
+    ' align-items:center;justify-content:center;gap:8px;text-align:center;',
+    ' border-style:dashed;padding:36px 24px}',
+    '.d-draftempty img{width:74px;height:74px;border-radius:50%;object-fit:cover;',
+    ' border:2.5px solid var(--amber);box-shadow:0 10px 26px rgba(0,0,0,.4)}',
+    '.d-draftempty h3{font-size:17px;margin-top:6px}',
+    '.d-draftempty p{color:var(--muted);font-weight:600;font-size:13px;max-width:420px;line-height:1.6}',
+    '.d-draftempty .cta{margin-top:10px;background:linear-gradient(180deg,#f8c05c,var(--amber));',
+    ' color:var(--amber-ink);font-weight:800;font-size:13.5px;padding:11px 24px;border-radius:12px;',
+    ' box-shadow:0 8px 20px rgba(242,169,59,.3)}',
+    '.d-draftempty .cta:hover{transform:translateY(-1px)}',
+    '.d-filters button .cnt{opacity:.6;font-size:11px;margin-left:5px;font-variant-numeric:tabular-nums}',
+    '.d-dailypage{align-items:stretch}',
+    '.d-dailypage>.d-card{display:flex;flex-direction:column}',
+    '.d-dailypage .d-goalbar{margin-top:18px}',
+    '.d-daystats{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin-top:auto;padding-top:18px}',
+    '.d-daystat{background:rgba(0,0,0,.18);border:1px solid var(--line);border-radius:13px;',
+    ' padding:11px 6px;text-align:center}',
+    '.d-daystat b{display:block;font-size:16px}',
+    '.d-daystat span{font-size:10px;color:var(--faint);font-weight:800;text-transform:uppercase;letter-spacing:.05em}',
+    '.d-recalllist{margin-top:14px;border-top:1px solid var(--line);padding-top:6px}',
+    '.d-recalllist .rlab{font-size:10.5px;font-weight:800;letter-spacing:.07em;',
+    ' text-transform:uppercase;color:var(--faint);margin:6px 2px 4px}',
+    '.d-recallrow{display:flex;align-items:center;gap:9px;padding:8px 2px;',
+    ' border-bottom:1px solid var(--line);font-size:12.5px;font-weight:700}',
+    '.d-recallrow:last-child{border-bottom:0}',
+    '.d-recallrow .rt{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+    '.d-recallrow .due{flex:none;color:var(--amber);font-size:10.5px;font-weight:800;',
+    ' background:var(--amber-soft);border-radius:99px;padding:2px 9px}',
+    '.d-recallrow .due.weak{color:#7fd8c3;background:var(--pond-soft)}',
+    '.d-dailypage .d-task{padding:8px 6px;row-gap:5px;min-height:0}',
+    '.d-dailypage .d-stepsbtn{height:24px;font-size:10.5px}',
+    '.d-plan .d-course .nm{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.4}',
+    '.d-coursegrid{align-items:stretch}.d-coursecard{height:100%}',
+    '.d-tasklist2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 20px;align-items:start}',
+    '.d-taskspage .d-task{padding:6px;row-gap:4px}',
+    '.d-taskspage .d-task .t{font-size:13px}',
+    '.d-taskspage .d-task .t .meta{display:inline;margin:0 0 0 7px}',
+    '.d-taskspage .d-stepsbtn{height:22px}',
+    '.d-tasklist2 .d-task .t{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}',
+    '.d-taskspage .d-card{padding:15px 17px}',
+    '.d-draftempty{min-height:calc(100vh - 330px)}',
   ].join('\n');
 
   /* ── pieces ── */
@@ -877,7 +927,7 @@
       'No courses yet — add one on the phone or Courses page</div></div>';
     return '<div class="d-plan">' + cs.slice(0, 3).map(function (c) {
       var p = coursePct(c);
-      return '<div class="d-course"><div class="row"><span class="nm">' + esc(c.title) +
+      return '<div class="d-course"><div class="row"><span class="nm" title="' + esc(c.title) + '">' + esc(c.title) +
         '</span><span class="pct">' + p.pct + '%</span></div>' +
         '<div class="bar"><i style="width:' + p.pct + '%"></i></div></div>';
     }).join('') + '</div>';
@@ -967,7 +1017,7 @@
       '<div class="counts"><span><b>' + open.length + '</b> open</span>' +
       '<span><b>' + done.length + '</b> done</span>' +
       '<span><b>' + missed.length + '</b> missed</span></div></div>' +
-      '<div class="d-grid2">' +
+      '<div class="d-grid2 d-taskspage">' +
       '<div class="d-card"><h2>Today' +
       '<button class="d-plus" data-add-task title="Add task">+</button></h2>' +
       weekStrip() +
@@ -975,10 +1025,12 @@
       '<div class="d-goalmeta"><span>' + done.length + ' of ' + tasks.length +
       ' tasks done</span><span>' + pct + '%</span></div>' +
       sec('Open', open.length) +
-      (open.length ? open.map(function (t, i) { return taskRow(t, i === 0); }).join('')
+      (open.length ? '<div class="d-tasklist2">' +
+          open.map(function (t, i) { return taskRow(t, i === 0); }).join('') + '</div>'
         : '<div class="d-empty">Nothing open today — clean slate</div>') +
       sec('Done today', done.length) +
-      (done.length ? done.map(function (t) { return taskRow(t, false); }).join('')
+      (done.length ? '<div class="d-tasklist2">' +
+          done.map(function (t) { return taskRow(t, false); }).join('') + '</div>'
         : '<div class="d-empty">Nothing finished yet today</div>') +
       '</div>' +
       '<div class="d-colstack">' +
@@ -1051,16 +1103,16 @@
         var isBook = c.type === 'book';
         var counts = isBook ? (c.pagesDone || 0) + ' / ' + (c.pagesTotal || '?') + ' pages'
           : p.done + ' / ' + p.total + ' lessons';
-        var next = isBook ? (p.pct >= 100 ? 'Finished 🎉'
+        var next = isBook ? (p.pct >= 100 ? ''
             : 'Next: page ' + ((c.pagesDone || 0) + 1))
-          : (p.next ? 'Next: ' + p.next : (p.total ? 'Finished 🎉' : 'No lessons yet'));
+          : (p.next ? 'Next: ' + p.next : (p.total ? '' : 'No lessons yet'));
         return '<div class="d-note d-coursecard"><span class="cat">' +
           esc(c.tag || (isBook ? 'Book' : 'Course')) + '</span>' +
           '<h3>' + esc(c.title) + '</h3>' +
           '<div class="d-course" style="margin-top:4px"><div class="row"><span class="nm">' +
           counts + '</span><span class="pct">' + p.pct + '%</span></div>' +
           '<div class="bar"><i style="width:' + p.pct + '%"></i></div>' +
-          '<div class="next">' + esc(next) + '</div></div>' +
+          (next ? '<div class="next">' + esc(next) + '</div>' : '') + '</div>' +
           '<div class="meta"><span>' + stateOf(c) + '</span>' +
           (p.next ? '<button data-course-today="' + c.id + '">+ Add next to today</button>' : '') +
           '</div></div>'; }).join('') + '</div>'
@@ -1070,11 +1122,18 @@
   }
   function pageDrafts() {
     var cats = ['All', 'Study', 'Buy', 'Later', 'Ideas', 'Career'];
-    var list = S().drafts.filter(function (d) { return !d.archivedAt; })
+    var all = S().drafts.filter(function (d) { return !d.archivedAt; });
+    var list = all
       .filter(function (d) { return draftCat === 'All' || d.cat === draftCat; })
       .sort(function (a, b) { return (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || (b.at || 0) - (a.at || 0); });
-    return '<div class="d-filters">' + cats.map(function (c) {
-        return '<button data-dcat="' + c + '" class="' + (draftCat === c ? 'on' : '') + '">' + c + '</button>';
+    var pinned = all.filter(function (d) { return d.pinned; }).length;
+    return '<div class="d-pagehead"><div><h1>Drafts</h1>' +
+      '<div class="sub">' + all.length + ' saved · ' + pinned + ' pinned — links, photos and ideas for later</div></div></div>' +
+      '<div class="d-filters">' + cats.map(function (c) {
+        var n = c === 'All' ? all.length
+          : all.filter(function (d) { return d.cat === c; }).length;
+        return '<button data-dcat="' + c + '" class="' + (draftCat === c ? 'on' : '') + '">' +
+          c + '<span class="cnt">' + n + '</span></button>';
       }).join('') + '<button data-add-draft style="margin-left:auto">+ New draft</button></div>' +
       (list.length ? '<div class="d-notes">' + list.map(function (d) {
         return '<div class="d-note"><span class="cat">' + esc(d.cat || 'Later') + '</span>' +
@@ -1085,7 +1144,13 @@
           (d.link ? '<a href="' + esc(d.link) + '" target="_blank" rel="noopener" style="color:var(--pond2)">Open link</a>' : '') +
           '<button data-pin="' + d.id + '" class="' + (d.pinned ? 'on' : '') + '">' +
           (d.pinned ? '★ Pinned' : '☆ Pin') + '</button></div></div>'; }).join('') + '</div>'
-        : '<div class="d-card"><div class="d-empty">Nothing here yet</div></div>');
+        : '<div class="d-card d-draftempty">' +
+          '<img src="assets/duck/img-8475a96100.png" alt="">' +
+          '<h3>' + (all.length ? 'Nothing in ' + esc(draftCat) + ' yet' : 'Your vault is empty') + '</h3>' +
+          '<p>' + (all.length
+            ? 'No drafts saved under this category. Pick another one above, or save the first thing here.'
+            : 'Save anything you want to keep for later — a link to buy, a photo, an idea, a study note. It syncs with your phone.') +
+          '</p><button class="cta" data-add-draft>+ New draft</button></div>');
   }
   function appRoleOf(a) { if (a.role) return a.role;
     var t = String(a.title || '').split(' · ');
@@ -1193,14 +1258,39 @@
       else if (sr.reps) piles.Learning++; });
     var rot = S().items.courses.filter(function (c) { return c.dailyTrack != null; });
     var rotTasks = S().tasks.filter(function (t) { return t.date === today && t.src === 'daily-rotation'; });
-    return '<div class="d-grid3">' +
+    var goal = goalMin();
+    var sessionsToday = S().sessions.filter(function (s) { return s.date === today; }).length;
+    var dueNotes = S().items.daily.filter(function (d) {
+        var sr = d.sr || {}; return !sr.due || sr.due <= today; })
+      .sort(function (a, b) {
+        return ((a.sr || {}).ease || 2.5) - ((b.sr || {}).ease || 2.5); })
+      .slice(0, 4);
+    return '<div class="d-grid3 d-dailypage">' +
       '<div class="d-card"><div class="d-duck"><img src="assets/duck/img-8475a96100.png" alt="">' +
-        '<div><div class="ar">' + (studied >= goalMin() ? 'يوم كامل، البطه فخورة بيك'
+        '<div><div class="ar">' + (studied >= goal ? 'يوم كامل، البطه فخورة بيك'
           : studied > 0 ? 'بدأت، كمّل على نفس النفس' : 'لسه ما بدأناش النهاردة') + '</div>' +
-        '<span class="mood">' + fmtMin(studied) + ' today</span></div></div></div>' +
+        '<span class="mood">' + fmtMin(studied) + ' today</span></div></div>' +
+        '<div class="d-goalbar"><i style="width:' + Math.min(100, studied / goal * 100) + '%"></i></div>' +
+        '<div class="d-goalmeta"><span>' + fmtMin(studied) + ' of ' + fmtMin(goal) + ' goal</span>' +
+        '<span>' + Math.round(studied / goal * 100) + '%</span></div>' +
+        '<div class="d-daystats">' +
+        '<div class="d-daystat"><b>' + streak() + '</b><span>day streak</span></div>' +
+        '<div class="d-daystat"><b>' + (S().freezes || 0) + '</b><span>freezes</span></div>' +
+        '<div class="d-daystat"><b>' + sessionsToday + '</b><span>sessions</span></div>' +
+        '</div></div>' +
       '<div class="d-card"><h2>Recall<span class="right">' + S().items.daily.length + ' notes</span></h2>' +
         '<div class="d-piles">' + Object.keys(piles).map(function (k) {
           return '<div class="d-pile"><b>' + piles[k] + '</b><span>' + k + '</span></div>'; }).join('') +
+        '</div>' +
+        '<div class="d-recalllist"><div class="rlab">Due now — weakest first</div>' +
+        (dueNotes.length ? dueNotes.map(function (d) {
+            var weak = ((d.sr || {}).ease || 2.5) < 2;
+            return '<div class="d-recallrow"><span class="rt">' +
+              esc(d.title || d.name || d.body || 'Note') + '</span>' +
+              '<span class="due' + (weak ? ' weak' : '') + '">' +
+              (weak ? 'Weak' : 'Due') + '</span></div>';
+          }).join('')
+          : '<div class="d-empty">Nothing due — all caught up</div>') +
         '</div></div>' +
       '<div class="d-card"><h2>Rotation<span class="right">' + rot.length + ' on</span></h2>' +
         (rotTasks.length ? rotTasks.map(function (t) { return taskRow(t, false); }).join('')
