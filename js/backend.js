@@ -1167,7 +1167,8 @@
       : '<span class="pill pond">Waiting</span>';
     var bits = [];
     if (a.sub) bits.push(a.sub);
-    if (applied) bits.push(fmtDay(applied).slice(4).trim());
+    /* the tracker's own sub line often already carries the date; never print it twice */
+    if (applied && !/20\d\d/.test(String(a.sub || ''))) bits.push(fmtDay(applied).slice(4).trim());
     return '<div class="job" data-app-id="' + a.id + '" data-app-status="' + st + '" data-app-type="' + appType(a) +
       '" data-app-method="' + esc(a.method || '') + '">' +
       '<div class="top"><div class="grow" style="flex:1" data-app-open="' + a.id + '">' +
@@ -4840,8 +4841,9 @@
   function openAppSheet(a, focusDraft) {
     if (!a) return;
     var cvTag = /soc/i.test(a.method || '') || appType(a) === 'SOC' ? 'SOC CV' : 'IT CV';
-    var appliedLine = a.appliedDate ? 'applied ' + fmtDay(a.appliedDate).slice(4) : 'not dated';
-    var body = makeSheet('appdetail', a.title, (a.sub ? a.sub + ' · ' : '') + appliedLine + ' · ' + cvTag);
+    var dated = /20\d\d/.test(String(a.sub || ''));
+    var appliedLine = a.appliedDate ? (dated ? '' : 'applied ' + fmtDay(a.appliedDate).slice(4) + ' · ') : 'not dated · ';
+    var body = makeSheet('appdetail', a.title, (a.sub ? a.sub + ' · ' : '') + appliedLine + cvTag);
     body.innerHTML =
       '<div class="field"><label>Status</label><div class="seg" id="adStatus">' +
       ['applied', 'waiting', 'interview', 'rejected'].map(function (s) {
