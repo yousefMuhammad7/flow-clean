@@ -2,7 +2,7 @@
    Cache first with background refresh; version.js always network. */
 const CACHE = 'wia-shell-v6';
 const SHARE_CACHE = 'wia-share-in';
-const ASSETS = ['./', './index.html', './js/version.js', './js/backend.js', './manifest.json',
+const ASSETS = ['./', './index.html', './js/version.js', './js/backend.js', './js/desktop.js', './manifest.json',
   './assets/fonts/fonts.css',
   './assets/fonts/manrope-latin.woff2', './assets/fonts/manrope-latin-ext.woff2',
   './assets/fonts/cairo-arabic.woff2', './assets/fonts/cairo-latin.woff2',
