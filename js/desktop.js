@@ -296,19 +296,20 @@
     '.d-popup input[type=text]::placeholder,.d-popup textarea::placeholder{color:var(--faint);font-weight:600}',
     '.d-popup input[type=text]:focus,.d-popup textarea:focus{border-color:rgba(242,169,59,.75);',
     ' box-shadow:0 0 0 3px rgba(242,169,59,.16)}',
-    '.d-popup .pop-grid{display:grid;grid-template-columns:1.25fr 1fr;gap:14px;margin-top:15px}',
-    '.d-popup label{display:block;font-size:10.5px;font-weight:800;color:var(--faint);',
-    ' text-transform:uppercase;letter-spacing:.09em;margin:0 0 7px}',
-    '.d-popup .seg{display:flex;gap:3px;padding:3px;border-radius:99px;',
+    '.d-popup .pop-grid{display:grid;grid-template-columns:1.25fr 1fr;gap:12px;margin-top:16px;align-items:start}',
+    '.d-popup label{display:flex;align-items:baseline;gap:7px;font-size:10.5px;font-weight:800;color:var(--faint);',
+    ' text-transform:uppercase;letter-spacing:.09em;margin:0 0 8px 4px;line-height:1}',
+    '.d-popup .seg{display:flex;gap:3px;height:38px;padding:3px;border-radius:99px;',
     ' background:rgba(0,0,0,.24);border:1px solid var(--line)}',
-    '.d-popup .seg button{flex:1;padding:6px 4px;border:0;border-radius:99px;font-size:12px;',
-    ' font-weight:800;color:var(--muted);transition:background .18s,color .18s}',
+    '.d-popup .seg button{flex:1;display:grid;place-items:center;padding:0 4px;border:0;border-radius:99px;',
+    ' font-size:12px;font-weight:800;color:var(--muted);transition:background .18s,color .18s}',
     '.d-popup .seg button:hover{color:var(--ink)}',
     '.d-popup .seg button.on{background:rgba(242,169,59,.18);color:var(--amber);',
     ' box-shadow:inset 0 0 0 1px rgba(242,169,59,.5)}',
-    '.d-popup .est-note{font-size:11px;font-weight:700;color:var(--faint);margin-top:7px;min-height:14px}',
+    '.d-popup .est-note{font-size:11px;font-weight:700;color:var(--faint);',
+    ' text-transform:none;letter-spacing:0;white-space:nowrap}',
     '.d-popup .est-note b{color:var(--pond2)}',
-    '.d-popup textarea{margin-top:13px;padding:10px 14px;font-size:13px;font-weight:600;background:rgba(0,0,0,.2)}',
+    '.d-popup textarea{margin-top:14px;padding:10px 14px;font-size:13px;font-weight:600;background:rgba(0,0,0,.2)}',
     '.d-popup .actions{display:flex;align-items:center;gap:8px;margin-top:16px}',
     '.d-popup .hint{margin-right:auto;font-size:11px;font-weight:700;color:var(--faint)}',
     '.d-popup .hint kbd{font:inherit;background:rgba(255,255,255,.08);border:1px solid var(--line);',
@@ -662,10 +663,11 @@
       ['Study', 'Career', 'Personal'].map(function (t) {
         return '<button data-track="' + t + '" class="' + (popTrack === t ? 'on' : '') + '">' + t + '</button>';
       }).join('') + '</div></div>' +
-      '<div><label>Sessions</label><div class="seg" id="dEstRow">' +
+      '<div><label>Sessions<span class="est-note" id="dEstNote"></span></label>' +
+      '<div class="seg" id="dEstRow">' +
       [1, 2, 3, 4].map(function (n) {
         return '<button data-est="' + n + '" class="' + (popEst === n ? 'on' : '') + '">' + n + '</button>';
-      }).join('') + '</div><div class="est-note" id="dEstNote"></div></div></div>' +
+      }).join('') + '</div></div></div>' +
       '<textarea id="dPopNote" rows="1" placeholder="Note (optional)"></textarea>' +
       '<div class="actions"><span class="hint"><kbd>Enter</kbd> to add · <kbd>Esc</kbd> to close</span>' +
       '<button class="cancel" data-pop-close>Cancel</button>' +
@@ -774,13 +776,9 @@
     var startBtn = root.querySelector('[data-start]');
     if (startBtn) startBtn.onclick = toggleStart;
     var resetBtn = root.querySelector('[data-reset]');
-    if (resetBtn) resetBtn.onclick = function () {
-      if (mode === 'focus') { if (S().live) endFocus(false); else render(); }
-      else setBreak(mode); };
+    if (resetBtn) resetBtn.onclick = resetTimer;
     var skipBtn = root.querySelector('[data-skip]');
-    if (skipBtn) skipBtn.onclick = function () {
-      if (mode === 'focus') { if (S().live) endFocus(false); setBreak('short'); }
-      else { mode = 'focus'; breakRunning = false; render(); } };
+    if (skipBtn) skipBtn.onclick = skipTimer;
     var pipBtn = root.querySelector('[data-pip]');
     if (pipBtn) pipBtn.onclick = openPip;
     var notifyBtn = root.querySelector('[data-notify]');
@@ -790,6 +788,12 @@
       B().syncNow(); toast('بنزامن مع الموبايل…');
       setTimeout(render, 1800); };
   }
+  function resetTimer() {
+    if (mode === 'focus') { if (S().live) endFocus(false); else render(); }
+    else setBreak(mode); }
+  function skipTimer() {
+    if (mode === 'focus') { if (S().live) endFocus(false); setBreak('short'); }
+    else { mode = 'focus'; breakRunning = false; render(); } }
   function toggleStart() {
     if (mode !== 'focus') { breakRunning = !breakRunning; render(); return; }
     if (!S().live) {
@@ -805,21 +809,111 @@
     } else render();
   }
   var pipWin = null, pipTimer = null;
+  /* mini timer window: same slate/amber identity as the desktop,
+     fills the window edge to edge (no default body margin, no
+     scrollbar) and carries working Start/Pause/Reset/Skip */
   function openPip() {
     if (!('documentPictureInPicture' in window)) {
       toast('النافذة الصغيرة مش مدعومة في المتصفح ده، جرّب Chrome'); return; }
-    documentPictureInPicture.requestWindow({ width: 330, height: 190 }).then(function (w) {
+    if (pipWin && !pipWin.closed) { pipWin.focus(); return; }
+    documentPictureInPicture.requestWindow({ width: 330, height: 216 }).then(function (w) {
       pipWin = w;
-      w.document.body.innerHTML = '<div style="font-family:system-ui;background:#16222c;color:#f2f6f8;' +
-        'height:100vh;display:grid;place-items:center;text-align:center"><div>' +
-        '<div id="t" style="font-size:54px;font-weight:800"></div>' +
-        '<div style="opacity:.7;font-weight:700">Where I\'m At</div></div></div>';
-      var draw = function () { if (pipWin && !pipWin.closed) {
-        var el = pipWin.document.getElementById('t');
-        if (el) el.textContent = fmtClock(mode === 'focus'
-          ? (S().live ? liveLeft() : sessionMin() * 60) : breakLeft); } };
+      var d = w.document;
+      d.title = "Where I'm At";
+      var font = d.createElement('link');
+      font.rel = 'stylesheet';
+      font.href = new URL('assets/fonts/fonts.css', location.href).href;
+      d.head.appendChild(font);
+      var style = d.createElement('style');
+      style.textContent = [
+        'html,body{margin:0;padding:0;height:100%;overflow:hidden}',
+        '*{box-sizing:border-box}',
+        'body{font-family:Manrope,system-ui,sans-serif;color:#f2f6f8;',
+        ' background:radial-gradient(340px 200px at 88% -20%,rgba(87,184,162,.28),transparent 60%),',
+        ' radial-gradient(300px 190px at -15% 115%,rgba(242,169,59,.16),transparent 55%),',
+        ' linear-gradient(160deg,#1b2938 0%,#15212d 52%,#101922 100%)}',
+        '.wrap{height:100%;display:flex;flex-direction:column;padding:13px 16px 14px}',
+        '.top{display:flex;align-items:center;gap:8px}',
+        '.top img{width:26px;height:26px;border-radius:50%;object-fit:cover;',
+        ' border:2px solid #f2a93b;box-shadow:0 0 0 4px rgba(242,169,59,.12)}',
+        '.top b{font-size:12.5px;font-weight:800;letter-spacing:.01em}',
+        '.streak{margin-left:auto;background:rgba(255,255,255,.09);border:1px solid rgba(255,255,255,.14);',
+        ' color:#ffb25e;border-radius:99px;padding:4px 10px;font-size:11px;font-weight:800}',
+        '.mid{margin:auto 0;text-align:center}',
+        '.state{display:inline-flex;align-items:center;gap:6px;background:rgba(242,169,59,.15);',
+        ' border:1px solid rgba(242,169,59,.35);color:#ffc978;border-radius:99px;',
+        ' padding:3px 11px;font-size:10.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase}',
+        '.state i{width:6px;height:6px;border-radius:50%;background:#f2a93b}',
+        'body.running .state i{animation:pulse 1.6s ease-in-out infinite}',
+        'body.break .state{background:rgba(87,184,162,.14);border-color:rgba(87,184,162,.4);color:#7fd8c3}',
+        'body.break .state i{background:#57b8a2}',
+        '@keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.45;transform:scale(.75)}}',
+        '.clock{font-size:clamp(46px,20vw,64px);font-weight:800;line-height:1.04;letter-spacing:-.03em;',
+        ' font-variant-numeric:tabular-nums;margin-top:5px;transition:opacity .4s}',
+        'body.running .clock{text-shadow:0 0 34px rgba(242,169,59,.35)}',
+        'body.paused .clock{opacity:.55}',
+        '.task{color:rgba(242,246,248,.72);font-size:12.5px;font-weight:700;margin-top:3px;',
+        ' white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+        '.prog{height:6px;border-radius:99px;background:rgba(255,255,255,.09);overflow:hidden}',
+        '.prog i{display:block;height:100%;width:0;border-radius:99px;',
+        ' background:linear-gradient(90deg,#57b8a2,#f2a93b);transition:width .5s linear}',
+        'body.break .prog i{background:#57b8a2}',
+        '.row{display:flex;align-items:center;justify-content:center;gap:12px;margin-top:12px}',
+        'button{font:inherit;cursor:pointer;border:0}',
+        '.toggle{background:linear-gradient(180deg,#f8c05c,#f2a93b);color:#241a02;font-weight:800;',
+        ' font-size:13px;letter-spacing:.13em;padding:9px 34px;border-radius:12px;',
+        ' box-shadow:0 5px 0 rgba(146,90,10,.55),0 14px 28px rgba(242,169,59,.25)}',
+        '.toggle:active{transform:translateY(3px);box-shadow:0 2px 0 rgba(146,90,10,.55)}',
+        '.ghost{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;',
+        ' background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);color:rgba(242,246,248,.78)}',
+        '.ghost:hover{background:rgba(255,255,255,.15);color:#fff}',
+        '@media (prefers-reduced-motion:reduce){.state i{animation:none}.prog i{transition:none}}'
+      ].join('\n');
+      d.head.appendChild(style);
+      d.body.innerHTML = '<div class="wrap">' +
+        '<div class="top"><img src="' +
+          new URL('assets/duck/img-8475a96100.png', location.href).href + '" alt="">' +
+          '<b>Where I\'m At</b><span class="streak" id="pStreak"></span></div>' +
+        '<div class="mid"><span class="state"><i></i><span id="pState"></span></span>' +
+          '<div class="clock" id="pClock">--:--</div>' +
+          '<div class="task" id="pTask"></div></div>' +
+        '<div class="prog"><i id="pProg"></i></div>' +
+        '<div class="row"><button class="ghost" id="pReset" title="Reset">↺</button>' +
+          '<button class="toggle" id="pToggle">START</button>' +
+          '<button class="ghost" id="pSkip" title="Skip">⏭</button></div></div>';
+      var draw = function () {
+        if (!pipWin || pipWin.closed) return;
+        var live = S().live, left, total, running, state, task;
+        if (mode === 'focus') {
+          left = live ? liveLeft() : sessionMin() * 60;
+          total = live ? live.totalMs / 1000 : sessionMin() * 60;
+          running = !!(live && !live.paused);
+          state = live ? (live.paused ? 'Paused' : 'Focusing') : 'Ready';
+          var open = todayTasks().filter(function (t) { return !t.done; });
+          task = live ? live.title : (open[0] ? open[0].title : 'Time to focus');
+        } else {
+          left = breakLeft; total = breakTotal; running = breakRunning;
+          state = mode === 'short' ? 'Short break' : 'Long break';
+          task = mode === 'short' ? 'Breathe, water, look away' : 'You earned it';
+        }
+        d.body.className = (running ? 'running' : '') +
+          (mode !== 'focus' ? ' break' : '') +
+          (mode === 'focus' && live && live.paused ? ' paused' : '');
+        d.getElementById('pClock').textContent = fmtClock(left);
+        d.getElementById('pState').textContent = state;
+        d.getElementById('pTask').textContent = task;
+        d.getElementById('pStreak').textContent = '🔥 ' + streak();
+        d.getElementById('pToggle').textContent = running ? 'PAUSE' : 'START';
+        d.getElementById('pProg').style.width =
+          (total ? Math.min(100, Math.max(0, (total - left) / total * 100)) : 0) + '%';
+        d.title = fmtClock(left) + " · Where I'm At";
+      };
+      d.getElementById('pToggle').onclick = function () { toggleStart(); draw(); };
+      d.getElementById('pReset').onclick = function () { resetTimer(); draw(); };
+      d.getElementById('pSkip').onclick = function () { skipTimer(); draw(); };
       draw(); clearInterval(pipTimer); pipTimer = setInterval(draw, 500);
-      w.addEventListener('pagehide', function () { clearInterval(pipTimer); });
+      w.addEventListener('pagehide', function () {
+        clearInterval(pipTimer); pipWin = null; });
     }).catch(function () { toast('معرفناش نفتح النافذة الصغيرة دلوقتي'); });
   }
 
