@@ -5234,6 +5234,91 @@
     if (window.__openSheet) window.__openSheet('appdetail');
   }
   /* the three dots: every field in one form */
+  /* logging one himself: the same fields, the same order and the same styling
+     as the three-dot form, plus how it went out, so what he types here is
+     exactly what the sheet shows him later */
+  function openAppLog() {
+    var body = makeSheet('newapp', 'Log an application', 'Logged once, so you never apply twice.');
+    var field = function (label, id, value, type) {
+      return '<div class="field"><label>' + label + '</label><input type="' + (type || 'text') + '" id="' + id + '" value="' + esc(value || '') + '"></div>';
+    };
+    var today = todayKey();
+    body.innerHTML =
+      field('Company', 'alCompany', '') +
+      field('Role', 'alRole', '') +
+      '<div class="field"><label>Status</label><div class="seg" id="alStatus">' +
+        ['applied', 'waiting', 'interview', 'rejected'].map(function (s) {
+          return '<button type="button" data-al-status="' + s + '"' + (s === 'applied' ? ' class="on"' : '') + '>' + s + '</button>';
+        }).join('') + '</div></div>' +
+      field('Source', 'alSource', '') +
+      '<div class="field"><label>Applied via</label><div class="seg" id="alMethod" style="display:grid;grid-template-columns:repeat(2,1fr)">' +
+        ['Email', 'LinkedIn', 'Wuzzuf', 'Company site'].map(function (m, i) {
+          return '<button type="button" data-al-method="' + m + '"' + (i === 0 ? ' class="on"' : '') + '>' + m + '</button>';
+        }).join('') + '</div></div>' +
+      '<div class="x-grid2">' + field('Applied', 'alApplied', today, 'date') + field('Follow-up', 'alFollow', addDays(today, 4), 'date') + '</div>' +
+      field('Ad link', 'alLink', '', 'url') +
+      field('Company email', 'alEmail', '', 'email') +
+      '<div class="field"><label>Notes</label><textarea id="alNotes" rows="4"></textarea></div>' +
+      '<p class="small-note" id="alDupWarn" hidden style="color:#e88a76;font-weight:800"></p>' +
+      '<button type="button" class="btn wide" id="alSave">Save</button>';
+    if (window.__openSheet) window.__openSheet('newapp');
+    var status = 'applied', method = 'Email';
+    body.onclick = function (e) {
+      var s = e.target.closest('[data-al-status]');
+      if (s) {
+        status = s.dataset.alStatus;
+        $$('#alStatus button').forEach(function (b) { b.classList.toggle('on', b === s); });
+        return;
+      }
+      var m = e.target.closest('[data-al-method]');
+      if (m) {
+        method = m.dataset.alMethod;
+        $$('#alMethod button').forEach(function (b) { b.classList.toggle('on', b === m); });
+      }
+    };
+    function duplicate() {
+      var company = String($('#alCompany').value || '').trim().toLowerCase();
+      var role = String($('#alRole').value || '').trim().toLowerCase();
+      if (!company) return null;
+      return apps().filter(function (a) {
+        return String(appCompany(a)).trim().toLowerCase() === company &&
+          (!role || String(appRole(a)).trim().toLowerCase() === role);
+      })[0] || null;
+    }
+    function warn() {
+      var d = duplicate(), el = $('#alDupWarn');
+      if (!el) return;
+      el.hidden = !d;
+      if (d) el.textContent = 'Already in your list - logging it again would be a duplicate.';
+    }
+    $('#alCompany').addEventListener('input', warn);
+    $('#alRole').addEventListener('input', warn);
+    $('#alSave').onclick = function () {
+      var company = String($('#alCompany').value || '').trim();
+      var role = String($('#alRole').value || '').trim();
+      if (!company) { toast('Add the company first'); $('#alCompany').focus(); return; }
+      if (!role) { toast('Add the role first'); $('#alRole').focus(); return; }
+      if (duplicate()) { toast('دي قدمت عليها قبل كده — مش هنسجلها مرتين'); return; }
+      var row = {
+        id: 'app' + Date.now(),
+        title: role + ' · ' + company,
+        company: company, role: role, sub: '',
+        source: String($('#alSource').value || '').trim(),
+        method: method, status: status,
+        appliedDate: $('#alApplied').value || todayKey(),
+        followUpDate: $('#alFollow').value || '',
+        url: String($('#alLink').value || '').trim() || null,
+        email: String($('#alEmail').value || '').trim(),
+        notes: String($('#alNotes').value || '').trim(),
+        created: Date.now(), src: 'mine', u: Date.now(),
+        log: [{ at: now(), text: 'Logged' }]
+      };
+      store.items.apps = apps().concat([row]);
+      save(); renderAll(); closeSheets();
+      toast('اتسجلت');
+    };
+  }
+
   function openAppEdit(a) {
     if (!a) return;
     var body = makeSheet('appedit', 'Edit application', a.title || '');
@@ -5730,6 +5815,7 @@
       store: function () { return store; },
       renderAll: renderAll, save: save, syncNow: syncNow,
       setJobFilter: setJobFilter, refreshJobFilter: applyJobFilter, jobFilter: jobFilter,
+      openAppLog: openAppLog,
       openTaskSheet: openTaskSheet, openTaskView: openTaskView, postponeTask: postponeTask,
       reminderAt: reminderAt, effectiveRemind: effectiveRemind,
       rollRepeat: rollRepeat, ensureRepeats: ensureRepeats,
@@ -5868,6 +5954,7 @@
       store: function () { return store; },
       renderAll: renderAll, save: save, syncNow: syncNow,
       setJobFilter: setJobFilter, refreshJobFilter: applyJobFilter, jobFilter: jobFilter,
+      openAppLog: openAppLog,
       openTaskSheet: openTaskSheet, openTaskView: openTaskView, postponeTask: postponeTask,
       reminderAt: reminderAt, effectiveRemind: effectiveRemind,
       rollRepeat: rollRepeat, ensureRepeats: ensureRepeats,
