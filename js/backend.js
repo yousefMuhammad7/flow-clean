@@ -4873,60 +4873,72 @@
   function openAppSheet(a, focusDraft) {
     if (!a) return;
     var st = appStatus(a);
+    var cvTag = /soc/i.test(a.method || '') || appType(a) === 'SOC' ? 'SOC CV' : 'IT CV';
     var pill = st === 'followup' ? '<span class="pill hot">Follow up</span>'
       : st === 'interview' ? '<span class="pill solid">Interview</span>'
       : st === 'rejected' ? '<span class="pill">Rejected</span>'
       : '<span class="pill pond">Waiting</span>';
-    var body = makeSheet('appdetail', appCompany(a), [appRole(a), appEmpty(appSource(a))].filter(Boolean).join(' · '));
+    var body = makeSheet('appdetail', appCompany(a), appRole(a) || 'Role not set');
+    var links = '';
+    if (a.url) links += '<a class="ad-link" href="' + esc(a.url) + '" target="_blank" rel="noopener">' +
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 5h5v5M19 5l-8 8M10 5H6a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-4"/></svg>' +
+      '<span>' + esc(a.url.replace(/^https?:\/\//, '').slice(0, 46)) + '</span></a>';
+    if (a.email) links += '<a class="ad-link" href="mailto:' + esc(a.email) + '">' +
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 6h18v12H3z"/><path d="m3 7 9 6 9-6"/></svg>' +
+      '<span>' + esc(a.email) + '</span></a>';
+    var primary = st === 'interview'
+      ? '<button type="button" class="btn wide" id="adPrepBtn">Prep notes</button>'
+      : st === 'rejected' ? ''
+      : '<button type="button" class="btn wide" id="adDraftBtn">Copy draft</button>';
     body.innerHTML =
-      '<div class="ad-status">' + pill + '<span class="ad-cv">' + (/soc/i.test(a.method || '') || appType(a) === 'SOC' ? 'SOC CV' : 'IT CV') + '</span></div>' +
-      '<div class="ad-rows">' +
-        appRow('Applied', a.appliedDate ? fmtDay(a.appliedDate).slice(4) : '') +
-        appRow('Follow-up', a.followUpDate ? fmtDay(a.followUpDate).slice(4) : '') +
-        appRow('Source', appEmpty(appSource(a))) +
-        appRow('Ad link', appEmpty(a.url ? a.url.replace(/^https?:\/\//, '').slice(0, 42) : ''), a.url) +
-        appRow('Company email', appEmpty(a.email), a.email ? 'mailto:' + a.email : '') +
-        appRow('Notes', appEmpty(a.notes)) +
-      '</div>' +
-      '<button type="button" class="mini" id="adRemindBtn">Remind me in 3 days</button>' +
-      '<div class="field"><label>Follow-up draft — edit, then copy</label><textarea id="adDraftText" rows="6">' + esc(followDraftText(a)) + '</textarea></div>' +
-      '<button type="button" class="btn wide" id="adCopyBtn">Copy draft</button>' +
-      '<div class="x-actions" style="margin-top:10px">' +
-        '<button type="button" class="mini" id="adEditBtn">Edit</button>' +
-        '<button type="button" class="mini" data-app-status-set="applied">Mark applied</button>' +
-        '<button type="button" class="mini" data-app-status-set="interview">Interview</button>' +
-        '<button type="button" class="mini" data-app-status-set="rejected">Rejected</button>' +
-      '</div>' +
+      '<div class="ad-id">' + pill + '<span class="ad-cv">' + cvTag + '</span></div>' +
+      '<p class="ad-when">APPLIED ' + (a.appliedDate ? fmtDay(a.appliedDate).slice(4).toUpperCase() : '—') + '</p>' +
+      (links ? '<div class="ad-links">' + links + '</div>' : '') +
+      (a.notes ? '<p class="ad-notes">' + esc(a.notes) + '</p>' : '') +
+      '<button type="button" class="ad-add" id="adAddBtn">Add details</button>' +
+      '<div class="ad-draft" id="adDraftBox" hidden><p class="ad-draft-t" id="adDraftText"></p></div>' +
+      primary +
+      '<div class="field"><label>Status</label><div class="seg" id="adStatus">' +
+        ['applied', 'waiting', 'interview', 'rejected'].map(function (s) {
+          return '<button type="button" data-ad-status="' + s + '"' + (appChip(a) === s ? ' class="on"' : '') + '>' + s + '</button>';
+        }).join('') + '</div></div>' +
+      '<div class="ad-follow"><span>' + (a.followUpDate ? 'Follow-up ' + fmtDay(a.followUpDate).slice(4) : 'No follow-up set') + '</span>' +
+        '<button type="button" class="mini" id="adRemindBtn">Remind me in 3 days</button></div>' +
       '<div class="field" style="margin-top:14px"><label>Log</label>' +
       ((a.log || []).slice().reverse().map(function (l) {
         return '<p class="small-note">' + fmtDay(dayKeyOf(new Date(l.at))) + ' — ' + esc(l.text) + '</p>';
       }).join('') || '<p class="small-note">No log yet.</p>') + '</div>' +
-      '<button type="button" class="btn wide danger" id="adDeleteBtn">Delete application</button>';
-    var remindBtn = $('#adRemindBtn');
-    if (remindBtn) remindBtn.addEventListener('click', function () {
-      if (!a.followUpDate || a.followUpDate <= todayKey()) a.followUpDate = addDays(todayKey(), 3);
-      a.log = a.log || []; a.log.push({ at: now(), text: 'Reminder set for ' + fmtDay(a.followUpDate) });
-      stamp(a); save(); renderAll(); closeSheets();
-      toast('هنفكرك ' + fmtDay(a.followUpDate));
-    });
+      '<button type="button" class="ad-del" id="adDeleteBtn">Delete application</button>';
     if (window.__openSheet) window.__openSheet('appdetail');
-    if (focusDraft) setTimeout(function () { var d = $('#adDraftText'); if (d) d.focus(); }, 350);
     body.onclick = function (e) {
-      var s = e.target.closest('[data-app-status-set]');
+      var s = e.target.closest('[data-ad-status]');
       if (s) {
-        a.status = s.dataset.appStatusSet;
+        $$('#adStatus button').forEach(function (b) { b.classList.toggle('on', b === s); });
+        a.status = s.dataset.adStatus;
         a.log = a.log || []; a.log.push({ at: now(), text: 'Status set to ' + a.status });
-        stamp(a); save(); renderAll(); closeSheets();
-        toast('الحالة بقت ' + a.status);
+        stamp(a); save(); renderAll(); closeSheets(); toast('الحالة بقت ' + a.status);
       }
     };
-    $('#adEditBtn').onclick = function () { closeSheets(); openAppEdit(a); };
-    $('#adCopyBtn').onclick = function () {
-      var text = $('#adDraftText').value;
-      a.followDraft = text; stamp(a); save();
-      if (navigator.clipboard) navigator.clipboard.writeText(text).then(function () { toast('الدرافت اتنسخ — راجعه قبل ما تبعت'); });
-      else toast('انسخه يدوي من الخانة');
+    $('#adAddBtn').onclick = function () { closeSheets(); openAppEdit(a); };
+    $('#adRemindBtn').onclick = function () {
+      if (!a.followUpDate || a.followUpDate <= todayKey()) a.followUpDate = addDays(todayKey(), 3);
+      a.log = a.log || []; a.log.push({ at: now(), text: 'Reminder set for ' + fmtDay(a.followUpDate) });
+      stamp(a); save(); renderAll(); closeSheets(); toast('هنفكرك ' + fmtDay(a.followUpDate));
     };
+    var draftBtn = $('#adDraftBtn');
+    if (draftBtn) draftBtn.onclick = function () {
+      var letter = followDraftText(a);
+      var box = $('#adDraftBox'), txt = $('#adDraftText');
+      if (box.hidden) {
+        txt.textContent = letter; box.hidden = false;
+        if (navigator.clipboard) navigator.clipboard.writeText(letter).then(function () { toast('الدرافت اتنسخ'); });
+        draftBtn.textContent = 'Copy again';
+      } else if (navigator.clipboard) {
+        navigator.clipboard.writeText(letter).then(function () { toast('الدرافت اتنسخ'); });
+      }
+    };
+    var prepBtn = $('#adPrepBtn');
+    if (prepBtn) prepBtn.onclick = function () { closeSheets(); openPrepSheet(a); };
     $('#adDeleteBtn').onclick = function () {
       store.items.apps = apps().filter(function (x) { return x.id !== a.id; });
       tomb('adel', a.id); save(); renderAll(); closeSheets(); toast('اتمسحت');
