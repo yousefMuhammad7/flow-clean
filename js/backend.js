@@ -1109,7 +1109,8 @@
         : st === 'rejected'
           ? '<button type="button" class="mini" data-app-open="' + a.id + '">Log</button>'
           : '<button type="button" class="mini" data-app-remind="' + a.id + '">Remind me</button>';
-    return '<div class="job" data-app-id="' + a.id + '" data-app-status="' + st + '" data-app-type="' + appType(a) + '">' +
+    return '<div class="job" data-app-id="' + a.id + '" data-app-status="' + st + '" data-app-type="' + appType(a) +
+      '" data-app-method="' + esc(a.method || '') + '">' +
       '<div class="top"><div class="grow" style="flex:1" data-app-open="' + a.id + '">' +
       '<h4>' + esc(a.title) + '</h4><p>' + esc(a.sub ? a.sub + ' · ' : '') + esc(sub) + '</p></div>' + pill + '</div>' +
       '<div class="foot"><span class="when">APPLIED ' + (applied ? fmtDay(applied).slice(4).toUpperCase() : '—') + ' · ' + cv + '</span>' +
@@ -1120,10 +1121,6 @@
     var needs = all.filter(function (a) { return appStatus(a) === 'followup' || appStatus(a) === 'interview'; });
     var waiting = all.filter(function (a) { return appStatus(a) === 'waiting'; });
     var rejected = all.filter(function (a) { return appStatus(a) === 'rejected'; });
-    var active = needs.length + waiting.length;
-    var sa = $('#statActive'); if (sa) sa.textContent = active;
-    var sf = $('#statFollow'); if (sf) sf.innerHTML = followUpsDue().length + (followUpsDue().length ? '<i>!</i>' : '');
-    var sw = $('#statWait'); if (sw) sw.textContent = waiting.length;
     var nl = $('#needsList');
     if (nl) nl.innerHTML = needs.length ? needs.map(jobCard).join('')
       : '<div class="job"><div class="top"><div class="grow" style="flex:1"><h4>Nothing needs you</h4><p>No follow-up is due today. Log a new application below.</p></div><span class="pill pond">Clear</span></div></div>';
@@ -1135,23 +1132,81 @@
     var rl = $('#rejList');
     if (rl) rl.innerHTML = rejected.length ? rejected.map(jobCard).join('')
       : '<div class="job"><div class="top"><div class="grow" style="flex:1"><h4>None rejected</h4><p>Closed applications land here, kept so you never reapply by mistake.</p></div></div></div>';
-    var rc = $('#rejCount'); if (rc) rc.textContent = rejected.length + ' KEPT, NOT COUNTED';
+    var rc = $('#rejCount'); if (rc) rc.textContent = rejected.length + ' rejected · kept so you never reapply';
     var nc = $('#needsCount'); if (nc) nc.textContent = needs.length ? needs.length + ' TODAY' : 'CLEAR';
     var wc = $('#waitCount'); if (wc) wc.textContent = waiting.length + ' WAITING';
     applyJobFilter();
   }
+  /* The chips, the tiles and the three lists all read the same rows through
+     this one filter, so the numbers on the Applications screen cannot disagree.
+     Nothing here knows about anything but real applications. */
   var jobFilter = { status: 'All', type: 'All', method: 'All' };
+  function jobFiltering() {
+    return jobFilter.status !== 'All' || jobFilter.type !== 'All' || jobFilter.method !== 'All';
+  }
+  function jobMatches(a) {
+    var st = appStatus(a);
+    if (jobFilter.status === 'Active') { if (st === 'rejected') return false; }
+    else if (jobFilter.status !== 'All' && st !== jobFilter.status.toLowerCase().replace(' ', '')) return false;
+    if (jobFilter.type !== 'All' && appType(a) !== jobFilter.type) return false;
+    if (jobFilter.method !== 'All' && String(a.method || '').toLowerCase() !== jobFilter.method.toLowerCase()) return false;
+    return true;
+  }
   function applyJobFilter() {
-    $$('#needsList .job, #waitList .job').forEach(function (el) {
-      if (!el.dataset.appId) return;
-      var a = apps().filter(function (x) { return x.id === el.dataset.appId; })[0];
-      if (!a) return;
-      var ok = (jobFilter.status === 'All' || el.dataset.appStatus === jobFilter.status.toLowerCase().replace(' ', '')) &&
-        (jobFilter.type === 'All' || el.dataset.appType === jobFilter.type) &&
-        (jobFilter.method === 'All' || (a.method || '').toLowerCase().indexOf(jobFilter.method.toLowerCase()) >= 0);
-      el.style.display = ok ? '' : 'none';
+    var shown = apps().filter(jobMatches);
+    var filtering = jobFiltering();
+    ['#needsList', '#waitList', '#rejList'].forEach(function (sel) {
+      var list = $(sel); if (!list) return;
+      var any = false;
+      $$('.job', list).forEach(function (el) {
+        if (!el.dataset.appId) { el.style.display = filtering ? 'none' : ''; return; }
+        var ok = shown.some(function (a) { return a.id === el.dataset.appId; });
+        el.style.display = ok ? '' : 'none';
+        if (ok) any = true;
+      });
+      var note = list.querySelector('.app-filter-empty');
+      if (filtering && !any && !note) {
+        note = document.createElement('p');
+        note.className = 'app-filter-empty';
+        note.textContent = 'Nothing here matches these filters.';
+        list.appendChild(note);
+      } else if ((!filtering || any) && note) note.remove();
+    });
+    var rejected = shown.filter(function (a) { return appStatus(a) === 'rejected'; }).length;
+    var tt = $('#statTotal'); if (tt) tt.textContent = shown.length;
+    var ta = $('#statActive'); if (ta) ta.textContent = shown.length - rejected;
+    var tr = $('#statRejected'); if (tr) tr.textContent = rejected;
+    function countFor(kind, val) {
+      if (val === 'All') return shown.length;
+      if (kind === 'status') {
+        return shown.filter(function (a) {
+          var s = appStatus(a);
+          return val === 'Active' ? s !== 'rejected' : s === val.toLowerCase().replace(' ', '');
+        }).length;
+      }
+      if (kind === 'type') return shown.filter(function (a) { return appType(a) === val; }).length;
+      return shown.filter(function (a) { return String(a.method || '').toLowerCase() === val.toLowerCase(); }).length;
+    }
+    $$('#appFilters .chip').forEach(function (chip) {
+      var kind = chip.dataset.kind, val = chip.dataset.filter;
+      var label = chip.dataset.label || String(chip.textContent || '').replace(/\s*\d+\s*$/, '').trim();
+      chip.innerHTML = esc(label) + '<span class="cnt">' + countFor(kind, val) + '</span>';
+      var cur = kind === 'status' ? jobFilter.status : kind === 'type' ? jobFilter.type : jobFilter.method;
+      chip.classList.toggle('on', cur === val);
+    });
+    [['#needsCount'], ['#waitCount'], ['#rejCount']].forEach(function (pair) {
+      var head = $(pair[0]); if (!head) return;
+      var sec = head.closest('.sec');
+      if (sec) sec.style.display = filtering && !shown.length ? 'none' : '';
     });
   }
+  function setJobFilter(status, type, method) {
+    jobFilter.status = status || 'All';
+    jobFilter.type = type || 'All';
+    jobFilter.method = method || 'All';
+    applyJobFilter();
+  }
+
 
   /* ════════════════ RENDER: courses ════════════════ */
   function itemTitle(i) {
@@ -5115,6 +5170,7 @@
     window.__wiaBackend = {
       store: function () { return store; },
       renderAll: renderAll, save: save, syncNow: syncNow,
+      setJobFilter: setJobFilter, refreshJobFilter: applyJobFilter, jobFilter: jobFilter,
       openTaskSheet: openTaskSheet, openTaskView: openTaskView, postponeTask: postponeTask,
       reminderAt: reminderAt, effectiveRemind: effectiveRemind,
       rollRepeat: rollRepeat, ensureRepeats: ensureRepeats,
@@ -5249,6 +5305,7 @@
     window.__wiaBackend = {
       store: function () { return store; },
       renderAll: renderAll, save: save, syncNow: syncNow,
+      setJobFilter: setJobFilter, refreshJobFilter: applyJobFilter, jobFilter: jobFilter,
       openTaskSheet: openTaskSheet, openTaskView: openTaskView, postponeTask: postponeTask,
       reminderAt: reminderAt, effectiveRemind: effectiveRemind,
       rollRepeat: rollRepeat, ensureRepeats: ensureRepeats,
