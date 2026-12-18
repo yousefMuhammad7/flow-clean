@@ -266,7 +266,7 @@
   function followUpsDue() {
     var today = todayKey();
     return apps().filter(function (a) {
-      return a.status !== 'rejected' && a.status !== 'interview' &&
+      return !appStatusIs(a, 'rejected') && !appStatusIs(a, 'interview') &&
         a.followUpDate && a.followUpDate <= today;
     });
   }
@@ -1072,9 +1072,21 @@
   }
 
   /* ════════════════ RENDER: applications ════════════════ */
+  /* One place decides what a row's status says. Rows arrive as 'Applied',
+     'applied', 'Submitted' or 'No Response' depending on who wrote them - the
+     tracker, an old import, or this app - so every comparison happens in one
+     case. */
+  function appStatusIs(a, name) {
+    return String((a && a.status) || '').trim().toLowerCase() === name;
+  }
+  function appChip(a) {
+    var st = String((a && a.status) || '').trim().toLowerCase();
+    if (st === 'rejected' || st === 'interview' || st === 'waiting') return st;
+    return 'applied';
+  }
   function appStatus(a) {
-    if (a.status === 'rejected') return 'rejected';
-    if (a.status === 'interview') return 'interview';
+    if (appStatusIs(a, 'rejected')) return 'rejected';
+    if (appStatusIs(a, 'interview')) return 'interview';
     if (a.followUpDate && a.followUpDate <= todayKey()) return 'followup';
     return 'waiting';
   }
@@ -1087,6 +1099,62 @@
     var p = key.split('-'), t = todayKey().split('-');
     return Math.round((new Date(+t[0], +t[1] - 1, +t[2]) - new Date(+p[0], +p[1] - 1, +p[2])) / 864e5);
   }
+  /* ── the job tracker mirror ────────────────────────────────
+     His applications come from the tracker on the worker, pulled with this
+     device's own sync key: GET /apps?k=. No ingest key, nothing to press, and
+     a row he adds here stays here - the pull only replaces the rows it brought
+     itself, and only when the tracker's revision actually moved. */
+  var TRACKER_GAP_MS = 60000;
+  var trackerBusy = false, trackerAt = 0;
+  function trackerKey() {
+    try { return localStorage.getItem('wia.v3.flowkey') || ''; } catch (e) { return ''; }
+  }
+  function trackerRow(x) {
+    var st = String((x && x.status) || '').trim().toLowerCase();
+    var date = String((x && x.date) || '').slice(0, 10);
+    var ok = /^\d{4}-\d{2}-\d{2}$/.test(date);
+    return {
+      id: 'trk' + String((x && x.id) || ''),
+      title: String((x && x.title) || 'Unknown').trim(),
+      sub: String((x && x.sub) || 'Not recorded'),
+      status: st,
+      track: String((x && x.track) || ''),
+      url: (x && x.url) || null,
+      appliedDate: ok ? date : '',
+      created: ok ? (Date.parse(date + 'T09:00:00') || Date.now()) : Date.now(),
+      src: 'tracker',
+      u: Date.now()
+    };
+  }
+  function pullTracker(force) {
+    var key = trackerKey();
+    if (!key || trackerBusy) return Promise.resolve(0);
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return Promise.resolve(0);
+    if (!force && Date.now() - trackerAt < TRACKER_GAP_MS) return Promise.resolve(0);
+    trackerAt = Date.now();
+    trackerBusy = true;
+    /* the same transport as the sync: native SyncHttp in the app (the Worker's
+       CORS only allows the web origin), plain fetch on the web */
+    return syncRequest('/apps?k=' + encodeURIComponent(key), 'GET', '', key)
+      .then(function (res) { return res && res.ok ? res.data : null; })
+      .then(function (d) {
+        var rows = (d && d.rows) || [];
+        if (!Array.isArray(rows) || !rows.length) return 0;
+        var rev = Number(d.rev) || 0;
+        var have = (store.items.apps || []).some(function (a) { return a && a.src === 'tracker'; });
+        if (rev && rev === (Number(store.appsRev) || 0) && have) return 0;
+        var mine = (store.items.apps || []).filter(function (a) { return a && a.src !== 'tracker'; });
+        store.items.apps = mine.concat(rows.map(trackerRow));
+        store.appsRev = rev;
+        store.appsAt = Date.now();
+        save();
+        renderAll();
+        return rows.length;
+      })
+      .catch(function () { return 0; })
+      .then(function (n) { trackerBusy = false; return n; });
+  }
+
   function jobCard(a) {
     var st = appStatus(a);
     var applied = a.appliedDate || (a.created ? dayKeyOf(new Date(a.created)) : '');
@@ -1116,6 +1184,7 @@
       actions + '</div></div>';
   }
   function renderJobs() {
+    pullTracker(false);
     var all = apps().slice().sort(function (a, b) { return (b.u || 0) - (a.u || 0); });
     var needs = all.filter(function (a) { return appStatus(a) === 'followup' || appStatus(a) === 'interview'; });
     var waiting = all.filter(function (a) { return appStatus(a) === 'waiting'; });
@@ -2572,7 +2641,7 @@
     }
     /* follow-ups */
     if (masterOn && prefs['toggle:Follow-up reminders'] !== false) {
-      apps().filter(function (a) { return a.status !== 'rejected' && a.followUpDate; })
+      apps().filter(function (a) { return !appStatusIs(a, 'rejected') && a.followUpDate; })
         .slice(0, 10).forEach(function (a, idx) {
           /* stable slot (10:00, then 18:00): recomputing the list on
              every save/open must never postpone a due follow-up */
@@ -2609,7 +2678,7 @@
     }
     if (masterOn && prefs['toggle:Follow-up reminders'] !== false) {
       apps().filter(function (a) {
-        return a.status !== 'rejected' && a.followUpDate === addDays(today, 1);
+        return !appStatusIs(a, 'rejected') && a.followUpDate === addDays(today, 1);
       }).slice(0, 5).forEach(function (a, idx) {
         var w = atTime(today, '18:00');
         if (!inQuiet(w)) push(7450 + idx, 'متابعة بكرة',
@@ -4711,7 +4780,7 @@
     body.innerHTML =
       '<div class="field"><label>Status</label><div class="seg" id="adStatus">' +
       ['applied', 'waiting', 'interview', 'rejected'].map(function (s) {
-        return '<button type="button" data-ad-status="' + s + '"' + (a.status === s ? ' class="on"' : '') + '>' + s + '</button>';
+        return '<button type="button" data-ad-status="' + s + '"' + (appChip(a) === s ? ' class="on"' : '') + '>' + s + '</button>';
       }).join('') + '</div></div>' +
       '<div class="x-grid2"><div class="field"><label>Applied</label><input type="date" id="adApplied" value="' + (a.appliedDate || '') + '"></div>' +
       '<div class="field"><label>Follow-up</label><input type="date" id="adFollowDate" value="' + (a.followUpDate || '') + '"></div></div>' +
@@ -5233,6 +5302,7 @@
     }
     autoBackup();
     syncNow();
+    pullTracker(false);
     checkUpdate(false);
     /* always land on Tasks; a live/paused session shows as Resume
        on the card and focus opens only on an explicit tap */
