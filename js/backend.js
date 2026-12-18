@@ -1160,15 +1160,20 @@
      a hundred and ninety of these should read at a glance, not scroll. */
   /* the tracker packs "role · source" into one sub line; split it once so the
      sheet and the edit form can show and change the two separately */
+  function appCompany(a) {
+    if (a.company) return a.company;
+    var t = String(a.title || '').split(' · ');
+    return t.length > 1 ? t.slice(1).join(' · ').trim() : String(a.title || '').trim();
+  }
   function appRole(a) {
     if (a.role) return a.role;
-    var parts = String(a.sub || '').split(' · ');
-    return parts.length > 1 ? parts[0].trim() : String(a.sub || '').trim();
+    var t = String(a.title || '').split(' · ');
+    return t.length > 1 ? t[0].trim() : '';
   }
   function appSource(a) {
     if (a.source) return a.source;
-    var parts = String(a.sub || '').split(' · ');
-    return parts.length > 1 ? parts.slice(1).join(' · ').trim() : '';
+    var p = String(a.sub || '').split(' · ');
+    return p.length ? p[p.length - 1].trim() : '';
   }
   function jobCard(a) {
     var st = appStatus(a);
@@ -4868,16 +4873,16 @@
       : st === 'interview' ? '<span class="pill solid">Interview</span>'
       : st === 'rejected' ? '<span class="pill">Rejected</span>'
       : '<span class="pill pond">Waiting</span>';
-    var body = makeSheet('appdetail', a.title, appRole(a) + (appSource(a) ? ' · ' + appSource(a) : ''));
+    var body = makeSheet('appdetail', appCompany(a), [appRole(a), appSource(a)].filter(Boolean).join(' · '));
     body.innerHTML =
       '<div class="ad-status">' + pill + '<span class="ad-cv">' + (/soc/i.test(a.method || '') || appType(a) === 'SOC' ? 'SOC CV' : 'IT CV') + '</span></div>' +
       '<div class="ad-rows">' +
         appRow('Applied', a.appliedDate ? fmtDay(a.appliedDate).slice(4) : '') +
         appRow('Follow-up', a.followUpDate ? fmtDay(a.followUpDate).slice(4) : '') +
-        appRow('Source', appSource(a)) +
-        appRow('Ad link', a.url ? a.url.replace(/^https?:\/\//, '').slice(0, 42) : '', a.url) +
-        appRow('Company email', a.email, a.email ? 'mailto:' + a.email : '') +
-        appRow('Notes', a.notes) +
+        appRow('Source', appSource(a) || 'not set') +
+        appRow('Ad link', a.url ? a.url.replace(/^https?:\/\//, '').slice(0, 42) : 'not set', a.url) +
+        appRow('Company email', a.email || 'not set', a.email ? 'mailto:' + a.email : '') +
+        appRow('Notes', a.notes || 'not set') +
       '</div>' +
       '<button type="button" class="mini" id="adRemindBtn">Remind me in 3 days</button>' +
       '<div class="field"><label>Follow-up draft — edit, then copy</label><textarea id="adDraftText" rows="6">' + esc(followDraftText(a)) + '</textarea></div>' +
@@ -4931,7 +4936,7 @@
       return '<div class="field"><label>' + label + '</label><input type="' + (type || 'text') + '" id="' + id + '" value="' + esc(value || '') + '"></div>';
     };
     body.innerHTML =
-      field('Company', 'aeCompany', a.title) +
+      field('Company', 'aeCompany', appCompany(a)) +
       field('Role', 'aeRole', appRole(a)) +
       '<div class="field"><label>Status</label><div class="seg" id="aeStatus">' +
         ['applied', 'waiting', 'interview', 'rejected'].map(function (s) {
@@ -4954,7 +4959,8 @@
     };
     $('#aeSave').onclick = function () {
       var role = $('#aeRole').value.trim(), source = $('#aeSource').value.trim();
-      a.title = $('#aeCompany').value.trim() || a.title;
+      a.company = $('#aeCompany').value.trim() || appCompany(a);
+      a.title = [role, a.company].filter(Boolean).join(' · ');
       a.role = role;
       a.source = source;
       a.sub = [role, source].filter(Boolean).join(' · ');
