@@ -5680,6 +5680,15 @@
       stamp(c); save(); renderAll(); closeSheets(); toast('الكورس اتحفظ');
     };
   }
+  function getSyncKey() { return localStorage.getItem('wia.v3.flowkey') || ''; }
+  function setSyncKey(v) { localStorage.setItem('wia.v3.flowkey', String(v || '').trim()); }
+  function createSyncKey() {
+    return syncRequest('/key/new', 'POST', '', '').then(function (res) {
+      if (!res.ok || !res.data || !res.data.k) throw new Error('http ' + res.status);
+      setSyncKey(res.data.k);
+      return res.data.k;
+    });
+  }
   function openSyncSheet() {
     var key = localStorage.getItem('wia.v3.flowkey') || '';
     var body = makeSheet('sync', 'Sync key', 'Carry your data to a new phone. Keep this key private.');
@@ -5868,6 +5877,8 @@
     window.__wiaBackend = {
       store: function () { return store; },
       renderAll: renderAll, save: save, syncNow: syncNow,
+      syncKey: getSyncKey, setSyncKey: setSyncKey,
+      createSyncKey: createSyncKey, syncStatus: syncStatusLine,
       setJobFilter: setJobFilter, refreshJobFilter: applyJobFilter, jobFilter: jobFilter,
       openAppLog: openAppLog,
       openTaskSheet: openTaskSheet, openTaskView: openTaskView, postponeTask: postponeTask,
@@ -6015,6 +6026,8 @@
     window.__wiaBackend = {
       store: function () { return store; },
       renderAll: renderAll, save: save, syncNow: syncNow,
+      syncKey: getSyncKey, setSyncKey: setSyncKey,
+      createSyncKey: createSyncKey, syncStatus: syncStatusLine,
       setJobFilter: setJobFilter, refreshJobFilter: applyJobFilter, jobFilter: jobFilter,
       openAppLog: openAppLog,
       openTaskSheet: openTaskSheet, openTaskView: openTaskView, postponeTask: postponeTask,

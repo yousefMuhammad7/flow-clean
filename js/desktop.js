@@ -35,6 +35,18 @@
   function uid(p) { return p + '-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
   function stamp(x) { x.u = Date.now(); return x; }
   function save() { B().save(); }
+  function syncKey() { return B().syncKey ? B().syncKey()
+    : (localStorage.getItem('wia.v3.flowkey') || ''); }
+  function syncBanner() {
+    if (syncKey()) return '';
+    return '<div class="d-syncbar" dir="rtl"><span class="ico">🔑</span>' +
+      '<div class="txt"><b>اربط اللاب بالموبايل يا يوسف</b>' +
+      '<span>من الموبايل: الإعدادات ← Sync key، انسخ المفتاح وحطه هنا، ' +
+      'وبعدها بياناتك هتتزامن بين اللاب والموبايل.</span></div>' +
+      '<div class="row"><input type="text" id="dSyncBarInput" dir="ltr" ' +
+      'placeholder="Paste your sync key here" aria-label="Sync key">' +
+      '<button class="go" data-sync-save-bar>حفظ ومزامنة</button></div></div>';
+  }
 
   /* ── derived state, same rules as the phone ── */
   function liveElapsed() { var l = S().live; if (!l) return 0;
@@ -399,6 +411,34 @@
     '.d-orb .p-ghost:hover{background:rgba(255,255,255,.15);color:#fff}',
     '@media (prefers-reduced-motion:reduce){.d-orb,.d-orb .face,.d-orb .panel{transition:none}',
     ' .d-orb .p-state i{animation:none}}',
+    '.d-syncbar{display:flex;align-items:center;gap:14px;margin:0 0 16px;padding:15px 17px;',
+    ' border-radius:19px;border:1px solid rgba(242,169,59,.45);',
+    ' background:linear-gradient(165deg,rgba(242,169,59,.14),rgba(87,184,162,.08));',
+    ' box-shadow:inset 0 1px 0 rgba(255,255,255,.07),0 16px 36px rgba(0,0,0,.28)}',
+    '.d-syncbar .ico{width:42px;height:42px;flex:none;border-radius:50%;display:grid;place-items:center;',
+    ' background:rgba(242,169,59,.18);font-size:19px}',
+    '.d-syncbar .txt{flex:1;min-width:230px}',
+    '.d-syncbar .txt b{font-size:14.5px;display:block}',
+    '.d-syncbar .txt span{color:var(--muted);font-size:12.5px;font-weight:600;line-height:1.55}',
+    '.d-syncbar .row{display:flex;gap:8px;flex:1.2;min-width:300px}',
+    '.d-syncbar input{flex:1;min-width:0;border:1px solid var(--line);border-radius:13px;',
+    ' background:rgba(0,0,0,.26);color:var(--ink);font:inherit;font-weight:700;',
+    ' padding:11px 14px;outline:none;transition:border-color .18s,box-shadow .18s}',
+    '.d-syncbar input:focus{border-color:rgba(242,169,59,.75);box-shadow:0 0 0 3px rgba(242,169,59,.16)}',
+    '.d-syncbar input::placeholder{color:var(--faint)}',
+    '.d-syncbar .go{flex:none;padding:11px 20px;border-radius:13px;font-weight:800;font-size:13.5px;',
+    ' background:linear-gradient(180deg,#f8c05c,var(--amber));color:var(--amber-ink);',
+    ' box-shadow:0 8px 20px rgba(242,169,59,.3)}',
+    '.d-syncbar .go:hover{filter:brightness(1.05)}',
+    '.d-topbtn.needkey{background:rgba(242,169,59,.16);color:var(--amber);',
+    ' box-shadow:inset 0 0 0 1px rgba(242,169,59,.5)}',
+    '.d-popup .sync-status{color:var(--muted);font-size:12.5px;font-weight:700;margin-top:13px;line-height:1.6}',
+    '.d-popup .sync-row{display:flex;gap:8px;margin-top:14px}',
+    '.d-popup .sync-row button{flex:1;padding:11px 8px;border-radius:12px;font-weight:800;font-size:13px;',
+    ' background:rgba(255,255,255,.07);color:var(--muted);transition:background .18s,color .18s}',
+    '.d-popup .sync-row button:hover{background:rgba(255,255,255,.13);color:var(--ink)}',
+    '.d-popup .sync-row .save{flex:1.4;background:linear-gradient(180deg,#f8c05c,var(--amber));',
+    ' color:var(--amber-ink);box-shadow:0 8px 20px rgba(242,169,59,.3)}',
     '@media (prefers-reduced-motion:reduce){.d-page{animation:none}#wiaDesktop .d-card{transition:none}}',
     /* preview-exact pass: same slate palette/geometry as the approved preview */
     'html.wia-desktop body{background:radial-gradient(1100px 600px at 88% -12%,rgba(87,184,162,.20),transparent 60%),radial-gradient(950px 560px at -12% 112%,rgba(242,169,59,.10),transparent 55%),linear-gradient(160deg,#1b2938 0%,#15212d 46%,#101922 100%);color:#f2f6f8;min-height:100vh}',
@@ -710,18 +750,22 @@
     document.title = fmtClock(clock) + " · Where I'm At";
     root.innerHTML =
       '<header class="d-top"><div class="d-brand"><img src="assets/duck/img-8475a96100.png" alt="">' +
-      '<div><b>Where I\'m At</b><span>desktop · synced with your phone</span></div></div>' +
+      '<div><b>Where I\'m At</b><span>' + (syncKey()
+        ? 'desktop · synced with your phone' : 'desktop · لسه مش مربوط بالموبايل') +
+      '</span></div></div>' +
       '<span class="d-pill timer' + (running ? ' running' : '') + '">⏱ ' + fmtClock(clock) + '</span>' +
       '<span class="d-pill streak">🔥 ' + streak() + '-day streak · ' +
       (Number(S().freezes) || 0) + ' freezes</span>' +
       '<button class="d-topbtn" data-notify>🔔 ' +
       (('Notification' in window && Notification.permission === 'granted')
         ? 'Notifications on' : 'Notifications') + '</button>' +
-      '<button class="d-topbtn" data-sync>↻ Sync</button></header>' +
+      '<button class="d-topbtn' + (syncKey() ? '' : ' needkey') + '" data-sync>' +
+      (syncKey() ? '↻ Sync' : '🔑 حط مفتاح السينك') + '</button></header>' +
       '<nav class="d-nav">' + PAGES.map(function (p) {
         return '<button data-page="' + p[0] + '" class="' + (page === p[0] ? 'on' : '') + '">' +
           p[1] + '</button>'; }).join('') + '</nav>' +
-      '<main class="d-main"><section class="d-page">' + RENDER[page]() + '</section></main>' +
+      '<main class="d-main">' + syncBanner() +
+      '<section class="d-page">' + RENDER[page]() + '</section></main>' +
       '<div class="d-overlay" id="dOverlay"><div class="d-popup" role="dialog" aria-label="Add task">' +
       '<div class="pop-head"><span class="pop-ico">+</span>' +
       '<div><h3 id="dPopTitle">New task</h3><div class="pop-sub" id="dPopSub">One clear next step.</div></div>' +
@@ -741,6 +785,17 @@
       '<div class="actions"><span class="hint"><kbd>Enter</kbd> to add · <kbd>Esc</kbd> to close</span>' +
       '<button class="cancel" data-pop-close>Cancel</button>' +
       '<button class="save" id="dPopSave">Add task</button></div></div></div>' +
+      '<div class="d-overlay" id="dSyncOverlay"><div class="d-popup" role="dialog" aria-label="Sync key">' +
+      '<div class="pop-head"><span class="pop-ico">🔑</span>' +
+      '<div><h3>Sync key</h3><div class="pop-sub">نفس المفتاح اللي على الموبايل، وخليه سرّي.</div></div>' +
+      '<button class="pop-x" data-sync-close title="Close">✕</button></div>' +
+      '<input type="text" id="dSyncInput" dir="ltr" placeholder="Paste your sync key here" value="' +
+      esc(syncKey()) + '">' +
+      '<div class="sync-row"><button data-sync-copy>Copy key</button>' +
+      '<button class="save" data-sync-save>Save key & sync now</button>' +
+      '<button data-sync-new>Create a new key</button></div>' +
+      '<p class="sync-status">' + esc(B().syncStatus ? B().syncStatus() : '') + '</p>' +
+      '</div></div>' +
       '<div class="d-toast"></div>';
     bind(); drawOrb();
   }
@@ -853,9 +908,56 @@
     var notifyBtn = root.querySelector('[data-notify]');
     if (notifyBtn) notifyBtn.onclick = enableNotify;
     var syncBtn = root.querySelector('[data-sync]');
-    if (syncBtn) syncBtn.onclick = function () {
-      B().syncNow(); toast('بنزامن مع الموبايل…');
-      setTimeout(render, 1800); };
+    if (syncBtn) syncBtn.onclick = openSyncPop;
+    var syncOv = root.querySelector('#dSyncOverlay');
+    if (syncOv) syncOv.addEventListener('click', function (e) {
+      if (e.target === syncOv) closeSyncPop(); });
+    root.querySelectorAll('[data-sync-close]').forEach(function (b) {
+      b.onclick = closeSyncPop; });
+    var barSave = root.querySelector('[data-sync-save-bar]');
+    if (barSave) barSave.onclick = function () {
+      saveSyncKey(root.querySelector('#dSyncBarInput')); };
+    var barInput = root.querySelector('#dSyncBarInput');
+    if (barInput) barInput.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') saveSyncKey(barInput); });
+    var popSave = root.querySelector('[data-sync-save]');
+    if (popSave) popSave.onclick = function () {
+      saveSyncKey(root.querySelector('#dSyncInput')); };
+    var popInput = root.querySelector('#dSyncInput');
+    if (popInput) popInput.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') saveSyncKey(popInput); });
+    var copyBtn = root.querySelector('[data-sync-copy]');
+    if (copyBtn) copyBtn.onclick = function () {
+      var v = root.querySelector('#dSyncInput').value.trim();
+      if (v && navigator.clipboard) navigator.clipboard.writeText(v)
+        .then(function () { toast('المفتاح اتنسخ'); });
+      else toast('مفيش مفتاح يتنسخ لسه'); };
+    var newBtn = root.querySelector('[data-sync-new]');
+    if (newBtn) newBtn.onclick = function () {
+      if (!B().createSyncKey) { toast('اعمل المفتاح من الموبايل وحطه هنا'); return; }
+      toast('بنعمل مفتاح جديد…');
+      B().createSyncKey().then(function () { return B().syncNow(); })
+        .then(function (res) { render();
+          toast(res && res.ok ? 'اتعمل مفتاح جديد واتزامن ✓ — انسخه من Sync وحطه على الموبايل'
+            : 'المفتاح اتعمل واتحفظ، بس أول سينك فشل — جرّب تاني'); })
+        .catch(function () { toast('النت مش واصل للسينك دلوقتي'); }); };
+  }
+  function openSyncPop() { var ov = root.querySelector('#dSyncOverlay');
+    if (!ov) return; ov.classList.add('on');
+    setTimeout(function () { var i = root.querySelector('#dSyncInput');
+      if (i) i.focus(); }, 60); }
+  function closeSyncPop() { var ov = root.querySelector('#dSyncOverlay');
+    if (ov) ov.classList.remove('on'); }
+  function saveSyncKey(input) {
+    var v = input ? input.value.trim() : '';
+    if (!v) { toast('حط المفتاح الأول — هتلاقيه في إعدادات الموبايل ← Sync key');
+      if (input) input.focus(); return; }
+    if (B().setSyncKey) B().setSyncKey(v);
+    else localStorage.setItem('wia.v3.flowkey', v);
+    toast('بنزامن مع الموبايل…');
+    B().syncNow().then(function (res) { render();
+      toast(res && res.ok ? 'السينك خلص ✓ بياناتك وصلت'
+        : 'السينك فشل (' + ((res && res.err) || '?') + ') — المفتاح اتحفظ، جرّب تاني'); });
   }
   function resetTimer() {
     if (mode === 'focus') { if (S().live) endFocus(false); else render(); }
@@ -1083,7 +1185,7 @@
 
   document.addEventListener('keydown', function (e) {
     if (!root) return;
-    if (e.key === 'Escape') { closePop(); if (orbOpen) { orbOpen = false; drawOrb(); } return; }
+    if (e.key === 'Escape') { closePop(); closeSyncPop(); if (orbOpen) { orbOpen = false; drawOrb(); } return; }
     if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
     if (e.code === 'Space' && e.target.tagName !== 'BUTTON') {
       e.preventDefault(); if (page === 'focus') toggleStart(); }
