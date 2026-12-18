@@ -2733,19 +2733,64 @@
         push(7180 + m, 'صباح الخير من البطه', mBody, mWhen);
       }
     }
-    /* hourly reminder: he asked for a ping every hour. On the hour,
-       quiet hours respected (23:00-07:00 by default), 3 days armed so
-       it keeps landing even if he does not open the app. Wording
-       follows the day state at schedule time and rotates by hour. */
+    /* hourly reminder: he asked for a ping every hour, and for it to
+       be smart — the words follow his actual state (next task, minutes
+       left to the goal, sleep/tiredness, streak, missed tasks, due
+       follow-ups, weakest note, time of day), never one fixed line.
+       On the hour, quiet hours respected, 3 days armed so it keeps
+       landing even if he does not open the app. State is read at
+       schedule time and the list recomputes on every save/open, so
+       the next hours always carry the freshest picture. */
     if (masterOn) {
-      var hourlyLines = [
-        'سيشن صغيرة دلوقتي تفرق — البطه جاهزة معاك',
-        'لسه اليوم مفتوح، ابدأ بأسهل حاجة عندك',
-        'خمس دقايق بس وهنكمل من هناك',
-        'البطه مستنياك، افتح وكمّل اللي عليك',
-        'خطوة صغيرة النهاردة أحسن من خطة كبيرة بكرة',
-        'وقت تركيز قصير وخلاص، على قد طاقتك'
-      ];
+      var hStudied = studiedMinOn(today), hGoal = goalMin();
+      var hLeft = Math.max(0, hGoal - hStudied);
+      var hNext = nextTask(), hStreak = streak();
+      var hSleep = sleepMin(), hTired = hSleep !== null && hSleep < 360;
+      var hMissed = missedTasks().length;
+      var hFollow = apps().filter(function (a) {
+        return !appStatusIs(a, 'rejected') && a.followUpDate && a.followUpDate <= today;
+      })[0];
+      var hWeak = weakestNote();
+      var hSug = suggestedMin();
+      var hOpen = ['البطه بتفكرك', 'لسه معاك', 'خطوة صغيرة', 'وقتنا', 'يلا بينا', 'على قدك'];
+      function hourlyBody(hd, hh) {
+        if (hd > 0) {
+          return hStreak > 0
+            ? 'يوم جديد والستريك ' + hStreak + ' يوم — سيشن ' + hSug + ' دقيقة تحافظ عليه'
+            : 'يوم جديد — أول سيشن ' + hSug + ' دقيقة تبدأ بيها الستريك';
+        }
+        if (hStudied >= hGoal) {
+          return hh >= 20
+            ? 'خلصت هدف النهاردة (' + hStudied + ' دقيقة) — ارتاح، بكرة نكمل'
+            : 'هدف النهاردة خلص بدري — أي زيادة دلوقتي بونص، أو ارتاح';
+        }
+        if (hh >= 18 && hStudied === 0 && hStreak > 0) {
+          return 'الستريك ' + hStreak + ' يوم قرب يقع — سيشن ' + hSug + ' دقيقة دلوقتي تحفظه' +
+            (hNext ? '، ابدأ بـ' + hNext.title : '');
+        }
+        if (hFollow && (hh === 10 || hh === 16)) {
+          return 'متابعة شغل مستنية: ' + hFollow.title + ' — رسالة قصيرة وتخلص';
+        }
+        if (hTired && hStudied === 0) {
+          return 'نومك كان قليل، فالنهاردة خفيف: سيشن ' + Math.min(hSug, 15) + ' دقيقة بس' +
+            (hNext ? ' على ' + hNext.title : '') + ' ومن غير ذنب';
+        }
+        if (hMissed > 0 && (hh === 12 || hh === 19)) {
+          return 'عندك ' + hMissed + (hMissed === 1 ? ' تاسك فايت' : ' تاسكات فايتة') +
+            ' — اختار أصغر واحد واقفله في سيشن ' + hSug + ' دقيقة';
+        }
+        if (hWeak && hh === 14) {
+          return 'مراجعة سريعة: أضعف نوت عندك «' + (hWeak.title || 'مراجعة') + '» — جاوب من دماغك الأول';
+        }
+        if (hNext) {
+          var phase = hh < 12 ? 'ابدأ يومك بـ' : hh < 18 ? 'اللي عليك دلوقتي: ' : 'قبل ما اليوم يقفل: ';
+          return phase + hNext.title + ' — فاضل ' + hLeft + ' دقيقة على هدف النهاردة، سيشن ' + hSug + ' دقيقة تقرّبك';
+        }
+        if (hStudied > 0) {
+          return 'ذاكرت ' + hStudied + ' من ' + hGoal + ' دقيقة — فاضل ' + hLeft + '، سيشن ' + hSug + ' دقيقة وتقرب';
+        }
+        return hOpen[hh % hOpen.length] + ': سيشن ' + hSug + ' دقيقة النهاردة تبدأ بيها الستريك';
+      }
       for (var hd = 0; hd < 3; hd++) {
         var hKey = addDays(today, hd);
         for (var hh = 0; hh < 24; hh++) {
@@ -2753,17 +2798,7 @@
           if (inQuiet(hWhen)) continue;
           /* a live session already has its timer notification */
           if (store.live && !store.live.paused && hWhen.getTime() - now() < 70 * 60000) continue;
-          var hBody;
-          if (hd === 0 && studiedMinOn(today) >= goalMin()) {
-            hBody = 'خلصت هدف النهاردة — ارتاح، البطه مبسوطة منك';
-          } else if (hd === 0 && studiedMinOn(today) > 0) {
-            hBody = 'ذاكرت ' + studiedMinOn(today) + ' دقيقة النهاردة — سيشن صغيرة وتقرّب من الهدف';
-          } else if (hd === 0 && nextTask()) {
-            hBody = 'اللي عليك: ' + nextTask().title + ' — سيشن ' + suggestedMin() + ' دقيقة تبدأ بيها';
-          } else {
-            hBody = hourlyLines[(hh + hd) % hourlyLines.length];
-          }
-          push(7500 + hd * 24 + hh, 'البطه بتفكرك', hBody, hWhen);
+          push(7500 + hd * 24 + hh, 'البطه بتفكرك', hourlyBody(hd, hh), hWhen);
         }
       }
     }
