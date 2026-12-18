@@ -3676,7 +3676,7 @@
 
     <div class="pf-foot">
       <img src="assets/duck/img-8475a96100.png" alt="" aria-hidden="true">
-      <small>WHERE I'M AT · V2.2.0</small>
+      <small>WHERE I'M AT · <span data-app-version></span></small>
     </div>
 </section>
 
@@ -3820,7 +3820,7 @@
     <div class="rows">
       <div class="row"><span class="ri"><svg class="ic" aria-hidden="true"><use href="#np-info"/></svg></span>
         <span class="grow"><h4>Where I'm At</h4><p>The duck keeps time. You keep going.</p></span>
-        <span class="pill set-val">2.2.0</span></div>
+        <span class="pill set-val" data-app-version></span></div>
     </div>
 </section>
 
@@ -7297,9 +7297,9 @@
     /* about: version + update check */
     var about = settingsSection('About');
     var verPill = about.querySelector('.pill');
-    if (verPill) verPill.textContent = 'v2.2.0';
+    if (verPill) verPill.textContent = 'v' + appVersion();
     addRows(about,
-      '<button type="button" class="row" data-xset="update"><span class="ri pond"><svg class="ic" aria-hidden="true"><use href="#np-download"/></svg></span><span class="grow"><h4>Check for updates</h4><p>You are on 2.2.0 — the inventory build</p></span><span class="pill pond set-val">Latest</span></button>');
+      '<button type="button" class="row" data-xset="update"><span class="ri pond"><svg class="ic" aria-hidden="true"><use href="#np-download"/></svg></span><span class="grow"><h4>Check for updates</h4><p>You are on ' + appVersion() + '</p></span><span class="pill pond set-val">Latest</span></button>');
     /* settings actions */
     settings.addEventListener('click', function (e) {
       var t = e.target.closest('[data-x-toggle]');
@@ -7348,7 +7348,7 @@
       if (act === 'shortcuts') toast('دوس مطوّل على أيقونة التطبيق: Start focus · Quick capture · Daily');
       if (act === 'watchsync') toast('Watch synced just now — sleep, steps, heart rate');
       if (act === 'restore') toast('Pick a backup file — everything comes back, duck included');
-      if (act === 'update') toast('You are on the latest — 2.2.0');
+      if (act === 'update') { if (window.__wiaBackend) return; toast('You are on ' + appVersion()); }
     });
   })();
   function openPhoneReport() {
@@ -9248,7 +9248,7 @@
     var state = {};
     Object.keys(S).forEach(function (k) { if (k !== 'fired') state[k] = S[k]; });
     return {
-      app: "Where I'm At", version: '2.2.0', exportedAt: new Date().toISOString(),
+      app: "Where I'm At", version: appVersion(), exportedAt: new Date().toISOString(),
       settings: state, theme: document.documentElement.dataset.theme || 'pond',
       goal: $('#setGoalVal').textContent,
       profile: { name: $('#profileName').textContent, role: $('#profileRole').textContent,
@@ -9396,7 +9396,7 @@
     });
   }
   function aboutSheet() {
-    openCustom('about', "Where I'm At · 2.2.0", 'The duck keeps time. You keep going.',
+    openCustom('about', "Where I'm At · " + appVersion(), 'The duck keeps time. You keep going.',
       '<div class="rows" style="margin-top:14px">' +
       [['flame', '12-day streak', '2 freezes banked'], ['clock', '18h 40m studied', '34 sessions logged'],
        ['check', 'Every setting wired', 'Shield, energy, alerts, watch, data — all live']]
@@ -9406,17 +9406,34 @@
         }).join('') + '</div>', null);
   }
   function checkUpdates(row) {
+    if (window.__wiaBackend) return; /* backend checkUpdate() owns this */
     var pill = row.querySelector('.pill'), sub = row.querySelector('p');
     if (pill.dataset.checking) return;
     pill.dataset.checking = '1';
     pill.textContent = 'Checking…';
     sub.textContent = 'Asking GitHub for a newer build…';
-    setTimeout(function () {
-      delete pill.dataset.checking;
-      pill.textContent = 'Latest';
-      sub.textContent = 'Checked ' + nowHM() + ' — you are on 2.2.0, nothing newer';
-      toast('انت على أحدث نسخة — 2.2.0');
-    }, 900);
+    fetch('https://yousefmuhammad7.github.io/flow-clean/js/version.js?ts=' + Date.now())
+      .then(function (r) { return r.text(); })
+      .then(function (text) {
+        var m = text.match(/app:\s*'([\d.]+)'/);
+        var latest = m && m[1], current = appVersion();
+        delete pill.dataset.checking;
+        if (latest && latest !== current) {
+          pill.textContent = 'Update';
+          sub.textContent = 'Checked ' + nowHM() + ' — ' + latest + ' is out, you are on ' + current;
+          toast('في نسخة أحدث ' + latest);
+        } else {
+          pill.textContent = 'Latest';
+          sub.textContent = 'Checked ' + nowHM() + ' — you are on ' + current + ', nothing newer';
+          toast('انت على أحدث نسخة — ' + current);
+        }
+      })
+      .catch(function () {
+        delete pill.dataset.checking;
+        pill.textContent = 'Latest';
+        sub.textContent = 'You are on ' + appVersion();
+        toast('ما عرفناش نتحقق دلوقتي');
+      });
   }
 
   /* ── widget: rebuild from the real task list on open, tick syncs back ── */

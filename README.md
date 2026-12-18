@@ -3,7 +3,7 @@
 A calm, installable web app for seeing your day at a glance: tasks, courses,
 drafts and a calendar on one screen, in light or dark.
 
-Live: https://yousefmuhammad7.github.io/flow/
+Live: https://yousefmuhammad7.github.io/flow-clean/
 
 ## Why it exists
 
@@ -22,16 +22,16 @@ I built it for myself first, use it every day, and keep shipping it in the open.
 ## How it's built
 
 - Plain HTML, CSS and JavaScript. No framework, no bundler, no `npm install`.
-- `index.html` is the app shell, `js/app.js` holds the application logic, and
-  `css/flow.css` is the design system.
+- `index.html` is the app shell and UI, `js/backend.js` holds the application
+  logic, and `js/version.js` is the single source of truth for the version.
 - `manifest.json` plus `sw.js` provide installability and the offline shell.
 - Fonts, icons and assets are committed, so the repository runs as-is.
 
 ## Run it locally
 
 ```bash
-git clone https://github.com/yousefMuhammad7/flow.git
-cd flow
+git clone https://github.com/yousefMuhammad7/flow-clean.git
+cd flow-clean
 python3 -m http.server 8080
 ```
 

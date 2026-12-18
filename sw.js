@@ -1,13 +1,17 @@
 /* Shell cache for the new app (preview UI + backend).
    Cache first with background refresh; version.js always network. */
-const CACHE = 'wia-shell-v5';
+const CACHE = 'wia-shell-v6';
 const SHARE_CACHE = 'wia-share-in';
 const ASSETS = ['./', './index.html', './js/version.js', './js/backend.js', './manifest.json',
-  './assets/fonts/fonts.css', './assets/fonts/cairo.woff2', './assets/fonts/archivo.woff2',
+  './assets/fonts/fonts.css',
+  './assets/fonts/manrope-latin.woff2', './assets/fonts/manrope-latin-ext.woff2',
+  './assets/fonts/cairo-arabic.woff2', './assets/fonts/cairo-latin.woff2',
+  './assets/fonts/caveat.woff2',
+  './assets/fonts/ibm-plex-mono-500.woff2', './assets/fonts/ibm-plex-mono-600.woff2',
   './icons/icon-192.png', './icons/icon-512.png'];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).catch(() => {}).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then(c => Promise.allSettled(ASSETS.map(a => c.add(a)))).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys()

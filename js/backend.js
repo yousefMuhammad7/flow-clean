@@ -1674,8 +1674,8 @@
       if (el.children.length) return;
       var t = el.textContent.trim();
       if (t === '2h · 45m') el.textContent = fmtMin(goalMin()) + ' · ' + sessionMin() + 'm';
-      else if (t === '2.2.0' || t === 'v2.2.0') el.textContent = 'v' + v;
-      else if (/You are on 2\.2\.0/.test(t)) el.textContent = 'You are on ' + v;
+      else if (el.hasAttribute('data-app-version')) el.textContent = 'v' + v;
+      else if (/^You are on [\d.]+$/.test(t)) el.textContent = 'You are on ' + v;
       else if (/3h 12m today/.test(t)) el.textContent = phoneReportLine();
       else if (/Sleep 7:30/.test(t)) {
         el.textContent = health && health.at
