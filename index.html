@@ -2467,13 +2467,43 @@
   .set-card .locked-shades{padding:6px 2px 14px}
   .set-card .locked-shade{background:var(--card)}
 
-  /* ══ widget sizes: eight, each with its own density ══
-     1×1 glance · 2×1 strip · 2×2 next up · 3×2 two tasks ·
-     4×1 bar · 4×2 task list · 4×3 list + today · 4×4 all of it */
-  .wsize-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}
+  /* ══ widget picker: the four Glance widgets, six size/shape presets ══
+     kinds: today (top 3) · list · counter (ring) · quickadd (actions)
+     sizes mirror the native breakpoints: 2×2 110 · 3×2 180 · 4×2 250 wide,
+     2×4 tall, 4×3, 4×4 large — every widget resizes on the home screen */
+  .wkind-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:7px}
+  .wkind{display:flex;align-items:center;gap:10px;text-align:start;
+    background:var(--soft);border:1px solid var(--line);border-radius:14px;
+    padding:10px 12px;min-height:56px;color:var(--muted);
+    transition:background-color var(--dur-2) var(--ease),transform var(--dur-1) var(--ease)}
+  .wkind:active{transform:scale(.97)}
+  .wkind i{flex:none;width:34px;height:34px;border:2px solid var(--faint);
+    border-radius:9px;background:var(--pond-soft);position:relative;overflow:hidden}
+  .wkind i::before,.wkind i::after{content:"";position:absolute;border-radius:99px;
+    background:var(--faint)}
+  .wkind[data-wkind="today"] i::before{left:6px;right:6px;top:8px;height:4px}
+  .wkind[data-wkind="today"] i::after{left:6px;right:12px;top:17px;height:4px;
+    box-shadow:0 9px 0 var(--faint)}
+  .wkind[data-wkind="list"] i::before{left:6px;right:6px;top:7px;height:3px;
+    box-shadow:0 8px 0 var(--faint),0 16px 0 var(--faint)}
+  .wkind[data-wkind="list"] i::after{display:none}
+  .wkind[data-wkind="counter"] i{border-radius:50%;background:none}
+  .wkind[data-wkind="counter"] i::before{inset:5px;border-radius:50%;background:none;
+    border:4px solid var(--faint);border-top-color:transparent}
+  .wkind[data-wkind="counter"] i::after{display:none}
+  .wkind[data-wkind="quickadd"] i::before{left:6px;top:7px;width:9px;height:9px;
+    border-radius:3px;box-shadow:13px 0 0 var(--faint)}
+  .wkind[data-wkind="quickadd"] i::after{left:6px;top:20px;width:9px;height:9px;
+    border-radius:3px;box-shadow:13px 0 0 var(--faint)}
+  .wkind .grow{flex:1;min-width:0}
+  .wkind b{display:block;font-size:12.5px;font-weight:800;color:var(--ink);line-height:1.15}
+  .wkind span{display:block;font-size:10px;font-weight:700;line-height:1.3;margin-top:2px}
+  .wkind.on{background:var(--amber-soft);box-shadow:inset 0 0 0 1.5px var(--amber);color:var(--amber-deep)}
+  .wkind.on i{border-color:var(--amber-deep)}
+  .wsize-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
   .wsize{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;
     background:var(--soft);border:1px solid var(--line);border-radius:14px;
-    padding:9px 2px 8px;min-height:68px;color:var(--muted);
+    padding:9px 2px 8px;min-height:64px;color:var(--muted);
     transition:background-color var(--dur-2) var(--ease),transform var(--dur-1) var(--ease)}
   .wsize:active{transform:scale(.96)}
   .wsize i{display:block;border:2px solid var(--faint);border-radius:5px;background:var(--pond-soft)}
@@ -2484,7 +2514,7 @@
   .widget-size-desc{margin:10px 2px 0;font-size:12px;line-height:1.55;color:var(--muted)}
   .widget-size-desc b{color:var(--ink)}
   .widget-card{transition:width var(--dur-3) var(--ease),max-width var(--dur-3) var(--ease),
-    padding var(--dur-3) var(--ease)}
+    min-height var(--dur-3) var(--ease),padding var(--dur-3) var(--ease)}
   .widget-extra{display:none;margin-top:13px;padding-top:12px;border-top:1px solid var(--line)}
   .wx-top{display:flex;align-items:baseline;justify-content:space-between;gap:10px;font-size:11.5px;font-weight:700;color:var(--muted)}
   .wx-top b{font-size:15px;font-weight:800;color:var(--amber-deep)}
@@ -2508,47 +2538,49 @@
     display:inline-flex;align-items:center;justify-content:center;gap:6px}
   .widget-actions button+button{background:var(--soft);color:var(--ink)}
   .widget-actions .ic{width:15px;height:15px}
-  /* 1×1 — duck + count, nothing else */
-  .widget-card.w-1x1{width:108px;max-width:100%;min-height:108px;padding:12px;
-    display:flex;align-items:center;justify-content:center}
-  .w-1x1 .widget-head{flex-direction:column;gap:6px}
-  .w-1x1 .widget-head .face{width:40px;height:40px}
-  .w-1x1 .widget-ring svg{width:40px;height:40px}
-  .w-1x1 .widget-head .grow,.w-1x1 .widget-tasks,.w-1x1 .widget-next{display:none}
-  /* 2×1 — duck + next task, one strip */
-  .widget-card.w-2x1{width:238px;max-width:100%;padding:12px 14px;
-    display:flex;align-items:center;gap:12px}
-  .w-2x1 .widget-head{flex:none}
-  .w-2x1 .widget-head .grow,.w-2x1 .widget-ring,.w-2x1 .widget-tasks{display:none}
-  .w-2x1 .widget-next{display:block;flex:1;min-width:0;margin:0;background:none;padding:0}
-  /* 2×2 — head + next up */
-  .widget-card.w-2x2{width:208px;max-width:100%}
-  .w-2x2 .widget-tasks{display:none}
-  .w-2x2 .widget-next{display:block}
-  /* 3×2 — head + two tasks */
-  .widget-card.w-3x2{width:292px;max-width:100%}
-  .w-3x2 .widget-task:nth-child(n+3){display:none}
-  /* 4×1 — full-width bar: duck, next, ring */
-  .widget-card.w-4x1{width:100%;padding:12px 14px;display:flex;align-items:center;gap:12px}
-  .w-4x1 .widget-head{flex:none}
-  .w-4x1 .widget-head .grow,.w-4x1 .widget-tasks{display:none}
-  .w-4x1 .widget-next{display:block;flex:1;min-width:0;margin:0;background:none;padding:0}
-  /* 4×2 — the task list */
-  .widget-card.w-4x2{width:100%}
-  .w-4x2 .widget-task:nth-child(n+4){display:none}
-  /* 4×3 — list + today's studied strip */
-  .widget-card.w-4x3{width:100%;padding:17px}
-  .w-4x3 .widget-task:nth-child(n+4){display:none}
-  .w-4x3 .widget-extra{display:block}
-  /* 4×4 — everything: list, today, week, quick actions */
-  .widget-card.w-4x4{width:100%;padding:17px}
-  .w-4x4 .widget-task:nth-child(n+3){display:none}
-  .w-4x4 .widget-extra{display:block}
-  .w-4x4 .widget-week{display:grid}
-  .w-4x4 .widget-actions{display:flex}
+  .widget-quick{display:none;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:12px}
+  .widget-quick button{min-height:46px;border-radius:13px;background:var(--soft);
+    color:var(--ink);font-size:12px;font-weight:800;
+    display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:6px}
+  .widget-quick button:first-child{background:var(--amber);color:var(--amber-ink)}
+  .widget-quick .ic{width:15px;height:15px;flex:none}
+  /* size presets — shape first, density follows */
+  .widget-card.s-2x2{width:208px;max-width:100%}
+  .widget-card.s-3x2{width:292px;max-width:100%}
+  .widget-card.s-4x2{width:100%}
+  .widget-card.s-2x4{width:208px;max-width:100%;min-height:308px}
+  .widget-card.s-4x3{width:100%;padding:17px}
+  .widget-card.s-4x4{width:100%;padding:17px;min-height:308px}
+  /* today — top 3, next-up when square, today strip when big */
+  .k-today .widget-task:nth-child(n+4){display:none}
+  .k-today.s-2x2 .widget-tasks{display:none}
+  .k-today.s-2x2 .widget-next{display:block}
+  .k-today.s-4x3 .widget-extra,.k-today.s-4x4 .widget-extra{display:block}
+  .k-today.s-4x4 .widget-week{display:grid}
+  .k-today.s-4x4 .widget-actions{display:flex}
+  /* list — the rows are the widget */
+  .k-list.s-2x2 .widget-task:nth-child(n+3){display:none}
+  .k-list.s-3x2 .widget-task:nth-child(n+4){display:none}
+  .k-list.s-4x4 .widget-extra{display:block}
+  /* counter — one big ring, studied vs goal under it */
+  .k-counter .widget-tasks,.k-counter .widget-next,.k-counter .widget-head .face{display:none}
+  .k-counter .widget-head{flex-direction:column;gap:8px;text-align:center}
+  .k-counter .widget-head .grow{order:2}
+  .k-counter .widget-ring{order:1}
+  .k-counter .widget-ring svg{width:96px;height:96px}
+  .k-counter .widget-ring .c{font-size:17px}
+  .k-counter .widget-extra{display:block}
+  .k-counter.s-2x2 .wx-pills,.k-counter.s-3x2 .wx-pills{display:none}
+  /* quick add — action buttons, nothing else competing */
+  .k-quickadd .widget-tasks,.k-quickadd .widget-next,.k-quickadd .widget-ring{display:none}
+  .k-quickadd .widget-quick{display:grid}
+  .k-quickadd.s-3x2 .widget-quick,.k-quickadd.s-4x2 .widget-quick,
+  .k-quickadd.s-4x3 .widget-quick,.k-quickadd.s-4x4 .widget-quick{grid-template-columns:repeat(4,1fr)}
+  .k-quickadd.s-2x4 .widget-quick{grid-template-columns:1fr}
+  .k-quickadd.s-2x4 .widget-quick button{min-height:56px}
   @media (prefers-reduced-motion:reduce){
     [data-screen="drafts"].on>*,[data-screen="settings"].on>*{animation:none!important}
-    .wsize,.widget-card{transition:none!important}
+    .wsize,.wkind,.widget-card{transition:none!important}
   }
 
   /* ══ applications filters: one slim bar, opens when needed ══ */
@@ -3751,7 +3783,7 @@
         <span class="grow"><h4>Sleep &amp; today's verdict</h4><p>Sleep syncs from your watch, in Daily</p></span>
         <svg class="ic chev" aria-hidden="true"><use href="#np-chev"/></svg></button>
       <button type="button" class="row" data-open-sheet="widget"><span class="ri pond"><svg class="ic" aria-hidden="true"><use href="#np-grid"/></svg></span>
-        <span class="grow"><h4>Home-screen widget</h4><p>Today's tasks, done count and the duck's mood · 8 sizes</p></span>
+        <span class="grow"><h4>Home-screen widget</h4><p>Today, List, Counter, Quick add · 6 sizes</p></span>
         <svg class="ic chev" aria-hidden="true"><use href="#np-chev"/></svg></button>
       <button type="button" class="row" data-open-sheet="bubble"><span class="ri pond"><svg class="ic" aria-hidden="true"><use href="#np-bubble"/></svg></span>
         <span class="grow"><h4>Duck bubble</h4><p>Your assistant over other apps — tap her, drag to ✕ to close</p></span>
@@ -3876,7 +3908,7 @@
     <div class="sec"><h3>Home screen</h3></div>
     <div class="rows">
       <button type="button" class="row" data-open-sheet="widget"><span class="ri pond"><svg class="ic" aria-hidden="true"><use href="#np-grid"/></svg></span>
-        <span class="grow"><h4>Home-screen widget</h4><p>8 sizes, 1×1 to 4×4 — preview, pick one, add it</p></span>
+        <span class="grow"><h4>Home-screen widget</h4><p>4 widgets, 6 sizes — preview, pick one, add it</p></span>
         <svg class="ic chev" aria-hidden="true"><use href="#np-chev"/></svg></button>
       <div class="row"><span class="ri pond"><svg class="ic" aria-hidden="true"><use href="#np-bubble"/></svg></span>
         <span class="grow"><h4>Duck bubble</h4><p>Smart assistant floating over your other apps — drag to ✕ to close</p></span>
@@ -4169,25 +4201,30 @@
     <div class="grab"></div>
     <button type="button" class="iconbtn x" data-close-sheet aria-label="Close"><svg class="ic" aria-hidden="true"><use href="#np-x"/></svg></button>
     <h3>Home-screen widget</h3>
-    <p class="sub">Today's tasks and the duck's mood on your home screen, in eight sizes. Tap a task in the widget to tick it — it updates instantly.</p>
-    <div class="field"><label>Size · 8 to pick from</label>
+    <p class="sub">Four widgets for your home screen — pick one, pick its size, add it. Every widget resizes on the home screen and follows your phone's colours.</p>
+    <div class="field"><label>Widget · 4 to pick from</label>
+      <div class="wkind-grid" id="widgetKind" role="group" aria-label="Widget">
+        <button type="button" class="wkind on" data-wkind="today" aria-pressed="true"><i aria-hidden="true"></i><span class="grow"><b>Today</b><span>The top 3 things for today</span></span></button>
+        <button type="button" class="wkind" data-wkind="list" aria-pressed="false"><i aria-hidden="true"></i><span class="grow"><b>List</b><span>Your list on the home screen</span></span></button>
+        <button type="button" class="wkind" data-wkind="counter" aria-pressed="false"><i aria-hidden="true"></i><span class="grow"><b>Counter</b><span>A small progress counter</span></span></button>
+        <button type="button" class="wkind" data-wkind="quickadd" aria-pressed="false"><i aria-hidden="true"></i><span class="grow"><b>Quick add</b><span>Quick actions, one tap away</span></span></button>
+      </div></div>
+    <div class="field"><label>Size · 6 shapes, resize anytime</label>
       <div class="wsize-grid" id="widgetSize" role="group" aria-label="Widget size">
-        <button type="button" class="wsize" data-wsize="1x1" aria-pressed="false"><i style="width:15px;height:15px" aria-hidden="true"></i><b>1 × 1</b><span>Mini</span></button>
-        <button type="button" class="wsize" data-wsize="2x1" aria-pressed="false"><i style="width:28px;height:14px" aria-hidden="true"></i><b>2 × 1</b><span>Strip</span></button>
-        <button type="button" class="wsize" data-wsize="2x2" aria-pressed="false"><i style="width:22px;height:22px" aria-hidden="true"></i><b>2 × 2</b><span>Next up</span></button>
-        <button type="button" class="wsize" data-wsize="3x2" aria-pressed="false"><i style="width:31px;height:21px" aria-hidden="true"></i><b>3 × 2</b><span>Two tasks</span></button>
-        <button type="button" class="wsize" data-wsize="4x1" aria-pressed="false"><i style="width:34px;height:11px" aria-hidden="true"></i><b>4 × 1</b><span>Bar</span></button>
-        <button type="button" class="wsize on" data-wsize="4x2" aria-pressed="true"><i style="width:34px;height:18px" aria-hidden="true"></i><b>4 × 2</b><span>Task list</span></button>
-        <button type="button" class="wsize" data-wsize="4x3" aria-pressed="false"><i style="width:30px;height:25px" aria-hidden="true"></i><b>4 × 3</b><span>List + today</span></button>
-        <button type="button" class="wsize" data-wsize="4x4" aria-pressed="false"><i style="width:27px;height:27px" aria-hidden="true"></i><b>4 × 4</b><span>Everything</span></button>
+        <button type="button" class="wsize" data-wsize="2x2" aria-pressed="false"><i style="width:22px;height:22px" aria-hidden="true"></i><b>2 × 2</b><span>Square</span></button>
+        <button type="button" class="wsize" data-wsize="3x2" aria-pressed="false"><i style="width:31px;height:21px" aria-hidden="true"></i><b>3 × 2</b><span>Wide</span></button>
+        <button type="button" class="wsize on" data-wsize="4x2" aria-pressed="true"><i style="width:34px;height:18px" aria-hidden="true"></i><b>4 × 2</b><span>Full width</span></button>
+        <button type="button" class="wsize" data-wsize="2x4" aria-pressed="false"><i style="width:18px;height:32px" aria-hidden="true"></i><b>2 × 4</b><span>Tall</span></button>
+        <button type="button" class="wsize" data-wsize="4x3" aria-pressed="false"><i style="width:30px;height:25px" aria-hidden="true"></i><b>4 × 3</b><span>Roomy</span></button>
+        <button type="button" class="wsize" data-wsize="4x4" aria-pressed="false"><i style="width:27px;height:27px" aria-hidden="true"></i><b>4 × 4</b><span>Large</span></button>
       </div>
-      <p class="widget-size-desc" id="widgetSizeDesc"><b>4 × 2 · Task list.</b> Today's tasks with tick boxes — the everyday one.</p></div>
+      <p class="widget-size-desc" id="widgetSizeDesc"><b>Today · 4 × 2.</b> The top 3 things for today, full width — the everyday one.</p></div>
     <div class="widget-stage">
       <div class="ws-time" id="widgetDate"></div>
-      <div class="widget-card w-4x2" id="widgetCard">
+      <div class="widget-card k-today s-4x2" id="widgetCard">
         <div class="widget-head">
           <span class="face"><img id="widgetDuck" src="assets/duck/img-7c036e93c6.webp" alt="" aria-hidden="true"></span>
-          <span class="grow"><h4>Today</h4><p id="widgetMood">Sleepy duck · 12-day streak</p></span>
+          <span class="grow"><h4 id="widgetTitle">Today</h4><p id="widgetMood">Sleepy duck · 12-day streak</p></span>
           <span class="widget-ring" aria-hidden="true">
             <svg width="46" height="46" viewBox="0 0 54 54">
               <circle cx="27" cy="27" r="22" fill="none" style="stroke:var(--ringtrack,#e2e9e4)" stroke-width="6"/>
@@ -4198,6 +4235,12 @@
         </div>
         <div class="widget-tasks" id="widgetTasks"></div>
         <div class="widget-next"><span>NEXT UP</span><h5 id="widgetNext">CCNA — OSPF neighbours + lab</h5></div>
+        <div class="widget-quick" id="widgetQuick">
+          <button type="button" data-open-sheet="capture"><svg class="ic" aria-hidden="true"><use href="#np-plus"/></svg>Add task</button>
+          <button type="button" data-open-sheet="startpicker"><svg class="ic" aria-hidden="true"><use href="#np-play"/></svg>Start focus</button>
+          <button type="button" data-open-sheet="capture"><svg class="ic" aria-hidden="true"><use href="#np-note"/></svg>New note</button>
+          <button type="button" data-go="daily"><svg class="ic" aria-hidden="true"><use href="#np-cal"/></svg>Plan today</button>
+        </div>
         <div class="widget-extra">
           <div class="wx-top" id="widgetExtraTop"></div>
           <div class="wx-bar" aria-hidden="true"><i id="widgetExtraBar"></i></div>
@@ -4216,7 +4259,7 @@
         <span><svg class="ic"><use href="#np-book"/></svg></span>
       </div>
     </div>
-    <button type="button" class="btn wide" id="widgetAdd" style="margin-top:14px"><svg class="ic sm" aria-hidden="true"><use href="#np-plus"/></svg><span id="widgetAddLabel">Add 4 × 2 widget</span></button>
+    <button type="button" class="btn wide" id="widgetAdd" style="margin-top:14px"><svg class="ic sm" aria-hidden="true"><use href="#np-plus"/></svg><span id="widgetAddLabel">Add Today widget · 4 × 2</span></button>
     <button type="button" class="btn soft wide" id="widgetOpen" style="margin-top:8px">Open Tasks</button>
   </div>
 
@@ -5493,32 +5536,56 @@
     x.done = !x.done; renderWidget();
     toast(x.done ? 'Done — widget updated instantly' : 'Reopened in the widget');
   });
-  var widgetSizes = {
-    '1x1': '<b>1 × 1 · Mini.</b> The duck and today\'s count only — a glance, nothing else.',
-    '2x1': '<b>2 × 1 · Strip.</b> The duck and the next task, in one slim strip.',
-    '2x2': '<b>2 × 2 · Next up.</b> Mood, streak, ring and the next task.',
-    '3x2': '<b>3 × 2 · Two tasks.</b> The next two, tickable, with the ring.',
-    '4x1': '<b>4 × 1 · Bar.</b> Full width, one row — next task and ring.',
-    '4x2': '<b>4 × 2 · Task list.</b> Today\'s tasks with tick boxes — the everyday one.',
-    '4x3': '<b>4 × 3 · List + today.</b> The list, plus studied time, goal and streak.',
-    '4x4': '<b>4 × 4 · Everything.</b> List, today, the week, Start and Capture.'
+  var widgetKinds = {
+    'today': { name: 'Today', desc: 'The top 3 things for today' },
+    'list': { name: 'List', desc: 'Your list on the home screen' },
+    'counter': { name: 'Counter', desc: 'A small progress counter' },
+    'quickadd': { name: 'Quick add', desc: 'Quick actions, one tap away' }
   };
+  var widgetSizes = {
+    '2x2': 'square — a glance',
+    '3x2': 'wide, room to breathe',
+    '4x2': 'full width — the everyday one',
+    '2x4': 'tall, down the side of the screen',
+    '4x3': 'roomy, with today\'s strip',
+    '4x4': 'large, everything at once'
+  };
+  function widgetPick() {
+    var k = $('#widgetKind .on'), z = $('#widgetSize .on');
+    var kind = k ? k.dataset.wkind : 'today';
+    var size = z ? z.dataset.wsize : '4x2';
+    $('#widgetCard').className = 'widget-card k-' + kind + ' s-' + size;
+    $('#widgetTitle').textContent = widgetKinds[kind].name;
+    $('#widgetSizeDesc').innerHTML = '<b>' + widgetKinds[kind].name + ' · ' +
+      size.replace('x', ' × ') + '.</b> ' + widgetKinds[kind].desc + ', ' +
+      (widgetSizes[size] || '') + '.';
+    $('#widgetAddLabel').textContent = 'Add ' + widgetKinds[kind].name +
+      ' widget · ' + size.replace('x', ' × ');
+  }
+  $$('#widgetKind button').forEach(function (b) {
+    b.addEventListener('click', function () {
+      $$('#widgetKind button').forEach(function (x) {
+        x.classList.remove('on'); x.setAttribute('aria-pressed', 'false');
+      });
+      b.classList.add('on'); b.setAttribute('aria-pressed', 'true');
+      widgetPick();
+    });
+  });
   $$('#widgetSize button').forEach(function (b) {
     b.addEventListener('click', function () {
       $$('#widgetSize button').forEach(function (x) {
         x.classList.remove('on'); x.setAttribute('aria-pressed', 'false');
       });
       b.classList.add('on'); b.setAttribute('aria-pressed', 'true');
-      $('#widgetCard').className = 'widget-card w-' + b.dataset.wsize;
-      $('#widgetSizeDesc').innerHTML = widgetSizes[b.dataset.wsize] || '';
-      $('#widgetAddLabel').textContent = 'Add ' + b.dataset.wsize.replace('x', ' × ') + ' widget';
+      widgetPick();
     });
   });
   $$('[data-open-sheet="widget"]').forEach(function (b) { b.addEventListener('click', buildWidget); });
   $('#widgetAdd').addEventListener('click', function () {
-    var on = $('#widgetSize .on');
-    var size = on ? on.dataset.wsize.replace('x', ' × ') : '4 × 2';
-    toast('دوس مطوّل على الشاشة الرئيسية، اختار Widgets وبعدين Where I\'m At — مقاس ' + size);
+    var k = $('#widgetKind .on'), z = $('#widgetSize .on');
+    var name = k ? widgetKinds[k.dataset.wkind].name : 'Today';
+    var size = z ? z.dataset.wsize.replace('x', ' × ') : '4 × 2';
+    toast('دوس مطوّل على الشاشة الرئيسية، اختار Widgets وبعدين Where I\'m At — ' + name + ' مقاس ' + size);
   });
   $('#widgetOpen').addEventListener('click', function () { closeSheets(); go('tasks'); });
   buildWidget();
@@ -8441,7 +8508,7 @@
     quietFrom: '23:00', quietTo: '07:00',
     taskReminders: true, weakest: true, followup: true,
     depth: 'deep', lang: 'en-ar', haptics: true,
-    bubble: true, widgetAdded: false, widgetSize: '4x2',
+    bubble: true, widgetAdded: false, widgetKind: 'today', widgetSize: '4x2',
     shortcuts: { 'Start focus': true, 'Quick capture': true, 'Daily': true },
     watch: true, sleepSync: true, timerWatch: true, lastSync: '',
     perms: { 'Notifications': false, 'Health Connect': false, 'Usage access': false, 'Display over apps': false, 'Exact alarms': false },
@@ -8904,8 +8971,8 @@
     /* home screen */
     var widgetRow = rowByTitle('Home-screen widget');
     if (widgetRow) widgetRow.querySelector('p').textContent = S.widgetAdded
-      ? S.widgetSize.replace('x', ' × ') + ' on your home screen — tap to resize'
-      : '8 sizes, 1×1 to 4×4 — preview, pick one, add it';
+      ? S.widgetSize.replace('x', ' × ') + ' on your home screen — tap to change'
+      : '4 widgets, 6 sizes — preview, pick one, add it';
     var scRow = rowByTitle('App icon shortcuts');
     if (scRow) {
       var scOn = Object.keys(S.shortcuts).filter(function (k) { return S.shortcuts[k]; });

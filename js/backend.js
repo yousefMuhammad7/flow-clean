@@ -4878,18 +4878,19 @@
     if ((el = e.target.closest('#widgetAdd'))) {
       stop();
       writeWidgetSummary();
-      var onSize = $('#widgetSize .on');
+      var onKind = $('#widgetKind .on'), onSize = $('#widgetSize .on');
+      var kindKey = onKind ? onKind.dataset.wkind : 'today';
       var sizeKey = onSize ? onSize.dataset.wsize : '4x2';
-      var sizeName = { '1x1': '1 × 1 Mini', '2x1': '2 × 1 Strip', '2x2': '2 × 2 Next up',
-        '3x2': '3 × 2 Two tasks', '4x1': '4 × 1 Bar', '4x2': '4 × 2 Task list',
-        '4x3': '4 × 3 List + today', '4x4': '4 × 4 Everything' }[sizeKey] || sizeKey;
+      var kindName = { 'today': 'Today', 'list': 'List', 'counter': 'Counter',
+        'quickadd': 'Quick add' }[kindKey] || 'Today';
+      var sizeName = sizeKey.replace('x', ' × ');
       var wb2 = capPlugin('WidgetBridge');
       if (isNative() && wb2 && wb2.requestPin) {
-        wb2.requestPin({ size: sizeKey }).then(function (r) {
-          if (r && r.requested) toast('اختار Add في النافذة اللي هتطلع عشان ويدجت ' + sizeName + ' تنزل على شاشتك');
-          else toast('دوس مطوّل على الشاشة الرئيسية، اختار Widgets وبعدين Where I\'m At — ' + sizeName);
+        wb2.requestPin({ widget: kindKey, size: sizeKey }).then(function (r) {
+          if (r && r.requested) toast('اختار Add في النافذة اللي هتطلع عشان ويدجت ' + kindName + ' ' + sizeName + ' تنزل على شاشتك');
+          else toast('دوس مطوّل على الشاشة الرئيسية، اختار Widgets وبعدين Where I\'m At — ' + kindName);
         }).catch(function () {
-          toast('دوس مطوّل على الشاشة الرئيسية، اختار Widgets وبعدين Where I\'m At — ' + sizeName);
+          toast('دوس مطوّل على الشاشة الرئيسية، اختار Widgets وبعدين Where I\'m At — ' + kindName);
         });
       } else {
         toast('الويدجت بتتزود من التطبيق على الموبايل');
