@@ -2733,6 +2733,40 @@
         push(7180 + m, 'صباح الخير من البطه', mBody, mWhen);
       }
     }
+    /* hourly reminder: he asked for a ping every hour. On the hour,
+       quiet hours respected (23:00-07:00 by default), 3 days armed so
+       it keeps landing even if he does not open the app. Wording
+       follows the day state at schedule time and rotates by hour. */
+    if (masterOn) {
+      var hourlyLines = [
+        'سيشن صغيرة دلوقتي تفرق — البطه جاهزة معاك',
+        'لسه اليوم مفتوح، ابدأ بأسهل حاجة عندك',
+        'خمس دقايق بس وهنكمل من هناك',
+        'البطه مستنياك، افتح وكمّل اللي عليك',
+        'خطوة صغيرة النهاردة أحسن من خطة كبيرة بكرة',
+        'وقت تركيز قصير وخلاص، على قد طاقتك'
+      ];
+      for (var hd = 0; hd < 3; hd++) {
+        var hKey = addDays(today, hd);
+        for (var hh = 0; hh < 24; hh++) {
+          var hWhen = atTime(hKey, pad(hh) + ':00');
+          if (inQuiet(hWhen)) continue;
+          /* a live session already has its timer notification */
+          if (store.live && !store.live.paused && hWhen.getTime() - now() < 70 * 60000) continue;
+          var hBody;
+          if (hd === 0 && studiedMinOn(today) >= goalMin()) {
+            hBody = 'خلصت هدف النهاردة — ارتاح، البطه مبسوطة منك';
+          } else if (hd === 0 && studiedMinOn(today) > 0) {
+            hBody = 'ذاكرت ' + studiedMinOn(today) + ' دقيقة النهاردة — سيشن صغيرة وتقرّب من الهدف';
+          } else if (hd === 0 && nextTask()) {
+            hBody = 'اللي عليك: ' + nextTask().title + ' — سيشن ' + suggestedMin() + ' دقيقة تبدأ بيها';
+          } else {
+            hBody = hourlyLines[(hh + hd) % hourlyLines.length];
+          }
+          push(7500 + hd * 24 + hh, 'البطه بتفكرك', hBody, hWhen);
+        }
+      }
+    }
     /* daily reminder */
     if (masterOn && prefs['toggle:Daily reminder'] !== false) {
       var dailyAt = prefs.dailyReminderAt || '21:00';
@@ -2854,17 +2888,28 @@
     guard('notifSchedule', function () {
       if (dr && dr.replace) {
         dr.replace({ items: nativeItems }).then(function (r) {
-          if (r && r.granted === false) ensureNotifPermission();
+          /* real permission state into the settings UI — it defaulted
+             to false forever, so the smart heads-up toggle looked
+             blocked even when Android had granted notifications */
+          var S = window.__settingsState;
+          if (S && S.perms && r) S.perms['Notifications'] = !!r.granted;
+          if (r && r.granted === false) {
+            /* ask once per cold open, ignoring the 24h throttle: one
+               dismissed prompt used to silence reminders for a day */
+            if (!notifPermAskedThisSession) { notifPermAskedThisSession = true; ensureNotifPermission(true); }
+            else ensureNotifPermission();
+          }
         }).catch(function (e) { logErr('notifSchedule', e); });
         return;
       }
       var ids = [];
-      for (var n = 7150; n < 7480; n++) ids.push({ id: n });
+      for (var n = 7150; n < 7600; n++) ids.push({ id: n });
       ln.cancel({ notifications: ids }).catch(function () {}).then(function () {
         if (list.length) ln.schedule({ notifications: list }).catch(function (e) { logErr('notifSchedule', e); });
       });
     });
   }
+  var notifPermAskedThisSession = false;
   function ensureNotifPermission(force) {
     /* automatic asks at most once a day — a single dismissed/denied
        prompt used to silence reminders forever with no way back */
@@ -2874,8 +2919,10 @@
     if (dr && dr.requestPermission) {
       guard('notifPerm', function () {
         dr.requestPermission().then(function (r) {
+          var S = window.__settingsState;
+          if (S && S.perms) S.perms['Notifications'] = !!(r && r.granted);
           if (r && !r.granted) toast('اسمح للإشعارات من إعدادات أندرويد عشان التذكير يوصلك');
-          else scheduleNotifications();
+          else { delete prefs.notifAsked; savePrefs(); scheduleNotifications(); }
         }).catch(function () {});
       });
       return;
