@@ -1303,14 +1303,19 @@
     /* an option that would show nothing is noise, and a whole group with
        nothing in it goes away until a row fills it in again */
     $$('#appFilters .af-row').forEach(function (row) {
-      var any = false;
+      var any = false, shown = 0;
       $$('.chip', row).forEach(function (chip) {
-        if (chip.dataset.filter === 'All') return;
+        if (chip.dataset.filter === 'All') { shown++; return; }
         var n = countFor(chip.dataset.kind, chip.dataset.filter);
         chip.style.display = n ? '' : 'none';
-        if (n) any = true;
+        if (n) { any = true; shown++; }
       });
       row.style.display = any ? '' : 'none';
+      /* four status chips read better as two even rows than as three and a stray */
+      var chips = row.querySelector('.af-chips');
+      if (chips && chips.classList.contains('status')) {
+        chips.style.gridTemplateColumns = 'repeat(' + (shown <= 4 ? 2 : 3) + ',1fr)';
+      }
     });
     var due = apps().some(function (a) { var s = appStatus(a); return s === 'followup' || s === 'interview'; });
     [['#needsList', '#needsCount'], ['#waitList', '#waitCount'], ['#rejList', '#rejCount']].forEach(function (pair) {
