@@ -1095,6 +1095,11 @@
     var s = ((a.title || '') + ' ' + (a.sub || '')).toLowerCase();
     return /soc|security|cyber|analyst/.test(s) ? 'SOC' : 'IT Support';
   }
+  /* which CV went out: his own field when he set it, the title's read otherwise */
+  function appCvTag(a) {
+    if (a && a.cv) return a.cv;
+    return appType(a) === 'SOC' ? 'SOC CV' : 'IT CV';
+  }
   /* Internships are a job type to him, but the tracker has no field for one:
      it lives in the role line. Word boundaries matter - a loose "intern"
      drags in every "International" row and gives 12 instead of 10. */
@@ -5224,16 +5229,114 @@
       var val = href ? '<a href="' + esc(href) + '" target="_blank" rel="noopener">' + esc(v) + '</a>' : esc(v);
       return '<div class="ad-row"><span class="ad-k">' + k + '</span><span class="ad-v">' + val + '</span></div>';
     };
-    body.innerHTML = '<div class="ad-status">' + pill + '</div><div class="ad-rows">' +
+    var log = (a.log || []).slice(-8).reverse();
+    var logHtml = log.length ? '<div class="ad-log">' + log.map(function (x) {
+      var d = x && x.at ? new Date(x.at) : null;
+      var when = d && !isNaN(d) ? fmtDay(dayKeyOf(d)).slice(4) : '';
+      return '<div class="ad-log-line">' + (when ? '<span>' + esc(when) + '</span>' : '') + esc(x && x.text || '') + '</div>';
+    }).join('') + '</div>' : '';
+    body.innerHTML = '<div class="ad-status">' + pill +
+      '<span class="ad-cv">' + esc(appCvTag(a)) + '</span></div><div class="ad-rows">' +
       row('Source', appSource(a)) +
       row('Applied', a.appliedDate ? fmtDay(a.appliedDate).slice(4) : '') +
+      row('Applied via', a.method) +
+      row('Sent from', a.emailFrom, a.emailFrom ? 'mailto:' + a.emailFrom : '') +
+      row('Sent to', a.email, a.email ? 'mailto:' + a.email : '') +
       row('Ad link', a.url ? a.url.replace(/^https?:\/\//, '').slice(0, 46) : '', a.url) +
-      row('Company email', a.email, a.email ? 'mailto:' + a.email : '') +
-      row('Notes', a.notes) +
-      '</div>';
+      row('Follow-up', a.followUpDate ? fmtDay(a.followUpDate).slice(4) : '') +
+      '</div>' +
+      (a.notes ? '<p class="ad-notes">' + esc(a.notes) + '</p>' : '') +
+      logHtml;
     if (window.__openSheet) window.__openSheet('appdetail');
   }
   /* the three dots: every field in one form */
+  /* logging one himself: the same fields, the same order and the same styling
+     as the three-dot form, plus how it went out, so what he types here is
+     exactly what the sheet shows him later */
+  function openAppLog() {
+    var body = makeSheet('newapp', 'Log an application', 'Logged once, so you never apply twice.');
+    var field = function (label, id, value, type) {
+      return '<div class="field"><label>' + label + '</label><input type="' + (type || 'text') + '" id="' + id + '" value="' + esc(value || '') + '"></div>';
+    };
+    var today = todayKey();
+    body.innerHTML =
+      field('Company', 'alCompany', '') +
+      field('Role', 'alRole', '') +
+      '<div class="field"><label>Status</label><div class="seg" id="alStatus">' +
+        ['applied', 'waiting', 'interview', 'rejected'].map(function (s) {
+          return '<button type="button" data-al-status="' + s + '"' + (s === 'applied' ? ' class="on"' : '') + '>' + s + '</button>';
+        }).join('') + '</div></div>' +
+      field('Source', 'alSource', '') +
+      '<div class="field"><label>Applied via</label><div class="seg" id="alMethod" style="display:grid;grid-template-columns:repeat(2,1fr)">' +
+        ['Email', 'LinkedIn', 'Wuzzuf', 'Company site'].map(function (m, i) {
+          return '<button type="button" data-al-method="' + m + '"' + (i === 0 ? ' class="on"' : '') + '>' + m + '</button>';
+        }).join('') + '</div></div>' +
+      '<div class="x-grid2">' + field('Applied', 'alApplied', today, 'date') + field('Follow-up', 'alFollow', addDays(today, 4), 'date') + '</div>' +
+      field('Ad link', 'alLink', '', 'url') +
+      field('Sent to', 'alEmail', '', 'email') +
+      field('Sent from', 'alFrom', '', 'email') +
+      '<div class="field"><label>Notes</label><textarea id="alNotes" rows="4"></textarea></div>' +
+      '<p class="small-note" id="alDupWarn" hidden style="color:#e88a76;font-weight:800"></p>' +
+      '<button type="button" class="btn wide" id="alSave">Save</button>';
+    if (window.__openSheet) window.__openSheet('newapp');
+    var status = 'applied', method = 'Email';
+    body.onclick = function (e) {
+      var s = e.target.closest('[data-al-status]');
+      if (s) {
+        status = s.dataset.alStatus;
+        $$('#alStatus button').forEach(function (b) { b.classList.toggle('on', b === s); });
+        return;
+      }
+      var m = e.target.closest('[data-al-method]');
+      if (m) {
+        method = m.dataset.alMethod;
+        $$('#alMethod button').forEach(function (b) { b.classList.toggle('on', b === m); });
+      }
+    };
+    function duplicate() {
+      var company = String($('#alCompany').value || '').trim().toLowerCase();
+      var role = String($('#alRole').value || '').trim().toLowerCase();
+      if (!company) return null;
+      return apps().filter(function (a) {
+        return String(appCompany(a)).trim().toLowerCase() === company &&
+          (!role || String(appRole(a)).trim().toLowerCase() === role);
+      })[0] || null;
+    }
+    function warn() {
+      var d = duplicate(), el = $('#alDupWarn');
+      if (!el) return;
+      el.hidden = !d;
+      if (d) el.textContent = 'Already in your list - logging it again would be a duplicate.';
+    }
+    $('#alCompany').addEventListener('input', warn);
+    $('#alRole').addEventListener('input', warn);
+    $('#alSave').onclick = function () {
+      var company = String($('#alCompany').value || '').trim();
+      var role = String($('#alRole').value || '').trim();
+      if (!company) { toast('Add the company first'); $('#alCompany').focus(); return; }
+      if (!role) { toast('Add the role first'); $('#alRole').focus(); return; }
+      if (duplicate()) { toast('دي قدمت عليها قبل كده — مش هنسجلها مرتين'); return; }
+      var row = {
+        id: 'app' + Date.now(),
+        title: role + ' · ' + company,
+        company: company, role: role, sub: '',
+        source: String($('#alSource').value || '').trim(),
+        method: method, status: status,
+        appliedDate: $('#alApplied').value || todayKey(),
+        followUpDate: $('#alFollow').value || '',
+        url: String($('#alLink').value || '').trim() || null,
+        email: String($('#alEmail').value || '').trim(),
+        emailFrom: String($('#alFrom').value || '').trim(),
+        notes: String($('#alNotes').value || '').trim(),
+        created: Date.now(), src: 'mine', u: Date.now(),
+        log: [{ at: now(), text: 'Logged' }]
+      };
+      store.items.apps = apps().concat([row]);
+      save(); renderAll(); closeSheets();
+      toast('اتسجلت');
+    };
+  }
+
   function openAppEdit(a) {
     if (!a) return;
     var body = makeSheet('appedit', 'Edit application', a.title || '');
@@ -5251,9 +5354,14 @@
           return '<button type="button" data-ae-status="' + s + '"' + (appChip(a) === s ? ' class="on"' : '') + '>' + s + '</button>';
         }).join('') + '</div></div>' +
       field('Source', 'aeSource', appEmpty(appSource(a)) === 'Not set' ? '' : appSource(a)) +
+      '<div class="field"><label>Applied via</label><div class="seg" id="aeMethod" style="display:grid;grid-template-columns:repeat(2,1fr)">' +
+        ['Email', 'LinkedIn', 'Wuzzuf', 'Company site'].map(function (m) {
+          return '<button type="button" data-ae-method="' + m + '"' + (String(a.method || '') === m ? ' class="on"' : '') + '>' + m + '</button>';
+        }).join('') + '</div></div>' +
       '<div class="x-grid2">' + field('Applied', 'aeApplied', a.appliedDate, 'date') + field('Follow-up', 'aeFollow', a.followUpDate, 'date') + '</div>' +
       field('Ad link', 'aeLink', a.url, 'url') +
-      field('Company email', 'aeEmail', a.email, 'email') +
+      field('Sent to', 'aeEmail', a.email, 'email') +
+      field('Sent from', 'aeFrom', a.emailFrom, 'email') +
       '<div class="field"><label>Notes</label><textarea id="aeNotes" rows="4">' + esc(a.notes || '') + '</textarea></div>' +
       (canRemind ? '<div class="ad-follow"><span id="aeRemindState">' + (a.followUpDate ? 'Follow-up ' + fmtDay(a.followUpDate).slice(4) : 'No follow-up set') + '</span>' +
         '<button type="button" class="mini" id="aeRemind">Remind me in 3 days</button></div>' : '') +
@@ -5261,12 +5369,18 @@
       '<button type="button" class="mini" id="aeDraft" style="margin-top:10px">Copy follow-up draft</button>' +
       '<button type="button" class="ad-del" id="aeDelete">Delete application</button>';
     if (window.__openSheet) window.__openSheet('appedit');
-    var picked = appChip(a);
+    var picked = appChip(a), pickedMethod = String(a.method || '');
     body.onclick = function (e) {
       var s = e.target.closest('[data-ae-status]');
       if (s) {
         picked = s.dataset.aeStatus;
         $$('#aeStatus button').forEach(function (b) { b.classList.toggle('on', b === s); });
+        return;
+      }
+      var m = e.target.closest('[data-ae-method]');
+      if (m) {
+        pickedMethod = m.dataset.aeMethod;
+        $$('#aeMethod button').forEach(function (b) { b.classList.toggle('on', b === m); });
       }
     };
     var remindBtn = $('#aeRemind');
@@ -5297,7 +5411,9 @@
       a.appliedDate = $('#aeApplied').value || a.appliedDate;
       a.followUpDate = $('#aeFollow').value || '';
       a.url = $('#aeLink').value.trim() || null;
+      a.method = pickedMethod;
       a.email = $('#aeEmail').value.trim();
+      a.emailFrom = $('#aeFrom').value.trim();
       a.notes = $('#aeNotes').value.trim();
       a.log = a.log || [];
       if (appStatus(a) !== wasStatus) a.log.push({ at: now(), text: 'Status set to ' + a.status });
@@ -5730,6 +5846,7 @@
       store: function () { return store; },
       renderAll: renderAll, save: save, syncNow: syncNow,
       setJobFilter: setJobFilter, refreshJobFilter: applyJobFilter, jobFilter: jobFilter,
+      openAppLog: openAppLog,
       openTaskSheet: openTaskSheet, openTaskView: openTaskView, postponeTask: postponeTask,
       reminderAt: reminderAt, effectiveRemind: effectiveRemind,
       rollRepeat: rollRepeat, ensureRepeats: ensureRepeats,
@@ -5868,6 +5985,7 @@
       store: function () { return store; },
       renderAll: renderAll, save: save, syncNow: syncNow,
       setJobFilter: setJobFilter, refreshJobFilter: applyJobFilter, jobFilter: jobFilter,
+      openAppLog: openAppLog,
       openTaskSheet: openTaskSheet, openTaskView: openTaskView, postponeTask: postponeTask,
       reminderAt: reminderAt, effectiveRemind: effectiveRemind,
       rollRepeat: rollRepeat, ensureRepeats: ensureRepeats,

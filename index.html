@@ -2326,6 +2326,9 @@
   .ad-link svg{width:15px;height:15px;flex:none;color:var(--pond2)}
   .ad-link span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .ad-notes{margin:0 0 10px;padding-top:10px;border-top:1px solid var(--line);font-size:12.5px;line-height:1.55;color:var(--muted)}
+  .ad-log{margin-top:10px;padding-top:10px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:6px}
+  .ad-log-line{display:flex;gap:9px;font-size:12px;line-height:1.45;color:var(--muted)}
+  .ad-log-line span{flex:none;font-size:11px;color:var(--faint);font-variant-numeric:tabular-nums}
   .ad-add{align-self:flex-start;margin:0 0 12px;padding:0;border:0;background:transparent;color:var(--pond2);font-family:inherit;font-size:12px;font-weight:800}
   .ad-draft{margin:0 0 12px;padding:12px;border-radius:var(--r-md);background:var(--soft);font-size:12.5px;line-height:1.55;color:var(--ink);white-space:pre-wrap}
   .ad-follow{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px;font-size:12px;color:var(--muted);font-weight:700}
@@ -3405,9 +3408,9 @@
       <div class="foot"><span class="when">APPLIED 11 DEC · IT CV</span>
         <button class="mini" data-go="drafts">Prep notes</button></div>
     </div></div>
-    <button type="button" class="oneline" data-open-sheet="newapp">
+    <button type="button" class="oneline" data-open-log="1">
       <span class="ri"><svg class="ic" aria-hidden="true"><use href="#np-brief"/></svg></span>
-      <span class="grow"><h4>Log an application</h4><p>Role, CV used, date — follow-up set for you</p></span>
+      <span class="grow"><h4>Log an application</h4><p>Company, role, source, date — one form, saved to your list</p></span>
       <svg class="ic chev" aria-hidden="true"><use href="#np-chev"/></svg>
     </button>
 
@@ -4520,6 +4523,11 @@
     if (e.target.closest('[data-close-sheet]')) closeSheets();
   });
   window.__openSheet = openSheet; window.__closeSheets = closeSheets;
+  /* logging one: the form is built by the real store code, not this prototype */
+  root.addEventListener('click', function (e) {
+    var o = e.target.closest('[data-open-log]');
+    if (o && window.__wiaBackend && window.__wiaBackend.openAppLog) window.__wiaBackend.openAppLog();
+  });
 
   /* one add button beside Missed: two options spring out of it */
   var addFabWrap = $('#addFabWrap'), addFab = $('#addFab'), addOptions = $('#addOptions');
@@ -5313,22 +5321,6 @@
     if (!$('#needsList .job')) $('#needsList').innerHTML = '<p class="small-note" style="margin:0 4px">All clear — nothing needs you today.</p>';
     toast('Marked sent — next check in 3 days');
   });
-  $('#appSave').addEventListener('click', function () {
-    var role = $('#appRole').value.trim();
-    if (!role) { toast('Give the role a name first'); $('#appRole').focus(); return; }
-    var cv = $('#appCv .on').textContent.trim().toUpperCase();
-    var job = document.createElement('div'); job.className = 'job';
-    job.innerHTML = '<div class="top"><div class="grow" style="flex:1"><h4></h4>' +
-      '<p>Application in · follow-up due in 4 days if it\'s still quiet.</p></div><span class="pill pond">Waiting</span></div>' +
-      '<div class="foot"><span class="when">APPLIED TODAY · ' + cv + '</span></div>';
-    job.querySelector('h4').textContent = role;
-    $('#waitList').appendChild(job);
-    if (window.__wiaBackend && window.__wiaBackend.refreshJobFilter) window.__wiaBackend.refreshJobFilter();
-    $('#appRole').value = ''; closeSheets();
-    toast('Logged — follow-up set for 4 days');
-  });
-
-
   /* ══ profile + settings ══ */
   $$('[data-setting]').forEach(function (t) {
     t.addEventListener('click', function () {
@@ -6151,46 +6143,6 @@
       });
     });
     syncAppStats();
-    /* log sheet: company, link, method, follow-up date */
-    var sheet = $('#sheet-newapp');
-    var extra = document.createElement('div');
-    extra.innerHTML = field('Company', '<input type="text" id="appCompany" placeholder="e.g. Nile Security">') +
-      field('Ad link', '<input type="text" id="appLink" placeholder="Paste the job ad link">') +
-      field('Job type', chipsRow('appType', ['SOC', 'IT Support'], 'SOC')) +
-      field('Applied via', chipsRow('appMethod', ['Email', 'LinkedIn', 'Wuzzuf', 'Company site'], 'Email')) +
-      field('Follow-up date', '<input type="date" id="appFollow" value="2026-12-21">') +
-      '<p class="small-note" id="appDupWarn" hidden style="color:#e88a76;font-weight:800"></p>';
-    $('#appSave').before(extra);
-    bindChips($('#appMethod')); bindChips($('#appType'));
-    $('#appCompany').addEventListener('input', checkDup);
-    $('#appRole').addEventListener('input', checkDup);
-    function checkDup() {
-      var company = $('#appCompany').value.trim().toLowerCase(), role = $('#appRole').value.trim().toLowerCase();
-      var dup = company && $$('[data-screen="jobs"] .job').some(function (j) {
-        var a = appData(j); return a.company.toLowerCase() === company && (!role || a.role.toLowerCase() === role);
-      });
-      var warn = $('#appDupWarn');
-      warn.hidden = !dup;
-      if (dup) warn.textContent = 'Already in your applied list — logging it again would be a duplicate.';
-      return dup;
-    }
-    $('#appSave').addEventListener('click', function (e) {
-      if (checkDup()) { e.stopImmediatePropagation(); toast('دي قدمت عليها قبل كده — مش هنسجلها مرتين'); }
-    }, true);
-    root.addEventListener('click', function (e) {
-      if (e.target.id !== 'appSave') return;
-      setTimeout(function () {
-        var jobs = $$('#waitList .job'), job = jobs[jobs.length - 1];
-        if (!job || job._app) return;
-        job._app = {company: $('#appCompany').value.trim() || 'Company', role: job.querySelector('h4').textContent,
-          link: $('#appLink').value.trim(), method: ($('#appMethod .on-v') || {}).dataset ? $('#appMethod .on-v').dataset.val : 'Email',
-          status: 'Waiting', follow: $('#appFollow').value || '2026-12-21',
-          cv: $('#appCv .on').textContent.trim(), applied: 'TODAY',
-          type: ($('#appType .on-v') || {}).dataset ? $('#appType .on-v').dataset.val : 'SOC'};
-        renderAppCard(job); syncAppStats(); applyAppFilter();
-        $('#appCompany').value = ''; $('#appLink').value = '';
-      }, 30);
-    });
     /* Draft button opens an editable follow-up, not a toast */
     root.addEventListener('click', function (e) {
       var b = e.target.closest('[data-np-toast="Follow-up draft ready to review"]');
