@@ -4184,21 +4184,30 @@
   }
   function openDraftSheet(d) {
     if (!d) return;
-    var body = makeSheet('draftdetail', d.name || 'Draft', (d.cat || 'Later') + ' · ' + draftWhen(d));
+    /* a saved link used to repeat in title, note AND link — show it once */
+    var isUrl = function (t) { return /^https?:\/\//i.test(String(t || '').trim()); };
+    var link = d.link || (isUrl(d.name) ? d.name : (isUrl(d.note) ? d.note : ''));
+    var host = '';
+    try { host = link ? new URL(link).hostname.replace(/^www\./, '') : ''; } catch (e) {}
+    var title = isUrl(d.name) ? (host || 'Saved link') : (d.name || 'Draft');
+    var note = (!d.note || d.note === link || isUrl(d.note)) ? '' : d.note;
+    var body = makeSheet('draftdetail', title, (d.cat || 'Later') + ' · ' + draftWhen(d));
     body.innerHTML =
-      '<div class="field"><label>Title</label><input type="text" id="ddTitle" value="' + esc(d.name || '') + '"></div>' +
-      '<div class="field"><label>Note</label><textarea id="ddNote" rows="5">' + esc(d.note || '') + '</textarea></div>' +
-      '<div class="field"><label>Link</label><input type="url" id="ddLink" value="' + esc(d.link || '') + '"></div>' +
-      '<div class="field"><label>Category</label><div class="seg" id="ddCat">' +
+      '<div class="field"><label>Title</label><input type="text" id="ddTitle" value="' + esc(isUrl(d.name) ? '' : (d.name || '')) + '" placeholder="' + esc(title) + '"></div>' +
+      '<div class="field"><label>Note</label><textarea id="ddNote" rows="2" placeholder="Optional note…">' + esc(note) + '</textarea></div>' +
+      '<div class="field"><label>Link</label><input type="url" id="ddLink" value="' + esc(link) + '" placeholder="Paste a link…"></div>' +
+      '<div class="field"><label>Category</label><div class="chips" id="ddCat">' +
       draftCats().map(function (c) {
-        return '<button type="button" data-dd-cat="' + esc(c) + '"' + (d.cat === c ? ' class="on"' : '') + '>' + esc(c) + '</button>';
+        return '<button type="button" class="chip' + (d.cat === c ? ' on' : '') + '" data-dd-cat="' + esc(c) + '">' + esc(c) + '</button>';
       }).join('') + '</div></div>' +
       '<button type="button" class="btn wide" id="ddSave">Save</button>' +
-      '<button type="button" class="btn wide" id="ddPin" style="margin-top:8px">' + (d.pinned ? 'Unpin' : 'Pin') + '</button>' +
-      '<button type="button" class="btn wide" id="ddToTask" style="margin-top:8px">Turn into today\'s task</button>' +
-      '<button type="button" class="btn wide" id="ddToDaily" style="margin-top:8px">Turn into Daily note</button>' +
-      '<button type="button" class="btn wide" id="ddArchive" style="margin-top:8px">' + (d.archivedAt ? 'Restore from archive' : 'Archive') + '</button>' +
-      '<button type="button" class="btn wide hot" id="ddDelete" style="margin-top:8px">Delete</button>';
+      '<div class="dd-actions">' +
+      '<button type="button" class="dd-act" id="ddPin">' + (d.pinned ? 'Unpin' : 'Pin') + '</button>' +
+      '<button type="button" class="dd-act" id="ddToTask">Today\'s task</button>' +
+      '<button type="button" class="dd-act" id="ddToDaily">Daily note</button>' +
+      '<button type="button" class="dd-act" id="ddArchive">' + (d.archivedAt ? 'Restore' : 'Archive') + '</button>' +
+      '</div>' +
+      '<button type="button" class="dd-del" id="ddDelete">Delete</button>';
     if (window.__openSheet) window.__openSheet('draftdetail');
     body.onclick = function (e) {
       var c = e.target.closest('[data-dd-cat]');
@@ -4208,18 +4217,18 @@
       }
     };
     $('#ddSave').onclick = function () {
-      d.name = $('#ddTitle').value.trim() || d.name;
+      d.name = $('#ddTitle').value.trim() || (isUrl(d.name) ? title : d.name);
       d.note = $('#ddNote').value;
       d.link = $('#ddLink').value.trim();
       stamp(d); save(); renderAll(); closeSheets(); toast('اتحفظت');
     };
     $('#ddPin').onclick = function () { d.pinned = !d.pinned; stamp(d); save(); renderAll(); closeSheets(); };
     $('#ddToTask').onclick = function () {
-      addTask({ title: d.name, tag: d.cat || 'Draft', notes: d.note || '' });
+      addTask({ title: title, tag: d.cat || 'Draft', notes: note || link || '' });
       closeSheets(); toast('بقت تاسك النهاردة');
     };
     $('#ddToDaily').onclick = function () {
-      addDailyNote((d.name || '') + ': ' + (d.note || ''));
+      addDailyNote(title + (note ? ': ' + note : ''));
       save(); renderAll(); closeSheets(); toast('بقت نوت في Daily');
     };
     $('#ddArchive').onclick = function () {
