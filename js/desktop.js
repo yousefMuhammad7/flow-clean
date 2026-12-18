@@ -124,7 +124,8 @@
     'html.wia-desktop body{background:var(--bgglow),var(--bg);color:var(--ink);overflow-x:hidden}',
     '#wiaDesktop{font-family:Manrope,system-ui,sans-serif;min-height:100vh}',
     '#wiaDesktop *{box-sizing:border-box}',
-    '#wiaDesktop button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}',
+    '#wiaDesktop button{font:inherit;color:inherit;border:0;cursor:pointer}',
+    ':where(#wiaDesktop button){background:none}',
     '.d-top{position:sticky;top:0;z-index:50;display:flex;align-items:center;gap:12px;padding:9px 22px;',
     ' border-bottom:1px solid var(--line);background:color-mix(in srgb,var(--bg) 72%,transparent);backdrop-filter:blur(16px)}',
     '.d-brand{display:flex;align-items:center;gap:10px;margin-right:auto}',
@@ -687,6 +688,43 @@
     'html.wia-desktop::-webkit-scrollbar-track{background:transparent}',
     '.d-main{padding-bottom:30px}',
     '.d-fbar{padding:12px 14px}',
+    /* screenshot pass at 1366x768 + Pomofocus sizing: Pomofocus works
+       on his screen with a 620px column and a ~480px timer card, so
+       the focus row is 320 / 480 / 320 instead of equal thirds */
+    '.d-focus{grid-template-columns:minmax(0,1fr) minmax(0,1.5fr) minmax(0,1fr)}',
+    '.d-clock{font-size:clamp(64px,26cqw,112px)}',
+    '.d-modes button{font-size:14px;padding:7px 12px}',
+    '.d-start{padding:14px 54px;font-size:17px}',
+    '.d-custom input{width:58px}',
+    '.d-more{display:block;width:100%;text-align:center;padding:9px;margin-top:6px;',
+    ' border-radius:11px;background:rgba(255,255,255,.05);color:var(--muted);',
+    ' font-size:12px;font-weight:800}',
+    '.d-more:hover{color:var(--amber);background:rgba(242,169,59,.08)}',
+    '.d-jobcard{min-height:0;padding:13px 15px}',
+    '.d-jobcard .chip,.d-note .cat{line-height:1.5}',
+    '.d-notes{align-items:start}',
+    '.d-heat{justify-content:start;grid-auto-columns:9px}',
+    /* screenshot round 2: plan courses stay inside their card,
+       stats fit a 720px-tall laptop, custom placeholder readable */
+    '.d-plan>*{min-width:0}.d-duck>div{min-width:0}.d-duck img{flex:none}',
+    '.d-custom input{width:72px}',
+    '.d-nav{padding-top:12px}.d-main{padding-top:18px}',
+    '.d-pagehead{margin-bottom:10px}.d-pagehead h1{font-size:20px}',
+    '.d-chartcard .d-chart{height:64px}',
+    '.d-hbars{gap:4px}.d-chartcard .why{font-size:11px}',
+    '.d-kpis .d-stat{padding:9px 14px}.d-kpis .d-stat b{font-size:18px}',
+    /* screenshot round 3: last centimetres so pager/legend/estimate
+       are on screen at 1280x720 too */
+    '.d-nav{padding-top:10px}.d-main{padding-top:14px}',
+    '.d-fbar{padding:10px 14px}',
+    '.d-coursecard{padding:12px 14px}.d-jobcard{padding:12px 15px}',
+    '.d-task{padding:9px 6px}.d-stepsbtn{height:26px}',
+    '.d-week div{padding:6px 0}.d-est{padding:8px 12px;margin-top:8px}',
+    '.d-chartcard .d-chart{height:56px}',
+    '.d-heat{grid-template-rows:repeat(7,10px);gap:2px}',
+    '.d-ring{width:68px;height:68px}.d-ring .hole{width:50px;height:50px}',
+    '.d-chartcard{padding:13px 16px}.d-kpis{margin-bottom:12px}',
+    '.d-statsgrid{gap:12px}.d-chartcard .why{margin:4px 0 8px}',
     /* statistics fit pass: whole page on screen, no clipped bottom */
     '.d-pagehead{margin-bottom:12px}.d-pagehead h1{font-size:22px}',
     '.d-kpis .d-stat{padding:10px 14px}.d-kpis .d-stat b{font-size:19px}',
@@ -866,7 +904,10 @@
     }).join('');
     return greeting() + '<div class="d-focus">' +
       '<div class="d-card"><h2>Tasks<button class="d-plus" data-add-task title="Add task">+</button></h2>' +
-        (tasks.length ? tasks.map(function (t) { return taskRow(t, t.id === activeId); }).join('')
+        (tasks.length ? tasks.slice(0, 4).map(function (t) {
+            return taskRow(t, t.id === activeId); }).join('') +
+            (tasks.length > 4 ? '<button class="d-more" data-page="tasks">+' +
+              (tasks.length - 4) + ' more in Tasks</button>' : '')
           : '<div class="d-empty">No tasks today yet</div>') +
         weekStrip() + estFinish + '</div>' +
       '<div class="d-hero' + (Date.now() - justStartedAt < 1200 ? ' just-started' : '') + '"><div class="prog" style="width:' +
@@ -1083,7 +1124,7 @@
     var vias = {};
     all.forEach(function (a) { vias[appViaOf(a)] = (vias[appViaOf(a)] || 0) + 1; });
     var viaList = Object.keys(vias).sort(function (a, b) { return vias[b] - vias[a]; });
-    var per = 12, pages = Math.max(1, Math.ceil(list.length / per));
+    var per = 6, pages = Math.max(1, Math.ceil(list.length / per));
     if (appPage > pages) appPage = pages;
     var slice = list.slice((appPage - 1) * per, appPage * per);
     var filtering = appF.status !== 'All' || appF.type !== 'All' || appF.via !== 'All' || q;
@@ -1099,21 +1140,7 @@
       '<div class="d-fbar"><div class="d-frow">' +
       '<label class="d-search">⌕<input id="dAppQ" type="text" placeholder="Search role or company…" value="' +
       esc(appF.q) + '"></label>' +
-      (filtering ? '<button class="clear" data-fclear="apps">Clear filters</button>' : '') +
-      '</div>' +
-      '<div class="d-frow"><span class="flab">Status</span>' +
-      ['All', 'Needs you', 'Interview', 'Awaiting', 'Rejected'].map(function (st) {
-        var n = st === 'All' ? cnt('status', function () { return true; })
-          : cnt('status', function (a) { return appBucket(a) === st; });
-        return n || st === 'All' ? fchip('app-status', st, st, n, appF.status) : '';
-      }).join('') + '</div>' +
-      '<div class="d-frow"><span class="flab">Type</span>' +
-      ['All', 'SOC', 'IT Support', 'Intern'].map(function (t) {
-        var n = t === 'All' ? cnt('type', function () { return true; })
-          : cnt('type', function (a) { return appTypeOf(a) === t; });
-        return n || t === 'All' ? fchip('app-type', t, t === 'All' ? 'All types' : t, n, appF.type) : '';
-      }).join('') + '</div>' +
-      '<div class="d-frow"><span class="flab">Via</span>' +
+      '<span class="flab" style="width:auto">Via</span>' +
       '<select id="dAppVia" class="d-viaselect' + (appF.via !== 'All' ? ' on' : '') +
       '" aria-label="Filter by application method">' +
       '<option value="All"' + (appF.via === 'All' ? ' selected' : '') + '>All ways · ' +
@@ -1122,7 +1149,21 @@
         var n = cnt('via', function (a) { return appViaOf(a) === v; });
         return n ? '<option value="' + esc(v) + '"' +
           (appF.via === v ? ' selected' : '') + '>' + esc(v) + ' · ' + n + '</option>' : '';
-      }).join('') + '</select></div></div>' +
+      }).join('') + '</select>' +
+      (filtering ? '<button class="clear" data-fclear="apps">Clear filters</button>' : '') +
+      '</div>' +
+      '<div class="d-frow"><span class="flab">Status</span>' +
+      ['All', 'Needs you', 'Interview', 'Awaiting', 'Rejected'].map(function (st) {
+        var n = st === 'All' ? cnt('status', function () { return true; })
+          : cnt('status', function (a) { return appBucket(a) === st; });
+        return n || st === 'All' ? fchip('app-status', st, st, n, appF.status) : '';
+      }).join('') +
+      '<span class="flab" style="width:auto;margin-left:10px">Type</span>' +
+      ['All', 'SOC', 'IT Support', 'Intern'].map(function (t) {
+        var n = t === 'All' ? cnt('type', function () { return true; })
+          : cnt('type', function (a) { return appTypeOf(a) === t; });
+        return n || t === 'All' ? fchip('app-type', t, t === 'All' ? 'All types' : t, n, appF.type) : '';
+      }).join('') + '</div></div>' +
       (slice.length ? '<div class="d-jobs">' + slice.map(function (a) {
         var bucket = appBucket(a);
         var chipCls = bucket === 'Needs you' ? 'needs'
