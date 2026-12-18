@@ -1468,19 +1468,73 @@
     var closes = settings().dayCloses || {};
     var journal = $('#journalText');
     if (journal && document.activeElement !== journal && closes[today] && !journal.value) journal.value = closes[today];
-    var yKey = addDays(today, -1);
-    var yEls = $$('[data-screen="daily"] *').filter(function (el) {
-      return el.children.length === 0 && /خلصت درسين/.test(el.textContent);
-    });
-    yEls.forEach(function (el) { el.textContent = closes[yKey] || 'No line saved yesterday.'; });
-    var yMeta = $$('[data-screen="daily"] *').filter(function (el) {
-      return el.children.length === 0 && /Studied 1h 50m|4 tasks done/.test(el.textContent);
-    });
-    yMeta.forEach(function (el) {
-      el.textContent = /Studied/.test(el.textContent)
-        ? 'Studied ' + fmtMin(studiedMinOn(yKey))
-        : doneTasksOn(yKey).length + ' tasks done';
-    });
+    renderHistory();
+  }
+  /* Daily history: real past days only — day lines, moods, sessions
+     and finished tasks from the store. No preview days. */
+  var histKey = null;
+  function historyDays() {
+    var set = {}, today = todayKey();
+    Object.keys(settings().dayCloses || {}).forEach(function (k) { if (k < today) set[k] = 1; });
+    Object.keys(settings().moodByDay || {}).forEach(function (k) { if (k < today) set[k] = 1; });
+    store.sessions.forEach(function (x) { if (x.date && x.date < today) set[x.date] = 1; });
+    store.tasks.forEach(function (t) { if (t.done && t.doneDate && t.doneDate < today) set[t.doneDate] = 1; });
+    return Object.keys(set).sort().reverse();
+  }
+  function renderHistory() {
+    var yBox = $('.yesterday'); if (!yBox) return;
+    var days = historyDays();
+    if (!histKey || days.indexOf(histKey) < 0) histKey = days[0] || addDays(todayKey(), -1);
+    var label = fmtDay(histKey).toUpperCase();
+    var ySec = $$('[data-screen="daily"] .sec').filter(function (x) {
+      var h = x.querySelector('h3'); return h && h.textContent === 'History';
+    })[0];
+    if (ySec) { var sp = ySec.querySelector('span'); if (sp) sp.textContent = days.length ? label : 'NO DAYS YET'; }
+    var hl = $('#histLabel'); if (hl) hl.textContent = days.length ? label : '—';
+    var line = (settings().dayCloses || {})[histKey];
+    var p = yBox.querySelector('p.ar');
+    if (p) p.textContent = line || (days.length ? 'No line saved that day.'
+      : 'لسه مفيش أيام محفوظة — سطر النهاردة هيبقى أول يوم في الهيستوري.');
+    var mood = (settings().moodByDay || {})[histKey];
+    var meta = yBox.querySelector('.meta');
+    if (meta) meta.innerHTML = '<span class="pill pond">Studied ' + fmtMin(studiedMinOn(histKey)) + '</span>' +
+      '<span class="pill">' + doneTasksOn(histKey).length + ' tasks done</span>' +
+      (mood ? '<span class="pill">Mood: ' + esc(mood) + '</span>' : '');
+    var idx = days.indexOf(histKey);
+    [['#histOlder', idx >= 0 && idx < days.length - 1], ['#histNewer', idx > 0], ['#histEdit', days.length > 0]]
+      .forEach(function (cfg) {
+        var b = $(cfg[0]); if (!b) return;
+        b.disabled = !cfg[1]; b.style.opacity = cfg[1] ? '' : '.35';
+      });
+  }
+  function openHistoryEdit() {
+    var days = historyDays(); if (!days.length) return;
+    var key = histKey, mood = (settings().moodByDay || {})[key] || 'Steady';
+    var body = makeSheet('histedit', 'Edit ' + fmtDay(key), 'Your line and mood for that day.');
+    body.innerHTML = '<div class="field"><label>Your line</label><textarea id="heLineReal" rows="2">' +
+      esc((settings().dayCloses || {})[key] || '') + '</textarea></div>' +
+      '<div class="field"><label>Mood</label><div class="chips" id="heMoodReal">' +
+      ['Rough', 'Low', 'Steady', 'Great'].map(function (m) {
+        return '<button type="button" class="chip' + (m === mood ? ' on' : '') + '" data-hist-mood="' + m + '">' + m + '</button>';
+      }).join('') + '</div></div>' +
+      '<button type="button" class="btn wide" id="heSaveReal" style="margin-top:16px">Save day</button>';
+    if (window.__openSheet) window.__openSheet('histedit');
+    body.onclick = function (e) {
+      var c = e.target.closest('[data-hist-mood]');
+      if (c) {
+        mood = c.dataset.histMood;
+        $$('#heMoodReal .chip').forEach(function (x) { x.classList.toggle('on', x === c); });
+        return;
+      }
+      if (e.target.closest('#heSaveReal')) {
+        settings().dayCloses = settings().dayCloses || {};
+        settings().moodByDay = settings().moodByDay || {};
+        var v = $('#heLineReal').value.trim();
+        if (v) settings().dayCloses[key] = v; else delete settings().dayCloses[key];
+        settings().moodByDay[key] = mood;
+        save(); closeSheets(); renderAll(); toast('اليوم اتحفظ');
+      }
+    };
   }
   function gradeNote(d, grade) {
     var sr = d.sr || (d.sr = { due: todayKey(), interval: 1, ease: 2.5, reps: 0, lapses: 0, reviews: 0, last: '' });
@@ -1660,12 +1714,130 @@
       else if (/notes/.test(s.textContent)) b.textContent = dailyItems().length;
     });
     var ach = achievements().sort(function (a, b) { return (b.cur / b.target) - (a.cur / a.target); });
-    var achRows = $$('[data-screen="profile"] .ach-row, [data-screen="profile"] [data-ach]');
+    var achRows = $$('[data-screen="profile"] .ach .row, [data-screen="profile"] .ach-row, [data-screen="profile"] [data-ach]');
     achRows.forEach(function (row, i) {
       var a = ach[i]; if (!a) return;
-      var h = row.querySelector('h4, h5, b'); if (h) h.textContent = a.name;
+      var pct = Math.min(100, Math.round(a.cur / a.target * 100));
+      var h = row.querySelector('h4, h5, b');
+      if (h) h.innerHTML = esc(a.name) + (i === 0 ? ' <span class="pf-nearest-tag">NEAREST</span>' : '');
       var p = row.querySelector('p');
-      if (p) p.textContent = Math.min(a.cur, a.target) + ' of ' + a.target + ' ' + a.unit + ' · ' + Math.min(100, Math.round(a.cur / a.target * 100)) + '%';
+      if (p) p.textContent = Math.min(a.cur, a.target) + ' of ' + a.target + ' ' + a.unit + ' · ' + pct + '%';
+      var bar = row.querySelector('.bar i'); if (bar) bar.style.width = pct + '%';
+      var tier = row.querySelector('.tier, .pill'); if (tier) tier.textContent = a.tier;
+      row.classList.toggle('nearest', i === 0);
+    });
+    var achSec = $$('[data-screen="profile"] .sec').filter(function (x) {
+      var h = x.querySelector('h3'); return h && h.textContent === 'Achievements';
+    })[0];
+    if (achSec) { var asp = achSec.querySelector('span'); if (asp) asp.textContent = ach.length + ' TOTAL'; }
+    renderProfileExtras();
+    renderProfileMonth();
+    renderWatchState();
+  }
+  function monthStudiedMin(prefix) {
+    return Math.floor(store.sessions.filter(function (x) { return (x.date || '').indexOf(prefix) === 0; })
+      .reduce(function (a, x) { return a + (Number(x.secs) || 0); }, 0) / 60);
+  }
+  function longestStreak() {
+    var set = {};
+    store.sessions.forEach(function (x) { if (x.date && (Number(x.secs) || 0) > 0) set[x.date] = 1; });
+    (store.frozen || []).forEach(function (k) { set[k] = 1; });
+    var best = 0;
+    Object.keys(set).forEach(function (k) {
+      if (set[addDays(k, -1)]) return;
+      var n = 0, cur = k;
+      while (set[cur]) { n++; cur = addDays(cur, 1); }
+      if (n > best) best = n;
+    });
+    return Math.max(best, streak());
+  }
+  function goalHitLast7() {
+    var hit = 0;
+    for (var i = 0; i < 7; i++) if (studiedMinOn(addDays(todayKey(), -i)) >= goalMin()) hit++;
+    return hit;
+  }
+  function hourLabel(h) {
+    if (h === null || h === undefined) return '—';
+    return (h % 12 === 0 ? 12 : h % 12) + ' ' + (h < 12 ? 'AM' : 'PM');
+  }
+  function setStatValue(btn, val) {
+    var b = btn && btn.querySelector('b'); if (!b) return;
+    var done = false;
+    Array.prototype.forEach.call(b.childNodes, function (n) {
+      if (n.nodeType === 3 && n.textContent.trim()) { n.textContent = val; done = true; }
+    });
+    if (!done) b.appendChild(document.createTextNode(val));
+  }
+  function renderProfileExtras() {
+    var vals = {
+      freezes: String(freezesLeft()), longest: String(longestStreak()),
+      goalpct: Math.round(goalHitLast7() / 7 * 100) + '%', besthour: hourLabel(bestFocusHour())
+    };
+    $$('[data-screen="profile"] [data-pstat]').forEach(function (btn) {
+      if (vals[btn.dataset.pstat] !== undefined) setStatValue(btn, vals[btn.dataset.pstat]);
+    });
+    var next = courses().filter(function (c) { return coursePct(c) < 100; })[0];
+    $$('[data-screen="profile"] [data-xrow]').forEach(function (row) {
+      var h = row.querySelector('h4'), p = row.querySelector('p'); if (!h) return;
+      if (/^Next:/.test(h.textContent) || h.dataset.realNext) {
+        h.dataset.realNext = '1';
+        h.textContent = next ? 'Next: ' + courseNext(next).replace(/^Next: /, '') : 'Next: add a course';
+        if (p) p.textContent = next ? next.title + ' · ' + coursePct(next) + '% done'
+          : 'Your next lesson lands here once a course is in.';
+      } else if (h.textContent.trim() === 'Weekly review' && p) {
+        var lastD = new Date(); lastD.setMonth(lastD.getMonth() - 1);
+        var lk = lastD.getFullYear() + '-' + pad(lastD.getMonth() + 1);
+        p.textContent = 'This month ' + fmtMin(monthStudiedMin(todayKey().slice(0, 7))) +
+          ' vs last ' + fmtMin(monthStudiedMin(lk));
+      }
+    });
+  }
+  function renderProfileMonth() {
+    var grid = $('#profileMonth'); if (!grid) return;
+    var nowD = new Date(), y = nowD.getFullYear(), m = nowD.getMonth();
+    var prefix = y + '-' + pad(m + 1);
+    var studied = {};
+    store.sessions.forEach(function (x) {
+      if (x.date && x.date.indexOf(prefix) === 0 && (Number(x.secs) || 0) > 0)
+        studied[+x.date.slice(8, 10)] = 1;
+    });
+    var sec = grid.closest('.rows');
+    var head = sec && sec.previousElementSibling;
+    if (head) {
+      var h3 = head.querySelector('h3'), sp = head.querySelector('span');
+      if (h3) h3.textContent = ['January','February','March','April','May','June','July','August','September','October','November','December'][m] + ' activity';
+      if (sp) sp.textContent = Object.keys(studied).length + ' DAYS STUDIED';
+    }
+    var blanks = (new Date(y, m, 1).getDay() + 1) % 7; /* week starts Saturday */
+    var daysIn = new Date(y, m + 1, 0).getDate(), html = '';
+    for (var b = 0; b < blanks; b++) html += '<span></span>';
+    for (var d = 1; d <= daysIn; d++) {
+      html += '<button type="button" class="' + (studied[d] ? 'has' : '') +
+        (d === nowD.getDate() ? ' today' : '') + '" data-pday="' + d + '">' + d + '</button>';
+    }
+    grid.innerHTML = html;
+  }
+  function watchSyncLabel() {
+    return health && health.at
+      ? pad(new Date(health.at).getHours()) + ':' + pad(new Date(health.at).getMinutes()) : null;
+  }
+  function renderWatchState() {
+    var at = watchSyncLabel();
+    var S = window.__settingsState;
+    if (S) { S.lastSync = at || ''; if (at && S.perms) S.perms['Health Connect'] = true; }
+    $$('*').forEach(function (el) {
+      if (el.children.length) return;
+      var t = el.textContent.trim();
+      if (/^SYNCED /.test(t) || t === 'NOT SYNCED') el.textContent = at ? 'SYNCED ' + at : 'NOT SYNCED';
+      else if (/last synced/.test(t) || t === 'Health Connect · not synced yet')
+        el.textContent = at ? 'Health Connect · last synced ' + at : 'Health Connect · not synced yet';
+    });
+    $$('.row').forEach(function (row) {
+      var h = row.querySelector('h4'); if (!h) return;
+      if (h.textContent.trim() === 'Samsung Watch') {
+        var pill = row.querySelector('.pill, .set-val');
+        if (pill) pill.textContent = at ? 'Synced ' + at : 'Not synced';
+      }
     });
   }
   function renderSettingsValues() {
@@ -1676,7 +1848,7 @@
       if (t === '2h · 45m') el.textContent = fmtMin(goalMin()) + ' · ' + sessionMin() + 'm';
       else if (el.hasAttribute('data-app-version')) el.textContent = 'v' + v;
       else if (/^You are on [\d.]+$/.test(t)) el.textContent = 'You are on ' + v;
-      else if (/3h 12m today/.test(t)) el.textContent = phoneReportLine();
+      else if (/3h 12m today|Usage access shows|today · .* pickups|Usage access off/.test(t)) el.textContent = phoneReportLine();
       else if (/Sleep 7:30/.test(t)) {
         el.textContent = health && health.at
           ? 'Sleep ' + fmtMin(sleepMin() || 0) + ' · synced ' + pad(new Date(health.at).getHours()) + ':' + pad(new Date(health.at).getMinutes())
@@ -1685,6 +1857,8 @@
       else if (t === '14.2 MB') el.textContent = storageLine();
       else if (t === 'Synced') el.textContent = localStorage.getItem('wia.v3.flowkey') ? 'Synced' : 'Local only';
     });
+    renderWatchState();
+    renderShieldLine();
     var goalVal = $('#setGoalVal');
     if (goalVal) goalVal.textContent = fmtMin(goalMin()) + ' · ' + sessionMin() + 'm';
     var breakVal = $('#breakVal');
@@ -1704,10 +1878,106 @@
       if (prefs[key] !== undefined) t.classList.toggle('on', !!prefs[key]);
     });
   }
+  function phoneReportFor(key) {
+    return (store.phoneReports || []).filter(function (r) { return r.date === key; })[0] || null;
+  }
   function phoneReportLine() {
-    var r = (store.phoneReports || [])[store.phoneReports.length - 1];
-    if (!r) return 'Usage access shows today vs yesterday';
+    var r = phoneReportFor(todayKey());
+    if (!r) return capPlugin('UsageStats') ? 'Usage access shows today vs yesterday'
+      : 'Phone report lives in the app on your phone';
+    if (r.granted === false) return 'Usage access off — allow it in Permissions';
     return fmtMin((r.secs || 0) / 60) + ' today · ' + (r.opens || 0) + ' pickups';
+  }
+  var phoneReportAt = 0;
+  function refreshPhoneReport(force) {
+    var us = capPlugin('UsageStats');
+    if (!us || !us.report) return Promise.resolve(false);
+    if (!force && now() - phoneReportAt < 10 * 60 * 1000) return Promise.resolve(false);
+    phoneReportAt = now();
+    var today = todayKey(), yest = addDays(today, -1);
+    var startOf = function (key) { var p = key.split('-'); return new Date(+p[0], +p[1] - 1, +p[2]).getTime(); };
+    var pull = function (key, end) {
+      return us.report({ start: startOf(key), end: end }).then(function (r) {
+        store.phoneReports = (store.phoneReports || []).filter(function (x) { return x.date !== key; });
+        store.phoneReports.push({ date: key, secs: (r && r.secs) || 0, opens: (r && r.opens) || 0,
+          apps: (r && r.apps) || [], granted: !!(r && r.granted), at: now() });
+        store.phoneReports.sort(function (a, b) { return a.date < b.date ? -1 : 1; });
+        store.phoneReports = store.phoneReports.slice(-31);
+      });
+    };
+    return pull(today, now()).then(function () { return pull(yest, startOf(today)); })
+      .then(function () { save(); renderSettingsValues(); renderShieldLine(); return true; })
+      .catch(function () { return false; });
+  }
+  var shieldBlocked = null, shieldCountAt = 0;
+  function refreshShieldCount() {
+    var fs = capPlugin('FocusShield');
+    if (!fs || !fs.status || now() - shieldCountAt < 60 * 1000) return;
+    shieldCountAt = now();
+    fs.status().then(function (st) {
+      if (st && typeof st.blockedCount === 'number') { shieldBlocked = st.blockedCount; renderShieldLine(); }
+    }).catch(function () {});
+  }
+  function renderShieldLine() {
+    refreshShieldCount();
+    var S = window.__settingsState || {};
+    $$('.dark-row, .row').forEach(function (row) {
+      var h = row.querySelector('h5, h4'); if (!h) return;
+      var p = row.querySelector('p'); if (!p) return;
+      if (/Focus shield/.test(h.textContent)) {
+        h.textContent = S.shield === false ? 'Focus shield off' : 'Focus shield on';
+        p.textContent = S.shield === false ? 'Turn it on and social apps pause while the timer runs'
+          : 'Social apps paused' + (shieldBlocked !== null
+            ? ' · ' + shieldBlocked + ' pickups blocked' : ' while the timer runs');
+      } else if (h.textContent.trim() === 'Phone report') {
+        p.textContent = phoneReportLine();
+      }
+    });
+  }
+  function openPhoneSheet() {
+    var body = makeSheet('phonereport', 'Phone & distraction report', 'Today vs yesterday, from Usage access.');
+    var paint = function () {
+      var t = phoneReportFor(todayKey()), y = phoneReportFor(addDays(todayKey(), -1));
+      if (!capPlugin('UsageStats')) {
+        body.innerHTML = '<p class="small-note">التقرير دا بيشتغل في التطبيق على الموبايل، من Usage access الحقيقي.</p>';
+        return;
+      }
+      if (!t || t.granted === false) {
+        body.innerHTML = '<p class="small-note">Usage access is off, so the duck cannot count screen time or pickups yet.</p>' +
+          '<button type="button" class="btn wide" id="phoneAllow" style="margin-top:14px">Allow Usage access</button>';
+        var btn = $('#phoneAllow');
+        if (btn) btn.onclick = function () {
+          var us = capPlugin('UsageStats');
+          if (us && us.requestAccess) us.requestAccess().then(function () {
+            toast('اسمح لـ Where I\'m At وبعدين ارجع هنا');
+          }).catch(function () {});
+        };
+        return;
+      }
+      var delta = y && y.granted ? Math.round(((t.secs || 0) - (y.secs || 0)) / 60) : null;
+      var top = (t.apps || [])[0];
+      var distractToday = (store.distractions || []).filter(function (d) {
+        return d.at && dayKeyOf(new Date(d.at)) === todayKey();
+      }).length;
+      body.innerHTML = '<div class="x-grid2">' +
+        '<div class="x-stat"><b>' + fmtMin((t.secs || 0) / 60) + '</b><span>screen today' +
+        (delta !== null ? ' · ' + (delta <= 0 ? '−' : '+') + fmtMin(Math.abs(delta)) + ' vs yesterday' : '') + '</span></div>' +
+        '<div class="x-stat"><b>' + (t.opens || 0) + '</b><span>pickups today</span></div>' +
+        '<div class="x-stat"><b>' + (shieldBlocked !== null ? shieldBlocked : '—') + '</b><span>shield blocks in focus</span></div>' +
+        '<div class="x-stat"><b>' + esc(top ? top.label : '—') + '</b><span>top app' +
+        (top ? ' · ' + fmtMin((top.secs || 0) / 60) : '') + '</span></div></div>' +
+        '<p class="small-note">' + (distractToday
+          ? 'سجلت ' + distractToday + ' مرة تشتيت النهاردة — الشيلد بيحجب التطبيقات وقت السيشن.'
+          : 'مفيش تشتيت متسجل النهاردة. الشيلد بيحجب التطبيقات وقت السيشن.') + '</p>' +
+        ((t.apps || []).length ? '<div class="rows" style="margin-top:10px">' + t.apps.slice(0, 5).map(function (a) {
+          return '<div class="row"><span class="grow"><h4>' + esc(a.label) + '</h4><p>' +
+            (a.opens || 0) + ' opens</p></span><span class="pill">' + fmtMin((a.secs || 0) / 60) + '</span></div>';
+        }).join('') + '</div>' : '');
+    };
+    paint();
+    if (window.__openSheet) window.__openSheet('phonereport');
+    refreshPhoneReport(true).then(paint);
+    refreshShieldCount();
   }
   function syncStatusLine() {
     try {
@@ -3076,6 +3346,7 @@
     guard('bubbleNums', renderBubbleNumbers);
     guard('widgetNums', renderWidgetNumbers);
     guard('picker', fillStartPicker);
+    guard('phoneReport', function () { refreshPhoneReport(false); });
   }
   function renderBubbleNumbers() {
     var studied = studiedMinOn(todayKey()), goal = goalMin();
@@ -3640,6 +3911,54 @@
       save(); renderAll(); toast('النوت اتحفظت');
       return;
     }
+    /* daily history: real days, never the preview's three */
+    if ((el = e.target.closest('#histOlder, #histNewer, #histEdit'))) {
+      stop();
+      var hdays = historyDays(), hidx = hdays.indexOf(histKey);
+      if (el.id === 'histOlder' && hidx >= 0 && hidx < hdays.length - 1) histKey = hdays[hidx + 1];
+      else if (el.id === 'histNewer' && hidx > 0) histKey = hdays[hidx - 1];
+      else if (el.id === 'histEdit') { openHistoryEdit(); return; }
+      renderHistory();
+      return;
+    }
+    /* profile: real stats, month days, achievements */
+    if ((el = e.target.closest('[data-screen="profile"] [data-pstat]'))) {
+      stop();
+      toast({
+        freezes: freezesLeft() + ' freezes banked — a missed day won\'t break the streak',
+        longest: 'Longest streak: ' + longestStreak() + ' days',
+        goalpct: 'Goal hit ' + goalHitLast7() + ' of the last 7 days',
+        besthour: bestFocusHour() === null ? 'لسه بنتعلم وقت تركيزك من سيشنزك الحقيقية'
+          : 'You focus best around ' + hourLabel(bestFocusHour())
+      }[el.dataset.pstat] || '');
+      return;
+    }
+    if ((el = e.target.closest('[data-screen="profile"] [data-pday]'))) {
+      stop();
+      var nowD2 = new Date();
+      var pkey = nowD2.getFullYear() + '-' + pad(nowD2.getMonth() + 1) + '-' + pad(+el.dataset.pday);
+      toast(fmtDay(pkey) + ' · ' + fmtMin(studiedMinOn(pkey)) + ' studied · ' +
+        doneTasksOn(pkey).length + ' tasks done');
+      return;
+    }
+    if ((el = e.target.closest('[data-screen="profile"] .ach .row'))) {
+      stop(); openAchievementsSheet(); return;
+    }
+    if ((el = e.target.closest('[data-screen="profile"] .stats > button'))) {
+      stop();
+      var statLabel = (el.querySelector('span:last-child') || {}).textContent || '';
+      if (/streak/.test(statLabel)) openCalendarPage(todayKey());
+      else if (/days studied/.test(statLabel)) openWeeklySheet();
+      else openSessionSheet();
+      return;
+    }
+    if ((el = e.target.closest('[data-screen="profile"] .sec button'))) {
+      if (el.textContent.trim() === 'See all') { stop(); openAchievementsSheet(); return; }
+    }
+    /* phone report + watch: real state only */
+    if ((el = e.target.closest('[data-xset="phonereport"]'))) {
+      stop(); openPhoneSheet(); return;
+    }
     /* notifications */
     if ((el = e.target.closest('[data-notif-go]'))) {
       stop();
@@ -3737,6 +4056,16 @@
       if (label === 'Archive' || label === 'Archived drafts') { stop(); openArchiveSheet(); return; }
       if (label === 'Weekly review') { stop(); openWeeklySheet(); return; }
       if (label === 'Achievements' || label === 'See all') { stop(); openAchievementsSheet(); return; }
+      if (label === 'Phone report' || label === 'Phone & distraction report') { stop(); openPhoneSheet(); return; }
+      if (label === 'Samsung Watch') {
+        stop();
+        refreshHealth().then(function () {
+          renderAll();
+          var at = watchSyncLabel();
+          toast(at ? 'الساعة متزامنة ' + at : 'لسه مفيش مزامنة من الساعة — اسمح لـ Health Connect');
+        });
+        return;
+      }
     }
     /* duck-card time area + Settings row: the one Goal popup */
     if ((el = e.target.closest('#goalChips .chip'))) { var gc = $('#goalCustom'); if (gc) gc.value = ''; }
