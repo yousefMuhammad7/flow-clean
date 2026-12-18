@@ -687,6 +687,15 @@
     'html.wia-desktop::-webkit-scrollbar-track{background:transparent}',
     '.d-main{padding-bottom:30px}',
     '.d-fbar{padding:12px 14px}',
+    /* statistics fit pass: whole page on screen, no clipped bottom */
+    '.d-pagehead{margin-bottom:12px}.d-pagehead h1{font-size:22px}',
+    '.d-kpis .d-stat{padding:10px 14px}.d-kpis .d-stat b{font-size:19px}',
+    '.d-statgrid,.d-statgrid2{margin-top:10px}',
+    '.d-chartcard{padding:12px 14px}.d-chartcard .d-chart{height:78px;margin-top:8px}',
+    '.d-hbars{gap:5px;margin-top:9px}',
+    '.d-hbar{grid-template-columns:64px 1fr 96px;font-size:11px}',
+    '.d-ring{width:76px;height:76px}.d-ring .hole{width:56px;height:56px}',
+    '.d-heat{grid-template-rows:repeat(7,11px);gap:3px}.d-heat i{width:9px;height:9px}',
   ].join('\n');
 
   /* ── pieces ── */
@@ -1188,9 +1197,13 @@
     }
     var max = Math.max.apply(null, vals.concat([1]));
     /* weekday strength, last 12 weeks */
-    var wd = [0, 0, 0, 0, 0, 0, 0], wdNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-    for (var w = 83; w >= 0; w--) { var wk = addDays(todayKey(), -w);
-      wd[new Date(wk + 'T12:00').getDay()] += (byDay[wk] || 0) / 60; }
+    var wd = [0, 0, 0, 0, 0, 0, 0], wdDays = [0, 0, 0, 0, 0, 0, 0],
+        wdNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    var wdFrom = addDays(todayKey(), -83);
+    Object.keys(byDay).forEach(function (k) {
+      if (k < wdFrom || k > todayKey() || !(byDay[k] > 0)) return;
+      var di = new Date(k + 'T12:00').getDay();
+      wd[di] += byDay[k] / 60; wdDays[di]++; });
     var wdMax = Math.max.apply(null, wd.concat([1]));
     var bestWd = wd.indexOf(Math.max.apply(null, wd));
     /* time of day, from real session starts */
@@ -1217,7 +1230,8 @@
       return '<div class="d-hbars">' + rows.map(function (r, i) {
         return '<div class="d-hbar' + (i === bestIdx && r[1] > 0 ? ' best' : '') + '"><span>' + r[0] +
           '</span><span class="track"><i style="width:' + Math.round(r[1] / maxV * 100) +
-          '%"></i></span><b>' + fmtMin(r[1]) + '</b></div>'; }).join('') + '</div>'; }
+          '%"></i></span><b>' + fmtMin(r[1]) +
+          (r[2] ? ' · ' + r[2] : '') + '</b></div>'; }).join('') + '</div>'; }
     return '<div class="d-pagehead"><div><h1>Statistics</h1>' +
       '<div class="sub">Your focus, explained chart by chart</div></div></div>' +
       '<div class="d-kpis">' +
@@ -1242,7 +1256,8 @@
       '<div class="d-chartcard"><h2>Strongest weekday</h2>' +
       '<div class="why">Total focus per weekday over the last 12 weeks' +
       (wd[bestWd] > 0 ? ' — <b>' + wdNames[bestWd] + '</b> is your strongest day.' : '.') + '</div>' +
-      hbars(wdNames.map(function (n, i) { return [n, Math.round(wd[i])]; }), wdMax, bestWd) + '</div>' +
+      hbars(wdNames.map(function (n, i) { return [n, Math.round(wd[i]),
+        wdDays[i] ? wdDays[i] + (wdDays[i] === 1 ? ' day' : ' days') : '']; }), wdMax, bestWd) + '</div>' +
       '<div class="d-chartcard"><h2>Daily goal</h2>' +
       '<div class="why">How often you actually hit your ' + fmtMin(goalMin()) + ' goal.</div>' +
       '<div class="d-ringwrap"><div class="d-ring" style="background:conic-gradient(var(--amber) ' +
