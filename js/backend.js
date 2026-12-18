@@ -1094,6 +1094,13 @@
     var s = ((a.title || '') + ' ' + (a.sub || '')).toLowerCase();
     return /soc|security|cyber|analyst/.test(s) ? 'SOC' : 'IT Support';
   }
+  /* Internships are a job type to him, but the tracker has no field for one:
+     it lives in the role line. Word boundaries matter - a loose "intern"
+     drags in every "International" row and gives 12 instead of 10. */
+  function appIsIntern(a) {
+    var role = appRole(a) || a.title || '';
+    return /\b(interns?|internships?|trainees?|co-?ops?)\b/i.test(role);
+  }
   function daysAgo(key) {
     if (!key) return null;
     var p = key.split('-'), t = todayKey().split('-');
@@ -1227,12 +1234,14 @@
     var st = appStatus(a);
     if (jobFilter.status === 'Active') { if (st === 'rejected') return false; }
     else if (jobFilter.status !== 'All' && st !== jobFilter.status.toLowerCase().replace(' ', '')) return false;
-    if (jobFilter.type !== 'All' && appType(a) !== jobFilter.type) return false;
+    if (jobFilter.type === 'Intern') { if (!appIsIntern(a)) return false; }
+    else if (jobFilter.type !== 'All' && appType(a) !== jobFilter.type) return false;
     if (jobFilter.method !== 'All' && String(a.method || '').toLowerCase() !== jobFilter.method.toLowerCase()) return false;
     return true;
   }
   function applyJobFilter() {
-    var shown = apps().filter(jobMatches);
+    var all = apps();
+    var shown = all.filter(jobMatches);
     var filtering = jobFiltering();
     ['#needsList', '#waitList', '#rejList'].forEach(function (sel) {
       var list = $(sel); if (!list) return;
@@ -1259,20 +1268,25 @@
         if (panel && panel.parentNode) panel.parentNode.insertBefore(none, panel.nextSibling);
       }
     } else if (none) none.remove();
-    var rejected = shown.filter(function (a) { return appStatus(a) === 'rejected'; }).length;
-    var tt = $('#statTotal'); if (tt) tt.textContent = shown.length;
-    var ta = $('#statActive'); if (ta) ta.textContent = shown.length - rejected;
-    var tr = $('#statRejected'); if (tr) tr.textContent = rejected;
+    /* the tiles and the counts are the whole picture: they say what is there
+       before he picks, and the lists below are what the pick narrows */
+    var rejectedAll = all.filter(function (a) { return appStatus(a) === 'rejected'; }).length;
+    var tt = $('#statTotal'); if (tt) tt.textContent = all.length;
+    var ta = $('#statActive'); if (ta) ta.textContent = all.length - rejectedAll;
+    var tr = $('#statRejected'); if (tr) tr.textContent = rejectedAll;
     function countFor(kind, val) {
-      if (val === 'All') return shown.length;
+      if (val === 'All') return all.length;
       if (kind === 'status') {
-        return shown.filter(function (a) {
+        return all.filter(function (a) {
           var s = appStatus(a);
           return val === 'Active' ? s !== 'rejected' : s === val.toLowerCase().replace(' ', '');
         }).length;
       }
-      if (kind === 'type') return shown.filter(function (a) { return appType(a) === val; }).length;
-      return shown.filter(function (a) { return String(a.method || '').toLowerCase() === val.toLowerCase(); }).length;
+      if (kind === 'type') {
+        if (val === 'Intern') return all.filter(appIsIntern).length;
+        return all.filter(function (a) { return appType(a) === val; }).length;
+      }
+      return all.filter(function (a) { return String(a.method || '').toLowerCase() === val.toLowerCase(); }).length;
     }
     $$('#appFilters .chip').forEach(function (chip) {
       var kind = chip.dataset.kind, val = chip.dataset.filter;
