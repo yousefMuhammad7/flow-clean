@@ -13,7 +13,7 @@
   var MQ = window.matchMedia('(min-width: 1100px)');
   var root = null, page = 'focus', tickTimer = null, notified5 = false;
   var mode = 'focus', breakLeft = 0, breakTotal = 0, breakRunning = false;
-  var draftCat = 'All', statsRange = 'month';
+  var draftCat = 'All', statsRange = 'month', justStartedAt = 0, wasRunning = false;
 
   function B() { return window.__wiaBackend; }
   function S() { return B().store(); }
@@ -81,12 +81,12 @@
       totalMs: mins * 60000, paused: false, pausedAccum: 0, pausedAt: 0,
       segments: [], segStartElapsed: 0, doneTaskIds: [],
       device: 'web', devId: localStorage.getItem('wia.devid') || '' };
-    S().liveU = Date.now(); notified5 = false; mode = 'focus';
+    S().liveU = Date.now(); notified5 = false; mode = 'focus'; justStartedAt = Date.now();
     save(); render();
   }
   function pauseResume() { var l = S().live; if (!l) return;
     if (l.paused) { l.pausedAccum = (l.pausedAccum || 0) + (Date.now() - l.pausedAt);
-      l.paused = false; l.pausedAt = 0; }
+      l.paused = false; l.pausedAt = 0; justStartedAt = Date.now(); }
     else { l.paused = true; l.pausedAt = Date.now(); }
     S().liveU = Date.now(); save(); render(); }
   function endFocus(natural) { var l = S().live; if (!l) return;
@@ -298,13 +298,13 @@
     '.d-popup input[type=text]::placeholder,.d-popup textarea::placeholder{color:var(--faint);font-weight:600}',
     '.d-popup input[type=text]:focus,.d-popup textarea:focus{border-color:rgba(242,169,59,.75);',
     ' box-shadow:0 0 0 3px rgba(242,169,59,.16)}',
-    '.d-popup .pop-grid{display:grid;grid-template-columns:1.25fr 1fr;gap:12px;margin-top:16px;align-items:start}',
+    '.d-popup .pop-grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:12px;margin-top:16px;align-items:start}',
     '.d-popup label{display:flex;align-items:baseline;gap:7px;font-size:10.5px;font-weight:800;color:var(--faint);',
     ' text-transform:uppercase;letter-spacing:.09em;margin:0 0 8px 4px;line-height:1}',
     '.d-popup .seg{display:flex;gap:3px;height:38px;padding:3px;border-radius:99px;',
     ' background:rgba(0,0,0,.24);border:1px solid var(--line)}',
-    '.d-popup .seg button{flex:1;display:grid;place-items:center;padding:0 4px;border:0;border-radius:99px;',
-    ' font-size:12px;font-weight:800;color:var(--muted);transition:background .18s,color .18s}',
+    '.d-popup .seg button{flex:1 1 0;min-width:0;display:grid;place-items:center;padding:0 2px;border:0;border-radius:99px;white-space:nowrap;overflow:hidden;',
+    ' font-size:11.5px;font-weight:800;color:var(--muted);transition:background .18s,color .18s}',
     '.d-popup .seg button:hover{color:var(--ink)}',
     '.d-popup .seg button.on{background:rgba(242,169,59,.18);color:var(--amber);',
     ' box-shadow:inset 0 0 0 1px rgba(242,169,59,.5)}',
@@ -395,6 +395,34 @@
     '.d-empty{padding:18px 4px}',
     '.d-popup{background:linear-gradient(165deg,#223442,#1a2836 62%);border-color:rgba(255,255,255,.16)}',
     '.d-stat,.d-note{border-radius:19px}',
+    /* mode gradient + focus dim pass: exactly the approved preview.
+       Focus = slate w/ teal+amber glows, Short break = night green,
+       Long break = indigo; switching cross-fades the whole page.
+       Start dims everything else back, hero scales/glows, clock
+       breathes, and a light ring + pop fire the moment it starts. */
+    'html.wia-desktop body{transition:background 1.2s ease}',
+    'html.wia-desktop body[data-mode="short"]{background:radial-gradient(1100px 600px at 88% -12%,rgba(87,184,162,.30),transparent 60%),radial-gradient(950px 560px at -12% 112%,rgba(87,184,162,.10),transparent 55%),linear-gradient(160deg,#173a34 0%,#122e2a 46%,#0e2421 100%)}',
+    'html.wia-desktop body[data-mode="long"]{background:radial-gradient(1100px 600px at 88% -12%,rgba(122,140,220,.28),transparent 60%),radial-gradient(950px 560px at -12% 112%,rgba(242,169,59,.08),transparent 55%),linear-gradient(160deg,#222a45 0%,#1b2138 46%,#141a2c 100%)}',
+    '#wiaDesktop .d-top,#wiaDesktop .d-nav,#wiaDesktop .d-card,#wiaDesktop .d-greet,#wiaDesktop .d-keys{transition:opacity .9s ease,filter .9s ease}',
+    '.d-hero{transition:transform .9s cubic-bezier(.22,1,.36,1),box-shadow .9s ease,border-color .9s ease,background 1.2s ease}',
+    '#wiaDesktop::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:40;opacity:0;transition:opacity 1.1s ease;background:radial-gradient(ellipse 62% 58% at 50% 46%,transparent 42%,rgba(4,8,12,.55) 100%)}',
+    '#wiaDesktop.focusing::before{opacity:1}',
+    '#wiaDesktop.focusing .d-top,#wiaDesktop.focusing .d-nav{opacity:.38;filter:saturate(.65)}',
+    '#wiaDesktop.focusing .d-card,#wiaDesktop.focusing .d-greet,#wiaDesktop.focusing .d-keys{opacity:.42;filter:saturate(.65)}',
+    '#wiaDesktop.focusing .d-hero{transform:scale(1.018);border-color:rgba(242,169,59,.45);box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 30px 70px rgba(0,0,0,.55),0 0 60px rgba(242,169,59,.14);position:relative;z-index:41}',
+    '#wiaDesktop.focusing .d-clock{animation:dbreathe 4s ease-in-out infinite;text-shadow:0 0 34px rgba(242,169,59,.35)}',
+    '@keyframes dbreathe{0%,100%{transform:scale(1)}50%{transform:scale(1.012)}}',
+    '#wiaDesktop.focusing .d-hero .prog{box-shadow:0 0 12px rgba(242,169,59,.8)}',
+    '.d-hero::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;opacity:0;box-shadow:inset 0 0 0 2px rgba(242,169,59,.7)}',
+    '.d-hero.just-started::after{animation:dring 1.1s cubic-bezier(.22,1,.36,1) both}',
+    '@keyframes dring{0%{opacity:.9;transform:scale(.985)}100%{opacity:0;transform:scale(1.02)}}',
+    '.d-hero.just-started .d-clock{animation:dpopclock .7s cubic-bezier(.22,1,.36,1) both}',
+    '@keyframes dpopclock{0%{transform:scale(.96)}55%{transform:scale(1.03)}100%{transform:scale(1)}}',
+    'body[data-mode="short"] .d-hero .prog{background:#57b8a2}',
+    'body[data-mode="long"] .d-hero .prog{background:#8fa0e0}',
+    'body[data-mode="short"] #wiaDesktop.focusing .d-hero{border-color:rgba(87,184,162,.5);box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 30px 70px rgba(0,0,0,.55),0 0 60px rgba(87,184,162,.18)}',
+    'body[data-mode="long"] #wiaDesktop.focusing .d-hero{border-color:rgba(143,160,224,.5);box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 30px 70px rgba(0,0,0,.55),0 0 60px rgba(122,140,220,.20)}',
+    '@media (prefers-reduced-motion:reduce){#wiaDesktop.focusing .d-clock,.d-hero.just-started::after,.d-hero.just-started .d-clock{animation:none}#wiaDesktop .d-top,#wiaDesktop .d-nav,#wiaDesktop .d-card,.d-hero,#wiaDesktop::before,html.wia-desktop body{transition:none}}',
   ].join('\n');
 
   /* ── pieces ── */
@@ -473,7 +501,7 @@
         (tasks.length ? tasks.map(function (t) { return taskRow(t, t.id === activeId); }).join('')
           : '<div class="d-empty">No tasks today yet</div>') +
         weekStrip() + estFinish + '</div>' +
-      '<div class="d-hero"><div class="prog" style="width:' +
+      '<div class="d-hero' + (Date.now() - justStartedAt < 1200 ? ' just-started' : '') + '"><div class="prog" style="width:' +
         (total ? Math.min(100, (total - clock) / total * 100) : 0) + '%"></div>' +
         '<div class="d-modes">' +
           ['focus', 'short', 'long'].map(function (m) {
@@ -665,7 +693,9 @@
     var live = S().live;
     var clock = mode === 'focus' ? (live ? liveLeft() : sessionMin() * 60) : breakLeft;
     var running = mode === 'focus' ? !!(live && !live.paused) : breakRunning;
+    var focusChanged = running !== wasRunning; wasRunning = running;
     root.classList.toggle('focusing', running);
+    document.body.dataset.mode = mode; root.dataset.mode = mode;
     document.title = fmtClock(clock) + " · Where I'm At";
     root.innerHTML =
       '<header class="d-top"><div class="d-brand"><img src="assets/duck/img-8475a96100.png" alt="">' +
@@ -719,6 +749,26 @@
       '</div></div>' +
       '<div class="d-toast"></div>';
     bind();
+    /* render() rebuilds the DOM, so new nodes would be born already
+       dimmed and snap. When focus toggles, seed the pre-dim state
+       inline, force a reflow, then release it so the CSS transitions
+       run exactly like the preview. */
+    if (focusChanged) {
+      var dimmed = root.querySelectorAll('.d-top,.d-nav,.d-card,.d-greet,.d-keys');
+      var hero = root.querySelector('.d-hero');
+      dimmed.forEach(function (el) { el.style.transition = 'none';
+        el.style.opacity = running ? '1'
+          : (el.classList.contains('d-top') || el.classList.contains('d-nav') ? '.38' : '.42');
+        el.style.filter = running ? 'saturate(1)' : 'saturate(.65)'; });
+      if (hero) { hero.style.transition = 'none';
+        hero.style.transform = running ? 'scale(1)' : 'scale(1.018)'; }
+      void root.offsetWidth;
+      requestAnimationFrame(function () {
+        dimmed.forEach(function (el) { el.style.transition = '';
+          el.style.opacity = ''; el.style.filter = ''; });
+        if (hero) { hero.style.transition = ''; hero.style.transform = ''; }
+      });
+    }
   }
 
   var popKind = 'task', popTrack = 'Study', popEst = 2;
@@ -881,7 +931,7 @@
     if (mode === 'focus') { if (S().live) endFocus(false); setBreak('short'); }
     else { mode = 'focus'; breakRunning = false; render(); } }
   function toggleStart() {
-    if (mode !== 'focus') { breakRunning = !breakRunning; render(); return; }
+    if (mode !== 'focus') { breakRunning = !breakRunning; if (breakRunning) justStartedAt = Date.now(); render(); return; }
     if (!S().live) {
       var open = todayTasks().filter(function (t) { return !t.done; });
       startFocus(open[0] || null, sessionMin());
@@ -1057,6 +1107,7 @@
     var style = document.getElementById('wiaDesktopCss');
     if (style) style.remove();
     document.documentElement.classList.remove('wia-desktop');
+    delete document.body.dataset.mode;
     if (B()) B().renderAll();
   }
   function check() { if (MQ.matches) activate(); else deactivate(); }
