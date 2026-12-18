@@ -4896,6 +4896,9 @@
   function openAppEdit(a) {
     if (!a) return;
     var body = makeSheet('appedit', 'Edit application', a.title || '');
+    /* a reminder only makes sense while it is still waiting on them */
+    var canRemind = (appStatus(a) === 'waiting' || appStatus(a) === 'followup') &&
+      (!a.followUpDate || a.followUpDate <= todayKey());
     var field = function (label, id, value, type) {
       return '<div class="field"><label>' + label + '</label><input type="' + (type || 'text') + '" id="' + id + '" value="' + esc(value || '') + '"></div>';
     };
@@ -4911,6 +4914,8 @@
       field('Ad link', 'aeLink', a.url, 'url') +
       field('Company email', 'aeEmail', a.email, 'email') +
       '<div class="field"><label>Notes</label><textarea id="aeNotes" rows="4">' + esc(a.notes || '') + '</textarea></div>' +
+      (canRemind ? '<div class="ad-follow"><span id="aeRemindState">' + (a.followUpDate ? 'Follow-up ' + fmtDay(a.followUpDate).slice(4) : 'No follow-up set') + '</span>' +
+        '<button type="button" class="mini" id="aeRemind">Remind me in 3 days</button></div>' : '') +
       '<button type="button" class="btn wide" id="aeSave">Save</button>' +
       '<button type="button" class="mini" id="aeDraft" style="margin-top:10px">Copy follow-up draft</button>' +
       '<button type="button" class="ad-del" id="aeDelete">Delete application</button>';
@@ -4922,6 +4927,13 @@
         picked = s.dataset.aeStatus;
         $$('#aeStatus button').forEach(function (b) { b.classList.toggle('on', b === s); });
       }
+    };
+    var remindBtn = $('#aeRemind');
+    if (remindBtn) remindBtn.onclick = function () {
+      a.followUpDate = addDays(todayKey(), 3);
+      var f = $('#aeFollow'); if (f) f.value = a.followUpDate;
+      var s = $('#aeRemindState'); if (s) s.textContent = 'Follow-up ' + fmtDay(a.followUpDate).slice(4);
+      stamp(a); save(); toast('هنفكرك ' + fmtDay(a.followUpDate));
     };
     $('#aeDraft').onclick = function () {
       var letter = followDraftText(a);
