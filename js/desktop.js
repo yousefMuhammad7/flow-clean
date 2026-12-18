@@ -14,6 +14,8 @@
   var root = null, page = 'focus', tickTimer = null, notified5 = false;
   var mode = 'focus', breakLeft = 0, breakTotal = 0, breakRunning = false;
   var draftCat = 'All', statsRange = 'month', justStartedAt = 0, wasRunning = false;
+  var appF = { status: 'All', type: 'All', via: 'All', q: '' }, appPage = 1;
+  var courseF = { state: 'All', q: '' }, coursePage = 1, refocusQ = '';
   var openSubs = {}, menuId = null, detailId = null, editId = null,
       editDraft = null, confirmDelId = null;
 
@@ -359,6 +361,76 @@
     ' background:linear-gradient(180deg,#f8c05c,var(--amber));color:#241a02;',
     ' font-weight:800;font-size:14px;cursor:pointer;box-shadow:0 8px 20px rgba(242,169,59,.3)}',
     '.d-popup .sync-save:hover{transform:translateY(-1px)}',
+    /* applications + courses: filters, clean card grid, pagination.
+       No endless columns: one page of cards, flip between pages. */
+    '.d-fbar{background:var(--card);border:1px solid var(--line);border-radius:19px;padding:14px 16px;box-shadow:var(--shadow);margin-bottom:12px}',
+    '.d-frow{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-top:9px}',
+    '.d-frow:first-child{margin-top:0}',
+    '.d-frow .flab{flex:none;width:52px;font-size:10.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--faint)}',
+    '.d-frow button{padding:6px 12px;border-radius:99px;background:var(--soft);font-weight:800;font-size:12px;color:var(--muted);transition:background .18s,color .18s}',
+    '.d-frow button:hover{background:var(--soft2);color:var(--ink)}',
+    '.d-frow button.on{background:var(--amber-soft);color:var(--amber);box-shadow:inset 0 0 0 1px var(--amber-glow)}',
+    '.d-frow button .cnt{opacity:.65;font-size:11px;margin-left:5px;font-variant-numeric:tabular-nums}',
+    '.d-frow .clear{margin-left:auto;color:var(--amber)}',
+    '.d-search{flex:1;min-width:220px;display:flex;align-items:center;gap:8px;background:rgba(0,0,0,.22);border:1px solid var(--line);border-radius:99px;padding:8px 14px;transition:border-color .18s,box-shadow .18s}',
+    '.d-search:focus-within{border-color:var(--amber-glow);box-shadow:0 0 0 3px var(--amber-soft)}',
+    '.d-search input{flex:1;background:none;border:0;outline:none;color:var(--ink);font:inherit;font-weight:700;font-size:13px;min-width:0}',
+    '.d-search input::placeholder{color:var(--faint)}',
+    '.d-jobs{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}',
+    '.d-jobcard{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 15px;box-shadow:var(--shadow);display:flex;flex-direction:column;min-height:118px;transition:transform .18s,border-color .18s}',
+    '.d-jobcard:hover{transform:translateY(-2px);border-color:rgba(255,255,255,.26)}',
+    '.d-jobcard h3{font-size:13.5px;line-height:1.4}',
+    '.d-jobcard .co{color:var(--muted);font-size:12.5px;font-weight:800;margin-top:2px}',
+    '.d-jobcard .meta{color:var(--faint);font-size:11.5px;font-weight:700;margin-top:5px}',
+    '.d-jobcard .chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:auto;padding-top:11px;align-items:center}',
+    '.d-jobcard .chip{display:inline-block;background:var(--soft);color:var(--muted);border-radius:99px;padding:2px 10px;font-size:10.5px;font-weight:800}',
+    '.d-jobcard .chip.waiting{background:var(--amber-soft);color:var(--amber-deep)}',
+    '.d-jobcard .chip.needs{background:rgba(242,169,59,.28);color:#ffd9a0;box-shadow:inset 0 0 0 1px var(--amber-glow)}',
+    '.d-jobcard .chip.interview{background:rgba(87,184,162,.2);color:#7fd8c3}',
+    '.d-jobcard .chip.rejected{background:rgba(255,255,255,.05);color:var(--faint)}',
+    '.d-jobcard .open{margin-left:auto;color:var(--pond2);font-weight:800;font-size:11.5px;text-decoration:none}',
+    '.d-jobcard .open:hover{color:var(--amber)}',
+    '.d-pager{display:flex;align-items:center;gap:6px;justify-content:center;margin-top:16px;flex-wrap:wrap}',
+    '.d-pager button{min-width:34px;height:34px;padding:0 10px;border-radius:11px;background:var(--soft);font-weight:800;font-size:12.5px;color:var(--muted);transition:background .18s,color .18s}',
+    '.d-pager button:hover:not(:disabled){background:var(--soft2);color:var(--ink)}',
+    '.d-pager button.on{background:linear-gradient(180deg,#f8c05c,var(--amber));color:var(--amber-ink)}',
+    '.d-pager button:disabled{opacity:.35;cursor:default}',
+    '.d-pager .showing{color:var(--faint);font-size:12px;font-weight:800;margin-right:8px}',
+    '.d-pager .dots{color:var(--faint);font-weight:800}',
+    '.d-coursecard{display:flex;flex-direction:column;min-height:168px}',
+    '.d-coursecard .meta{margin-top:auto;padding-top:11px}',
+    '.d-coursecard .meta button{color:var(--amber);font-weight:800;font-size:11.5px;background:var(--amber-soft);border-radius:99px;padding:5px 12px}',
+    '.d-coursecard .meta button:hover{box-shadow:inset 0 0 0 1px var(--amber-glow)}',
+    /* current page in the top bar: #wiaDesktop button{background:none}
+       outranked .d-nav button.on, so the pill never showed. */
+    '#wiaDesktop .d-nav button.on{background:rgba(255,255,255,.94);color:#16222c;box-shadow:0 6px 18px rgba(0,0,0,.35)}',
+    '#wiaDesktop .d-nav button{transition:background .2s,color .2s,transform .2s}',
+    '#wiaDesktop .d-nav button.on:hover{background:#fff;color:#16222c}',
+    /* statistics: divided, varied charts, each explaining one thing,
+       whole page fits without scrolling */
+    '.d-statgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:12px}',
+    '.d-statgrid2{display:grid;grid-template-columns:1.35fr 1fr;gap:12px;margin-top:12px}',
+    '.d-chartcard{background:var(--card);border:1px solid var(--line);border-radius:19px;padding:14px 16px;box-shadow:var(--shadow)}',
+    '.d-chartcard h2{font-size:13.5px;display:flex;align-items:center;gap:8px}',
+    '.d-chartcard .why{color:var(--faint);font-size:11.5px;font-weight:700;margin-top:3px;line-height:1.45}',
+    '.d-chartcard .d-chart{height:104px;margin-top:10px}',
+    '.d-hbars{margin-top:12px;display:grid;gap:8px}',
+    '.d-hbar{display:grid;grid-template-columns:74px 1fr 52px;align-items:center;gap:9px;font-size:11.5px;font-weight:800;color:var(--muted)}',
+    '.d-hbar .track{height:9px;border-radius:99px;background:rgba(0,0,0,.24);overflow:hidden}',
+    '.d-hbar .track i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,rgba(87,184,162,.75),rgba(242,169,59,.85))}',
+    '.d-hbar.best{color:var(--amber)} .d-hbar b{text-align:right;color:var(--ink);font-variant-numeric:tabular-nums}',
+    '.d-ringwrap{display:flex;align-items:center;gap:16px;margin-top:12px}',
+    '.d-ring{flex:none;width:92px;height:92px;border-radius:50%;display:grid;place-items:center}',
+    '.d-ring .hole{width:68px;height:68px;border-radius:50%;background:#1b2938;display:grid;place-items:center;text-align:center}',
+    '.d-ring .hole b{font-size:19px;display:block;line-height:1} .d-ring .hole span{font-size:9.5px;color:var(--faint);font-weight:800;text-transform:uppercase}',
+    '.d-minis{display:grid;gap:7px;font-size:12px;font-weight:700;color:var(--muted)}',
+    '.d-minis b{color:var(--ink)}',
+    '.d-heatwrap{margin-top:12px;overflow:hidden}',
+    '.d-heatlegend{display:flex;gap:6px;align-items:center;color:var(--faint);font-size:10.5px;font-weight:800;margin-top:9px}',
+    '.d-heatlegend i{width:10px;height:10px;border-radius:3.5px;background:var(--soft);display:inline-block}',
+    '.d-heatlegend i.l1{background:var(--pond)} .d-heatlegend i.l2{background:var(--pond2)} .d-heatlegend i.l3{background:var(--amber)}',
+    '.d-kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}',
+    '.d-kpis .d-stat{padding:12px 16px} .d-kpis .d-stat b{font-size:21px}',
     '@media (prefers-reduced-motion:reduce){.d-page{animation:none}#wiaDesktop .d-card{transition:none}}',
     /* preview-exact pass: same slate palette/geometry as the approved preview */
     'html.wia-desktop body{background:radial-gradient(1100px 600px at 88% -12%,rgba(87,184,162,.20),transparent 60%),radial-gradient(950px 560px at -12% 112%,rgba(242,169,59,.10),transparent 55%),linear-gradient(160deg,#1b2938 0%,#15212d 46%,#101922 100%);color:#f2f6f8;min-height:100vh}',
@@ -811,19 +883,82 @@
         : '<div class="d-empty">Nothing planned for tomorrow yet</div>') + '</div>' +
       '</div></div>';
   }
+  function pagerHtml(kind, pageNo, pages, total, per) {
+    if (pages <= 1) return '<div class="d-pager"><span class="showing">' +
+      total + (total === 1 ? ' item' : ' items') + '</span></div>';
+    var nums = [], lo = Math.max(1, pageNo - 2), hi = Math.min(pages, pageNo + 2);
+    if (lo > 1) { nums.push(1); if (lo > 2) nums.push('…'); }
+    for (var i = lo; i <= hi; i++) nums.push(i);
+    if (hi < pages) { if (hi < pages - 1) nums.push('…'); nums.push(pages); }
+    var from = (pageNo - 1) * per + 1, to = Math.min(total, pageNo * per);
+    return '<div class="d-pager"><span class="showing">Showing ' + from + '–' + to +
+      ' of ' + total + '</span>' +
+      '<button data-pg="' + kind + ':prev" ' + (pageNo <= 1 ? 'disabled' : '') + '>‹ Prev</button>' +
+      nums.map(function (n) { return n === '…'
+        ? '<span class="dots">…</span>'
+        : '<button data-pg="' + kind + ':' + n + '" class="' + (n === pageNo ? 'on' : '') + '">' + n + '</button>';
+      }).join('') +
+      '<button data-pg="' + kind + ':next" ' + (pageNo >= pages ? 'disabled' : '') + '>Next ›</button></div>';
+  }
+  function fchip(kind, val, label, count, cur) {
+    return '<button data-f="' + kind + '" data-v="' + esc(val) + '" class="' +
+      (cur === val ? 'on' : '') + '">' + esc(label) +
+      '<span class="cnt">' + count + '</span></button>';
+  }
   function pageCourses() {
-    var cs = S().items.courses;
-    if (!cs.length) return '<div class="d-card"><div class="d-empty">No courses yet</div></div>';
-    return '<div class="d-notes">' + cs.map(function (c) { var p = coursePct(c);
-      return '<div class="d-note"><span class="cat">' + esc(c.tag || 'Course') + '</span>' +
-        '<h3>' + esc(c.title) + '</h3>' +
-        '<div class="d-course" style="margin-top:4px"><div class="row"><span class="nm">' +
-        p.done + ' / ' + p.total + ' lessons</span><span class="pct">' + p.pct + '%</span></div>' +
-        '<div class="bar"><i style="width:' + p.pct + '%"></i></div>' +
-        (p.next ? '<div class="next">Next: ' + esc(p.next) + '</div>' : '<div class="next">Finished 🎉</div>') +
-        '</div><div class="meta"><span>' + (c.dailyTrack != null ? 'In Daily rotation' : '') + '</span>' +
-        (p.next ? '<button data-course-today="' + c.id + '">+ Add next to today</button>' : '') +
-        '</div></div>'; }).join('') + '</div>';
+    var all = S().items.courses.slice();
+    function stateOf(c) { var p = coursePct(c);
+      if (p.total && p.pct >= 100) return 'Finished';
+      if (c.dailyTrack != null) return 'In rotation';
+      return p.done ? 'In progress' : 'Not started'; }
+    var q = courseF.q.trim().toLowerCase();
+    var list = all.filter(function (c) {
+      if (courseF.state !== 'All' && stateOf(c) !== courseF.state) return false;
+      if (q && (c.title + ' ' + (c.tag || '')).toLowerCase().indexOf(q) < 0) return false;
+      return true; })
+      .sort(function (a, b) {
+        var ra = a.dailyTrack != null ? 0 : 1, rb = b.dailyTrack != null ? 0 : 1;
+        return ra - rb || coursePct(b).pct - coursePct(a).pct ||
+          String(a.title).localeCompare(String(b.title)); });
+    var states = ['All', 'In rotation', 'In progress', 'Not started', 'Finished'];
+    var per = 9, pages = Math.max(1, Math.ceil(list.length / per));
+    if (coursePage > pages) coursePage = pages;
+    var slice = list.slice((coursePage - 1) * per, coursePage * per);
+    var filtering = courseF.state !== 'All' || q;
+    return '<div class="d-pagehead"><div><h1>Courses</h1>' +
+      '<div class="sub">' + all.length + ' courses · ' +
+      all.filter(function (c) { return c.dailyTrack != null; }).length +
+      ' in Daily rotation</div></div></div>' +
+      '<div class="d-fbar"><div class="d-frow">' +
+      '<label class="d-search">⌕<input id="dCourseQ" type="text" placeholder="Search courses…" value="' +
+      esc(courseF.q) + '"></label>' +
+      (filtering ? '<button class="clear" data-fclear="courses">Clear filters</button>' : '') +
+      '</div><div class="d-frow"><span class="flab">State</span>' +
+      states.map(function (st) {
+        var n = st === 'All' ? all.length
+          : all.filter(function (c) { return stateOf(c) === st; }).length;
+        return n || st === 'All' ? fchip('course-state', st, st, n, courseF.state) : '';
+      }).join('') + '</div></div>' +
+      (slice.length ? '<div class="d-notes">' + slice.map(function (c) { var p = coursePct(c);
+        var isBook = c.type === 'book';
+        var counts = isBook ? (c.pagesDone || 0) + ' / ' + (c.pagesTotal || '?') + ' pages'
+          : p.done + ' / ' + p.total + ' lessons';
+        var next = isBook ? (p.pct >= 100 ? 'Finished 🎉'
+            : 'Next: page ' + ((c.pagesDone || 0) + 1))
+          : (p.next ? 'Next: ' + p.next : (p.total ? 'Finished 🎉' : 'No lessons yet'));
+        return '<div class="d-note d-coursecard"><span class="cat">' +
+          esc(c.tag || (isBook ? 'Book' : 'Course')) + '</span>' +
+          '<h3>' + esc(c.title) + '</h3>' +
+          '<div class="d-course" style="margin-top:4px"><div class="row"><span class="nm">' +
+          counts + '</span><span class="pct">' + p.pct + '%</span></div>' +
+          '<div class="bar"><i style="width:' + p.pct + '%"></i></div>' +
+          '<div class="next">' + esc(next) + '</div></div>' +
+          '<div class="meta"><span>' + stateOf(c) + '</span>' +
+          (p.next ? '<button data-course-today="' + c.id + '">+ Add next to today</button>' : '') +
+          '</div></div>'; }).join('') + '</div>'
+        : '<div class="d-card"><div class="d-empty">' +
+          (all.length ? 'Nothing matches these filters' : 'No courses yet') + '</div></div>') +
+      pagerHtml('courses', coursePage, pages, list.length, per);
   }
   function pageDrafts() {
     var cats = ['All', 'Study', 'Buy', 'Later', 'Ideas', 'Career'];
@@ -844,18 +979,97 @@
           (d.pinned ? '★ Pinned' : '☆ Pin') + '</button></div></div>'; }).join('') + '</div>'
         : '<div class="d-card"><div class="d-empty">Nothing here yet</div></div>');
   }
+  function appRoleOf(a) { if (a.role) return a.role;
+    var t = String(a.title || '').split(' · ');
+    return t.length > 1 ? t[0].trim() : String(a.title || '').trim(); }
+  function appCompanyOf(a) { if (a.company) return a.company;
+    var t = String(a.title || '').split(' · ');
+    return t.length > 1 ? t.slice(1).join(' · ').trim() : ''; }
+  function appViaOf(a) { if (a.method) return a.method;
+    if (a.source) return a.source;
+    var p = String(a.sub || '').split(' · ');
+    return p.length > 1 ? p[p.length - 1].trim() : 'Other'; }
+  function appTypeOf(a) {
+    if (/(interns?|internships?|trainees?|co-?ops?)/i.test(appRoleOf(a))) return 'Intern';
+    var s = ((a.title || '') + ' ' + (a.sub || '')).toLowerCase();
+    return /soc|security|cyber|analyst/.test(s) ? 'SOC' : 'IT Support'; }
+  function appBucket(a) { var st = String(a.status || '').trim().toLowerCase();
+    if (st === 'rejected') return 'Rejected';
+    if (st === 'interview') return 'Interview';
+    if (a.followUpDate && a.followUpDate <= todayKey()) return 'Needs you';
+    return 'Awaiting'; }
   function pageApps() {
-    var cols = [['needs', 'Needs you'], ['waiting', 'Awaiting'], ['rejected', 'Rejected']];
-    return '<div class="d-grid3">' + cols.map(function (col) {
-      var list = S().items.apps.filter(function (a) { return appStatus(a) === col[0]; });
-      return '<div class="d-card"><h2>' + col[1] + '<span class="right">' + list.length + '</span></h2>' +
-        (list.length ? list.map(function (a) {
-          return '<div class="d-job"><h3>' + esc(a.title || '') + '</h3>' +
-            (a.sub ? '<p>' + esc(a.sub) + '</p>' : '') +
-            '<span class="chip">' + esc(a.status || 'Applied') + '</span>' +
-            (a.followUpDate ? '<span class="chip">Follow up ' + esc(a.followUpDate) + '</span>' : '') +
-            '</div>'; }).join('')
-          : '<div class="d-empty">Empty</div>') + '</div>'; }).join('') + '</div>';
+    var all = S().items.apps.slice();
+    var q = appF.q.trim().toLowerCase();
+    function match(a, skip) {
+      if (skip !== 'status' && appF.status !== 'All' && appBucket(a) !== appF.status) return false;
+      if (skip !== 'type' && appF.type !== 'All' && appTypeOf(a) !== appF.type) return false;
+      if (skip !== 'via' && appF.via !== 'All' && appViaOf(a) !== appF.via) return false;
+      if (q && (a.title + ' ' + (a.sub || '')).toLowerCase().indexOf(q) < 0) return false;
+      return true; }
+    var order = { 'Needs you': 0, 'Interview': 1, 'Awaiting': 2, 'Rejected': 3 };
+    var list = all.filter(function (a) { return match(a, ''); })
+      .sort(function (a, b) {
+        return order[appBucket(a)] - order[appBucket(b)] ||
+          String(b.appliedDate || '').localeCompare(String(a.appliedDate || '')) ||
+          (b.created || 0) - (a.created || 0); });
+    var vias = {};
+    all.forEach(function (a) { vias[appViaOf(a)] = (vias[appViaOf(a)] || 0) + 1; });
+    var viaList = Object.keys(vias).sort(function (a, b) { return vias[b] - vias[a]; });
+    var per = 12, pages = Math.max(1, Math.ceil(list.length / per));
+    if (appPage > pages) appPage = pages;
+    var slice = list.slice((appPage - 1) * per, appPage * per);
+    var filtering = appF.status !== 'All' || appF.type !== 'All' || appF.via !== 'All' || q;
+    function cnt(skip, test) {
+      return all.filter(function (a) { return match(a, skip) && test(a); }).length; }
+    var needs = all.filter(function (a) {
+      return appBucket(a) === 'Needs you' || appBucket(a) === 'Interview'; }).length;
+    var rejected = all.filter(function (a) { return appBucket(a) === 'Rejected'; }).length;
+    return '<div class="d-pagehead"><div><h1>Applications</h1>' +
+      '<div class="sub">' + all.length + ' total · ' + (all.length - rejected) +
+      ' active · ' + rejected + ' rejected' +
+      (needs ? ' · ' + needs + ' need you' : '') + '</div></div></div>' +
+      '<div class="d-fbar"><div class="d-frow">' +
+      '<label class="d-search">⌕<input id="dAppQ" type="text" placeholder="Search role or company…" value="' +
+      esc(appF.q) + '"></label>' +
+      (filtering ? '<button class="clear" data-fclear="apps">Clear filters</button>' : '') +
+      '</div>' +
+      '<div class="d-frow"><span class="flab">Status</span>' +
+      ['All', 'Needs you', 'Interview', 'Awaiting', 'Rejected'].map(function (st) {
+        var n = st === 'All' ? cnt('status', function () { return true; })
+          : cnt('status', function (a) { return appBucket(a) === st; });
+        return n || st === 'All' ? fchip('app-status', st, st, n, appF.status) : '';
+      }).join('') + '</div>' +
+      '<div class="d-frow"><span class="flab">Type</span>' +
+      ['All', 'SOC', 'IT Support', 'Intern'].map(function (t) {
+        var n = t === 'All' ? cnt('type', function () { return true; })
+          : cnt('type', function (a) { return appTypeOf(a) === t; });
+        return n || t === 'All' ? fchip('app-type', t, t === 'All' ? 'All types' : t, n, appF.type) : '';
+      }).join('') + '</div>' +
+      '<div class="d-frow"><span class="flab">Via</span>' +
+      fchip('app-via', 'All', 'All ways', cnt('via', function () { return true; }), appF.via) +
+      viaList.map(function (v) {
+        var n = cnt('via', function (a) { return appViaOf(a) === v; });
+        return n ? fchip('app-via', v, v, n, appF.via) : '';
+      }).join('') + '</div></div>' +
+      (slice.length ? '<div class="d-jobs">' + slice.map(function (a) {
+        var bucket = appBucket(a);
+        var chipCls = bucket === 'Needs you' ? 'needs'
+          : bucket === 'Interview' ? 'interview'
+          : bucket === 'Rejected' ? 'rejected' : 'waiting';
+        var link = a.url || a.link || '';
+        return '<div class="d-jobcard"><h3>' + esc(appRoleOf(a)) + '</h3>' +
+          (appCompanyOf(a) ? '<div class="co">' + esc(appCompanyOf(a)) + '</div>' : '') +
+          (a.sub ? '<div class="meta">' + esc(a.sub) + '</div>' : '') +
+          '<div class="chips"><span class="chip ' + chipCls + '">' + bucket + '</span>' +
+          '<span class="chip">' + appTypeOf(a) + '</span>' +
+          (a.followUpDate && bucket !== 'Rejected'
+            ? '<span class="chip">Follow up ' + esc(a.followUpDate) + '</span>' : '') +
+          (link ? '<a class="open" href="' + esc(link) + '" target="_blank" rel="noopener">Open ↗</a>' : '') +
+          '</div></div>'; }).join('') + '</div>'
+        : '<div class="d-card"><div class="d-empty">' +
+          (all.length ? 'Nothing matches these filters' : 'No applications yet') + '</div></div>') +
+      pagerHtml('apps', appPage, pages, list.length, per);
   }
   function pageDaily() {
     var today = todayKey(), studied = Math.floor(studiedSecsOn(today) / 60);
@@ -891,6 +1105,7 @@
     if (S().live) byDay[todayKey()] = (byDay[todayKey()] || 0) + liveElapsed();
     var days = Object.keys(byDay).filter(function (k) { return byDay[k] > 0; });
     var totalSecs = days.reduce(function (a, k) { return a + byDay[k]; }, 0);
+    /* focus per day, switchable range */
     var vals = [], labels = [], whens = [];
     if (statsRange === 'week') {
       for (var i = 6; i >= 0; i--) { var k = addDays(todayKey(), -i);
@@ -910,21 +1125,51 @@
         labels.push(j % 5 === 0 || j === 0 ? String(+kk.slice(8)) : ''); whens.push(kk); }
     }
     var max = Math.max.apply(null, vals.concat([1]));
+    /* weekday strength, last 12 weeks */
+    var wd = [0, 0, 0, 0, 0, 0, 0], wdNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    for (var w = 83; w >= 0; w--) { var wk = addDays(todayKey(), -w);
+      wd[new Date(wk + 'T12:00').getDay()] += (byDay[wk] || 0) / 60; }
+    var wdMax = Math.max.apply(null, wd.concat([1]));
+    var bestWd = wd.indexOf(Math.max.apply(null, wd));
+    /* time of day, from real session starts */
+    var buckets = [['Morning', 0], ['Afternoon', 0], ['Evening', 0], ['Night', 0]];
+    S().sessions.forEach(function (s) { if (!s.start) return;
+      var h = new Date(s.start).getHours();
+      var bi = h >= 5 && h < 12 ? 0 : h >= 12 && h < 17 ? 1 : h >= 17 && h < 22 ? 2 : 3;
+      buckets[bi][1] += (Number(s.secs) || 0) / 60; });
+    var bMax = Math.max.apply(null, buckets.map(function (b) { return b[1]; }).concat([1]));
+    var bestB = buckets.reduce(function (a, b) { return b[1] > a[1] ? b : a; }, buckets[0]);
+    /* goal + session shape */
+    var goalDays = days.filter(function (k) { return byDay[k] / 60 >= goalMin(); }).length;
+    var goalPct = days.length ? Math.round(goalDays / days.length * 100) : 0;
+    var sess = S().sessions.filter(function (s) { return Number(s.secs) > 0; });
+    var avgSess = sess.length ? sess.reduce(function (a, s) { return a + Number(s.secs); }, 0) / sess.length / 60 : 0;
+    var longest = sess.length ? Math.max.apply(null, sess.map(function (s) { return Number(s.secs) / 60; })) : 0;
+    /* consistency heatmap */
     var heat = '';
-    for (var h = 83; h >= 0; h--) { var hk = addDays(todayKey(), -h);
+    for (var h2 = 83; h2 >= 0; h2--) { var hk = addDays(todayKey(), -h2);
       var mins = (byDay[hk] || 0) / 60;
       var lvl = mins === 0 ? '' : mins < 30 ? 'l1' : mins < 90 ? 'l2' : 'l3';
       heat += '<i class="' + lvl + '" title="' + hk + ' · ' + fmtMin(mins) + '"></i>'; }
-    return '<div class="d-stats">' +
+    function hbars(rows, maxV, bestIdx) {
+      return '<div class="d-hbars">' + rows.map(function (r, i) {
+        return '<div class="d-hbar' + (i === bestIdx && r[1] > 0 ? ' best' : '') + '"><span>' + r[0] +
+          '</span><span class="track"><i style="width:' + Math.round(r[1] / maxV * 100) +
+          '%"></i></span><b>' + fmtMin(r[1]) + '</b></div>'; }).join('') + '</div>'; }
+    return '<div class="d-pagehead"><div><h1>Statistics</h1>' +
+      '<div class="sub">Your focus, explained chart by chart</div></div></div>' +
+      '<div class="d-kpis">' +
       '<div class="d-stat"><b>' + days.length + ' days</b><span>days you showed up</span></div>' +
       '<div class="d-stat"><b>' + (totalSecs / 3600).toFixed(1) + ' h</b><span>total focus hours</span></div>' +
       '<div class="d-stat"><b>' + streak() + ' days</b><span>current streak</span></div>' +
       '<div class="d-stat"><b>' + (days.length ? fmtMin(totalSecs / 60 / days.length) : '0m') +
       '</b><span>average per active day</span></div></div>' +
-      '<div class="d-card" style="margin-top:14px"><h2>Focus per day' +
+      '<div class="d-statgrid">' +
+      '<div class="d-chartcard"><h2>Focus per day' +
       '<span class="d-seg">' + ['week', 'month', 'year'].map(function (r) {
         return '<button data-range="' + r + '" class="' + (statsRange === r ? 'on' : '') + '">' +
           r[0].toUpperCase() + r.slice(1) + '</button>'; }).join('') + '</span></h2>' +
+      '<div class="why">How much you studied each day — hover a bar for the exact amount.</div>' +
       '<div class="d-chart">' + vals.map(function (v, i) {
         var today = i === vals.length - 1 && statsRange !== 'year';
         return '<div class="d-bar' + (v === 0 ? ' zero' : '') + (today ? ' today' : '') + '">' +
@@ -932,8 +1177,31 @@
           (today ? ' · today' : '') + '</span></div>' +
           '<i style="height:' + Math.max(2, v / max * 82) + '%"></i><small>' + labels[i] + '</small></div>';
       }).join('') + '</div></div>' +
-      '<div class="d-card" style="margin-top:14px"><h2>Last 12 weeks</h2>' +
-      '<div class="d-heat">' + heat + '</div></div>';
+      '<div class="d-chartcard"><h2>Strongest weekday</h2>' +
+      '<div class="why">Total focus per weekday over the last 12 weeks' +
+      (wd[bestWd] > 0 ? ' — <b>' + wdNames[bestWd] + '</b> is your strongest day.' : '.') + '</div>' +
+      hbars(wdNames.map(function (n, i) { return [n, Math.round(wd[i])]; }), wdMax, bestWd) + '</div>' +
+      '<div class="d-chartcard"><h2>Daily goal</h2>' +
+      '<div class="why">How often you actually hit your ' + fmtMin(goalMin()) + ' goal.</div>' +
+      '<div class="d-ringwrap"><div class="d-ring" style="background:conic-gradient(var(--amber) ' +
+      goalPct + '%,rgba(255,255,255,.08) 0)"><div class="hole"><div><b>' + goalPct +
+      '%</b><span>of days</span></div></div></div>' +
+      '<div class="d-minis"><span><b>' + goalDays + '</b> goal days of ' + days.length + '</span>' +
+      '<span><b>' + sess.length + '</b> sessions total</span>' +
+      '<span><b>' + fmtMin(avgSess) + '</b> average session</span>' +
+      '<span><b>' + fmtMin(longest) + '</b> longest session</span></div></div></div>' +
+      '</div>' +
+      '<div class="d-statgrid2">' +
+      '<div class="d-chartcard"><h2>Consistency — last 12 weeks</h2>' +
+      '<div class="why">Every square is a day. Darker means more focus; gaps are days off.</div>' +
+      '<div class="d-heatwrap"><div class="d-heat" style="margin-top:0">' + heat + '</div></div>' +
+      '<div class="d-heatlegend">Less <i></i><i class="l1"></i><i class="l2"></i><i class="l3"></i> More</div></div>' +
+      '<div class="d-chartcard"><h2>When you focus best</h2>' +
+      '<div class="why">Your focus by time of day' +
+      (bestB[1] > 0 ? ' — you do your best work in the <b>' + bestB[0].toLowerCase() + '</b>.' : '.') + '</div>' +
+      hbars(buckets.map(function (b) { return [b[0], Math.round(b[1])]; }), bMax,
+        buckets.indexOf(bestB)) + '</div>' +
+      '</div>';
   }
 
   function remindLabel(t) {
@@ -1118,7 +1386,8 @@
       '<button class="d-topbtn' + (syncKey() ? '' : ' needkey') + '" data-sync>' +
       '↻ Sync' + '</button></header>' +
       '<nav class="d-nav">' + PAGES.map(function (p) {
-        return '<button data-page="' + p[0] + '" class="' + (page === p[0] ? 'on' : '') + '">' +
+        return '<button data-page="' + p[0] + '" class="' + (page === p[0] ? 'on' : '') + '"' +
+          (page === p[0] ? ' aria-current="page"' : '') + '>' +
           p[1] + '</button>'; }).join('') + '</nav>' +
       '<main class="d-main">' +
       '<section class="d-page">' + RENDER[page]() + '</section></main>' +
@@ -1367,6 +1636,34 @@
       save(); page = 'tasks'; render(); toast('اتضافت لمهام النهاردة'); }; });
     root.querySelectorAll('[data-range]').forEach(function (b) {
       b.onclick = function () { statsRange = b.dataset.range; render(); }; });
+    root.querySelectorAll('[data-f]').forEach(function (b) {
+      b.onclick = function () { var k = b.dataset.f, v = b.dataset.v;
+        if (k === 'app-status') { appF.status = v; appPage = 1; }
+        else if (k === 'app-type') { appF.type = v; appPage = 1; }
+        else if (k === 'app-via') { appF.via = v; appPage = 1; }
+        else if (k === 'course-state') { courseF.state = v; coursePage = 1; }
+        render(); }; });
+    root.querySelectorAll('[data-fclear]').forEach(function (b) {
+      b.onclick = function () {
+        if (b.dataset.fclear === 'apps') { appF = { status: 'All', type: 'All', via: 'All', q: '' }; appPage = 1; }
+        else { courseF = { state: 'All', q: '' }; coursePage = 1; }
+        render(); }; });
+    root.querySelectorAll('[data-pg]').forEach(function (b) {
+      b.onclick = function () { var parts = b.dataset.pg.split(':');
+        var cur = parts[0] === 'apps' ? appPage : coursePage;
+        var next = parts[1] === 'prev' ? cur - 1
+          : parts[1] === 'next' ? cur + 1 : +parts[1];
+        if (parts[0] === 'apps') appPage = Math.max(1, next);
+        else coursePage = Math.max(1, next);
+        render(); window.scrollTo(0, 0); }; });
+    [['#dAppQ', 'app'], ['#dCourseQ', 'course']].forEach(function (pair) {
+      var input = root.querySelector(pair[0]); if (!input) return;
+      input.addEventListener('input', function () {
+        if (pair[1] === 'app') { appF.q = input.value; appPage = 1; }
+        else { courseF.q = input.value; coursePage = 1; }
+        refocusQ = pair[0]; render(); }); });
+    if (refocusQ) { var rq = root.querySelector(refocusQ); refocusQ = '';
+      if (rq) { rq.focus(); rq.setSelectionRange(rq.value.length, rq.value.length); } }
     root.querySelectorAll('[data-mode]').forEach(function (b) { b.onclick = function () {
       if (b.dataset.mode === 'focus') { mode = 'focus'; breakRunning = false; render(); }
       else setBreak(b.dataset.mode); }; });
