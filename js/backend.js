@@ -4877,60 +4877,20 @@
       : st === 'interview' ? '<span class="pill solid">Interview</span>'
       : st === 'rejected' ? '<span class="pill">Rejected</span>'
       : '<span class="pill pond">Waiting</span>';
-    var body = makeSheet('appdetail', appCompany(a), [appRole(a), appEmpty(appSource(a))].filter(Boolean).join(' · '));
-    body.innerHTML =
-      '<div class="ad-status">' + pill + '<span class="ad-cv">' + (/soc/i.test(a.method || '') || appType(a) === 'SOC' ? 'SOC CV' : 'IT CV') + '</span></div>' +
-      '<div class="ad-rows">' +
-        appRow('Applied', a.appliedDate ? fmtDay(a.appliedDate).slice(4) : '') +
-        appRow('Follow-up', a.followUpDate ? fmtDay(a.followUpDate).slice(4) : '') +
-        appRow('Source', appEmpty(appSource(a))) +
-        appRow('Ad link', appEmpty(a.url ? a.url.replace(/^https?:\/\//, '').slice(0, 42) : ''), a.url) +
-        appRow('Company email', appEmpty(a.email), a.email ? 'mailto:' + a.email : '') +
-        appRow('Notes', appEmpty(a.notes)) +
-      '</div>' +
-      '<button type="button" class="mini" id="adRemindBtn">Remind me in 3 days</button>' +
-      '<div class="field"><label>Follow-up draft — edit, then copy</label><textarea id="adDraftText" rows="6">' + esc(followDraftText(a)) + '</textarea></div>' +
-      '<button type="button" class="btn wide" id="adCopyBtn">Copy draft</button>' +
-      '<div class="x-actions" style="margin-top:10px">' +
-        '<button type="button" class="mini" id="adEditBtn">Edit</button>' +
-        '<button type="button" class="mini" data-app-status-set="applied">Mark applied</button>' +
-        '<button type="button" class="mini" data-app-status-set="interview">Interview</button>' +
-        '<button type="button" class="mini" data-app-status-set="rejected">Rejected</button>' +
-      '</div>' +
-      '<div class="field" style="margin-top:14px"><label>Log</label>' +
-      ((a.log || []).slice().reverse().map(function (l) {
-        return '<p class="small-note">' + fmtDay(dayKeyOf(new Date(l.at))) + ' — ' + esc(l.text) + '</p>';
-      }).join('') || '<p class="small-note">No log yet.</p>') + '</div>' +
-      '<button type="button" class="btn wide danger" id="adDeleteBtn">Delete application</button>';
-    var remindBtn = $('#adRemindBtn');
-    if (remindBtn) remindBtn.addEventListener('click', function () {
-      if (!a.followUpDate || a.followUpDate <= todayKey()) a.followUpDate = addDays(todayKey(), 3);
-      a.log = a.log || []; a.log.push({ at: now(), text: 'Reminder set for ' + fmtDay(a.followUpDate) });
-      stamp(a); save(); renderAll(); closeSheets();
-      toast('هنفكرك ' + fmtDay(a.followUpDate));
-    });
+    var body = makeSheet('appdetail', appCompany(a), appRole(a) || '');
+    var row = function (k, v, href) {
+      if (!v || /^not recorded$/i.test(String(v))) return '';
+      var val = href ? '<a href="' + esc(href) + '" target="_blank" rel="noopener">' + esc(v) + '</a>' : esc(v);
+      return '<div class="ad-row"><span class="ad-k">' + k + '</span><span class="ad-v">' + val + '</span></div>';
+    };
+    body.innerHTML = '<div class="ad-status">' + pill + '</div><div class="ad-rows">' +
+      row('Source', appSource(a)) +
+      row('Applied', a.appliedDate ? fmtDay(a.appliedDate).slice(4) : '') +
+      row('Ad link', a.url ? a.url.replace(/^https?:\/\//, '').slice(0, 46) : '', a.url) +
+      row('Company email', a.email, a.email ? 'mailto:' + a.email : '') +
+      row('Notes', a.notes) +
+      '</div>';
     if (window.__openSheet) window.__openSheet('appdetail');
-    if (focusDraft) setTimeout(function () { var d = $('#adDraftText'); if (d) d.focus(); }, 350);
-    body.onclick = function (e) {
-      var s = e.target.closest('[data-app-status-set]');
-      if (s) {
-        a.status = s.dataset.appStatusSet;
-        a.log = a.log || []; a.log.push({ at: now(), text: 'Status set to ' + a.status });
-        stamp(a); save(); renderAll(); closeSheets();
-        toast('الحالة بقت ' + a.status);
-      }
-    };
-    $('#adEditBtn').onclick = function () { closeSheets(); openAppEdit(a); };
-    $('#adCopyBtn').onclick = function () {
-      var text = $('#adDraftText').value;
-      a.followDraft = text; stamp(a); save();
-      if (navigator.clipboard) navigator.clipboard.writeText(text).then(function () { toast('الدرافت اتنسخ — راجعه قبل ما تبعت'); });
-      else toast('انسخه يدوي من الخانة');
-    };
-    $('#adDeleteBtn').onclick = function () {
-      store.items.apps = apps().filter(function (x) { return x.id !== a.id; });
-      tomb('adel', a.id); save(); renderAll(); closeSheets(); toast('اتمسحت');
-    };
   }
   /* the three dots: every field in one form */
   function openAppEdit(a) {
@@ -4951,7 +4911,9 @@
       field('Ad link', 'aeLink', a.url, 'url') +
       field('Company email', 'aeEmail', a.email, 'email') +
       '<div class="field"><label>Notes</label><textarea id="aeNotes" rows="4">' + esc(a.notes || '') + '</textarea></div>' +
-      '<button type="button" class="btn wide" id="aeSave">Save</button>';
+      '<button type="button" class="btn wide" id="aeSave">Save</button>' +
+      '<button type="button" class="mini" id="aeDraft" style="margin-top:10px">Copy follow-up draft</button>' +
+      '<button type="button" class="ad-del" id="aeDelete">Delete application</button>';
     if (window.__openSheet) window.__openSheet('appedit');
     var picked = appChip(a);
     body.onclick = function (e) {
@@ -4960,6 +4922,15 @@
         picked = s.dataset.aeStatus;
         $$('#aeStatus button').forEach(function (b) { b.classList.toggle('on', b === s); });
       }
+    };
+    $('#aeDraft').onclick = function () {
+      var letter = followDraftText(a);
+      if (navigator.clipboard) navigator.clipboard.writeText(letter).then(function () { toast('الدرافت اتنسخ'); });
+      else toast('انسخه يدوي');
+    };
+    $('#aeDelete').onclick = function () {
+      store.items.apps = apps().filter(function (x) { return x.id !== a.id; });
+      tomb('adel', a.id); save(); renderAll(); closeSheets(); toast('اتمسحت');
     };
     $('#aeSave').onclick = function () {
       var wasStatus = appStatus(a);
