@@ -1234,13 +1234,21 @@
         if (ok) any = true;
       });
       var note = list.querySelector('.app-filter-empty');
-      if (filtering && !any && !note) {
-        note = document.createElement('p');
-        note.className = 'app-filter-empty';
-        note.textContent = 'Nothing here matches these filters.';
-        list.appendChild(note);
-      } else if ((!filtering || any) && note) note.remove();
+      if (note) note.remove();
+      /* while a filter is on, an empty section takes no space at all */
+      list.style.display = (filtering && !any) ? 'none' : '';
     });
+    var none = $('#appFilterNone');
+    if (filtering && !shown.length) {
+      if (!none) {
+        none = document.createElement('p');
+        none.id = 'appFilterNone';
+        none.className = 'app-filter-empty';
+        none.textContent = 'Nothing matches these filters.';
+        var panel = $('#appFilters');
+        if (panel && panel.parentNode) panel.parentNode.insertBefore(none, panel.nextSibling);
+      }
+    } else if (none) none.remove();
     var rejected = shown.filter(function (a) { return appStatus(a) === 'rejected'; }).length;
     var tt = $('#statTotal'); if (tt) tt.textContent = shown.length;
     var ta = $('#statActive'); if (ta) ta.textContent = shown.length - rejected;
