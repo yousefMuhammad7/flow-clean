@@ -266,7 +266,7 @@
   function followUpsDue() {
     var today = todayKey();
     return apps().filter(function (a) {
-      return a.status !== 'rejected' && a.status !== 'interview' &&
+      return !appStatusIs(a, 'rejected') && !appStatusIs(a, 'interview') &&
         a.followUpDate && a.followUpDate <= today;
     });
   }
@@ -1072,9 +1072,21 @@
   }
 
   /* ════════════════ RENDER: applications ════════════════ */
+  /* One place decides what a row's status says. Rows arrive as 'Applied',
+     'applied', 'Submitted' or 'No Response' depending on who wrote them - the
+     tracker, an old import, or this app - so every comparison happens in one
+     case. */
+  function appStatusIs(a, name) {
+    return String((a && a.status) || '').trim().toLowerCase() === name;
+  }
+  function appChip(a) {
+    var st = String((a && a.status) || '').trim().toLowerCase();
+    if (st === 'rejected' || st === 'interview' || st === 'waiting') return st;
+    return 'applied';
+  }
   function appStatus(a) {
-    if (a.status === 'rejected') return 'rejected';
-    if (a.status === 'interview') return 'interview';
+    if (appStatusIs(a, 'rejected')) return 'rejected';
+    if (appStatusIs(a, 'interview')) return 'interview';
     if (a.followUpDate && a.followUpDate <= todayKey()) return 'followup';
     return 'waiting';
   }
@@ -1087,46 +1099,91 @@
     var p = key.split('-'), t = todayKey().split('-');
     return Math.round((new Date(+t[0], +t[1] - 1, +t[2]) - new Date(+p[0], +p[1] - 1, +p[2])) / 864e5);
   }
+  /* ── the job tracker mirror ────────────────────────────────
+     His applications come from the tracker on the worker, pulled with this
+     device's own sync key: GET /apps?k=. No ingest key, nothing to press, and
+     a row he adds here stays here - the pull only replaces the rows it brought
+     itself, and only when the tracker's revision actually moved. */
+  var TRACKER_GAP_MS = 60000;
+  var trackerBusy = false, trackerAt = 0;
+  function trackerKey() {
+    try { return localStorage.getItem('wia.v3.flowkey') || ''; } catch (e) { return ''; }
+  }
+  function trackerRow(x) {
+    var st = String((x && x.status) || '').trim().toLowerCase();
+    var date = String((x && x.date) || '').slice(0, 10);
+    var ok = /^\d{4}-\d{2}-\d{2}$/.test(date);
+    return {
+      id: 'trk' + String((x && x.id) || ''),
+      title: String((x && x.title) || 'Unknown').trim(),
+      sub: String((x && x.sub) || 'Not recorded'),
+      status: st,
+      track: String((x && x.track) || ''),
+      url: (x && x.url) || null,
+      appliedDate: ok ? date : '',
+      created: ok ? (Date.parse(date + 'T09:00:00') || Date.now()) : Date.now(),
+      src: 'tracker',
+      u: Date.now()
+    };
+  }
+  function pullTracker(force) {
+    var key = trackerKey();
+    if (!key || trackerBusy) return Promise.resolve(0);
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return Promise.resolve(0);
+    if (!force && Date.now() - trackerAt < TRACKER_GAP_MS) return Promise.resolve(0);
+    trackerAt = Date.now();
+    trackerBusy = true;
+    /* the same transport as the sync: native SyncHttp in the app (the Worker's
+       CORS only allows the web origin), plain fetch on the web */
+    return syncRequest('/apps?k=' + encodeURIComponent(key), 'GET', '', key)
+      .then(function (res) { return res && res.ok ? res.data : null; })
+      .then(function (d) {
+        var rows = (d && d.rows) || [];
+        if (!Array.isArray(rows) || !rows.length) return 0;
+        var rev = Number(d.rev) || 0;
+        var have = (store.items.apps || []).some(function (a) { return a && a.src === 'tracker'; });
+        if (rev && rev === (Number(store.appsRev) || 0) && have) return 0;
+        var mine = (store.items.apps || []).filter(function (a) { return a && a.src !== 'tracker'; });
+        store.items.apps = mine.concat(rows.map(trackerRow));
+        store.appsRev = rev;
+        store.appsAt = Date.now();
+        save();
+        renderAll();
+        return rows.length;
+      })
+      .catch(function () { return 0; })
+      .then(function (n) { trackerBusy = false; return n; });
+  }
+
+  /* one line of company, one line of role/source/date, the status pill.
+     Everything else (applied date, CV, follow-up, remind) lives in the sheet:
+     a hundred and ninety of these should read at a glance, not scroll. */
   function jobCard(a) {
     var st = appStatus(a);
     var applied = a.appliedDate || (a.created ? dayKeyOf(new Date(a.created)) : '');
-    var ago = daysAgo(applied);
     var pill = st === 'followup' ? '<span class="pill hot">Follow up</span>'
       : st === 'interview' ? '<span class="pill solid">Interview</span>'
       : st === 'rejected' ? '<span class="pill">Rejected</span>'
       : '<span class="pill pond">Waiting</span>';
-    var sub = st === 'followup'
-      ? 'Applied ' + (ago === 0 ? 'today' : ago + ' days ago') + ' · no reply yet. A short follow-up keeps you visible.'
-      : st === 'rejected' ? 'Closed — logged so you never apply twice.'
-      : st === 'interview' ? 'Interview stage — prep from your weakest notes.'
-      : 'Application in' + (a.followUpDate ? ' · follow-up ' + fmtDay(a.followUpDate) + ' if it\'s still quiet.' : '.');
-    var cv = /soc/i.test(a.method || '') || appType(a) === 'SOC' ? 'SOC CV' : 'IT CV';
-    var actions = st === 'followup'
-      ? '<button type="button" class="mini" data-app-draft="' + a.id + '">Draft</button>' +
-        '<button type="button" class="mini hot" data-app-sent="' + a.id + '">Mark sent</button>'
-      : st === 'interview'
-        ? '<button type="button" class="mini" data-app-prep="' + a.id + '">Prep notes</button>'
-        : st === 'rejected'
-          ? '<button type="button" class="mini" data-app-open="' + a.id + '">Log</button>'
-          : '<button type="button" class="mini" data-app-remind="' + a.id + '">Remind me</button>';
-    return '<div class="job" data-app-id="' + a.id + '" data-app-status="' + st + '" data-app-type="' + appType(a) + '">' +
+    var bits = [];
+    if (a.sub) bits.push(a.sub);
+    /* the tracker's own sub line often already carries the date; never print it twice */
+    if (applied && !/20\d\d/.test(String(a.sub || ''))) bits.push(fmtDay(applied).slice(4).trim());
+    return '<div class="job" data-app-id="' + a.id + '" data-app-status="' + st + '" data-app-type="' + appType(a) +
+      '" data-app-method="' + esc(a.method || '') + '">' +
       '<div class="top"><div class="grow" style="flex:1" data-app-open="' + a.id + '">' +
-      '<h4>' + esc(a.title) + '</h4><p>' + esc(a.sub ? a.sub + ' · ' : '') + esc(sub) + '</p></div>' + pill + '</div>' +
-      '<div class="foot"><span class="when">APPLIED ' + (applied ? fmtDay(applied).slice(4).toUpperCase() : '—') + ' · ' + cv + '</span>' +
-      actions + '</div></div>';
+      '<h4>' + esc(a.title) + '</h4><p class="job-line">' + esc(bits.join(' · ') || 'Not recorded') + '</p></div>' + pill + '</div></div>';
   }
+
   function renderJobs() {
+    pullTracker(false);
     var all = apps().slice().sort(function (a, b) { return (b.u || 0) - (a.u || 0); });
     var needs = all.filter(function (a) { return appStatus(a) === 'followup' || appStatus(a) === 'interview'; });
     var waiting = all.filter(function (a) { return appStatus(a) === 'waiting'; });
     var rejected = all.filter(function (a) { return appStatus(a) === 'rejected'; });
-    var active = needs.length + waiting.length;
-    var sa = $('#statActive'); if (sa) sa.textContent = active;
-    var sf = $('#statFollow'); if (sf) sf.innerHTML = followUpsDue().length + (followUpsDue().length ? '<i>!</i>' : '');
-    var sw = $('#statWait'); if (sw) sw.textContent = waiting.length;
+    /* no due row, no section: an empty box and two Clear chips were noise */
     var nl = $('#needsList');
-    if (nl) nl.innerHTML = needs.length ? needs.map(jobCard).join('')
-      : '<div class="job"><div class="top"><div class="grow" style="flex:1"><h4>Nothing needs you</h4><p>No follow-up is due today. Log a new application below.</p></div><span class="pill pond">Clear</span></div></div>';
+    if (nl) nl.innerHTML = needs.length ? needs.map(jobCard).join('') : '';
     var wl = $('#waitList');
     if (wl) wl.innerHTML = waiting.length ? waiting.map(jobCard).join('')
       : '<div class="job"><div class="top"><div class="grow" style="flex:1"><h4>No applications yet</h4><p>Log your first one — follow-up is set for you.</p></div></div></div>';
@@ -1135,23 +1192,99 @@
     var rl = $('#rejList');
     if (rl) rl.innerHTML = rejected.length ? rejected.map(jobCard).join('')
       : '<div class="job"><div class="top"><div class="grow" style="flex:1"><h4>None rejected</h4><p>Closed applications land here, kept so you never reapply by mistake.</p></div></div></div>';
-    var rc = $('#rejCount'); if (rc) rc.textContent = rejected.length + ' KEPT, NOT COUNTED';
+    var rc = $('#rejCount'); if (rc) rc.textContent = rejected.length + ' rejected · kept so you never reapply';
     var nc = $('#needsCount'); if (nc) nc.textContent = needs.length ? needs.length + ' TODAY' : 'CLEAR';
     var wc = $('#waitCount'); if (wc) wc.textContent = waiting.length + ' WAITING';
     applyJobFilter();
   }
+  /* The chips, the tiles and the three lists all read the same rows through
+     this one filter, so the numbers on the Applications screen cannot disagree.
+     Nothing here knows about anything but real applications. */
   var jobFilter = { status: 'All', type: 'All', method: 'All' };
-  function applyJobFilter() {
-    $$('#needsList .job, #waitList .job').forEach(function (el) {
-      if (!el.dataset.appId) return;
-      var a = apps().filter(function (x) { return x.id === el.dataset.appId; })[0];
-      if (!a) return;
-      var ok = (jobFilter.status === 'All' || el.dataset.appStatus === jobFilter.status.toLowerCase().replace(' ', '')) &&
-        (jobFilter.type === 'All' || el.dataset.appType === jobFilter.type) &&
-        (jobFilter.method === 'All' || (a.method || '').toLowerCase().indexOf(jobFilter.method.toLowerCase()) >= 0);
-      el.style.display = ok ? '' : 'none';
-    });
+  function jobFiltering() {
+    return jobFilter.status !== 'All' || jobFilter.type !== 'All' || jobFilter.method !== 'All';
   }
+  function jobMatches(a) {
+    var st = appStatus(a);
+    if (jobFilter.status === 'Active') { if (st === 'rejected') return false; }
+    else if (jobFilter.status !== 'All' && st !== jobFilter.status.toLowerCase().replace(' ', '')) return false;
+    if (jobFilter.type !== 'All' && appType(a) !== jobFilter.type) return false;
+    if (jobFilter.method !== 'All' && String(a.method || '').toLowerCase() !== jobFilter.method.toLowerCase()) return false;
+    return true;
+  }
+  function applyJobFilter() {
+    var shown = apps().filter(jobMatches);
+    var filtering = jobFiltering();
+    ['#needsList', '#waitList', '#rejList'].forEach(function (sel) {
+      var list = $(sel); if (!list) return;
+      var any = false;
+      $$('.job', list).forEach(function (el) {
+        if (!el.dataset.appId) { el.style.display = filtering ? 'none' : ''; return; }
+        var ok = shown.some(function (a) { return a.id === el.dataset.appId; });
+        el.style.display = ok ? '' : 'none';
+        if (ok) any = true;
+      });
+      var note = list.querySelector('.app-filter-empty');
+      if (note) note.remove();
+      /* while a filter is on, an empty section takes no space at all */
+      list.style.display = (filtering && !any) ? 'none' : '';
+    });
+    var none = $('#appFilterNone');
+    if (filtering && !shown.length) {
+      if (!none) {
+        none = document.createElement('p');
+        none.id = 'appFilterNone';
+        none.className = 'app-filter-empty';
+        none.textContent = 'Nothing matches these filters.';
+        var panel = $('#appFilters');
+        if (panel && panel.parentNode) panel.parentNode.insertBefore(none, panel.nextSibling);
+      }
+    } else if (none) none.remove();
+    var rejected = shown.filter(function (a) { return appStatus(a) === 'rejected'; }).length;
+    var tt = $('#statTotal'); if (tt) tt.textContent = shown.length;
+    var ta = $('#statActive'); if (ta) ta.textContent = shown.length - rejected;
+    var tr = $('#statRejected'); if (tr) tr.textContent = rejected;
+    function countFor(kind, val) {
+      if (val === 'All') return shown.length;
+      if (kind === 'status') {
+        return shown.filter(function (a) {
+          var s = appStatus(a);
+          return val === 'Active' ? s !== 'rejected' : s === val.toLowerCase().replace(' ', '');
+        }).length;
+      }
+      if (kind === 'type') return shown.filter(function (a) { return appType(a) === val; }).length;
+      return shown.filter(function (a) { return String(a.method || '').toLowerCase() === val.toLowerCase(); }).length;
+    }
+    $$('#appFilters .chip').forEach(function (chip) {
+      var kind = chip.dataset.kind, val = chip.dataset.filter;
+      var label = chip.dataset.label || String(chip.textContent || '').replace(/\s*\d+\s*$/, '').trim();
+      chip.innerHTML = esc(label) + '<span class="cnt">' + countFor(kind, val) + '</span>';
+      var cur = kind === 'status' ? jobFilter.status : kind === 'type' ? jobFilter.type : jobFilter.method;
+      chip.classList.toggle('on', cur === val);
+    });
+    var due = apps().some(function (a) { var s = appStatus(a); return s === 'followup' || s === 'interview'; });
+    [['#needsList', '#needsCount'], ['#waitList', '#waitCount'], ['#rejList', '#rejCount']].forEach(function (pair) {
+      var list = $(pair[0]), head = $(pair[1]);
+      if (!list || !head) return;
+      var any = $$('.job', list).some(function (el) { return el.style.display !== 'none'; });
+      var show = pair[0] === '#needsList' ? (due && (!filtering || any)) : (!filtering || any);
+      var sec = head.closest('.sec');
+      if (sec) sec.style.display = show ? '' : 'none';
+      if (!show) list.style.display = 'none'; else list.style.display = '';
+    });
+    /* the bar above the panel says what is picked, and Clear wakes up */
+    var picked = [jobFilter.status, jobFilter.type, jobFilter.method].filter(function (v) { return v !== 'All'; });
+    var sum = $('#appFilterSum'); if (sum) sum.textContent = picked.length ? picked.join(' · ') : 'All applications';
+    var badge = $('#appFilterBadge'); if (badge) { badge.hidden = !picked.length; badge.textContent = picked.length; }
+    var clearBtn = $('#appFilterClear'); if (clearBtn) clearBtn.disabled = !picked.length;
+  }
+  function setJobFilter(status, type, method) {
+    jobFilter.status = status || 'All';
+    jobFilter.type = type || 'All';
+    jobFilter.method = method || 'All';
+    applyJobFilter();
+  }
+
 
   /* ════════════════ RENDER: courses ════════════════ */
   function itemTitle(i) {
@@ -2572,7 +2705,7 @@
     }
     /* follow-ups */
     if (masterOn && prefs['toggle:Follow-up reminders'] !== false) {
-      apps().filter(function (a) { return a.status !== 'rejected' && a.followUpDate; })
+      apps().filter(function (a) { return !appStatusIs(a, 'rejected') && a.followUpDate; })
         .slice(0, 10).forEach(function (a, idx) {
           /* stable slot (10:00, then 18:00): recomputing the list on
              every save/open must never postpone a due follow-up */
@@ -2609,7 +2742,7 @@
     }
     if (masterOn && prefs['toggle:Follow-up reminders'] !== false) {
       apps().filter(function (a) {
-        return a.status !== 'rejected' && a.followUpDate === addDays(today, 1);
+        return !appStatusIs(a, 'rejected') && a.followUpDate === addDays(today, 1);
       }).slice(0, 5).forEach(function (a, idx) {
         var w = atTime(today, '18:00');
         if (!inQuiet(w)) push(7450 + idx, 'متابعة بكرة',
@@ -4707,14 +4840,18 @@
   }
   function openAppSheet(a, focusDraft) {
     if (!a) return;
-    var body = makeSheet('appdetail', a.title, (a.sub || '') + ' · ' + appStatus(a));
+    var cvTag = /soc/i.test(a.method || '') || appType(a) === 'SOC' ? 'SOC CV' : 'IT CV';
+    var dated = /20\d\d/.test(String(a.sub || ''));
+    var appliedLine = a.appliedDate ? (dated ? '' : 'applied ' + fmtDay(a.appliedDate).slice(4) + ' · ') : 'not dated · ';
+    var body = makeSheet('appdetail', a.title, (a.sub ? a.sub + ' · ' : '') + appliedLine + cvTag);
     body.innerHTML =
       '<div class="field"><label>Status</label><div class="seg" id="adStatus">' +
       ['applied', 'waiting', 'interview', 'rejected'].map(function (s) {
-        return '<button type="button" data-ad-status="' + s + '"' + (a.status === s ? ' class="on"' : '') + '>' + s + '</button>';
+        return '<button type="button" data-ad-status="' + s + '"' + (appChip(a) === s ? ' class="on"' : '') + '>' + s + '</button>';
       }).join('') + '</div></div>' +
       '<div class="x-grid2"><div class="field"><label>Applied</label><input type="date" id="adApplied" value="' + (a.appliedDate || '') + '"></div>' +
       '<div class="field"><label>Follow-up</label><input type="date" id="adFollowDate" value="' + (a.followUpDate || '') + '"></div></div>' +
+      '<button type="button" class="mini" id="adRemindBtn" style="margin-top:8px">Remind me in 3 days</button>' +
       '<div class="field"><label>Follow-up draft — edit, then copy</label><textarea id="adDraftText" rows="7">' + esc(followDraftText(a)) + '</textarea></div>' +
       '<button type="button" class="btn wide" id="adCopyBtn">Copy draft</button>' +
       '<button type="button" class="btn wide" id="adSaveBtn" style="margin-top:8px">Save</button>' +
@@ -4723,6 +4860,14 @@
         return '<p class="small-note">' + fmtDay(dayKeyOf(new Date(l.at))) + ' — ' + esc(l.text) + '</p>';
       }).join('') || '<p class="small-note">No log yet.</p>') + '</div>' +
       '<button type="button" class="btn wide hot" id="adDeleteBtn">Delete application</button>';
+    var remindBtn = $('#adRemindBtn');
+    if (remindBtn) remindBtn.addEventListener('click', function () {
+      if (!a.followUpDate || a.followUpDate <= todayKey()) a.followUpDate = addDays(todayKey(), 3);
+      a.log = a.log || []; a.log.push({ at: now(), text: 'Reminder set for ' + fmtDay(a.followUpDate) });
+      stamp(a); save(); renderAll();
+      var f = $('#adFollowDate'); if (f) f.value = a.followUpDate;
+      toast('هنفكرك ' + fmtDay(a.followUpDate));
+    });
     if (window.__openSheet) window.__openSheet('appdetail');
     if (focusDraft) setTimeout(function () { var d = $('#adDraftText'); if (d) d.focus(); }, 350);
     body.onclick = function (e) {
@@ -5171,6 +5316,7 @@
     window.__wiaBackend = {
       store: function () { return store; },
       renderAll: renderAll, save: save, syncNow: syncNow,
+      setJobFilter: setJobFilter, refreshJobFilter: applyJobFilter, jobFilter: jobFilter,
       openTaskSheet: openTaskSheet, openTaskView: openTaskView, postponeTask: postponeTask,
       reminderAt: reminderAt, effectiveRemind: effectiveRemind,
       rollRepeat: rollRepeat, ensureRepeats: ensureRepeats,
@@ -5233,6 +5379,7 @@
     }
     autoBackup();
     syncNow();
+    pullTracker(false);
     checkUpdate(false);
     /* always land on Tasks; a live/paused session shows as Resume
        on the card and focus opens only on an explicit tap */
@@ -5305,6 +5452,7 @@
     window.__wiaBackend = {
       store: function () { return store; },
       renderAll: renderAll, save: save, syncNow: syncNow,
+      setJobFilter: setJobFilter, refreshJobFilter: applyJobFilter, jobFilter: jobFilter,
       openTaskSheet: openTaskSheet, openTaskView: openTaskView, postponeTask: postponeTask,
       reminderAt: reminderAt, effectiveRemind: effectiveRemind,
       rollRepeat: rollRepeat, ensureRepeats: ensureRepeats,
