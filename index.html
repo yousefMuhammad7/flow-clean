@@ -7296,7 +7296,7 @@
         $('#tSave').addEventListener('click', function () { closeSheets(); toast('Times saved — daily ' + $('#tDaily').value + ', Friday ' + $('#tWeekly').value); });
         openSheet('times');
       }
-      if (act === 'testnotif') { openNotif(); toast('دي شكل تنبيهات البطه بالظبط'); }
+      if (act === 'testnotif') { if (window.__wiaBackend) return; /* backend sends a real test ping; never open the sheet */ openNotif(); toast('دي شكل تنبيهات البطه بالظبط'); }
       if (act === 'shortcuts') toast('دوس مطوّل على أيقونة التطبيق: Start focus · Quick capture · Daily');
       if (act === 'watchsync') toast('Watch synced just now — sleep, steps, heart rate');
       if (act === 'restore') toast('Pick a backup file — everything comes back, duck included');
@@ -9527,6 +9527,7 @@
       else if (act === 'times') timesSheet();
       else if (act === 'shortcuts') shortcutsSheet();
       else if (act === 'testnotif') {
+        if (window.__wiaBackend) return; /* backend sends a real test ping; never open the sheet */
         var sent = deliverNotif('info', 'Test — the duck says hi',
           'ده تنبيه تجريبي.. كده هتشوف تنبيهاتي بالظبط.',
           'This is a test — this is exactly how my notifications look.', 'bell');
