@@ -919,9 +919,14 @@
     var missed = missedTasks();
     var tom = store.tasks.filter(function (t) { return t.date === tomorrow && !t.done && !t.parked; }).sort(taskOrder);
     var list = $('#taskList');
+    var totallyEmpty = !store.tasks.length && !store.sessions.length &&
+      !store.drafts.length && !store.items.courses.length && !store.items.apps.length;
     if (list) list.innerHTML = open.length
       ? open.map(function (t, i) { return taskRow(t, { now: i === 0 }); }).join('')
-      : emptyRow('No tasks for today — capture one above');
+      : emptyRow('No tasks for today — capture one above') +
+        (totallyEmpty
+          ? '<button type="button" class="btn wide" data-import-data style="margin-top:12px">Import my data — عندك ملف بيانات؟ هاته من هنا</button>'
+          : '');
     var doneList = $('#doneList');
     if (doneList) doneList.innerHTML = done.length
       ? done.map(function (t) { return taskRow(t, { timeLabel: t.doneAt ? pad(new Date(t.doneAt).getHours()) + ':' + pad(new Date(t.doneAt).getMinutes()) : 'Done' }); }).join('')
@@ -3250,29 +3255,104 @@
         .catch(function () {});
     });
   }
-  function restoreFromText(text) {
-    var parsed = JSON.parse(text);
-    var data = parsed.data || parsed.store || parsed;
-    if (!data || !Array.isArray(data.tasks) || !Array.isArray(data.sessions)) {
-      throw new Error('bad backup');
+  /* Import accepts every shape his data file may be in:
+     wia-export {data:store}, {store}, raw store, localStorage dump
+     ({'wia.v3.flow': '...'}), and the old preview export
+     ({settings, tasks:[{title,list,done}], drafts:[{title}], profile, journal}). */
+  function storeFromImport(parsed) {
+    if (!parsed || typeof parsed !== 'object') return null;
+    var cand = parsed.data || parsed.store || parsed;
+    if (typeof cand === 'string') { try { cand = JSON.parse(cand); } catch (_) { return null; } }
+    if (cand && typeof cand === 'object') {
+      var dump = cand['wia.v3.flow'] || cand['wia.v3.prefs'];
+      if (dump) {
+        var inner = typeof dump === 'string' ? JSON.parse(dump) : dump;
+        if (inner && (Array.isArray(inner.tasks) || inner.items)) return { store: inner, prefs: null };
+      }
+      if (Array.isArray(cand.tasks) || Array.isArray(cand.sessions) ||
+          (cand.items && typeof cand.items === 'object')) {
+        /* old preview export: tasks are {title,list,done}, no sessions/items */
+        var looksOld = Array.isArray(cand.tasks) && !Array.isArray(cand.sessions) && !cand.items &&
+          cand.tasks.every(function (t) { return t && typeof t.title === 'string' && !t.id; });
+        if (!looksOld) return { store: cand, prefs: parsed.prefs || cand.prefs || null };
+      }
     }
+    if (parsed.settings || Array.isArray(parsed.tasks) || Array.isArray(parsed.drafts)) {
+      var st = emptyStore(), today = todayKey(), tom = addDays(today, 1);
+      (parsed.tasks || []).forEach(function (t) {
+        if (!t || !String(t.title || '').trim()) return;
+        st.tasks.push(stamp({
+          id: uid('t'), title: String(t.title).trim(), tag: t.tag || 'General',
+          date: t.date || (t.list === 'tomorrow' ? tom : today),
+          notes: t.notes || '', done: !!(t.done || t.list === 'done'),
+          doneDate: (t.done || t.list === 'done') ? today : null,
+          subs: Array.isArray(t.subs) ? t.subs : [], prio: t.prio || 'medium',
+          est: t.est || 25, kind: '', link: t.link || '', time: t.time || '',
+          remind: '', repeat: 'never', trackCourseId: '', trackItemId: '', created: now()
+        }));
+      });
+      (parsed.drafts || []).forEach(function (d) {
+        var title = typeof d === 'string' ? d : (d && (d.title || d.name));
+        if (!title) return;
+        st.drafts.push(stamp({
+          id: uid('d'), name: String(title).slice(0, 80), note: (d && d.note) || String(title),
+          cat: (d && d.cat) || 'Later', at: now(), src: null,
+          link: (d && d.link) || '', pinned: false, archivedAt: null
+        }));
+      });
+      if (parsed.journal) {
+        st.items.daily.push(stamp({
+          id: uid('n'), title: 'Journal', sub: '', body: String(parsed.journal),
+          status: 'learning', progress: 0, type: 'note', date: today, created: now(), src: 'import'
+        }));
+      }
+      if (parsed.goal) {
+        var g = parseInt(parsed.goal, 10);
+        if (g > 0) st.settings.dayGoalMin = g;
+      }
+      return { store: st, prefs: null };
+    }
+    return null;
+  }
+  function restoreFromText(text) {
+    var parsed = JSON.parse(String(text).replace(/^\uFEFF/, ''));
+    var got = storeFromImport(parsed);
+    if (!got) throw new Error('bad backup');
     try {
       localStorage.setItem('wia.v3.flow.before-restore', JSON.stringify(store));
     } catch (_) {}
-    store = normalize(data);
+    store = normalize(got.store);
+    if (got.prefs && typeof got.prefs === 'object') { prefs = got.prefs; savePrefs(); }
     flushSave(); save(); renderAll();
+    return {
+      tasks: store.tasks.length, courses: store.items.courses.length,
+      drafts: store.drafts.length, sessions: store.sessions.length
+    };
   }
   function pickRestoreFile() {
     var input = document.createElement('input');
-    input.type = 'file'; input.accept = 'application/json,.json';
-    input.onchange = function () {
+    input.type = 'file';
+    /* no accept filter: Android greys out .json files whose MIME it
+       does not recognise, which made his data file unpickable */
+    input.style.display = 'none';
+    document.body.appendChild(input);
+    input.addEventListener('change', function () {
       var file = input.files && input.files[0];
+      input.remove();
       if (!file) return;
-      file.text().then(function (text) {
-        restoreFromText(text);
-        toast('رجعنا كل حاجة — البطه مبسوطة');
-      }).catch(function () { toast('الملف دا مش باك أب سليم'); });
-    };
+      var reader = new FileReader();
+      reader.onload = function () {
+        try {
+          var counts = restoreFromText(String(reader.result || ''));
+          toast('تم الـimport — ' + counts.tasks + ' تاسك، ' + counts.courses +
+            ' كورس، ' + counts.drafts + ' درافت');
+        } catch (_) {
+          toast('الملف دا مش ملف بيانات سليم — ابعتهولي وأنا أظبطه');
+        }
+      };
+      reader.onerror = function () { toast('معرفناش نقرا الملف — جرّب تاني'); };
+      reader.readAsText(file);
+    });
     input.click();
   }
   function consumeShareIn() {
@@ -4083,6 +4163,7 @@
       stop(); requestPermission(el.dataset.perm, el);
       return;
     }
+    if ((el = e.target.closest('[data-import-data]'))) { stop(); pickRestoreFile(); return; }
     /* data rows by label */
     var row = e.target.closest('.row, .oneline');
     if (row) {
@@ -4090,7 +4171,7 @@
       var label = h4 ? h4.textContent.trim() : '';
       if (label === 'Backup & export') { stop(); downloadBackup(); return; }
       if (label === 'Sync key') { stop(); openSyncSheet(); return; }
-      if (label === 'Restore backup') { stop(); pickRestoreFile(); return; }
+      if (label === 'Import my data' || label === 'Restore backup') { stop(); pickRestoreFile(); return; }
       if (label === 'Archive' || label === 'Archived drafts') { stop(); openArchiveSheet(); return; }
       if (label === 'Weekly review') { stop(); openWeeklySheet(); return; }
       if (label === 'Achievements' || label === 'See all') { stop(); openAchievementsSheet(); return; }

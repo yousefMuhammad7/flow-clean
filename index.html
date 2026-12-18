@@ -7272,7 +7272,7 @@
     /* data extras */
     var dataRows = settingsSection('Data');
     addRows(dataRows,
-      '<button type="button" class="row" data-xset="restore"><span class="ri"><svg class="ic" aria-hidden="true"><use href="#np-download"/></svg></span><span class="grow"><h4>Restore backup</h4><p>Import your backup file — tasks, courses, history</p></span><svg class="ic chev" aria-hidden="true"><use href="#np-chev"/></svg></button>' +
+      '<button type="button" class="row" data-xset="restore"><span class="ri"><svg class="ic" aria-hidden="true"><use href="#np-download"/></svg></span><span class="grow"><h4>Import my data</h4><p>Pick your data file — tasks, courses, drafts, history come back</p></span><svg class="ic chev" aria-hidden="true"><use href="#np-chev"/></svg></button>' +
       '<button type="button" class="row" data-xset="wipeall"><span class="ri"><svg class="ic" aria-hidden="true"><use href="#np-x"/></svg></span><span class="grow"><h4>Start fresh</h4><p>Delete everything and start as a new user</p></span><svg class="ic chev" aria-hidden="true"><use href="#np-chev"/></svg></button>' +
       toggleRow('sync', 'Daily auto backup', 'Every night, kept for 7 days', true) +
       toggleRow('img', 'Back up photos', 'Note images included', false) +
@@ -9603,6 +9603,7 @@
         changed('اتزامنت دلوقتي — نوم وخطوات ونبض ' + S.lastSync);
       }
       else if (act === 'restore') {
+        if (window.__wiaBackend) return; /* backend import owns this row */
         var input = document.createElement('input');
         input.type = 'file'; input.accept = '.json,application/json';
         input.addEventListener('change', function () {
