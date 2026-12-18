@@ -1239,8 +1239,26 @@
     if (jobFilter.method !== 'All' && String(a.method || '').toLowerCase() !== jobFilter.method.toLowerCase()) return false;
     return true;
   }
+  function jobCount(list, kind, val) {
+    if (val === 'All') return list.length;
+    if (kind === 'status') {
+      return list.filter(function (a) {
+        var s = appStatus(a);
+        return val === 'Active' ? s !== 'rejected' : s === val.toLowerCase().replace(' ', '');
+      }).length;
+    }
+    if (kind === 'type') {
+      if (val === 'Intern') return list.filter(appIsIntern).length;
+      return list.filter(function (a) { return appType(a) === val; }).length;
+    }
+    return list.filter(function (a) { return String(a.method || '').toLowerCase() === val.toLowerCase(); }).length;
+  }
   function applyJobFilter() {
     var all = apps();
+    /* a picked option that no longer has rows resets itself to All */
+    if (jobFilter.status !== 'All' && !jobCount(all, 'status', jobFilter.status)) jobFilter.status = 'All';
+    if (jobFilter.type !== 'All' && !jobCount(all, 'type', jobFilter.type)) jobFilter.type = 'All';
+    if (jobFilter.method !== 'All' && !jobCount(all, 'method', jobFilter.method)) jobFilter.method = 'All';
     var shown = all.filter(jobMatches);
     var filtering = jobFiltering();
     ['#needsList', '#waitList', '#rejList'].forEach(function (sel) {
@@ -1274,26 +1292,25 @@
     var tt = $('#statTotal'); if (tt) tt.textContent = all.length;
     var ta = $('#statActive'); if (ta) ta.textContent = all.length - rejectedAll;
     var tr = $('#statRejected'); if (tr) tr.textContent = rejectedAll;
-    function countFor(kind, val) {
-      if (val === 'All') return all.length;
-      if (kind === 'status') {
-        return all.filter(function (a) {
-          var s = appStatus(a);
-          return val === 'Active' ? s !== 'rejected' : s === val.toLowerCase().replace(' ', '');
-        }).length;
-      }
-      if (kind === 'type') {
-        if (val === 'Intern') return all.filter(appIsIntern).length;
-        return all.filter(function (a) { return appType(a) === val; }).length;
-      }
-      return all.filter(function (a) { return String(a.method || '').toLowerCase() === val.toLowerCase(); }).length;
-    }
+    function countFor(kind, val) { return jobCount(all, kind, val); }
     $$('#appFilters .chip').forEach(function (chip) {
       var kind = chip.dataset.kind, val = chip.dataset.filter;
       var label = chip.dataset.label || String(chip.textContent || '').replace(/\s*\d+\s*$/, '').trim();
       chip.innerHTML = esc(label) + '<span class="cnt">' + countFor(kind, val) + '</span>';
       var cur = kind === 'status' ? jobFilter.status : kind === 'type' ? jobFilter.type : jobFilter.method;
       chip.classList.toggle('on', cur === val);
+    });
+    /* an option that would show nothing is noise, and a whole group with
+       nothing in it goes away until a row fills it in again */
+    $$('#appFilters .af-row').forEach(function (row) {
+      var any = false;
+      $$('.chip', row).forEach(function (chip) {
+        if (chip.dataset.filter === 'All') return;
+        var n = countFor(chip.dataset.kind, chip.dataset.filter);
+        chip.style.display = n ? '' : 'none';
+        if (n) any = true;
+      });
+      row.style.display = any ? '' : 'none';
     });
     var due = apps().some(function (a) { var s = appStatus(a); return s === 'followup' || s === 'interview'; });
     [['#needsList', '#needsCount'], ['#waitList', '#waitCount'], ['#rejList', '#rejCount']].forEach(function (pair) {
