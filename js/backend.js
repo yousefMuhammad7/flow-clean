@@ -3147,6 +3147,18 @@
       queue: open.slice(0, 5).map(function (t) { return { id: t.id, title: t.title }; }),
       dailyDue: dueNotes().length, at: now(), mood: mood(),
       studied: studiedMinOn(today), goal: goalMin(), streak: streak(),
+      freezes: freezesLeft(), sleepMin: sleepMin() || 0, sessionMin: sessionMin(),
+      week: (function () {
+        var tp = today.split('-'), td = new Date(+tp[0], +tp[1] - 1, +tp[2]);
+        var sat = addDays(today, -((td.getDay() + 1) % 7)), out = [];
+        for (var i = 0; i < 7; i++) {
+          var key = addDays(sat, i), kp = key.split('-');
+          var kd = new Date(+kp[0], +kp[1] - 1, +kp[2]);
+          out.push({ dow: DOW[kd.getDay()], day: kd.getDate(),
+                     state: dayState(key), today: key === today });
+        }
+        return out;
+      })(),
       moodLine: (SAY[mood()] || SAY.steady)[0]
     };
     if (pref) guard('widgetPref', function () {
@@ -4035,6 +4047,48 @@
           '<span class="grow"><h5>' + esc(t.title) + '</h5></span></button>';
       }).join('') : '<p class="small-note">All done — today counts</p>';
     }
+    /* the rest of the preview card is real too — the native widget shows
+       exactly this, so nothing here may be example data */
+    var total = open.length + done.length;
+    var arc = $('#widgetArc');
+    if (arc) arc.style.strokeDashoffset =
+      (138.2 * (1 - (total ? done.length / total : 0))).toFixed(1);
+    var wd = $('#widgetDate');
+    if (wd) {
+      var dp = today.split('-'), dd = new Date(+dp[0], +dp[1] - 1, +dp[2]);
+      var mon = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+      wd.textContent = DOW[dd.getDay()] + ' ' + dd.getDate() + ' ' + mon[dd.getMonth()];
+    }
+    var studied = studiedMinOn(today), goal = goalMin();
+    var wx = $('#widgetExtraTop');
+    if (wx) wx.innerHTML = '<span><b>' + fmtMin(studied) + '</b> studied today</span><span>' +
+      (studied >= goal ? 'goal hit' : fmtMin(goal - studied) + ' to the ' + fmtMin(goal) + ' goal') + '</span>';
+    var bar = $('#widgetExtraBar');
+    if (bar) bar.style.width = (goal ? Math.min(100, Math.round(studied * 100 / goal)) : 0) + '%';
+    var wp = $('#widgetPills');
+    if (wp) {
+      var sl = sleepMin();
+      wp.innerHTML =
+        '<span class="pill hot"><svg class="ic" aria-hidden="true"><use href="#np-flame"/></svg>' + streak() + '-day streak</span>' +
+        '<span class="pill pond"><svg class="ic" aria-hidden="true"><use href="#np-snow"/></svg>' + freezesLeft() + ' freezes</span>' +
+        (sl ? '<span class="pill"><svg class="ic" aria-hidden="true"><use href="#np-moon"/></svg>Slept ' + fmtMin(sl) + '</span>' : '');
+    }
+    var ww = $('#widgetWeek');
+    if (ww) {
+      var tp2 = today.split('-'), td2 = new Date(+tp2[0], +tp2[1] - 1, +tp2[2]);
+      var sat2 = addDays(today, -((td2.getDay() + 1) % 7)), html = '';
+      for (var i = 0; i < 7; i++) {
+        var key = addDays(sat2, i), kp = key.split('-');
+        var kd = new Date(+kp[0], +kp[1] - 1, +kp[2]), st = dayState(key);
+        html += '<span class="ww-day' + (key === today ? ' today' : '') + '"><small>' +
+          DOW[kd.getDay()] + '</small><b>' + kd.getDate() + '</b><i' +
+          (st === 'done' || st === 'frozen' || key === today ? '' : ' style="background:var(--soft2)"') +
+          '></i></span>';
+      }
+      ww.innerHTML = html;
+    }
+    var wsb = $('#widgetStartBtn');
+    if (wsb) wsb.innerHTML = '<svg class="ic" aria-hidden="true"><use href="#np-play"/></svg>Start ' + sessionMin() + 'm';
   }
 
   /* ════════════════ event wiring (capture: backend wins) ════════════════ */
@@ -4818,13 +4872,18 @@
     if ((el = e.target.closest('#widgetAdd'))) {
       stop();
       writeWidgetSummary();
+      var onSize = $('#widgetSize .on');
+      var sizeKey = onSize ? onSize.dataset.wsize : '4x2';
+      var sizeName = { '1x1': '1 × 1 Mini', '2x1': '2 × 1 Strip', '2x2': '2 × 2 Next up',
+        '3x2': '3 × 2 Two tasks', '4x1': '4 × 1 Bar', '4x2': '4 × 2 Task list',
+        '4x3': '4 × 3 List + today', '4x4': '4 × 4 Everything' }[sizeKey] || sizeKey;
       var wb2 = capPlugin('WidgetBridge');
       if (isNative() && wb2 && wb2.requestPin) {
-        wb2.requestPin().then(function (r) {
-          if (r && r.requested) toast('اختار Add في النافذة اللي هتطلع عشان الودجت تنزل على شاشتك');
-          else toast('دوس مطوّل على الشاشة الرئيسية، اختار Widgets وبعدين Where I\'m At — Today');
+        wb2.requestPin({ size: sizeKey }).then(function (r) {
+          if (r && r.requested) toast('اختار Add في النافذة اللي هتطلع عشان ويدجت ' + sizeName + ' تنزل على شاشتك');
+          else toast('دوس مطوّل على الشاشة الرئيسية، اختار Widgets وبعدين Where I\'m At — ' + sizeName);
         }).catch(function () {
-          toast('دوس مطوّل على الشاشة الرئيسية، اختار Widgets وبعدين Where I\'m At — Today');
+          toast('دوس مطوّل على الشاشة الرئيسية، اختار Widgets وبعدين Where I\'m At — ' + sizeName);
         });
       } else {
         toast('الويدجت بتتزود من التطبيق على الموبايل');
@@ -5744,10 +5803,12 @@
         app.addListener('appUrlOpen', function (event) {
           var url = (event && event.url) || '';
           var m = url.match(/#\/?(\w+)/);
-          if (m) {
+          if (m && m[1] === 'focus') openFocusUI();
+          else if (m) {
             var nav = $('.bottomnav [data-go="' + m[1] + '"]');
             if (nav) nav.click();
           }
+          if (/capture=1/.test(url) && window.__openSheet) window.__openSheet('capture');
           consumeWidgetPending(); consumeBubbleQueue(); consumeNativeFocusAction();
         });
         app.addListener('resume', function () {

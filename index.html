@@ -2539,6 +2539,7 @@
   .w-4x3 .widget-extra{display:block}
   /* 4×4 — everything: list, today, week, quick actions */
   .widget-card.w-4x4{width:100%;padding:17px}
+  .w-4x4 .widget-task:nth-child(n+3){display:none}
   .w-4x4 .widget-extra{display:block}
   .w-4x4 .widget-week{display:grid}
   .w-4x4 .widget-actions{display:flex}
@@ -4179,7 +4180,7 @@
       </div>
       <p class="widget-size-desc" id="widgetSizeDesc"><b>4 × 2 · Task list.</b> Today's tasks with tick boxes — the everyday one.</p></div>
     <div class="widget-stage">
-      <div class="ws-time">Thu 17 Dec</div>
+      <div class="ws-time" id="widgetDate"></div>
       <div class="widget-card w-4x2" id="widgetCard">
         <div class="widget-head">
           <span class="face"><img id="widgetDuck" src="assets/duck/img-7c036e93c6.webp" alt="" aria-hidden="true"></span>
@@ -4195,21 +4196,13 @@
         <div class="widget-tasks" id="widgetTasks"></div>
         <div class="widget-next"><span>NEXT UP</span><h5 id="widgetNext">CCNA — OSPF neighbours + lab</h5></div>
         <div class="widget-extra">
-          <div class="wx-top"><span><b>1h 22m</b> studied today</span><span>38m to the 2h goal</span></div>
-          <div class="wx-bar" aria-hidden="true"><i></i></div>
-          <div class="wx-pills"><span class="pill hot"><svg class="ic" aria-hidden="true"><use href="#np-flame"/></svg>0-day streak</span><span class="pill pond"><svg class="ic" aria-hidden="true"><use href="#np-snow"/></svg>0 freezes</span><span class="pill"><svg class="ic" aria-hidden="true"><use href="#np-moon"/></svg>Slept 3h 37m</span></div>
+          <div class="wx-top" id="widgetExtraTop"></div>
+          <div class="wx-bar" aria-hidden="true"><i id="widgetExtraBar"></i></div>
+          <div class="wx-pills" id="widgetPills"></div>
         </div>
-        <div class="widget-week" aria-label="This week, December 2026">
-          <span class="ww-day"><small>Sat</small><b>12</b><i></i></span>
-          <span class="ww-day"><small>Sun</small><b>13</b><i></i></span>
-          <span class="ww-day"><small>Mon</small><b>14</b><i></i></span>
-          <span class="ww-day"><small>Tue</small><b>15</b><i></i></span>
-          <span class="ww-day"><small>Wed</small><b>16</b><i></i></span>
-          <span class="ww-day today"><small>Thu</small><b>17</b><i></i></span>
-          <span class="ww-day"><small>Fri</small><b>18</b><i style="background:var(--soft2)"></i></span>
-        </div>
+        <div class="widget-week" id="widgetWeek" aria-label="This week"></div>
         <div class="widget-actions">
-          <button type="button" data-open-sheet="startpicker"><svg class="ic" aria-hidden="true"><use href="#np-play"/></svg>Start 25m</button>
+          <button type="button" id="widgetStartBtn" data-open-sheet="startpicker"><svg class="ic" aria-hidden="true"><use href="#np-play"/></svg>Start</button>
           <button type="button" data-open-sheet="capture"><svg class="ic" aria-hidden="true"><use href="#np-mic"/></svg>Capture</button>
         </div>
       </div>
@@ -5469,7 +5462,7 @@
     ['#widgetDuck', '#bubbleDuck', '#bubblePreviewImg'].forEach(function (sel) {
       var img = $(sel); if (img && img.getAttribute('src') !== m.img) img.src = m.img;
     });
-    $('#widgetMood').textContent = m.badge + ' · 12-day streak';
+    /* widget mood/streak is real data — backend renderWidgetNumbers owns it */
   }
   syncDuckPlaces();
 
@@ -9720,17 +9713,8 @@
       return;
     }
 
-    /* widget Add remembers the chosen size */
-    var wa = e.target.closest('#widgetAdd');
-    if (wa) {
-      e.preventDefault(); e.stopPropagation();
-      var onSize = $('#widgetSize button.on');
-      S.widgetSize = onSize ? onSize.dataset.wsize : '4x2';
-      S.widgetAdded = true;
-      $('#widgetAddLabel').textContent = 'Added · ' + S.widgetSize.replace('x', ' × ') + ' — tap to change size';
-      changed('الويدجت ' + S.widgetSize.replace('x', ' × ') + ' اتضافت — دوس مطوّل على الشاشة الرئيسية لو عايز تنقلها');
-      return;
-    }
+    /* widget Add is backend-owned: it pins the picked size for real and
+       never claims "Added" before the launcher dialog is confirmed */
   }, true);
 
   /* keyboard access for converted rows */
@@ -9771,14 +9755,6 @@
         }
       } else if (t.closest && t.closest('[data-open-sheet="widget"]')) {
         refreshWidget();
-      } else if (t.closest && t.closest('#widgetSize button')) {
-        var onSize = $('#widgetSize button.on');
-        if (S.widgetAdded && onSize) {
-          $('#widgetAddLabel').textContent = onSize.dataset.wsize === S.widgetSize
-            ? 'Added · ' + S.widgetSize.replace('x', ' × ') + ' — tap to change size'
-            : 'Add ' + onSize.dataset.wsize.replace('x', ' × ') + ' widget';
-        }
-      }
     }, 0);
   });
 
