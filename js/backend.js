@@ -1094,6 +1094,13 @@
     var s = ((a.title || '') + ' ' + (a.sub || '')).toLowerCase();
     return /soc|security|cyber|analyst/.test(s) ? 'SOC' : 'IT Support';
   }
+  /* Internships are a job type to him, but the tracker has no field for one:
+     it lives in the role line. Word boundaries matter - a loose "intern"
+     drags in every "International" row and gives 12 instead of 10. */
+  function appIsIntern(a) {
+    var role = appRole(a) || a.title || '';
+    return /\b(interns?|internships?|trainees?|co-?ops?)\b/i.test(role);
+  }
   function daysAgo(key) {
     if (!key) return null;
     var p = key.split('-'), t = todayKey().split('-');
@@ -1188,7 +1195,7 @@
     if (applied && !/20\d\d/.test(String(a.sub || ''))) bits.push(fmtDay(applied).slice(4).trim());
     return '<div class="job" data-app-id="' + a.id + '" data-app-status="' + st + '" data-app-type="' + appType(a) +
       '" data-app-method="' + esc(a.method || '') + '">' +
-      '<div class="top"><div class="grow" style="flex:1" data-app-open="' + a.id + '">' +
+      '<div class="top"><div class="grow" style="flex:1;min-width:0" data-app-open="' + a.id + '">' +
       '<h4>' + esc(a.title) + '</h4><p class="job-line">' + esc(bits.join(' · ') || 'Not recorded') + '</p></div>' + pill +
       '<button type="button" class="app-dots" data-app-edit="' + a.id + '" aria-label="Edit this application">' +
       '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="12" cy="19" r="1.7"/></svg></button></div></div>';
@@ -1227,12 +1234,32 @@
     var st = appStatus(a);
     if (jobFilter.status === 'Active') { if (st === 'rejected') return false; }
     else if (jobFilter.status !== 'All' && st !== jobFilter.status.toLowerCase().replace(' ', '')) return false;
-    if (jobFilter.type !== 'All' && appType(a) !== jobFilter.type) return false;
+    if (jobFilter.type === 'Intern') { if (!appIsIntern(a)) return false; }
+    else if (jobFilter.type !== 'All' && appType(a) !== jobFilter.type) return false;
     if (jobFilter.method !== 'All' && String(a.method || '').toLowerCase() !== jobFilter.method.toLowerCase()) return false;
     return true;
   }
+  function jobCount(list, kind, val) {
+    if (val === 'All') return list.length;
+    if (kind === 'status') {
+      return list.filter(function (a) {
+        var s = appStatus(a);
+        return val === 'Active' ? s !== 'rejected' : s === val.toLowerCase().replace(' ', '');
+      }).length;
+    }
+    if (kind === 'type') {
+      if (val === 'Intern') return list.filter(appIsIntern).length;
+      return list.filter(function (a) { return appType(a) === val; }).length;
+    }
+    return list.filter(function (a) { return String(a.method || '').toLowerCase() === val.toLowerCase(); }).length;
+  }
   function applyJobFilter() {
-    var shown = apps().filter(jobMatches);
+    var all = apps();
+    /* a picked option that no longer has rows resets itself to All */
+    if (jobFilter.status !== 'All' && !jobCount(all, 'status', jobFilter.status)) jobFilter.status = 'All';
+    if (jobFilter.type !== 'All' && !jobCount(all, 'type', jobFilter.type)) jobFilter.type = 'All';
+    if (jobFilter.method !== 'All' && !jobCount(all, 'method', jobFilter.method)) jobFilter.method = 'All';
+    var shown = all.filter(jobMatches);
     var filtering = jobFiltering();
     ['#needsList', '#waitList', '#rejList'].forEach(function (sel) {
       var list = $(sel); if (!list) return;
@@ -1259,27 +1286,36 @@
         if (panel && panel.parentNode) panel.parentNode.insertBefore(none, panel.nextSibling);
       }
     } else if (none) none.remove();
-    var rejected = shown.filter(function (a) { return appStatus(a) === 'rejected'; }).length;
-    var tt = $('#statTotal'); if (tt) tt.textContent = shown.length;
-    var ta = $('#statActive'); if (ta) ta.textContent = shown.length - rejected;
-    var tr = $('#statRejected'); if (tr) tr.textContent = rejected;
-    function countFor(kind, val) {
-      if (val === 'All') return shown.length;
-      if (kind === 'status') {
-        return shown.filter(function (a) {
-          var s = appStatus(a);
-          return val === 'Active' ? s !== 'rejected' : s === val.toLowerCase().replace(' ', '');
-        }).length;
-      }
-      if (kind === 'type') return shown.filter(function (a) { return appType(a) === val; }).length;
-      return shown.filter(function (a) { return String(a.method || '').toLowerCase() === val.toLowerCase(); }).length;
-    }
+    /* the tiles and the counts are the whole picture: they say what is there
+       before he picks, and the lists below are what the pick narrows */
+    var rejectedAll = all.filter(function (a) { return appStatus(a) === 'rejected'; }).length;
+    var tt = $('#statTotal'); if (tt) tt.textContent = all.length;
+    var ta = $('#statActive'); if (ta) ta.textContent = all.length - rejectedAll;
+    var tr = $('#statRejected'); if (tr) tr.textContent = rejectedAll;
+    function countFor(kind, val) { return jobCount(all, kind, val); }
     $$('#appFilters .chip').forEach(function (chip) {
       var kind = chip.dataset.kind, val = chip.dataset.filter;
       var label = chip.dataset.label || String(chip.textContent || '').replace(/\s*\d+\s*$/, '').trim();
       chip.innerHTML = esc(label) + '<span class="cnt">' + countFor(kind, val) + '</span>';
       var cur = kind === 'status' ? jobFilter.status : kind === 'type' ? jobFilter.type : jobFilter.method;
       chip.classList.toggle('on', cur === val);
+    });
+    /* an option that would show nothing is noise, and a whole group with
+       nothing in it goes away until a row fills it in again */
+    $$('#appFilters .af-row').forEach(function (row) {
+      var any = false, shown = 0;
+      $$('.chip', row).forEach(function (chip) {
+        if (chip.dataset.filter === 'All') { shown++; return; }
+        var n = countFor(chip.dataset.kind, chip.dataset.filter);
+        chip.style.display = n ? '' : 'none';
+        if (n) { any = true; shown++; }
+      });
+      row.style.display = any ? '' : 'none';
+      /* four status chips read better as two even rows than as three and a stray */
+      var chips = row.querySelector('.af-chips');
+      if (chips && chips.classList.contains('status')) {
+        chips.style.gridTemplateColumns = 'repeat(' + (shown <= 4 ? 2 : 3) + ',1fr)';
+      }
     });
     var due = apps().some(function (a) { var s = appStatus(a); return s === 'followup' || s === 'interview'; });
     [['#needsList', '#needsCount'], ['#waitList', '#waitCount'], ['#rejList', '#rejCount']].forEach(function (pair) {
@@ -4896,6 +4932,9 @@
   function openAppEdit(a) {
     if (!a) return;
     var body = makeSheet('appedit', 'Edit application', a.title || '');
+    /* a reminder only makes sense while it is still waiting on them */
+    var canRemind = (appStatus(a) === 'waiting' || appStatus(a) === 'followup') &&
+      (!a.followUpDate || a.followUpDate <= todayKey());
     var field = function (label, id, value, type) {
       return '<div class="field"><label>' + label + '</label><input type="' + (type || 'text') + '" id="' + id + '" value="' + esc(value || '') + '"></div>';
     };
@@ -4911,6 +4950,8 @@
       field('Ad link', 'aeLink', a.url, 'url') +
       field('Company email', 'aeEmail', a.email, 'email') +
       '<div class="field"><label>Notes</label><textarea id="aeNotes" rows="4">' + esc(a.notes || '') + '</textarea></div>' +
+      (canRemind ? '<div class="ad-follow"><span id="aeRemindState">' + (a.followUpDate ? 'Follow-up ' + fmtDay(a.followUpDate).slice(4) : 'No follow-up set') + '</span>' +
+        '<button type="button" class="mini" id="aeRemind">Remind me in 3 days</button></div>' : '') +
       '<button type="button" class="btn wide" id="aeSave">Save</button>' +
       '<button type="button" class="mini" id="aeDraft" style="margin-top:10px">Copy follow-up draft</button>' +
       '<button type="button" class="ad-del" id="aeDelete">Delete application</button>';
@@ -4922,6 +4963,13 @@
         picked = s.dataset.aeStatus;
         $$('#aeStatus button').forEach(function (b) { b.classList.toggle('on', b === s); });
       }
+    };
+    var remindBtn = $('#aeRemind');
+    if (remindBtn) remindBtn.onclick = function () {
+      a.followUpDate = addDays(todayKey(), 3);
+      var f = $('#aeFollow'); if (f) f.value = a.followUpDate;
+      var s = $('#aeRemindState'); if (s) s.textContent = 'Follow-up ' + fmtDay(a.followUpDate).slice(4);
+      stamp(a); save(); toast('هنفكرك ' + fmtDay(a.followUpDate));
     };
     $('#aeDraft').onclick = function () {
       var letter = followDraftText(a);

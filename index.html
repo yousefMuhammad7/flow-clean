@@ -2557,6 +2557,8 @@
     letter-spacing:.06em;color:var(--faint);text-transform:uppercase}
   .af-chips{display:flex;flex-wrap:wrap;gap:6px}
   .af-chips.status{display:grid;grid-template-columns:repeat(3,1fr)}
+  .af-chips.type{display:grid;grid-template-columns:repeat(2,1fr)}
+  .af-chips.method{display:grid;grid-template-columns:repeat(3,1fr)}
   .af-chips .chip{background:var(--soft);box-shadow:none;text-align:center;
     padding:7px 11px;font-size:11.5px;min-height:34px;border-radius:99px}
   .af-chips .chip .cnt{opacity:.6;font-variant-numeric:tabular-nums;margin-inline-start:4px}
@@ -6092,8 +6094,8 @@
       '</div>' +
       '<div class="af-panel" id="appFilterPanel"><div class="af-panel-in">' +
       afRow('Status', 'status', ['All', 'Active', 'Follow up', 'Waiting', 'Interview', 'Rejected'], 'status') +
-      afRow('Job type', 'type', ['All', 'SOC', 'IT Support']) +
-      afRow('Applied via', 'method', ['All', 'Email', 'LinkedIn', 'Wuzzuf', 'Company site']) +
+      afRow('Job type', 'type', ['All', 'Intern', 'SOC', 'IT Support'], 'type') +
+      afRow('Applied via', 'method', ['All', 'Email', 'LinkedIn', 'Wuzzuf', 'Company site'], 'method') +
       '</div></div>';
     stats.after(filters);
     filters.addEventListener('click', function (e) {
