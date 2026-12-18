@@ -37,16 +37,6 @@
   function save() { B().save(); }
   function syncKey() { return B().syncKey ? B().syncKey()
     : (localStorage.getItem('wia.v3.flowkey') || ''); }
-  function syncBanner() {
-    if (syncKey()) return '';
-    return '<div class="d-syncbar" dir="rtl"><span class="ico">🔑</span>' +
-      '<div class="txt"><b>اربط اللاب بالموبايل يا يوسف</b>' +
-      '<span>من الموبايل: الإعدادات ← Sync key، انسخ المفتاح وحطه هنا، ' +
-      'وبعدها بياناتك هتتزامن بين اللاب والموبايل.</span></div>' +
-      '<div class="row"><input type="text" id="dSyncBarInput" dir="ltr" ' +
-      'placeholder="Paste your sync key here" aria-label="Sync key">' +
-      '<button class="go" data-sync-save-bar>حفظ ومزامنة</button></div></div>';
-  }
 
   /* ── derived state, same rules as the phone ── */
   function liveElapsed() { var l = S().live; if (!l) return 0;
@@ -342,25 +332,14 @@
     '.d-toast.on{opacity:1;transform:translateX(-50%)}',
     '.d-keys{display:flex;gap:12px;justify-content:center;margin-top:14px;color:var(--faint);font-size:11.5px;font-weight:700}',
     '.d-keys b{border:1px solid var(--line);border-bottom-width:2px;border-radius:6px;padding:2px 7px;background:var(--soft)}',
-    '.d-syncbar{display:flex;align-items:center;gap:14px;margin:0 0 16px;padding:15px 17px;',
     ' border-radius:19px;border:1px solid rgba(242,169,59,.45);',
     ' background:linear-gradient(165deg,rgba(242,169,59,.14),rgba(87,184,162,.08));',
     ' box-shadow:inset 0 1px 0 rgba(255,255,255,.07),0 16px 36px rgba(0,0,0,.28)}',
-    '.d-syncbar .ico{width:42px;height:42px;flex:none;border-radius:50%;display:grid;place-items:center;',
     ' background:rgba(242,169,59,.18);font-size:19px}',
-    '.d-syncbar .txt{flex:1;min-width:230px}',
-    '.d-syncbar .txt b{font-size:14.5px;display:block}',
-    '.d-syncbar .txt span{color:var(--muted);font-size:12.5px;font-weight:600;line-height:1.55}',
-    '.d-syncbar .row{display:flex;gap:8px;flex:1.2;min-width:300px}',
-    '.d-syncbar input{flex:1;min-width:0;border:1px solid var(--line);border-radius:13px;',
     ' background:rgba(0,0,0,.26);color:var(--ink);font:inherit;font-weight:700;',
     ' padding:11px 14px;outline:none;transition:border-color .18s,box-shadow .18s}',
-    '.d-syncbar input:focus{border-color:rgba(242,169,59,.75);box-shadow:0 0 0 3px rgba(242,169,59,.16)}',
-    '.d-syncbar input::placeholder{color:var(--faint)}',
-    '.d-syncbar .go{flex:none;padding:11px 20px;border-radius:13px;font-weight:800;font-size:13.5px;',
     ' background:linear-gradient(180deg,#f8c05c,var(--amber));color:var(--amber-ink);',
     ' box-shadow:0 8px 20px rgba(242,169,59,.3)}',
-    '.d-syncbar .go:hover{filter:brightness(1.05)}',
     '.d-topbtn.needkey{background:rgba(242,169,59,.16);color:var(--amber);',
     ' box-shadow:inset 0 0 0 1px rgba(242,169,59,.5)}',
     '.d-popup .sync-status{color:var(--muted);font-size:12.5px;font-weight:700;margin-top:13px;line-height:1.6}',
@@ -370,6 +349,14 @@
     '.d-popup .sync-row button:hover{background:rgba(255,255,255,.13);color:var(--ink)}',
     '.d-popup .sync-row .save{flex:1.4;background:linear-gradient(180deg,#f8c05c,var(--amber));',
     ' color:var(--amber-ink);box-shadow:0 8px 20px rgba(242,169,59,.3)}',
+    '.d-popup .sync-steps{background:rgba(242,169,59,.09);border:1px solid rgba(242,169,59,.28);',
+    ' border-radius:13px;padding:11px 14px;margin-bottom:13px;color:var(--muted);',
+    ' font-size:12.5px;font-weight:600;line-height:1.65}',
+    '.d-popup .sync-steps b{color:var(--amber)}',
+    '.d-popup .sync-save{width:100%;margin-top:12px;padding:12px;border:0;border-radius:12px;',
+    ' background:linear-gradient(180deg,#f8c05c,var(--amber));color:#241a02;',
+    ' font-weight:800;font-size:14px;cursor:pointer;box-shadow:0 8px 20px rgba(242,169,59,.3)}',
+    '.d-popup .sync-save:hover{transform:translateY(-1px)}',
     '@media (prefers-reduced-motion:reduce){.d-page{animation:none}#wiaDesktop .d-card{transition:none}}',
     /* preview-exact pass: same slate palette/geometry as the approved preview */
     'html.wia-desktop body{background:radial-gradient(1100px 600px at 88% -12%,rgba(87,184,162,.20),transparent 60%),radial-gradient(950px 560px at -12% 112%,rgba(242,169,59,.10),transparent 55%),linear-gradient(160deg,#1b2938 0%,#15212d 46%,#101922 100%);color:#f2f6f8;min-height:100vh}',
@@ -692,11 +679,11 @@
       (('Notification' in window && Notification.permission === 'granted')
         ? 'Notifications on' : 'Notifications') + '</button>' +
       '<button class="d-topbtn' + (syncKey() ? '' : ' needkey') + '" data-sync>' +
-      (syncKey() ? '↻ Sync' : '🔑 حط مفتاح السينك') + '</button></header>' +
+      '↻ Sync' + '</button></header>' +
       '<nav class="d-nav">' + PAGES.map(function (p) {
         return '<button data-page="' + p[0] + '" class="' + (page === p[0] ? 'on' : '') + '">' +
           p[1] + '</button>'; }).join('') + '</nav>' +
-      '<main class="d-main">' + syncBanner() +
+      '<main class="d-main">' +
       '<section class="d-page">' + RENDER[page]() + '</section></main>' +
       '<div class="d-overlay" id="dOverlay"><div class="d-popup" role="dialog" aria-label="Add task">' +
       '<div class="pop-head"><span class="pop-ico">+</span>' +
@@ -719,12 +706,14 @@
       '<button class="save" id="dPopSave">Add task</button></div></div></div>' +
       '<div class="d-overlay" id="dSyncOverlay"><div class="d-popup" role="dialog" aria-label="Sync key">' +
       '<div class="pop-head"><span class="pop-ico">🔑</span>' +
-      '<div><h3>Sync key</h3><div class="pop-sub">نفس المفتاح اللي على الموبايل، وخليه سرّي.</div></div>' +
+      '<div><h3>Sync with your phone</h3><div class="pop-sub">اربط اللاب بالموبايل يا يوسف</div></div>' +
       '<button class="pop-x" data-sync-close title="Close">✕</button></div>' +
+      '<div class="sync-steps" dir="rtl">من الموبايل: الإعدادات ← <b>Sync key</b>، انسخ المفتاح والصقه هنا. ' +
+      'نفس المفتاح على الجهازين، وخليه سرّي.</div>' +
       '<input type="text" id="dSyncInput" dir="ltr" placeholder="Paste your sync key here" value="' +
       esc(syncKey()) + '">' +
+      '<button class="sync-save" data-sync-save>حفظ ومزامنة</button>' +
       '<div class="sync-row"><button data-sync-copy>Copy key</button>' +
-      '<button class="save" data-sync-save>Save key & sync now</button>' +
       '<button data-sync-new>Create a new key</button></div>' +
       '<p class="sync-status">' + esc(B().syncStatus ? B().syncStatus() : '') + '</p>' +
       '</div></div>' +
@@ -846,12 +835,6 @@
       if (e.target === syncOv) closeSyncPop(); });
     root.querySelectorAll('[data-sync-close]').forEach(function (b) {
       b.onclick = closeSyncPop; });
-    var barSave = root.querySelector('[data-sync-save-bar]');
-    if (barSave) barSave.onclick = function () {
-      saveSyncKey(root.querySelector('#dSyncBarInput')); };
-    var barInput = root.querySelector('#dSyncBarInput');
-    if (barInput) barInput.addEventListener('keydown', function (e) {
-      if (e.key === 'Enter') saveSyncKey(barInput); });
     var popSave = root.querySelector('[data-sync-save]');
     if (popSave) popSave.onclick = function () {
       saveSyncKey(root.querySelector('#dSyncInput')); };
