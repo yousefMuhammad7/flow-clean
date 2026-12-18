@@ -626,6 +626,67 @@
     '.d-sec .n{background:var(--soft2);border-radius:99px;padding:1px 8px;color:var(--muted)}',
     '.d-colstack{display:grid;gap:12px;align-content:start}',
     '.d-card .d-week{margin:12px 0 6px}',
+    /* preview-exact geometry + no-blowout pass (Yousef's laptop photo):
+       columns can no longer be forced wider than their share by long
+       nowrap content, so the three focus cards keep the preview's
+       1fr / 1.12fr / 1fr proportions at any large-screen width */
+    '.d-focus{grid-template-columns:minmax(0,1fr) minmax(0,1.12fr) minmax(0,1fr);gap:12px}',
+    '.d-focus>*,.d-grid3>*,.d-grid2>*,.d-jobs>*,.d-stats>*,.d-statgrid>*,.d-statgrid2>*,.d-kpis>*{min-width:0}',
+    '.d-grid3{grid-template-columns:repeat(3,minmax(0,1fr))}',
+    '.d-grid2{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr)}',
+    '.d-jobs{grid-template-columns:repeat(3,minmax(0,1fr))}',
+    '.d-stats,.d-kpis{grid-template-columns:repeat(4,minmax(0,1fr))}',
+    '.d-statgrid{grid-template-columns:repeat(3,minmax(0,1fr))}',
+    '.d-statgrid2{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr)}',
+    '.d-card,.d-hero,.d-jobcard,.d-note,.d-stat,.d-chartcard{min-width:0}',
+    '.d-brand,.d-pill,.d-topbtn{white-space:nowrap;flex:none}',
+    /* task row like the preview: tick + full-width title + play on the
+       first line; Steps pill drops to its own line instead of
+       squeezing the title into one word per line */
+    '.d-task{display:grid;grid-template-columns:22px minmax(0,1fr) 28px 28px;column-gap:10px;row-gap:7px;align-items:center}',
+    '.d-task .tick{grid-column:1;grid-row:1}',
+    '.d-task .t{grid-column:2;grid-row:1;min-width:0;overflow-wrap:normal;word-break:normal}',
+    '.d-task .play{grid-column:3;grid-row:1}',
+    '.d-task .d-menubtn{grid-column:4;grid-row:1}',
+    '.d-task .d-stepsbtn{grid-column:2;grid-row:2;justify-self:start}',
+    /* hero like the preview, sized by its own card so the clock and
+       the mode tabs can never clip or wrap */
+    '.d-hero{container-type:inline-size}',
+    '.d-modes{display:flex;width:min(100%,340px);margin:0 auto}',
+    '.d-modes button{flex:1 1 0;min-width:0;white-space:nowrap;padding:6px 8px;font-size:13px}',
+    '.d-clock{font-size:clamp(56px,23cqw,92px);white-space:nowrap}',
+    '.d-startrow{gap:12px}.d-start{padding:12px 38px}',
+    '.d-chips button{padding:7px 11px}.d-custom input{width:46px}',
+    /* right card courses exactly like the preview plan: name, %, bar */
+    '.d-plan{margin-top:13px;display:grid;gap:8px}',
+    '.d-plan .d-course{margin-top:0;padding:12px 13px}',
+    '.d-plan .d-course .nm{color:var(--muted);font-weight:700}',
+    /* applications Via: one compact dropdown, not dozens of chips */
+    '.d-viaselect{background:var(--soft);border:1px solid var(--line);border-radius:99px;',
+    ' padding:7px 12px;font:inherit;font-weight:800;font-size:12px;color:var(--ink);',
+    ' cursor:pointer;max-width:300px;color-scheme:dark}',
+    '.d-viaselect:hover{background:var(--soft2)}',
+    '.d-viaselect:focus{outline:none;border-color:var(--amber-glow);box-shadow:0 0 0 3px var(--amber-soft)}',
+    '.d-viaselect.on{background:var(--amber-soft);color:var(--amber);box-shadow:inset 0 0 0 1px var(--amber-glow)}',
+    '.d-viaselect option{background:#1d2b38;color:#f2f6f8}',
+    /* courses page light pass: the cat pill was stretching into a
+       thick amber strip (flex column stretch) and the nested box
+       made each card heavy; compact 4-across, no card-in-card */
+    '.d-coursegrid{grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}',
+    '.d-coursecard{min-height:0;padding:14px 15px;border-radius:16px}',
+    '.d-coursecard .cat{align-self:flex-start}',
+    '.d-coursecard h3{font-size:14px;margin:8px 0 6px;line-height:1.35}',
+    '.d-coursecard .d-course{background:none;border:0;padding:0;margin-top:0!important}',
+    '.d-coursecard .bar{height:4px;margin-top:8px}',
+    '.d-coursecard .meta{margin-top:10px;padding-top:0}',
+    /* nothing clipped below: desktop gets its scrollbar back (the
+       phone hides it) and pages are sized to fit the screen */
+    'html.wia-desktop{scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.28) transparent}',
+    'html.wia-desktop::-webkit-scrollbar{display:block;width:10px;height:10px}',
+    'html.wia-desktop::-webkit-scrollbar-thumb{background:rgba(255,255,255,.22);border-radius:99px;border:2px solid transparent;background-clip:padding-box}',
+    'html.wia-desktop::-webkit-scrollbar-track{background:transparent}',
+    '.d-main{padding-bottom:30px}',
+    '.d-fbar{padding:12px 14px}',
   ].join('\n');
 
   /* ── pieces ── */
@@ -765,17 +826,14 @@
   }
   function coursesMini() {
     var cs = S().items.courses;
-    var head = '<div class="d-courses-head"><b>Courses</b><span>' +
-      (cs.length ? cs.length + ' in progress' : '') + '</span></div>';
-    if (!cs.length) return head +
-      '<div class="d-empty">No courses yet — add one on the phone or Courses page</div>';
-    return head + cs.slice(0, 4).map(function (c) { var p = coursePct(c);
+    if (!cs.length) return '<div class="d-plan"><div class="d-empty">' +
+      'No courses yet — add one on the phone or Courses page</div></div>';
+    return '<div class="d-plan">' + cs.slice(0, 3).map(function (c) {
+      var p = coursePct(c);
       return '<div class="d-course"><div class="row"><span class="nm">' + esc(c.title) +
         '</span><span class="pct">' + p.pct + '%</span></div>' +
-        '<div class="bar"><i style="width:' + p.pct + '%"></i></div>' +
-        '<div class="next">' + (p.next
-          ? 'Next: <b>' + esc(p.next) + '</b> · ' + p.done + '/' + p.total + ' lessons'
-          : 'Finished 🎉 · ' + p.total + ' lessons') + '</div></div>'; }).join('');
+        '<div class="bar"><i style="width:' + p.pct + '%"></i></div></div>';
+    }).join('') + '</div>';
   }
 
   /* ── pages ── */
@@ -921,7 +979,7 @@
         return ra - rb || coursePct(b).pct - coursePct(a).pct ||
           String(a.title).localeCompare(String(b.title)); });
     var states = ['All', 'In rotation', 'In progress', 'Not started', 'Finished'];
-    var per = 9, pages = Math.max(1, Math.ceil(list.length / per));
+    var per = 8, pages = Math.max(1, Math.ceil(list.length / per));
     if (coursePage > pages) coursePage = pages;
     var slice = list.slice((coursePage - 1) * per, coursePage * per);
     var filtering = courseF.state !== 'All' || q;
@@ -932,14 +990,14 @@
       '<div class="d-fbar"><div class="d-frow">' +
       '<label class="d-search">⌕<input id="dCourseQ" type="text" placeholder="Search courses…" value="' +
       esc(courseF.q) + '"></label>' +
-      (filtering ? '<button class="clear" data-fclear="courses">Clear filters</button>' : '') +
-      '</div><div class="d-frow"><span class="flab">State</span>' +
       states.map(function (st) {
         var n = st === 'All' ? all.length
           : all.filter(function (c) { return stateOf(c) === st; }).length;
         return n || st === 'All' ? fchip('course-state', st, st, n, courseF.state) : '';
-      }).join('') + '</div></div>' +
-      (slice.length ? '<div class="d-notes">' + slice.map(function (c) { var p = coursePct(c);
+      }).join('') +
+      (filtering ? '<button class="clear" data-fclear="courses">Clear filters</button>' : '') +
+      '</div></div>' +
+      (slice.length ? '<div class="d-notes d-coursegrid">' + slice.map(function (c) { var p = coursePct(c);
         var isBook = c.type === 'book';
         var counts = isBook ? (c.pagesDone || 0) + ' / ' + (c.pagesTotal || '?') + ' pages'
           : p.done + ' / ' + p.total + ' lessons';
@@ -1047,11 +1105,15 @@
         return n || t === 'All' ? fchip('app-type', t, t === 'All' ? 'All types' : t, n, appF.type) : '';
       }).join('') + '</div>' +
       '<div class="d-frow"><span class="flab">Via</span>' +
-      fchip('app-via', 'All', 'All ways', cnt('via', function () { return true; }), appF.via) +
+      '<select id="dAppVia" class="d-viaselect' + (appF.via !== 'All' ? ' on' : '') +
+      '" aria-label="Filter by application method">' +
+      '<option value="All"' + (appF.via === 'All' ? ' selected' : '') + '>All ways · ' +
+      cnt('via', function () { return true; }) + '</option>' +
       viaList.map(function (v) {
         var n = cnt('via', function (a) { return appViaOf(a) === v; });
-        return n ? fchip('app-via', v, v, n, appF.via) : '';
-      }).join('') + '</div></div>' +
+        return n ? '<option value="' + esc(v) + '"' +
+          (appF.via === v ? ' selected' : '') + '>' + esc(v) + ' · ' + n + '</option>' : '';
+      }).join('') + '</select></div></div>' +
       (slice.length ? '<div class="d-jobs">' + slice.map(function (a) {
         var bucket = appBucket(a);
         var chipCls = bucket === 'Needs you' ? 'needs'
@@ -1656,6 +1718,9 @@
         if (parts[0] === 'apps') appPage = Math.max(1, next);
         else coursePage = Math.max(1, next);
         render(); window.scrollTo(0, 0); }; });
+    var viaSel = root.querySelector('#dAppVia');
+    if (viaSel) viaSel.onchange = function () {
+      appF.via = viaSel.value; appPage = 1; render(); };
     [['#dAppQ', 'app'], ['#dCourseQ', 'course']].forEach(function (pair) {
       var input = root.querySelector(pair[0]); if (!input) return;
       input.addEventListener('input', function () {
