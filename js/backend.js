@@ -1362,6 +1362,42 @@
     if (key === addDays(todayKey(), -1)) return 'YESTERDAY';
     return fmtDay(key).slice(4).toUpperCase();
   }
+  function draftPhoto(d) {
+    var v = d && (d.photo || d.src);
+    return (typeof v === 'string' && /^data:image\//.test(v)) ? v : '';
+  }
+  /* pick a normal photo, shrink it so localStorage can hold it,
+     hand back a data URL that lives on the draft itself */
+  function pickDraftPhoto(cb) {
+    var input = document.createElement('input');
+    input.type = 'file'; input.accept = 'image/*';
+    input.style.display = 'none';
+    document.body.appendChild(input);
+    input.onchange = function () {
+      var file = input.files && input.files[0];
+      input.remove();
+      if (!file) return;
+      var reader = new FileReader();
+      reader.onload = function () {
+        var img = new Image();
+        img.onload = function () {
+          var max = 1280, w = img.naturalWidth, h = img.naturalHeight;
+          var scale = Math.min(1, max / Math.max(w, h));
+          var cv = document.createElement('canvas');
+          cv.width = Math.max(1, Math.round(w * scale));
+          cv.height = Math.max(1, Math.round(h * scale));
+          var ctx = cv.getContext('2d');
+          ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
+          ctx.drawImage(img, 0, 0, cv.width, cv.height);
+          cb(cv.toDataURL('image/jpeg', 0.82), file.name);
+        };
+        img.onerror = function () { toast('الصورة ما اتفتحتش — جرّب صورة تانية'); };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    };
+    input.click();
+  }
   function renderDrafts() {
     var all = drafts().filter(function (d) { return !d.archivedAt; });
     var archived = drafts().filter(function (d) { return d.archivedAt; });
@@ -1389,6 +1425,7 @@
         (d.pinned ? '<svg class="ic sm pin-ic" aria-hidden="true"><use href="#np-pin"/></svg>' : '') +
         '<span class="pill cat-' + esc(cat.toLowerCase()) + '"><svg class="ic" aria-hidden="true"><use href="#' + (CAT_ICONS[cat] || 'np-note') + '"/></svg>' + esc(cat) + '</span>' +
         '<span class="when">' + draftWhen(d) + '</span></span>' +
+        (draftPhoto(d) ? '<img class="draft-photo" src="' + draftPhoto(d) + '" alt="">' : '') +
         '<h4>' + esc(d.name || d.title || 'Untitled') + '</h4><p>' + esc(d.note || d.link || '') + '</p></button>';
     }).join('') : '<p class="small-note">Nothing kept here yet — tap + and put the first thing in.</p>';
     renderDraftFilterChips();
@@ -4649,6 +4686,7 @@
       '<span class="dd-when">' + esc(when) + '</span></div>' +
       '<input type="text" class="dd-title" id="ddTitle" aria-label="Title" value="' + esc(title) + '" placeholder="Title…">' +
       '<input type="url" class="dd-link" id="ddLink" aria-label="Link" value="' + esc(link) + '" placeholder="Paste a link…">' +
+      '<div class="dd-photo" id="ddPhotoBox"></div>' +
       '<label class="dd-note-card"><span class="dd-note-head"><span>Note</span><span aria-hidden="true">✎</span></span>' +
       '<textarea id="ddNote" rows="2" placeholder="اكتب نوت عليها هنا…">' + esc(note) + '</textarea></label>' +
       '<div class="chips" id="ddCat" aria-label="Category">' +
@@ -4663,6 +4701,31 @@
       '<button type="button" class="dd-act" id="ddArchive">' + (d.archivedAt ? 'Restore' : 'Archive') + '</button>' +
       '</div>' +
       '<button type="button" class="dd-del" id="ddDelete">Delete</button>';
+    var paintPhoto = function () {
+      var box = $('#ddPhotoBox'); if (!box) return;
+      var ph = draftPhoto(d);
+      box.innerHTML = ph
+        ? '<img class="dd-photo-img" src="' + ph + '" alt="">' +
+          '<div class="dd-photo-acts"><button type="button" class="dd-act" id="ddPhotoChange">Change photo</button>' +
+          '<button type="button" class="dd-act" id="ddPhotoRemove">Remove</button></div>'
+        : '<button type="button" class="dd-photo-add" id="ddPhotoAdd">+ Add photo — ضيف صورة</button>';
+      var add = $('#ddPhotoAdd'), ch = $('#ddPhotoChange'), rm = $('#ddPhotoRemove');
+      var pick = function () {
+        pickDraftPhoto(function (dataUrl) {
+          d.photo = dataUrl; d.src = null;
+          stamp(d); save(); renderDrafts(); paintPhoto();
+          toast('اتحفظت الصورة في الدرافت');
+        });
+      };
+      if (add) add.onclick = pick;
+      if (ch) ch.onclick = pick;
+      if (rm) rm.onclick = function () {
+        d.photo = ''; d.src = null;
+        stamp(d); save(); renderDrafts(); paintPhoto();
+        toast('اتشالت الصورة');
+      };
+    };
+    paintPhoto();
     if (window.__openSheet) window.__openSheet('draftdetail');
     body.onclick = function (e) {
       var c = e.target.closest('[data-dd-cat]');
@@ -4957,11 +5020,11 @@
           cap.ocr({ data: reader.result }).then(function (r) {
             var i = $('#captureText');
             if (r && r.text && r.text.trim()) { if (i) i.value = r.text.trim(); toast('طلعنا النص من السكرين شوت'); }
-            else { addDraft('Screenshot — ' + file.name, 'Later'); save(); renderAll(); toast('النص ما طلعش — اتحفظت كدرافت'); }
+            else { var sd = addDraft('Screenshot — ' + file.name, 'Later'); sd.photo = reader.result; save(); renderAll(); toast('النص ما طلعش — اتحفظت الصورة كدرافت'); }
           }).catch(function () { toast('السكرين شوت ما اتقرتش'); });
         } else {
-          addDraft('Screenshot — ' + file.name, 'Later');
-          save(); renderAll(); toast('اتحفظت في الدرافتس');
+          var pd = addDraft('Screenshot — ' + file.name, 'Later'); pd.photo = reader.result;
+          save(); renderAll(); toast('اتحفظت الصورة في الدرافتس');
         }
       };
       reader.readAsDataURL(file);
