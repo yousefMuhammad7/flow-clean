@@ -13,6 +13,30 @@
   /* ── storage keys: identical to the previous app ── */
   var FLOW_KEY = 'wia.v3.flow';
   var PREFS_KEY = 'wia.v3.prefs';
+
+  /* ── one-time full wipe (v2.3.55): Yousef asked to delete ALL data
+     and start as a new user. Runs once, before the store loads, and
+     removes every wia.* key — store, prefs, sync key (so cloud sync
+     cannot pull the old data back), health cache, legacy store.
+     The marker survives, so importing his backup afterwards is safe
+     and never re-wiped. The Documents auto-backup file is NOT touched
+     (and auto-backup is paused for wipe day) so he can import from it. */
+  var WIPE_MARKER = 'wia.wiped.2.3.55';
+  var wipedNow = false;
+  function wipeAllData() {
+    try {
+      var dead = [];
+      for (var i = 0; i < localStorage.length; i++) {
+        var k = localStorage.key(i);
+        if (k && k.indexOf('wia.') === 0 && k !== WIPE_MARKER) dead.push(k);
+      }
+      dead.forEach(function (k) { localStorage.removeItem(k); });
+      localStorage.setItem(WIPE_MARKER, String(Date.now()));
+    } catch (_) {}
+  }
+  try {
+    if (!localStorage.getItem(WIPE_MARKER)) { wipeAllData(); wipedNow = true; }
+  } catch (_) {}
   var SYNC_API = 'https://where-im-at-push.yousefmuhammad217.workers.dev';
 
   function $(s, c) { return (c || document).querySelector(s); }
@@ -1099,8 +1123,14 @@
     if (nl) nl.innerHTML = needs.length ? needs.map(jobCard).join('')
       : '<div class="job"><div class="top"><div class="grow" style="flex:1"><h4>Nothing needs you</h4><p>No follow-up is due today. Log a new application below.</p></div><span class="pill pond">Clear</span></div></div>';
     var wl = $('#waitList');
-    if (wl) wl.innerHTML = (waiting.concat(rejected)).length ? waiting.concat(rejected).map(jobCard).join('')
+    if (wl) wl.innerHTML = waiting.length ? waiting.map(jobCard).join('')
       : '<div class="job"><div class="top"><div class="grow" style="flex:1"><h4>No applications yet</h4><p>Log your first one — follow-up is set for you.</p></div></div></div>';
+    /* rejected list is real too — the preview seeded a fake Breadfast
+       card here and nothing ever cleared it */
+    var rl = $('#rejList');
+    if (rl) rl.innerHTML = rejected.length ? rejected.map(jobCard).join('')
+      : '<div class="job"><div class="top"><div class="grow" style="flex:1"><h4>None rejected</h4><p>Closed applications land here, kept so you never reapply by mistake.</p></div></div></div>';
+    var rc = $('#rejCount'); if (rc) rc.textContent = rejected.length + ' KEPT, NOT COUNTED';
     var nc = $('#needsCount'); if (nc) nc.textContent = needs.length ? needs.length + ' TODAY' : 'CLEAR';
     var wc = $('#waitCount'); if (wc) wc.textContent = waiting.length + ' WAITING';
     applyJobFilter();
@@ -3999,6 +4029,14 @@
       var act = el.dataset.xset;
       if (act === 'testnotif') { stop(); testNotification(); return; }
       if (act === 'restore') { stop(); pickRestoreFile(); return; }
+      if (act === 'wipeall') {
+        stop();
+        if (window.confirm('تمسح كل البيانات وتبدأ من الصفر؟\nالتاسكات والكورسات والدرافتس والتقديمات والستريك كله هيتمسح.')) {
+          wipeAllData();
+          location.reload();
+        }
+        return;
+      }
       if (act === 'watchsync') {
         stop();
         var hp = capPlugin('HealthState');
@@ -4944,6 +4982,11 @@
     refreshHealth().then(function () { renderAll(); });
     scheduleNotifications();
     syncShield();
+    if (wipedNow) {
+      /* keep today's Documents backup intact for import; resume tomorrow */
+      prefs.lastAutoBackupDay = todayKey(); savePrefs();
+      setTimeout(function () { toast('اتمسح كل حاجة — بداية جديدة، ضيف أو اعمل import'); }, 600);
+    }
     autoBackup();
     syncNow();
     checkUpdate(false);
