@@ -275,17 +275,54 @@
     '.d-overlay{position:fixed;inset:0;z-index:90;background:rgba(5,10,15,.58);backdrop-filter:blur(8px);',
     ' display:none;place-items:center;padding:20px}',
     '.d-overlay.on{display:grid}',
-    '.d-popup{width:min(424px,100%);background:var(--sheet);border:1px solid var(--line);border-radius:20px;',
-    ' padding:20px;box-shadow:var(--shadow-lg)}',
-    '.d-popup h3{font-size:16.5px;display:flex;align-items:center}',
-    '.d-popup h3 button{margin-left:auto;color:var(--faint);width:28px;height:28px;border-radius:50%;background:var(--soft)}',
-    '.d-popup input,.d-popup textarea{width:100%;background:var(--soft);border:1px solid var(--line);',
-    ' border-radius:14px;color:var(--ink);font:inherit;font-weight:700;padding:13px 15px;outline:none;margin-top:14px;resize:none}',
-    '.d-popup input:focus,.d-popup textarea:focus{border-color:var(--amber)}',
-    '.d-popup .actions{display:flex;gap:8px;margin-top:16px;align-items:center}',
+    '.d-popup{width:min(424px,100%);padding:20px 20px 16px;border-radius:20px;',
+    ' background:linear-gradient(165deg,#223442,#1a2836 62%);border:1px solid rgba(255,255,255,.16);',
+    ' box-shadow:inset 0 1px 0 rgba(255,255,255,.09),0 28px 64px rgba(0,0,0,.55);',
+    ' animation:dpop .22s cubic-bezier(.22,1,.36,1) both}',
+    '@keyframes dpop{from{opacity:0;transform:translateY(12px) scale(.98)}to{opacity:1;transform:none}}',
+    '.d-popup .pop-head{display:flex;align-items:center;gap:11px;margin-bottom:16px}',
+    '.d-popup .pop-ico{width:34px;height:34px;flex:none;border-radius:11px;display:grid;place-items:center;',
+    ' background:rgba(242,169,59,.16);color:var(--amber);font-size:20px;font-weight:800;line-height:1}',
+    '.d-popup h3{font-size:16.5px;line-height:1.15;letter-spacing:-.01em}',
+    '.d-popup .pop-sub{font-size:11.5px;font-weight:700;color:var(--faint);margin-top:2px}',
+    '.d-popup .pop-x{margin-left:auto;color:var(--faint);width:28px;height:28px;border-radius:50%;',
+    ' display:grid;place-items:center;background:rgba(255,255,255,.06);font-size:12px;',
+    ' transition:background .18s,color .18s}',
+    '.d-popup .pop-x:hover{background:rgba(255,255,255,.13);color:var(--ink)}',
+    '.d-popup input[type=text],.d-popup textarea{width:100%;border:1px solid var(--line);',
+    ' border-radius:14px;color:var(--ink);font:inherit;font-weight:700;outline:none;resize:none;',
+    ' transition:border-color .18s,box-shadow .18s}',
+    '.d-popup input[type=text]{padding:13px 15px;font-size:15px;background:rgba(0,0,0,.26)}',
+    '.d-popup input[type=text]::placeholder,.d-popup textarea::placeholder{color:var(--faint);font-weight:600}',
+    '.d-popup input[type=text]:focus,.d-popup textarea:focus{border-color:rgba(242,169,59,.75);',
+    ' box-shadow:0 0 0 3px rgba(242,169,59,.16)}',
+    '.d-popup .pop-grid{display:grid;grid-template-columns:1.25fr 1fr;gap:14px;margin-top:15px}',
+    '.d-popup label{display:block;font-size:10.5px;font-weight:800;color:var(--faint);',
+    ' text-transform:uppercase;letter-spacing:.09em;margin:0 0 7px}',
+    '.d-popup .seg{display:flex;gap:3px;padding:3px;border-radius:99px;',
+    ' background:rgba(0,0,0,.24);border:1px solid var(--line)}',
+    '.d-popup .seg button{flex:1;padding:6px 4px;border:0;border-radius:99px;font-size:12px;',
+    ' font-weight:800;color:var(--muted);transition:background .18s,color .18s}',
+    '.d-popup .seg button:hover{color:var(--ink)}',
+    '.d-popup .seg button.on{background:rgba(242,169,59,.18);color:var(--amber);',
+    ' box-shadow:inset 0 0 0 1px rgba(242,169,59,.5)}',
+    '.d-popup .est-note{font-size:11px;font-weight:700;color:var(--faint);margin-top:7px;min-height:14px}',
+    '.d-popup .est-note b{color:var(--pond2)}',
+    '.d-popup textarea{margin-top:13px;padding:10px 14px;font-size:13px;font-weight:600;background:rgba(0,0,0,.2)}',
+    '.d-popup .actions{display:flex;align-items:center;gap:8px;margin-top:16px}',
     '.d-popup .hint{margin-right:auto;font-size:11px;font-weight:700;color:var(--faint)}',
-    '.d-popup .cancel{padding:10px 16px;border-radius:12px;font-weight:800;color:var(--muted)}',
-    '.d-popup .save{padding:10px 24px;border-radius:12px;background:var(--amber);color:var(--amber-ink);font-weight:800}',
+    '.d-popup .hint kbd{font:inherit;background:rgba(255,255,255,.08);border:1px solid var(--line);',
+    ' border-bottom-width:2px;border-radius:6px;padding:1px 6px}',
+    '.d-popup .cancel{flex:none;padding:10px 16px;border:0;border-radius:12px;font-size:13px;',
+    ' font-weight:800;color:var(--muted);transition:background .18s,color .18s}',
+    '.d-popup .cancel:hover{background:rgba(255,255,255,.07);color:var(--ink)}',
+    '.d-popup .save{flex:none;padding:10px 24px;border-radius:12px;font-size:13.5px;font-weight:800;',
+    ' background:linear-gradient(180deg,#f8c05c,var(--amber));color:var(--amber-ink);',
+    ' box-shadow:0 8px 20px rgba(242,169,59,.3);transition:transform .15s,box-shadow .15s}',
+    '.d-popup .save:hover{transform:translateY(-1px);box-shadow:0 11px 24px rgba(242,169,59,.4)}',
+    '.d-popup .save:active{transform:scale(.97)}',
+    '.d-popup.shake{animation:dshake .32s ease}',
+    '@keyframes dshake{0%,100%{transform:none}25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}',
     '.d-toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%) translateY(16px);z-index:95;',
     ' background:var(--bg);border:1px solid var(--amber-glow);color:var(--ink);border-radius:14px;',
     ' padding:12px 18px;font-weight:800;font-size:13px;opacity:0;pointer-events:none;transition:all .3s}',
@@ -615,25 +652,43 @@
         return '<button data-page="' + p[0] + '" class="' + (page === p[0] ? 'on' : '') + '">' +
           p[1] + '</button>'; }).join('') + '</nav>' +
       '<main class="d-main"><section class="d-page">' + RENDER[page]() + '</section></main>' +
-      '<div class="d-overlay" id="dOverlay"><div class="d-popup" role="dialog">' +
-      '<h3 id="dPopTitle">New task<button data-pop-close>✕</button></h3>' +
+      '<div class="d-overlay" id="dOverlay"><div class="d-popup" role="dialog" aria-label="Add task">' +
+      '<div class="pop-head"><span class="pop-ico">+</span>' +
+      '<div><h3 id="dPopTitle">New task</h3><div class="pop-sub" id="dPopSub">One clear next step.</div></div>' +
+      '<button class="pop-x" data-pop-close title="Close">✕</button></div>' +
       '<input type="text" id="dPopInput" placeholder="What are we doing?">' +
+      '<div class="pop-grid" id="dPopGrid">' +
+      '<div><label>Track</label><div class="seg" id="dTrackRow">' +
+      ['Study', 'Career', 'Personal'].map(function (t) {
+        return '<button data-track="' + t + '" class="' + (popTrack === t ? 'on' : '') + '">' + t + '</button>';
+      }).join('') + '</div></div>' +
+      '<div><label>Sessions</label><div class="seg" id="dEstRow">' +
+      [1, 2, 3, 4].map(function (n) {
+        return '<button data-est="' + n + '" class="' + (popEst === n ? 'on' : '') + '">' + n + '</button>';
+      }).join('') + '</div><div class="est-note" id="dEstNote"></div></div></div>' +
       '<textarea id="dPopNote" rows="1" placeholder="Note (optional)"></textarea>' +
-      '<div class="actions"><span class="hint">Enter to add · Esc to close</span>' +
+      '<div class="actions"><span class="hint"><kbd>Enter</kbd> to add · <kbd>Esc</kbd> to close</span>' +
       '<button class="cancel" data-pop-close>Cancel</button>' +
       '<button class="save" id="dPopSave">Add task</button></div></div></div>' +
       '<div class="d-toast"></div>';
     bind();
   }
 
-  var popKind = 'task';
+  var popKind = 'task', popTrack = 'Study', popEst = 2;
+  function paintEst() { var el = root.querySelector('#dEstNote'); if (!el) return;
+    var m = popEst * sessionMin();
+    el.innerHTML = '≈ <b>' + (m >= 60 ? Math.floor(m / 60) + 'h' + (m % 60 ? ' ' + (m % 60) + 'm' : '') : m + 'm') +
+      '</b> of focus'; }
   function openPop(kind) { popKind = kind;
     var ov = root.querySelector('#dOverlay'); if (!ov) return;
-    root.querySelector('#dPopTitle').firstChild.textContent =
-      kind === 'draft' ? 'New draft' : 'New task';
+    root.querySelector('#dPopTitle').textContent = kind === 'draft' ? 'New draft' : 'New task';
+    root.querySelector('#dPopSub').textContent =
+      kind === 'draft' ? 'Keep it for later.' : 'One clear next step.';
     root.querySelector('#dPopSave').textContent = kind === 'draft' ? 'Save draft' : 'Add task';
     root.querySelector('#dPopInput').placeholder =
       kind === 'draft' ? 'Save it for later…' : 'What are we doing?';
+    root.querySelector('#dPopGrid').style.display = kind === 'draft' ? 'none' : '';
+    paintEst();
     ov.classList.add('on');
     setTimeout(function () { root.querySelector('#dPopInput').focus(); }, 60); }
   function closePop() { var ov = root.querySelector('#dOverlay');
@@ -641,14 +696,17 @@
   function savePop() {
     var title = root.querySelector('#dPopInput').value.trim();
     var note = root.querySelector('#dPopNote').value.trim();
-    if (!title) { root.querySelector('#dPopInput').focus(); return; }
+    if (!title) { var p = root.querySelector('.d-popup');
+      p.classList.remove('shake'); void p.offsetWidth; p.classList.add('shake');
+      root.querySelector('#dPopInput').focus(); return; }
     if (popKind === 'draft') {
       S().drafts.unshift(stamp({ id: uid('d'), name: title.slice(0, 80),
         note: note || title, cat: draftCat === 'All' ? 'Later' : draftCat,
         at: Date.now(), src: null, link: '', pinned: false, archivedAt: null }));
     } else {
-      S().tasks.push(stamp({ id: uid('t'), title: title, tag: 'General', date: todayKey(),
-        notes: note, done: false, doneDate: null, subs: [], prio: 'medium', est: 25,
+      S().tasks.push(stamp({ id: uid('t'), title: title, tag: popTrack, date: todayKey(),
+        notes: note, done: false, doneDate: null, subs: [], prio: 'medium',
+        est: popEst * sessionMin(),
         kind: '', link: '', time: '', remind: '', repeat: 'never',
         trackCourseId: '', trackItemId: '', created: Date.now() }));
     }
@@ -674,6 +732,14 @@
     root.querySelectorAll('[data-add-draft]').forEach(function (b) {
       b.onclick = function () { openPop('draft'); }; });
     root.querySelectorAll('[data-pop-close]').forEach(function (b) { b.onclick = closePop; });
+    root.querySelectorAll('[data-track]').forEach(function (b) { b.onclick = function () {
+      popTrack = b.dataset.track;
+      root.querySelectorAll('[data-track]').forEach(function (x) {
+        x.classList.toggle('on', x === b); }); }; });
+    root.querySelectorAll('[data-est]').forEach(function (b) { b.onclick = function () {
+      popEst = +b.dataset.est;
+      root.querySelectorAll('[data-est]').forEach(function (x) {
+        x.classList.toggle('on', x === b); }); paintEst(); }; });
     var ov = root.querySelector('#dOverlay');
     if (ov) ov.addEventListener('click', function (e) { if (e.target === ov) closePop(); });
     var saveBtn = root.querySelector('#dPopSave'); if (saveBtn) saveBtn.onclick = savePop;
