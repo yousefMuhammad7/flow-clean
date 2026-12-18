@@ -1263,11 +1263,18 @@
       var cur = kind === 'status' ? jobFilter.status : kind === 'type' ? jobFilter.type : jobFilter.method;
       chip.classList.toggle('on', cur === val);
     });
-    [['#needsCount'], ['#waitCount'], ['#rejCount']].forEach(function (pair) {
-      var head = $(pair[0]); if (!head) return;
+    [['#needsList', '#needsCount'], ['#waitList', '#waitCount'], ['#rejList', '#rejCount']].forEach(function (pair) {
+      var list = $(pair[0]), head = $(pair[1]);
+      if (!list || !head) return;
+      var any = $$('.job', list).some(function (el) { return el.style.display !== 'none'; });
       var sec = head.closest('.sec');
-      if (sec) sec.style.display = filtering && !shown.length ? 'none' : '';
+      if (sec) sec.style.display = (filtering && !any) ? 'none' : '';
     });
+    /* the bar above the panel says what is picked, and Clear wakes up */
+    var picked = [jobFilter.status, jobFilter.type, jobFilter.method].filter(function (v) { return v !== 'All'; });
+    var sum = $('#appFilterSum'); if (sum) sum.textContent = picked.length ? picked.join(' · ') : 'All applications';
+    var badge = $('#appFilterBadge'); if (badge) { badge.hidden = !picked.length; badge.textContent = picked.length; }
+    var clearBtn = $('#appFilterClear'); if (clearBtn) clearBtn.disabled = !picked.length;
   }
   function setJobFilter(status, type, method) {
     jobFilter.status = status || 'All';
