@@ -14,6 +14,8 @@
   var root = null, page = 'focus', tickTimer = null, notified5 = false;
   var mode = 'focus', breakLeft = 0, breakTotal = 0, breakRunning = false;
   var draftCat = 'All', statsRange = 'month', justStartedAt = 0, wasRunning = false;
+  var openSubs = {}, menuId = null, detailId = null, editId = null,
+      editDraft = null, confirmDelId = null;
 
   function B() { return window.__wiaBackend; }
   function S() { return B().store(); }
@@ -423,18 +425,190 @@
     'body[data-mode="short"] #wiaDesktop.focusing .d-hero{border-color:rgba(87,184,162,.5);box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 30px 70px rgba(0,0,0,.55),0 0 60px rgba(87,184,162,.18)}',
     'body[data-mode="long"] #wiaDesktop.focusing .d-hero{border-color:rgba(143,160,224,.5);box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 30px 70px rgba(0,0,0,.55),0 0 60px rgba(122,140,220,.20)}',
     '@media (prefers-reduced-motion:reduce){#wiaDesktop.focusing .d-clock,.d-hero.just-started::after,.d-hero.just-started .d-clock{animation:none}#wiaDesktop .d-top,#wiaDesktop .d-nav,#wiaDesktop .d-card,.d-hero,#wiaDesktop::before,html.wia-desktop body{transition:none}}',
+
+    /* task parity with the phone: steps panel, ⋮ menu, details/edit popups */
+    '.d-taskwrap{position:relative}',
+    '.d-task .t{cursor:pointer;min-width:0}',
+    '.d-task .t:hover{color:var(--amber)}',
+    '.d-stepsbtn{flex:none;display:inline-flex;align-items:center;gap:4px;background:var(--soft);',
+    ' border:1px solid var(--line);border-radius:99px;padding:4px 10px;font-size:11px;',
+    ' font-weight:800;color:var(--muted)}',
+    '.d-stepsbtn:hover{color:var(--ink);background:var(--soft2)}',
+    '.d-stepsbtn.all{color:var(--pond2);border-color:rgba(87,184,162,.4)}',
+    '.d-stepsbtn i{font-style:normal;transition:transform .25s;display:inline-block}',
+    '.d-stepsbtn.open i{transform:rotate(180deg)}',
+    '.d-menubtn{flex:none;width:28px;height:28px;border-radius:10px;display:grid;place-items:center;',
+    ' color:var(--muted);font-size:15px;font-weight:800}',
+    '.d-menubtn:hover{background:var(--soft2);color:var(--ink)}',
+    '.d-menu{position:absolute;right:0;top:44px;z-index:60;min-width:168px;padding:6px;',
+    ' background:linear-gradient(165deg,#26384a,#1b2938 65%);border:1px solid rgba(255,255,255,.16);',
+    ' border-radius:14px;box-shadow:0 22px 48px rgba(0,0,0,.55);animation:dpop .18s cubic-bezier(.22,1,.36,1) both}',
+    '.d-menu button{display:block;width:100%;text-align:left;padding:9px 12px;border-radius:9px;',
+    ' font-size:13px;font-weight:700;color:var(--ink)}',
+    '.d-menu button:hover{background:rgba(255,255,255,.09)}',
+    '.d-menu button.danger{color:#ff9d8a}',
+    '.d-subpanel{margin:2px 0 12px 30px;background:rgba(0,0,0,.18);border:1px solid var(--line);',
+    ' border-radius:13px;padding:10px 12px;animation:din .25s cubic-bezier(.22,1,.36,1) both}',
+    '.d-subbar{height:5px;border-radius:99px;background:var(--soft2);overflow:hidden;margin-bottom:8px}',
+    '.d-subbar i{display:block;height:100%;background:linear-gradient(90deg,var(--pond2),var(--amber));border-radius:99px;transition:width .35s}',
+    '.d-subitem{display:flex;align-items:center;gap:9px;padding:6px 2px}',
+    '.d-subitem .stick{width:18px;height:18px;flex:none;border-radius:50%;border:2px solid var(--checkline);',
+    ' display:grid;place-items:center;color:transparent;font-size:10.5px}',
+    '.d-subitem.done .stick{background:var(--pond2);border-color:var(--pond2);color:var(--bg)}',
+    '.d-subitem .st{flex:1;font-size:12.5px;font-weight:700;cursor:pointer;min-width:0}',
+    '.d-subitem.done .st{color:var(--muted);text-decoration:line-through}',
+    '.d-subx{flex:none;color:var(--faint);width:24px;height:24px;border-radius:8px;font-size:11px}',
+    '.d-subx:hover{background:rgba(255,120,100,.14);color:#ff9d8a}',
+    '.d-subempty{color:var(--faint);font-size:12px;font-weight:700;padding:4px 2px 8px}',
+    '.d-subadd{display:flex;gap:7px;margin-top:8px}',
+    '.d-subadd input{flex:1;min-width:0;background:rgba(0,0,0,.24);border:1px solid var(--line);',
+    ' border-radius:10px;color:var(--ink);font:inherit;font-size:12.5px;font-weight:700;',
+    ' padding:8px 11px;outline:none}',
+    '.d-subadd input:focus{border-color:rgba(242,169,59,.7);box-shadow:0 0 0 3px rgba(242,169,59,.15)}',
+    '.d-subadd button{flex:none;background:var(--amber);color:var(--amber-ink);border-radius:10px;',
+    ' padding:8px 14px;font-size:12.5px;font-weight:800}',
+    '.d-popup.wide{width:min(560px,100%);max-height:88vh;overflow-y:auto}',
+    '.d-popup .field{margin-top:14px}',
+    '.d-popup .field>label{margin-left:2px}',
+    '.d-popup input[type=date],.d-popup input[type=time],.d-popup input[type=number]{width:100%;',
+    ' border:1px solid var(--line);border-radius:12px;color:var(--ink);font:inherit;font-weight:700;',
+    ' outline:none;padding:10px 12px;font-size:13.5px;background:rgba(0,0,0,.24);color-scheme:dark}',
+    '.d-popup input[type=date]:focus,.d-popup input[type=time]:focus,.d-popup input[type=number]:focus{',
+    ' border-color:rgba(242,169,59,.75);box-shadow:0 0 0 3px rgba(242,169,59,.16)}',
+    '.d-popgrid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}',
+    '.d-chipsrow{display:flex;gap:6px;flex-wrap:wrap}',
+    '.d-chipsrow button{padding:7px 13px;border-radius:99px;background:rgba(255,255,255,.06);',
+    ' border:1px solid var(--line);font-size:12px;font-weight:800;color:var(--muted)}',
+    '.d-chipsrow button:hover{color:var(--ink)}',
+    '.d-chipsrow button.on{background:rgba(242,169,59,.18);color:var(--amber);',
+    ' border-color:rgba(242,169,59,.5)}',
+    '.d-tvtitle{font-size:19px;line-height:1.35;letter-spacing:-.01em}',
+    '.d-tvchips{display:flex;gap:7px;flex-wrap:wrap;margin-top:10px}',
+    '.d-tvchips span{background:var(--soft);border:1px solid var(--line);border-radius:99px;',
+    ' padding:4px 11px;font-size:11px;font-weight:800;color:var(--muted)}',
+    '.d-tvchips span.solid{background:var(--amber-soft);color:var(--amber);border-color:var(--amber-glow)}',
+    '.d-tvstats{display:grid;grid-template-columns:repeat(4,1fr);gap:9px;margin-top:15px}',
+    '.d-tvstat{background:rgba(0,0,0,.2);border:1px solid var(--line);border-radius:13px;padding:11px 8px;text-align:center}',
+    '.d-tvstat b{display:block;font-size:15px}',
+    '.d-tvstat span{font-size:10px;color:var(--faint);font-weight:800;text-transform:uppercase;letter-spacing:.05em}',
+    '.d-tvnote{color:var(--muted);font-size:13px;font-weight:600;line-height:1.6;white-space:pre-wrap}',
+    '.d-tvrows{margin-top:15px;border-top:1px solid var(--line)}',
+    '.d-tvrows div{display:flex;justify-content:space-between;gap:14px;padding:9px 2px;',
+    ' border-bottom:1px solid var(--line);font-size:13px}',
+    '.d-tvrows span{color:var(--faint);font-weight:700}',
+    '.d-tvrows b{font-weight:800;text-align:right}',
+    '.d-popactions{display:flex;gap:8px;margin-top:17px;flex-wrap:wrap;align-items:center}',
+    '.d-popactions .grow{flex:1}',
+    '.d-ghostbtn{padding:10px 16px;border-radius:12px;background:rgba(255,255,255,.07);',
+    ' font-size:13px;font-weight:800;color:var(--muted)}',
+    '.d-ghostbtn:hover{background:rgba(255,255,255,.13);color:var(--ink)}',
+    '.d-dangerbtn{padding:10px 16px;border-radius:12px;background:rgba(255,110,90,.13);',
+    ' border:1px solid rgba(255,110,90,.35);font-size:13px;font-weight:800;color:#ff9d8a}',
+    '.d-dangerbtn:hover{background:rgba(255,110,90,.22)}',
+    '.d-dangerbtn.solid{background:linear-gradient(180deg,#ff8a70,#f2604a);color:#2a0d06;border:0}',
+    '.d-popup .save.wide{width:100%;margin-top:14px;padding:12px;font-size:14px}',
   ].join('\n');
 
   /* ── pieces ── */
-  function taskRow(t, active) {
-    var subs = (t.subs || []).length
-      ? '<span class="sub">' + (t.subs.filter(function (s) { return s.done; }).length) +
-        '/' + t.subs.length + ' steps</span>' : '';
-    return '<div class="d-task' + (t.done ? ' done' : '') + (active ? ' active' : '') + '">' +
-      '<button class="tick" data-tick="' + t.id + '" aria-label="Toggle done">' + (t.done ? '✓' : '') + '</button>' +
-      '<span class="t">' + esc(t.title) + (t.tag && t.tag !== 'General'
-        ? ' <span class="sub">· ' + esc(t.tag) + '</span>' : '') + '</span>' + subs +
-      (t.done ? '' : '<button class="play" data-play="' + t.id + '" title="Start focus">▶</button>') +
+  function findTask(id) {
+    return S().tasks.filter(function (x) { return x.id === id; })[0] || null; }
+  function mirrorCourse(t) {
+    if (!t.trackCourseId || !t.trackItemId) return;
+    var c = S().items.courses.filter(function (x) { return x.id === t.trackCourseId; })[0];
+    if (!c || !c.items) return;
+    var item = c.items.filter(function (i) { return i.id === t.trackItemId; })[0];
+    if (item) { item.done = !!t.done; item.doneAt = t.done ? Date.now() : null; stamp(c); } }
+  function rollRepeat(t) {
+    if (!t.repeat || t.repeat === 'never') return;
+    var step = t.repeat === 'weekly' ? 7 : t.repeat === 'every3' ? 3 : 1;
+    var base = (t.doneDate && t.doneDate > (t.date || '')) ? t.doneDate : (t.date || todayKey());
+    var next = addDays(base, step);
+    if (t.repeat === 'weekdays') {
+      while ([5, 6].indexOf(new Date(next + 'T12:00').getDay()) >= 0) next = addDays(next, 1); }
+    if (next < todayKey()) next = todayKey();
+    if (t.repeatEnd && next > t.repeatEnd) { t.repeatNextDate = next; return; }
+    t.repeatNextDate = next;
+    if (S().tasks.some(function (x) { return x.repeatOf === t.id && x.date === next; })) return;
+    var copy = JSON.parse(JSON.stringify(t));
+    copy.id = uid('t'); copy.date = next; copy.done = false;
+    copy.doneDate = null; copy.doneAt = null; copy.repeatOf = t.id;
+    copy.repeatNextDate = ''; copy.parked = false; copy.src = '';
+    copy.created = Date.now(); stamp(copy);
+    (copy.subs || []).forEach(function (x) { x.done = false; });
+    S().tasks.push(copy); }
+  function setDone(t, done) {
+    t.done = !!done;
+    t.doneDate = done ? todayKey() : null;
+    t.doneAt = done ? Date.now() : null;
+    stamp(t); mirrorCourse(t);
+    if (done) rollRepeat(t);
+    save(); render();
+    toast(done ? 'خلصتها، عاش' : 'رجعتها تاني'); }
+  function deleteTaskById(id) {
+    var t = findTask(id); if (!t) return;
+    S().tasks = S().tasks.filter(function (x) { return x.id !== id; });
+    if (!S().del) S().del = {};
+    S().del[id] = Date.now(); /* tombstone so sync deletes it on the phone too */
+    if (detailId === id) detailId = null;
+    if (editId === id) { editId = null; editDraft = null; }
+    confirmDelId = null; menuId = null;
+    save(); render(); toast('اتمسحت التاسك'); }
+  function subItemsHtml(t, removable) {
+    var subs = t.subs || [];
+    if (!subs.length) return '<div class="d-subempty">No steps yet — add the first one.</div>';
+    var done = subs.filter(function (x) { return x.done; }).length;
+    return '<div class="d-subbar"><i style="width:' +
+      Math.round(done / subs.length * 100) + '%"></i></div>' +
+      subs.map(function (x) {
+        return '<div class="d-subitem' + (x.done ? ' done' : '') + '">' +
+          '<button class="stick" data-sub-tick="' + t.id + '|' + x.id +
+          '" aria-label="Toggle step">' + (x.done ? '✓' : '') + '</button>' +
+          '<span class="st" data-sub-tick="' + t.id + '|' + x.id + '">' + esc(x.title) + '</span>' +
+          (removable ? '<button class="d-subx" data-sub-del="' + t.id + '|' + x.id +
+            '" title="Remove step">✕</button>' : '') + '</div>';
+      }).join(''); }
+  function subAddHtml(t) {
+    return '<div class="d-subadd"><input type="text" data-sub-input="' + t.id +
+      '" placeholder="Add a step…" aria-label="New step">' +
+      '<button data-sub-add="' + t.id + '">Add</button></div>'; }
+  function taskRow(t, active, opts) {
+    opts = opts || {};
+    var subs = t.subs || [];
+    var subsDone = subs.filter(function (x) { return x.done; }).length;
+    var subOpen = !!openSubs[t.id];
+    var meta = [];
+    if (opts.missed && t.date) meta.push(t.date);
+    if (t.tag && t.tag !== 'General') meta.push(t.tag);
+    if (t.est) meta.push(fmtMin(t.est));
+    if (t.time) meta.push(t.time);
+    if (t.prio === 'high') meta.push('High');
+    if (t.repeat && t.repeat !== 'never') meta.push(
+      { daily: 'Daily', weekdays: 'Weekdays', weekly: 'Weekly', every3: 'Every 3d' }[t.repeat] || 'Repeats');
+    var menu = menuId === t.id
+      ? '<div class="d-menu" data-menu-panel role="menu">' +
+        '<button data-mact="edit" data-mid="' + t.id + '">Edit</button>' +
+        '<button data-mact="start" data-mid="' + t.id + '">Start focus</button>' +
+        '<button data-mact="done" data-mid="' + t.id + '">' +
+          (t.done ? 'Reopen' : 'Mark done') + '</button>' +
+        '<button class="danger" data-mact="delete" data-mid="' + t.id + '">Delete</button></div>'
+      : '';
+    return '<div class="d-taskwrap"><div class="d-task' + (t.done ? ' done' : '') +
+      (active ? ' active' : '') + '">' +
+      '<button class="tick" data-tick="' + t.id + '" aria-label="Toggle done">' +
+        (t.done ? '✓' : '') + '</button>' +
+      '<span class="t" data-details="' + t.id + '" title="Task details">' + esc(t.title) +
+        (meta.length ? ' <span class="sub">· ' + esc(meta.join(' · ')) + '</span>' : '') +
+      '</span>' +
+      '<button class="d-stepsbtn' + (subs.length && subsDone === subs.length ? ' all' : '') +
+        (subOpen ? ' open' : '') + '" data-steps-toggle="' + t.id +
+        '" aria-expanded="' + subOpen + '">' +
+        (subs.length ? subsDone + '/' + subs.length : 'Steps') + ' <i>▾</i></button>' +
+      (opts.missed
+        ? '<button class="play" data-today="' + t.id + '" title="Move to today">↪</button>'
+        : t.done ? '' : '<button class="play" data-play="' + t.id + '" title="Start focus">▶</button>') +
+      '<button class="d-menubtn" data-menu="' + t.id + '" aria-label="Task options">⋮</button>' +
+      menu + '</div>' +
+      (subOpen ? '<div class="d-subpanel">' + subItemsHtml(t, true) + subAddHtml(t) + '</div>' : '') +
       '</div>';
   }
   function weekStrip() {
@@ -549,9 +723,7 @@
         : '<div class="d-empty">Nothing open today — clean slate</div>') + '</div>' +
       '<div><div class="d-card"><h2>Missed<span class="right">' + missed.length + '</span></h2>' +
       (missed.length ? missed.slice(0, 8).map(function (t) {
-          return '<div class="d-task"><span class="t">' + esc(t.title) +
-            ' <span class="sub">· ' + esc(t.date) + '</span></span>' +
-            '<button class="play" data-today="' + t.id + '" title="Move to today">↪</button></div>';
+          return taskRow(t, false, { missed: true });
         }).join('') : '<div class="d-empty">Nothing missed. البطه مبسوطة</div>') + '</div>' +
       '<div class="d-card" style="margin-top:12px"><h2>Done today<span class="right">' +
       done.length + '</span></h2>' +
@@ -683,6 +855,160 @@
       '<div class="d-heat">' + heat + '</div></div>';
   }
 
+  function remindLabel(t) {
+    var r = t.remind || (t.time ? 'start' : 'none');
+    return { none: 'No reminder', start: 'At start', '15m': '15m before',
+      '1h': '1h before', tonight21: 'Tonight 9pm' }[r] || 'No reminder'; }
+  function repeatLabel(t) {
+    return { never: 'Once', daily: 'Daily', weekdays: 'Weekdays',
+      weekly: 'Weekly', every3: 'Every 3 days' }[t.repeat || 'never'] || 'Once'; }
+  function prioLabel(t) {
+    return { low: 'Low', medium: 'Normal', high: 'High' }[t.prio || 'medium'] || 'Normal'; }
+  function detailOverlay() {
+    var t = detailId ? findTask(detailId) : null;
+    if (!t) return '';
+    var subs = t.subs || [];
+    var subsDone = subs.filter(function (x) { return x.done; }).length;
+    var studied = S().sessions.filter(function (x) { return x.taskId === t.id; })
+      .reduce(function (a, x) { return a + (Number(x.secs) || 0); }, 0);
+    var status = t.done ? 'Done' : (t.date && t.date < todayKey() ? 'Missed' : 'Open');
+    var when = (t.date || todayKey()) + (t.time ? ' · ' + t.time : '');
+    function stat(v, l) { return '<div class="d-tvstat"><b>' + esc(v) + '</b><span>' + l + '</span></div>'; }
+    return '<div class="d-overlay on" data-task-ov><div class="d-popup wide" role="dialog" aria-label="Task details">' +
+      '<div class="pop-head"><span class="pop-ico">✓</span>' +
+      '<div><h3>Task details</h3><div class="pop-sub">' + esc(t.tag || 'General') + ' · ' + esc(when) + '</div></div>' +
+      '<button class="pop-x" data-xclose title="Close">✕</button></div>' +
+      '<h4 class="d-tvtitle">' + esc(t.title) + '</h4>' +
+      '<div class="d-tvchips"><span class="solid">' + status + '</span>' +
+      '<span>' + esc(t.tag || 'General') + '</span>' +
+      '<span>' + prioLabel(t) + ' priority</span></div>' +
+      '<div class="d-tvstats">' +
+      stat(fmtMin(t.est || 25), 'planned') +
+      stat(studied ? fmtMin(Math.round(studied / 60)) : '0m', 'studied on it') +
+      stat(subs.length ? subsDone + '/' + subs.length : '—', 'steps done') +
+      stat(t.date || todayKey(), t.time ? 'at ' + t.time : 'day') + '</div>' +
+      '<div class="field"><label>Steps' + (subs.length ? ' · ' + subsDone + ' of ' + subs.length : '') + '</label>' +
+      '<div class="d-subpanel" style="margin:0">' + subItemsHtml(t, false) + subAddHtml(t) + '</div></div>' +
+      (t.notes ? '<div class="field"><label>Note</label><p class="d-tvnote">' + esc(t.notes) + '</p></div>' : '') +
+      '<div class="d-tvrows">' +
+      '<div><span>Track</span><b>' + esc(t.tag || 'General') + '</b></div>' +
+      '<div><span>Date</span><b>' + esc(when) + '</b></div>' +
+      '<div><span>Priority</span><b>' + prioLabel(t) + '</b></div>' +
+      '<div><span>Reminder</span><b>' + remindLabel(t) + '</b></div>' +
+      '<div><span>Repeat</span><b>' + repeatLabel(t) + '</b></div></div>' +
+      '<div class="d-popactions">' +
+      '<button class="save" data-dact="start">Start focus</button>' +
+      '<button class="d-ghostbtn" data-dact="done">' + (t.done ? 'Reopen' : 'Mark done') + '</button>' +
+      '<span class="grow"></span>' +
+      '<button class="d-ghostbtn" data-dact="edit">Edit</button>' +
+      '<button class="d-dangerbtn" data-dact="delete">Delete</button></div>' +
+      '</div></div>';
+  }
+  function openEdit(t) {
+    editId = t.id; detailId = null; menuId = null;
+    editDraft = { title: t.title || '', notes: t.notes || '',
+      date: t.date || todayKey(), time: t.time || '',
+      est: t.est || 25, tag: t.tag || '',
+      prio: t.prio || 'medium', repeat: t.repeat || 'never',
+      remind: t.remind || (t.time ? 'start' : 'none') };
+    render();
+    setTimeout(function () { var i = root.querySelector('#dEditTitle');
+      if (i) i.focus(); }, 60); }
+  function editOverlay() {
+    var t = editId ? findTask(editId) : null;
+    if (!t || !editDraft) return '';
+    var d = editDraft;
+    function chips(field, options) {
+      return '<div class="d-chipsrow">' + options.map(function (o) {
+        return '<button data-echip="' + field + ':' + o[0] + '" class="' +
+          (d[field] === o[0] ? 'on' : '') + '">' + o[1] + '</button>'; }).join('') + '</div>'; }
+    function field(label, inner) {
+      return '<div class="field"><label>' + label + '</label>' + inner + '</div>'; }
+    return '<div class="d-overlay on" data-task-ov><div class="d-popup wide" role="dialog" aria-label="Edit task">' +
+      '<div class="pop-head"><span class="pop-ico">✎</span>' +
+      '<div><h3>Edit task</h3><div class="pop-sub">' + esc(t.tag || 'General') + ' · ' +
+        esc(t.date || todayKey()) + (t.time ? ' · ' + esc(t.time) : '') + '</div></div>' +
+      '<button class="pop-x" data-xclose title="Close">✕</button></div>' +
+      field('Title', '<input type="text" id="dEditTitle" data-efield="title" value="' + esc(d.title) + '">') +
+      '<div class="field"><label>Steps</label>' +
+      '<div class="d-subpanel" style="margin:0">' + subItemsHtml(t, true) + subAddHtml(t) + '</div></div>' +
+      field('Note', '<textarea rows="2" data-efield="notes" placeholder="Anything to remember…">' +
+        esc(d.notes) + '</textarea>') +
+      '<div class="d-popgrid2">' +
+      field('Date', '<input type="date" data-efield="date" value="' + esc(d.date) + '">') +
+      field('Time', '<input type="time" data-efield="time" value="' + esc(d.time) + '">') + '</div>' +
+      field('Reminder', chips('remind', [['none', 'None'], ['start', 'At start'],
+        ['15m', '15m before'], ['1h', '1h before'], ['tonight21', 'Tonight 9pm']])) +
+      field('Repeat', chips('repeat', [['never', 'Once'], ['daily', 'Daily'],
+        ['weekdays', 'Weekdays'], ['weekly', 'Weekly']])) +
+      field('Priority', chips('prio', [['low', 'Low'], ['medium', 'Normal'], ['high', 'High']])) +
+      field('Postpone', '<div class="d-chipsrow">' +
+        [['hour', 'In 1 hour'], ['tonight', 'Tonight'], ['tomorrow', 'Tomorrow'], ['nextweek', 'Next week']]
+          .map(function (o) { return '<button data-epost="' + o[0] + '">' + o[1] + '</button>'; }).join('') +
+        '</div>') +
+      '<div class="d-popgrid2">' +
+      field('Minutes', '<input type="number" min="1" max="600" data-efield="est" value="' + esc(d.est) + '">') +
+      field('Track', '<input type="text" data-efield="tag" value="' + esc(d.tag) + '">') + '</div>' +
+      '<div class="d-popactions">' +
+      '<button class="d-ghostbtn" data-eact="start">Start focus</button>' +
+      '<button class="d-ghostbtn" data-eact="done">' + (t.done ? 'Reopen' : 'Mark done') + '</button>' +
+      '<span class="grow"></span>' +
+      '<button class="d-dangerbtn" data-eact="delete">Delete</button></div>' +
+      '<button class="save wide" data-esave>Save task</button>' +
+      '</div></div>';
+  }
+  function confirmOverlay() {
+    var t = confirmDelId ? findTask(confirmDelId) : null;
+    if (!t) return '';
+    return '<div class="d-overlay on" data-task-ov style="z-index:96">' +
+      '<div class="d-popup" role="dialog" aria-label="Delete task">' +
+      '<div class="pop-head"><span class="pop-ico">🗑</span>' +
+      '<div><h3>Delete this task?</h3><div class="pop-sub">هيتمسح من الموبايل كمان بعد السينك</div></div>' +
+      '<button class="pop-x" data-xclose title="Close">✕</button></div>' +
+      '<p class="d-tvnote">' + esc(t.title) + '</p>' +
+      '<div class="d-popactions"><span class="grow"></span>' +
+      '<button class="d-ghostbtn" data-xclose>Cancel</button>' +
+      '<button class="d-dangerbtn solid" data-del-yes>Delete</button></div>' +
+      '</div></div>';
+  }
+  function collectEdit(t) {
+    var d = editDraft; if (!d) return;
+    t.title = String(d.title || '').trim() || t.title;
+    t.notes = d.notes || '';
+    t.date = d.date || t.date || todayKey();
+    t.time = d.time || '';
+    t.est = parseInt(d.est, 10) || t.est || 25;
+    t.tag = String(d.tag || '').trim() || t.tag || 'General';
+    t.prio = d.prio; t.repeat = d.repeat; t.remind = d.remind;
+    if ((d.remind === 'start' || d.remind === '15m' || d.remind === '1h') && !t.time) {
+      var at = new Date(Date.now() + 3600000);
+      t.time = pad(at.getHours()) + ':' + pad(at.getMinutes()); }
+    stamp(t); }
+  function postpone(t, when) {
+    var today = todayKey();
+    if (when === 'hour') {
+      var p = (t.date || today).split('-'), hm = (t.time || '').split(':');
+      var at = hm.length > 1 ? new Date(+p[0], +p[1] - 1, +p[2], +hm[0], +hm[1]) : null;
+      var base = at && at.getTime() > Date.now() ? at : new Date();
+      var moved = new Date(base.getTime() + 3600000);
+      t.date = dayKeyOf(moved);
+      t.time = pad(moved.getHours()) + ':' + pad(moved.getMinutes());
+      if (!t.remind || t.remind === 'none') t.remind = 'start';
+    } else if (when === 'tonight') {
+      var q = today.split('-');
+      var tonight = new Date(+q[0], +q[1] - 1, +q[2], 21, 30, 0);
+      if (tonight.getTime() <= Date.now() + 300000) tonight = new Date(tonight.getTime() + 86400000);
+      t.date = dayKeyOf(tonight); t.time = '21:30';
+      if (!t.remind || t.remind === 'none') t.remind = 'start';
+    } else if (when === 'tomorrow' || when === 'nextweek') {
+      var from = (t.date && t.date > today) ? t.date : today;
+      t.date = addDays(from, when === 'tomorrow' ? 1 : 7);
+    } else return;
+    if (t.done) { t.done = false; t.doneDate = null; t.doneAt = null; mirrorCourse(t); }
+    t.parked = false;
+    t.postponeCount = (Number(t.postponeCount) || 0) + 1;
+    stamp(t); }
+
   var PAGES = [['focus', 'Focus'], ['tasks', 'Tasks'], ['apps', 'Applications'],
     ['courses', 'Courses'], ['drafts', 'Drafts'], ['daily', 'Daily'], ['stats', 'Statistics']];
   var RENDER = { focus: pageFocus, tasks: pageTasks, apps: pageApps, courses: pageCourses,
@@ -730,6 +1056,7 @@
       [1, 2, 3, 4].map(function (n) {
         return '<button data-est="' + n + '" class="' + (popEst === n ? 'on' : '') + '">' + n + '</button>';
       }).join('') + '</div></div></div>' +
+      '<textarea id="dPopSteps" rows="2" placeholder="Steps — one per line (optional)"></textarea>' +
       '<textarea id="dPopNote" rows="1" placeholder="Note (optional)"></textarea>' +
       '<div class="actions"><span class="hint"><kbd>Enter</kbd> to add · <kbd>Esc</kbd> to close</span>' +
       '<button class="cancel" data-pop-close>Cancel</button>' +
@@ -747,6 +1074,7 @@
       '<button data-sync-new>Create a new key</button></div>' +
       '<p class="sync-status">' + esc(B().syncStatus ? B().syncStatus() : '') + '</p>' +
       '</div></div>' +
+      detailOverlay() + editOverlay() + confirmOverlay() +
       '<div class="d-toast"></div>';
     bind();
     /* render() rebuilds the DOM, so new nodes would be born already
@@ -785,6 +1113,7 @@
     root.querySelector('#dPopInput').placeholder =
       kind === 'draft' ? 'Save it for later…' : 'What are we doing?';
     root.querySelector('#dPopGrid').style.display = kind === 'draft' ? 'none' : '';
+    root.querySelector('#dPopSteps').style.display = kind === 'draft' ? 'none' : '';
     paintEst();
     ov.classList.add('on');
     setTimeout(function () { root.querySelector('#dPopInput').focus(); }, 60); }
@@ -802,7 +1131,11 @@
         at: Date.now(), src: null, link: '', pinned: false, archivedAt: null }));
     } else {
       S().tasks.push(stamp({ id: uid('t'), title: title, tag: popTrack, date: todayKey(),
-        notes: note, done: false, doneDate: null, subs: [], prio: 'medium',
+        notes: note, done: false, doneDate: null,
+        subs: (root.querySelector('#dPopSteps').value || '').split('\n')
+          .map(function (x) { return x.trim(); }).filter(Boolean)
+          .map(function (x) { return { id: uid('s'), title: x, done: false }; }),
+        prio: 'medium',
         est: popEst * sessionMin(),
         kind: '', link: '', time: '', remind: '', repeat: 'never',
         trackCourseId: '', trackItemId: '', created: Date.now() }));
@@ -814,10 +1147,105 @@
     root.querySelectorAll('[data-page]').forEach(function (b) {
       b.onclick = function () { page = b.dataset.page; render(); window.scrollTo(0, 0); }; });
     root.querySelectorAll('[data-tick]').forEach(function (b) { b.onclick = function () {
-      var t = S().tasks.filter(function (x) { return x.id === b.dataset.tick; })[0];
+      var t = findTask(b.dataset.tick);
+      if (t) setDone(t, !t.done); }; });
+    root.querySelectorAll('[data-details]').forEach(function (b) { b.onclick = function () {
+      detailId = b.dataset.details; menuId = null; render(); }; });
+    root.querySelectorAll('[data-steps-toggle]').forEach(function (b) { b.onclick = function () {
+      var id = b.dataset.stepsToggle;
+      openSubs[id] = !openSubs[id]; render(); }; });
+    root.querySelectorAll('[data-sub-tick]').forEach(function (b) { b.onclick = function () {
+      var parts = b.dataset.subTick.split('|'), t = findTask(parts[0]);
       if (!t) return;
-      t.done = !t.done; t.doneDate = t.done ? todayKey() : null;
-      t.doneAt = t.done ? Date.now() : null; stamp(t); save(); render(); }; });
+      var x = (t.subs || []).filter(function (y) { return y.id === parts[1]; })[0];
+      if (!x) return;
+      x.done = !x.done; stamp(t); save(); render(); }; });
+    root.querySelectorAll('[data-sub-del]').forEach(function (b) { b.onclick = function () {
+      var parts = b.dataset.subDel.split('|'), t = findTask(parts[0]);
+      if (!t) return;
+      t.subs = (t.subs || []).filter(function (y) { return y.id !== parts[1]; });
+      stamp(t); save(); render(); }; });
+    function addStepFrom(input) {
+      var t = findTask(input.dataset.subInput);
+      var v = (input.value || '').trim();
+      if (!t || !v) return;
+      if (!Array.isArray(t.subs)) t.subs = [];
+      t.subs.push({ id: uid('s'), title: v, done: false });
+      openSubs[t.id] = true;
+      stamp(t); save(); render();
+      var again = root.querySelector('[data-sub-input="' + t.id + '"]');
+      if (again) again.focus(); }
+    root.querySelectorAll('[data-sub-add]').forEach(function (b) { b.onclick = function () {
+      var input = root.querySelector('[data-sub-input="' + b.dataset.subAdd + '"]');
+      if (input) addStepFrom(input); }; });
+    root.querySelectorAll('[data-sub-input]').forEach(function (input) {
+      input.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') { e.preventDefault(); addStepFrom(input); } }); });
+    root.querySelectorAll('[data-menu]').forEach(function (b) { b.onclick = function () {
+      menuId = menuId === b.dataset.menu ? null : b.dataset.menu; render(); }; });
+    root.onclick = function (e) {
+      if (menuId && !e.target.closest('[data-menu],[data-menu-panel]')) {
+        menuId = null; render(); } };
+    root.querySelectorAll('[data-mact]').forEach(function (b) { b.onclick = function () {
+      var t = findTask(b.dataset.mid); menuId = null;
+      if (!t) { render(); return; }
+      if (b.dataset.mact === 'edit') openEdit(t);
+      else if (b.dataset.mact === 'start') { page = 'focus'; startFocus(t, sessionMin()); }
+      else if (b.dataset.mact === 'done') setDone(t, !t.done);
+      else if (b.dataset.mact === 'delete') { confirmDelId = t.id; render(); } }; });
+    root.querySelectorAll('[data-xclose]').forEach(function (b) { b.onclick = function () {
+      if (confirmDelId) confirmDelId = null;
+      else { detailId = null; editId = null; editDraft = null; }
+      render(); }; });
+    root.querySelectorAll('[data-task-ov]').forEach(function (ov) {
+      ov.addEventListener('click', function (e) {
+        if (e.target !== ov) return;
+        if (confirmDelId) confirmDelId = null;
+        else { detailId = null; editId = null; editDraft = null; }
+        render(); }); });
+    root.querySelectorAll('[data-dact]').forEach(function (b) { b.onclick = function () {
+      var t = findTask(detailId); if (!t) return;
+      if (b.dataset.dact === 'edit') openEdit(t);
+      else if (b.dataset.dact === 'delete') { confirmDelId = t.id; render(); }
+      else if (b.dataset.dact === 'done') setDone(t, !t.done);
+      else if (b.dataset.dact === 'start') {
+        detailId = null; page = 'focus'; startFocus(t, sessionMin()); } }; });
+    root.querySelectorAll('[data-efield]').forEach(function (input) {
+      input.addEventListener('input', function () {
+        if (editDraft) editDraft[input.dataset.efield] = input.value; }); });
+    root.querySelectorAll('[data-echip]').forEach(function (b) { b.onclick = function () {
+      var parts = b.dataset.echip.split(':');
+      if (!editDraft) return;
+      editDraft[parts[0]] = parts[1];
+      if (parts[0] === 'remind' &&
+          (parts[1] === 'start' || parts[1] === '15m' || parts[1] === '1h') && !editDraft.time) {
+        var at = new Date(Date.now() + 3600000);
+        editDraft.time = pad(at.getHours()) + ':' + pad(at.getMinutes());
+        var ti = root.querySelector('[data-efield="time"]');
+        if (ti) ti.value = editDraft.time; }
+      b.parentElement.querySelectorAll('[data-echip]').forEach(function (x) {
+        x.classList.toggle('on', x === b); }); }; });
+    root.querySelectorAll('[data-epost]').forEach(function (b) { b.onclick = function () {
+      var t = findTask(editId); if (!t) return;
+      collectEdit(t); postpone(t, b.dataset.epost);
+      editId = null; editDraft = null;
+      save(); render(); toast('اتأجلت لـ ' + t.date + (t.time ? ' ' + t.time : '')); }; });
+    root.querySelectorAll('[data-eact]').forEach(function (b) { b.onclick = function () {
+      var t = findTask(editId); if (!t) return;
+      if (b.dataset.eact === 'delete') { confirmDelId = t.id; render(); return; }
+      collectEdit(t); save();
+      if (b.dataset.eact === 'start') {
+        editId = null; editDraft = null; page = 'focus'; startFocus(t, sessionMin()); }
+      else { var was = t.done; editId = null; editDraft = null; setDone(t, !was); } }; });
+    var esave = root.querySelector('[data-esave]');
+    if (esave) esave.onclick = function () {
+      var t = findTask(editId); if (!t) return;
+      collectEdit(t);
+      if (t.done) rollRepeat(t);
+      editId = null; editDraft = null;
+      save(); render(); toast('التاسك اتحفظت'); };
+    var delYes = root.querySelector('[data-del-yes]');
+    if (delYes) delYes.onclick = function () { deleteTaskById(confirmDelId); };
     root.querySelectorAll('[data-play]').forEach(function (b) { b.onclick = function () {
       var t = S().tasks.filter(function (x) { return x.id === b.dataset.play; })[0];
       page = 'focus'; startFocus(t, sessionMin()); }; });
@@ -1078,7 +1506,11 @@
 
   document.addEventListener('keydown', function (e) {
     if (!root) return;
-    if (e.key === 'Escape') { closePop(); closeSyncPop(); return; }
+    if (e.key === 'Escape') { closePop(); closeSyncPop();
+      if (confirmDelId) confirmDelId = null;
+      else if (detailId || editId) { detailId = null; editId = null; editDraft = null; }
+      else if (menuId) menuId = null;
+      render(); return; }
     if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
     if (e.code === 'Space' && e.target.tagName !== 'BUTTON') {
       e.preventDefault(); if (page === 'focus') toggleStart(); }
