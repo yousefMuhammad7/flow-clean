@@ -84,20 +84,20 @@
       segments: [], segStartElapsed: 0, doneTaskIds: [],
       device: 'web', devId: localStorage.getItem('wia.devid') || '' };
     S().liveU = Date.now(); notified5 = false; mode = 'focus'; justStartedAt = Date.now();
-    save(); render();
+    save(); pushSync(); render();
   }
   function pauseResume() { var l = S().live; if (!l) return;
     if (l.paused) { l.pausedAccum = (l.pausedAccum || 0) + (Date.now() - l.pausedAt);
       l.paused = false; l.pausedAt = 0; justStartedAt = Date.now(); }
     else { l.paused = true; l.pausedAt = Date.now(); }
-    S().liveU = Date.now(); save(); render(); }
+    S().liveU = Date.now(); save(); pushSync(); render(); }
   function endFocus(natural) { var l = S().live; if (!l) return;
     var secs = liveElapsed();
     if (secs >= 20) S().sessions.push(stamp({ id: 's-' + l.id, taskId: l.taskId || '',
       date: todayKey(), start: l.startedAt, secs: secs, manual: false }));
     S().lastEnd = { at: Date.now(), secs: secs, plannedMs: l.totalMs || 0,
       natural: !!natural, title: l.title || '', taskId: l.taskId || '' };
-    S().live = null; S().liveU = Date.now(); save();
+    S().live = null; S().liveU = Date.now(); save(); pushSync();
     if (natural) { laptopNotify('خلصت السيشن', 'عاش يا صاحبي، خد بريك');
       setBreak(S().sessions.filter(function (s) { return s.date === todayKey(); }).length >= 4 ? 'long' : 'short'); }
     render(); }
@@ -507,6 +507,53 @@
     '.d-dangerbtn:hover{background:rgba(255,110,90,.22)}',
     '.d-dangerbtn.solid{background:linear-gradient(180deg,#ff8a70,#f2604a);color:#2a0d06;border:0}',
     '.d-popup .save.wide{width:100%;margin-top:14px;padding:12px;font-size:14px}',
+
+    /* task row polish: clean spacing, uniform icon buttons, visible check */
+    '.d-task{gap:11px;padding:10px 6px;min-height:46px}',
+    '.d-task.active,.d-task.done{padding-left:11px;padding-right:7px;margin:3px -4px}',
+    '.d-task .tick{width:22px;height:22px;font-size:12px;font-weight:900;',
+    ' color:rgba(255,255,255,.30);transition:all .2s}',
+    '.d-task .tick:hover{border-color:var(--pond2);color:var(--pond2);transform:scale(1.1)}',
+    '.d-task.done .tick{background:var(--pond2);border-color:var(--pond2);color:#0d1f1a;',
+    ' box-shadow:0 4px 12px rgba(87,184,162,.4)}',
+    '.d-task .t{font-size:13.5px;line-height:1.35}',
+    '.d-task .t .meta{display:block;margin-top:2px;color:var(--faint);font-size:10.5px;',
+    ' font-weight:700;letter-spacing:.02em}',
+    '.d-task.done .t .meta{color:rgba(127,216,195,.75)}',
+    '.d-stepsbtn{height:28px;padding:0 11px}',
+    '.d-task .play,.d-menubtn{width:28px;height:28px;flex:none}',
+    '.d-task .play{font-size:11px}',
+    '.d-subpanel{margin-left:33px}',
+    /* courses card polish */
+    '.d-courses-head{display:flex;align-items:baseline;justify-content:space-between;',
+    ' margin:18px 2px 2px;padding-top:14px;border-top:1px solid var(--line)}',
+    '.d-courses-head b{font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}',
+    '.d-courses-head span{font-size:11px;font-weight:700;color:var(--faint)}',
+    '.d-course{margin-top:8px;padding:11px 13px 12px}',
+    '.d-course .nm{color:var(--ink);font-weight:800;font-size:13px;min-width:0;',
+    ' white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+    '.d-course .pct{flex:none;margin-left:10px}',
+    '.d-course .bar{height:5px;margin-top:9px}',
+    '.d-course .next{margin-top:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+    '.d-course .next b{color:var(--muted);font-weight:800}',
+
+    /* tasks page: head, sections, balanced columns */
+    '.d-pagehead{display:flex;align-items:flex-end;gap:16px;flex-wrap:wrap;margin:2px 4px 16px}',
+    '.d-pagehead h1{font-size:24px;letter-spacing:-.02em;line-height:1.1}',
+    '.d-pagehead .sub{color:var(--muted);font-weight:700;font-size:13px;margin-top:4px}',
+    '.d-pagehead .counts{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}',
+    '.d-pagehead .counts span{background:var(--soft);border:1px solid var(--line);',
+    ' border-radius:99px;padding:6px 13px;font-size:12px;font-weight:800;color:var(--muted)}',
+    '.d-pagehead .counts b{color:var(--amber)}',
+    '.d-dayprog{height:8px;border-radius:99px;background:rgba(0,0,0,.28);overflow:hidden;margin:14px 0 4px}',
+    '.d-dayprog i{display:block;height:100%;border-radius:99px;',
+    ' background:linear-gradient(90deg,var(--pond2),var(--amber));transition:width .5s}',
+    '.d-sec{display:flex;align-items:center;gap:8px;margin:16px 2px 4px;',
+    ' font-size:11px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:var(--faint)}',
+    '.d-sec:first-of-type{margin-top:10px}',
+    '.d-sec .n{background:var(--soft2);border-radius:99px;padding:1px 8px;color:var(--muted)}',
+    '.d-colstack{display:grid;gap:12px;align-content:start}',
+    '.d-card .d-week{margin:12px 0 6px}',
   ].join('\n');
 
   /* ── pieces ── */
@@ -594,10 +641,11 @@
       : '';
     return '<div class="d-taskwrap"><div class="d-task' + (t.done ? ' done' : '') +
       (active ? ' active' : '') + '">' +
-      '<button class="tick" data-tick="' + t.id + '" aria-label="Toggle done">' +
-        (t.done ? '✓' : '') + '</button>' +
+      '<button class="tick" data-tick="' + t.id + '" aria-label="' +
+        (t.done ? 'Reopen task' : 'Mark done') + '" title="' +
+        (t.done ? 'Done — tap to reopen' : 'Mark done') + '">✓</button>' +
       '<span class="t" data-details="' + t.id + '" title="Task details">' + esc(t.title) +
-        (meta.length ? ' <span class="sub">· ' + esc(meta.join(' · ')) + '</span>' : '') +
+        (meta.length ? '<span class="meta">' + esc(meta.join(' · ')) + '</span>' : '') +
       '</span>' +
       '<button class="d-stepsbtn' + (subs.length && subsDone === subs.length ? ' all' : '') +
         (subOpen ? ' open' : '') + '" data-steps-toggle="' + t.id +
@@ -645,11 +693,17 @@
   }
   function coursesMini() {
     var cs = S().items.courses;
-    if (!cs.length) return '<div class="d-empty">No courses yet — add one on the phone or Courses page</div>';
-    return cs.slice(0, 4).map(function (c) { var p = coursePct(c);
+    var head = '<div class="d-courses-head"><b>Courses</b><span>' +
+      (cs.length ? cs.length + ' in progress' : '') + '</span></div>';
+    if (!cs.length) return head +
+      '<div class="d-empty">No courses yet — add one on the phone or Courses page</div>';
+    return head + cs.slice(0, 4).map(function (c) { var p = coursePct(c);
       return '<div class="d-course"><div class="row"><span class="nm">' + esc(c.title) +
         '</span><span class="pct">' + p.pct + '%</span></div>' +
-        '<div class="bar"><i style="width:' + p.pct + '%"></i></div></div>'; }).join('');
+        '<div class="bar"><i style="width:' + p.pct + '%"></i></div>' +
+        '<div class="next">' + (p.next
+          ? 'Next: <b>' + esc(p.next) + '</b> · ' + p.done + '/' + p.total + ' lessons'
+          : 'Finished 🎉 · ' + p.total + ' lessons') + '</div></div>'; }).join('');
   }
 
   /* ── pages ── */
@@ -667,8 +721,9 @@
       var end = new Date(Date.now() + mins * 60000);
       estFinish = '<div class="d-est">Estimated finish <b>' + pad(end.getHours()) + ':' +
         pad(end.getMinutes()) + '</b></div>'; }
+    var curDur = live ? Math.round(live.totalMs / 60000) : sessionMin();
     var chips = [15, 25, 35, 50].map(function (m) {
-      return '<button data-dur="' + m + '" class="' + (sessionMin() === m ? 'on' : '') + '">' + m + 'm</button>';
+      return '<button data-dur="' + m + '" class="' + (curDur === m ? 'on' : '') + '">' + m + 'm</button>';
     }).join('');
     return greeting() + '<div class="d-focus">' +
       '<div class="d-card"><h2>Tasks<button class="d-plus" data-add-task title="Add task">+</button></h2>' +
@@ -717,18 +772,44 @@
     var tasks = todayTasks(), missed = missedTasks();
     var done = tasks.filter(function (t) { return t.done; });
     var open = tasks.filter(function (t) { return !t.done; });
-    return '<div class="d-grid2"><div class="d-card"><h2>Today' +
-      '<button class="d-plus" data-add-task title="Add task">+</button></h2>' + weekStrip() +
+    var tomorrow = addDays(todayKey(), 1);
+    var tom = S().tasks.filter(function (t) {
+      return t.date === tomorrow && !t.done && !t.parked; });
+    var pct = tasks.length ? Math.round(done.length / tasks.length * 100) : 0;
+    var studied = Math.floor(studiedSecsOn(todayKey()) / 60);
+    var dateLabel = new Date(todayKey() + 'T12:00').toLocaleDateString('en-GB',
+      { weekday: 'long', day: 'numeric', month: 'long' });
+    function sec(label, n) {
+      return '<div class="d-sec">' + label + '<span class="n">' + n + '</span></div>'; }
+    return '<div class="d-pagehead"><div><h1>Tasks</h1>' +
+      '<div class="sub">' + dateLabel + ' · ' + fmtMin(studied) + ' studied · ' +
+      fmtMin(goalMin()) + ' goal</div></div>' +
+      '<div class="counts"><span><b>' + open.length + '</b> open</span>' +
+      '<span><b>' + done.length + '</b> done</span>' +
+      '<span><b>' + missed.length + '</b> missed</span></div></div>' +
+      '<div class="d-grid2">' +
+      '<div class="d-card"><h2>Today' +
+      '<button class="d-plus" data-add-task title="Add task">+</button></h2>' +
+      weekStrip() +
+      '<div class="d-dayprog"><i style="width:' + pct + '%"></i></div>' +
+      '<div class="d-goalmeta"><span>' + done.length + ' of ' + tasks.length +
+      ' tasks done</span><span>' + pct + '%</span></div>' +
+      sec('Open', open.length) +
       (open.length ? open.map(function (t, i) { return taskRow(t, i === 0); }).join('')
-        : '<div class="d-empty">Nothing open today — clean slate</div>') + '</div>' +
-      '<div><div class="d-card"><h2>Missed<span class="right">' + missed.length + '</span></h2>' +
+        : '<div class="d-empty">Nothing open today — clean slate</div>') +
+      sec('Done today', done.length) +
+      (done.length ? done.map(function (t) { return taskRow(t, false); }).join('')
+        : '<div class="d-empty">Nothing finished yet today</div>') +
+      '</div>' +
+      '<div class="d-colstack">' +
+      '<div class="d-card"><h2>Missed<span class="right">' + missed.length + '</span></h2>' +
       (missed.length ? missed.slice(0, 8).map(function (t) {
           return taskRow(t, false, { missed: true });
         }).join('') : '<div class="d-empty">Nothing missed. البطه مبسوطة</div>') + '</div>' +
-      '<div class="d-card" style="margin-top:12px"><h2>Done today<span class="right">' +
-      done.length + '</span></h2>' +
-      (done.length ? done.map(function (t) { return taskRow(t, false); }).join('')
-        : '<div class="d-empty">Nothing finished yet today</div>') + '</div></div></div>';
+      '<div class="d-card"><h2>Tomorrow<span class="right">' + tom.length + '</span></h2>' +
+      (tom.length ? tom.map(function (t) { return taskRow(t, false); }).join('')
+        : '<div class="d-empty">Nothing planned for tomorrow yet</div>') + '</div>' +
+      '</div></div>';
   }
   function pageCourses() {
     var cs = S().items.courses;
@@ -1290,12 +1371,12 @@
       if (b.dataset.mode === 'focus') { mode = 'focus'; breakRunning = false; render(); }
       else setBreak(b.dataset.mode); }; });
     root.querySelectorAll('[data-dur]').forEach(function (b) { b.onclick = function () {
-      S().settings.sessionMin = +b.dataset.dur; stamp(S().settings); save(); render(); }; });
+      setDuration(+b.dataset.dur); }; });
     var customBtn = root.querySelector('[data-custom]');
     if (customBtn) customBtn.onclick = function () {
       var v = Math.round(+root.querySelector('#dCustom').value);
       if (!v || v < 1 || v > 600) { root.querySelector('#dCustom').focus(); return; }
-      S().settings.sessionMin = v; save(); render(); };
+      setDuration(v); };
     var startBtn = root.querySelector('[data-start]');
     if (startBtn) startBtn.onclick = toggleStart;
     var resetBtn = root.querySelector('[data-reset]');
@@ -1352,6 +1433,21 @@
       toast(res && res.ok ? 'السينك خلص ✓ بياناتك وصلت'
         : 'السينك فشل (' + ((res && res.err) || '?') + ') — المفتاح اتحفظ، جرّب تاني'); });
   }
+  function pushSync() { try { B().syncNow(); } catch (e) {} }
+  function setDuration(mins) {
+    mins = Math.max(1, Math.min(600, Math.round(mins)));
+    S().settings.sessionMin = mins; stamp(S().settings);
+    var l = S().live;
+    if (l && mode === 'focus') {
+      /* retime the session on screen right now, keeping elapsed;
+         never shrink it below what already passed */
+      var elapsed = liveElapsed();
+      l.totalMs = Math.max(mins * 60000, (elapsed + 60) * 1000);
+      S().liveU = Date.now();
+      notified5 = liveLeft() <= 300;
+      save(); pushSync(); render();
+      toast('السيشن بقت ' + mins + ' دقيقة — فاضل ' + fmtClock(liveLeft()));
+    } else { save(); render(); } }
   function resetTimer() {
     if (mode === 'focus') { if (S().live) endFocus(false); else render(); }
     else setBreak(mode); }
@@ -1484,8 +1580,20 @@
     }).catch(function () { toast('معرفناش نفتح النافذة الصغيرة دلوقتي'); });
   }
 
+  var tickCount = 0, lastLiveU = 0;
   function tick() {
     if (!root) return;
+    tickCount++;
+    if (tickCount % 20 === 0 && !document.hidden) {
+      var beforeU = Number(S().liveU) || 0;
+      try { B().syncNow().then(function () {
+        var afterU = Number(S().liveU) || 0;
+        var ov = root.querySelector('#dOverlay');
+        var popupOpen = detailId || editId || confirmDelId ||
+          (ov && ov.classList && ov.classList.contains('on'));
+        if (afterU !== beforeU && afterU !== lastLiveU && !popupOpen) render();
+        lastLiveU = afterU;
+      }); } catch (e) {} }
     if (mode === 'focus' && S().live && !S().live.paused) {
       var left = liveLeft();
       if (left === 300 && S().live.totalMs > 300000 && !notified5) {

@@ -178,7 +178,10 @@
     guard('flushSave', function () { localStorage.setItem(FLOW_KEY, JSON.stringify(store)); });
   }
   window.addEventListener('pagehide', flushSave);
-  document.addEventListener('visibilitychange', function () { if (document.hidden) flushSave(); });
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) flushSave();
+    else guard('syncVisible', syncNow); /* laptop may have started a session */
+  });
   function stamp(x) { x.u = now(); return x; }
   function tomb(map, id) { if (!store[map]) store[map] = {}; store[map][id] = now(); }
 
@@ -3540,9 +3543,19 @@
         var remote = res.data;
         var hasDoc = !!(remote && (remote.doc || remote.kind === 'flow'));
         var localEmpty = !store.tasks.length && !store.sessions.length && !courses().length;
+        var liveBefore = store.live ? store.live.id + ':' + (store.liveU || 0) : '';
         if (remote && remote.doc) syncMerge(remote.doc);
         else if (remote && remote.kind === 'flow') syncMerge(remote);
         flushSave(); renderAll();
+        var liveAfter = store.live ? store.live.id + ':' + (store.liveU || 0) : '';
+        if (liveAfter !== liveBefore) {
+          /* session started/paused/ended on the laptop lands here:
+             mirror it into the native timer + notification */
+          if (store.live) nativeFocusSync();
+          else { var fl2 = capPlugin('FocusLive');
+            if (fl2 && fl2.stop) guard('focusStopSync', function () { fl2.stop(); }); }
+          renderFocusUI(); pushBubblePlan();
+        }
         /* fresh empty phone + existing cloud doc: pull only, never
            overwrite the cloud with the empty local store */
         if (localEmpty && hasDoc) { syncMeta(''); return { ok: true }; }
@@ -5952,6 +5965,11 @@
     if (tasksNav) tasksNav.click();
     var app = capPlugin('App');
     if (app && app.addListener) {
+      guard('appState', function () {
+        app.addListener('appStateChange', function (st) {
+          if (st && st.isActive) guard('syncResume', syncNow);
+        });
+      });
       guard('appListeners', function () {
         app.addListener('appUrlOpen', function (event) {
           var url = (event && event.url) || '';
@@ -6014,8 +6032,9 @@
       fl.addListener('action', function () { consumeNativeFocusAction(); });
     });
     /* midnight rollover */
-    var lastDay = todayKey();
+    var lastDay = todayKey(), syncTicks = 0;
     setInterval(function () {
+      if (++syncTicks % 2 === 0 && !document.hidden) guard('syncTick', syncNow);
       if (todayKey() !== lastDay) {
         lastDay = todayKey();
         ensureRotation(); ensureRepeats(); ensureTomorrowPlan(); renderAll(); scheduleNotifications();
