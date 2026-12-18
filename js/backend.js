@@ -4861,6 +4861,10 @@
       (a.appliedDate ? ' on ' + fmtDay(a.appliedDate) : '') +
       ' and wanted to follow up. I\'m very interested in the role and would welcome the chance to discuss how my background fits.\n\nThank you for your time,\nYousef Muhammad';
   }
+  function appEmpty(v) {
+    var s = String(v == null ? '' : v).trim();
+    return (!s || /^not recorded$/i.test(s)) ? 'Not set' : s;
+  }
   function appRow(label, value, href) {
     if (!value) return '';
     var v = href ? '<a href="' + esc(href) + '" target="_blank" rel="noopener">' + esc(value) + '</a>' : esc(value);
@@ -4873,16 +4877,16 @@
       : st === 'interview' ? '<span class="pill solid">Interview</span>'
       : st === 'rejected' ? '<span class="pill">Rejected</span>'
       : '<span class="pill pond">Waiting</span>';
-    var body = makeSheet('appdetail', appCompany(a), [appRole(a), appSource(a)].filter(Boolean).join(' · '));
+    var body = makeSheet('appdetail', appCompany(a), [appRole(a), appEmpty(appSource(a))].filter(Boolean).join(' · '));
     body.innerHTML =
       '<div class="ad-status">' + pill + '<span class="ad-cv">' + (/soc/i.test(a.method || '') || appType(a) === 'SOC' ? 'SOC CV' : 'IT CV') + '</span></div>' +
       '<div class="ad-rows">' +
         appRow('Applied', a.appliedDate ? fmtDay(a.appliedDate).slice(4) : '') +
         appRow('Follow-up', a.followUpDate ? fmtDay(a.followUpDate).slice(4) : '') +
-        appRow('Source', appSource(a) || 'not set') +
-        appRow('Ad link', a.url ? a.url.replace(/^https?:\/\//, '').slice(0, 42) : 'not set', a.url) +
-        appRow('Company email', a.email || 'not set', a.email ? 'mailto:' + a.email : '') +
-        appRow('Notes', a.notes || 'not set') +
+        appRow('Source', appEmpty(appSource(a))) +
+        appRow('Ad link', appEmpty(a.url ? a.url.replace(/^https?:\/\//, '').slice(0, 42) : ''), a.url) +
+        appRow('Company email', appEmpty(a.email), a.email ? 'mailto:' + a.email : '') +
+        appRow('Notes', appEmpty(a.notes)) +
       '</div>' +
       '<button type="button" class="mini" id="adRemindBtn">Remind me in 3 days</button>' +
       '<div class="field"><label>Follow-up draft — edit, then copy</label><textarea id="adDraftText" rows="6">' + esc(followDraftText(a)) + '</textarea></div>' +
@@ -4897,7 +4901,7 @@
       ((a.log || []).slice().reverse().map(function (l) {
         return '<p class="small-note">' + fmtDay(dayKeyOf(new Date(l.at))) + ' — ' + esc(l.text) + '</p>';
       }).join('') || '<p class="small-note">No log yet.</p>') + '</div>' +
-      '<button type="button" class="btn wide hot" id="adDeleteBtn">Delete application</button>';
+      '<button type="button" class="btn wide danger" id="adDeleteBtn">Delete application</button>';
     var remindBtn = $('#adRemindBtn');
     if (remindBtn) remindBtn.addEventListener('click', function () {
       if (!a.followUpDate || a.followUpDate <= todayKey()) a.followUpDate = addDays(todayKey(), 3);
@@ -4942,7 +4946,7 @@
         ['applied', 'waiting', 'interview', 'rejected'].map(function (s) {
           return '<button type="button" data-ae-status="' + s + '"' + (appChip(a) === s ? ' class="on"' : '') + '>' + s + '</button>';
         }).join('') + '</div></div>' +
-      field('Source', 'aeSource', appSource(a)) +
+      field('Source', 'aeSource', appEmpty(appSource(a)) === 'Not set' ? '' : appSource(a)) +
       '<div class="x-grid2">' + field('Applied', 'aeApplied', a.appliedDate, 'date') + field('Follow-up', 'aeFollow', a.followUpDate, 'date') + '</div>' +
       field('Ad link', 'aeLink', a.url, 'url') +
       field('Company email', 'aeEmail', a.email, 'email') +
@@ -4958,6 +4962,7 @@
       }
     };
     $('#aeSave').onclick = function () {
+      var wasStatus = appStatus(a);
       var role = $('#aeRole').value.trim(), source = $('#aeSource').value.trim();
       a.company = $('#aeCompany').value.trim() || appCompany(a);
       a.title = [role, a.company].filter(Boolean).join(' · ');
@@ -4970,7 +4975,9 @@
       a.url = $('#aeLink').value.trim() || null;
       a.email = $('#aeEmail').value.trim();
       a.notes = $('#aeNotes').value.trim();
-      a.log = a.log || []; a.log.push({ at: now(), text: 'Details edited' });
+      a.log = a.log || [];
+      if (appStatus(a) !== wasStatus) a.log.push({ at: now(), text: 'Status set to ' + a.status });
+      else a.log.push({ at: now(), text: 'Details edited' });
       stamp(a); save(); renderAll(); closeSheets(); toast('اتحفظت');
     };
   }
