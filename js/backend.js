@@ -3074,7 +3074,17 @@
              to false forever, so the smart heads-up toggle looked
              blocked even when Android had granted notifications */
           var S = window.__settingsState;
-          if (S && S.perms && r) S.perms['Notifications'] = !!r.granted;
+          if (S && S.perms && r) {
+            S.perms['Notifications'] = !!r.granted;
+            S.perms['Battery unrestricted'] = !!r.batteryExempt;
+          }
+          /* reminders are local exact alarms — no net needed — but
+             Samsung sleeping-apps can swallow them while the app is
+             closed unless the app is battery-unrestricted */
+          if (r && r.granted && r.batteryExempt === false && !batteryWarnedThisSession) {
+            batteryWarnedThisSession = true;
+            toast('الإشعارات محلية ومش محتاجة نت، بس سامسونج ممكن تنيّم التطبيق وهو مقفول — اسمح بـ Battery unrestricted من الإعدادات ← Permissions');
+          }
           if (r && r.granted === false) {
             /* ask once per cold open, ignoring the 24h throttle: one
                dismissed prompt used to silence reminders for a day */
@@ -3102,6 +3112,7 @@
     });
   }
   var notifPermAskedThisSession = false;
+  var batteryWarnedThisSession = false;
   function ensureNotifPermission(force) {
     /* automatic asks at most once a day — a single dismissed/denied
        prompt used to silence reminders forever with no way back */
@@ -3149,7 +3160,7 @@
     var summary = {
       date: today, done: done.length, total: open.length + done.length,
       next: nt ? nt.title : '', nextId: nt ? nt.id : '',
-      queue: open.slice(0, 5).map(function (t) { return { id: t.id, title: t.title }; }),
+      queue: open.slice().sort(taskOrder).slice(0, 8).map(function (t) { return { id: t.id, title: t.title, sub: [t.tag, t.time].filter(Boolean).join(' · ') }; }),
       dailyDue: dueNotes().length, at: now(), mood: mood(),
       theme: document.documentElement.dataset.theme || 'pond',
       studied: studiedMinOn(today), goal: goalMin(), streak: streak(),
@@ -5740,6 +5751,17 @@
       else done(false, 'Health Connect على الموبايل');
     } else if (name === 'Display over apps') {
       syncBubbleNative(true).then(function (ok) { done(ok, ok ? 'البطه هتعوم فوق التطبيقات' : 'اسمح بالعرض فوق التطبيقات'); });
+    } else if (name === 'Battery unrestricted') {
+      var drb = capPlugin('DuckReminders');
+      if (drb && drb.requestBatteryExemption) drb.requestBatteryExemption().then(function (r) {
+        var S = window.__settingsState;
+        if (S && S.perms && r) S.perms['Battery unrestricted'] = !!r.batteryExempt;
+        done(!!(r && r.batteryExempt), r && r.batteryExempt
+          ? 'البطارية مش هتنيّم التطبيق — الإشعارات هتوصل وهو مقفول'
+          : 'اسمح من الشاشة اللي فتحت، وارجع هنا');
+        scheduleNotifications();
+      }).catch(function () { done(false, 'اسمح من إعدادات أندرويد ← البطارية'); });
+      else done(false, 'دي على الموبايل بس');
     } else if (name === 'Usage access') {
       var us = capPlugin('UsageStats');
       if (us && us.requestAccess) us.requestAccess().then(function () { done(true, 'افتح Usage access واسمح'); }).catch(function () {});
@@ -5932,6 +5954,14 @@
           consumeWidgetPending(); consumeBubbleQueue(); consumeNativeFocusAction();
         });
         app.addListener('resume', function () {
+          var drp = capPlugin('DuckReminders');
+          if (drp && drp.checkPermission) drp.checkPermission().then(function (r) {
+            var S = window.__settingsState;
+            if (S && S.perms && r) {
+              S.perms['Notifications'] = !!r.granted;
+              S.perms['Battery unrestricted'] = !!r.batteryExempt;
+            }
+          }).catch(function () {});
           consumeWidgetPending(); consumeBubbleQueue(); consumeNativeFocusAction();
           ensureTomorrowPlan();
           refreshHealth().then(renderAll);
