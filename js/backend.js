@@ -92,6 +92,7 @@
       live: null, liveU: 0,
       freezes: 0, frozen: [], frzAwarded: 0, frzU: 0, frzRun: 0, frzRunDay: '', frzSettled: '', frzLog: [],
       goalDay: '', goalAt: 0, goalMins: 0, goalBy: '',
+      lastEnd: null,
       distractions: [], qualityRatings: [], phoneReports: [], weeklyReviews: {},
       achievements: { earned: {} }, milestones: { seen: {} }
     };
@@ -2356,6 +2357,13 @@
     var secs = liveElapsedSecs();
     recordSuggestionOutcome(secs);
     commitSession(live, secs);
+    /* remembered so the duck can react to HOW the session ended:
+       stopped early, aborted, finished naturally — see the reactive
+       reminders in scheduleNotifications */
+    store.lastEnd = {
+      at: now(), secs: secs, plannedMs: live.totalMs || 0,
+      natural: !!natural, title: live.title || '', taskId: live.taskId || ''
+    };
     store.live = null; store.liveU = now();
     var fl = capPlugin('FocusLive');
     if (fl) guard('focusStop', function () { fl.stop(); });
@@ -2677,6 +2685,12 @@
     }] }).catch(function () {});
     return false;
   }
+  function cancelOneNative(id) {
+    var dr = capPlugin('DuckReminders');
+    if (dr && dr.cancelOne) { dr.cancelOne({ id: id }); return; }
+    var ln = capPlugin('LocalNotifications');
+    if (ln) ln.cancel({ notifications: [{ id: id }] }).catch(function () {});
+  }
   function scheduleNotifications() {
     var dr = capPlugin('DuckReminders');
     var ln = capPlugin('LocalNotifications');
@@ -2709,6 +2723,120 @@
       var hm = pad(d.getHours()) + ':' + pad(d.getMinutes());
       return quietFrom > quietTo ? (hm >= quietFrom || hm < quietTo) : (hm >= quietFrom && hm < quietTo);
     }
+    /* ── reactive reminders: the duck reacts to what he just did,
+       not only to the clock. His example: a 15-minute session at
+       6:00, closed at 6:15 — wait 10 minutes, and if he has not
+       come back, ping «تعالى نكمل» instead of staying silent until
+       the 7:00 hourly. Every item below is derived from current
+       state on each recompute (save/open/resume), so coming back
+       cancels it by itself: start a session and the come-back ping
+       is gone, resume and the forgotten-pause ping is gone, hit
+       the goal and all of them are gone. They ride scheduleOne /
+       cancelOne (ids 7310-7316, preserved across list replaces
+       natively) rather than the replace list, and the hourly ping
+       steps aside when one lands within 12 minutes of it. */
+    var hadith = 'أَحَبُّ الْأَعْمَالِ إِلَى اللَّهِ أَدْوَمُهَا وَإِنْ قَلَّ';
+    var reactiveIds = [7310, 7311, 7312, 7313, 7314, 7315, 7316];
+    var reactive = [];
+    if (masterOn) {
+      var rStudied = studiedMinOn(today), rGoal = goalMin();
+      var rLeft = Math.max(0, rGoal - rStudied);
+      var rNext = nextTask();
+      function rAdd(id, title, body, atMs) {
+        if (atMs <= now() + 30000) return;
+        if (inQuiet(new Date(atMs))) return;
+        reactive.push({ id: id, title: title, body: body, at: atMs });
+      }
+      if (store.live && store.live.paused && store.live.pausedAt) {
+        /* paused and forgotten: 10 minutes, then 30. Resuming (app,
+           notification, float, watch) recomputes and cancels both;
+           the native service arms the same ids when the pause came
+           from the notification with the app closed. */
+        var pausedFor = Math.round((now() - store.live.pausedAt) / 60000);
+        var pTitle = store.live.title || 'السيشن';
+        rAdd(7310, 'السيشن واقفة', '«' + pTitle + '» واقفة بقالها ١٠ دقايق — نكمّل ولا نقفلها على كده؟',
+          store.live.pausedAt + 10 * 60000);
+        rAdd(7311, 'لسه واقفة', 'نص ساعة بوز على «' + pTitle + '» — ارجع كمّلها أو اقفلها واحسب اللي عملته',
+          store.live.pausedAt + 30 * 60000);
+        if (pausedFor >= 30 && !reactive.length) {
+          /* found long-paused on open: one ping shortly after he
+             leaves again, not silence */
+          rAdd(7310, 'السيشن واقفة', '«' + pTitle + '» واقفة بقالها ' + pausedFor + ' دقيقة — نكمّل؟',
+            now() + 3 * 60000);
+        }
+      } else if (!store.live && rLeft > 0) {
+        var le = store.lastEnd;
+        if (!le || !le.at) {
+          /* older data / import: approximate from today's last real
+             session so the behaviour works before the next endFocus */
+          var lastS = null;
+          store.sessions.forEach(function (s) {
+            if (s.date === today && !s.manual && s.start &&
+                (!lastS || s.start > lastS.start)) lastS = s;
+          });
+          if (lastS) le = { at: lastS.start + (Number(lastS.secs) || 0) * 1000,
+            secs: Number(lastS.secs) || 0, plannedMs: 0, natural: false, title: '' };
+        }
+        if (le && le.at && dayKeyOf(new Date(le.at)) === today && le.secs >= 60) {
+          var leMins = Math.round(le.secs / 60);
+          var stoppedEarly = !le.natural ||
+            (le.plannedMs && le.secs * 1000 < le.plannedMs * 0.85);
+          var abortsToday = store.sessions.filter(function (s) {
+            return s.date === today && !s.manual && (Number(s.secs) || 0) < 600;
+          }).length;
+          if (le.secs < 300 && !le.natural) {
+            /* aborted almost immediately: smaller step, sooner */
+            rAdd(7315, 'وقفت بدري', 'السيشن وقفت بعد ' + leMins + ' دقايق — صعبة؟ جرّب ٥ دقايق بس على أصغر خطوة' +
+              (rNext ? ' في ' + rNext.title : '') + ' — «' + hadith + '»', le.at + 5 * 60000);
+          } else if (stoppedEarly) {
+            /* his case: short session, closed, goal still open.
+               A long session earns a longer rest before the ping. */
+            var delay = le.secs >= 2700 ? 25 : 10;
+            var close = rLeft <= 15;
+            rAdd(7312, 'تعالى نكمل',
+              close
+                ? 'فاضل ' + rLeft + ' دقيقة بس على هدف النهاردة — سيشن صغيرة وتقفل اليوم'
+                : abortsToday >= 2
+                  ? 'تاني سيشن قصيرة النهاردة — مش لازم كبيرة، ' + Math.min(suggestedMin(), 15) +
+                    ' دقيقة على ' + (rNext ? rNext.title : 'أصغر حاجة عندك') + ' وتتحسب'
+                  : 'عملت ' + leMins + ' دقيقة ووقفت، وفاضل ' + rLeft + ' على هدفك — تعالى نكمل' +
+                    (rNext ? ' على ' + rNext.title : '') + ' — «' + hadith + '»',
+              le.at + delay * 60000);
+            var secondAt = le.at + (delay + 35) * 60000;
+            if (new Date(secondAt).getHours() < 21) {
+              rAdd(7313, 'لسه مستنياك',
+                'لسه ما كمّلتش من ساعة ما وقفت — سيشن ' + suggestedMin() +
+                ' دقيقة دلوقتي وتقرّب من هدفك (فاضل ' + rLeft + ')', secondAt);
+            }
+          } else if (le.natural) {
+            /* finished properly but goal still open: the break ping
+               (7301) fires at break end; this one only if he still
+               has not come back well after it */
+            var breakMin = Number(settings().shortBreakMin) || 5;
+            rAdd(7314, 'البريك خلص من بدري',
+              'خدت بريكك وزيادة — فاضل ' + rLeft + ' دقيقة على هدف النهاردة، سيشن ' +
+              suggestedMin() + ' دقيقة ونقرّب', le.at + (breakMin + 15) * 60000);
+          }
+        }
+        /* evening last chance: studied something, goal still open —
+           the 18:00/20:30 warnings only cover not-started days */
+        if (rStudied > 0) {
+          var eveAt = atTime(today, '20:30').getTime();
+          var clash = reactive.some(function (r) { return Math.abs(r.at - eveAt) < 15 * 60000; });
+          if (!clash) rAdd(7316, 'آخر فرصة النهاردة',
+            'ذاكرت ' + rStudied + ' من ' + rGoal + ' دقيقة — سيشن أخيرة ' +
+            Math.min(rLeft, suggestedMin()) + ' دقيقة وتقفل اليوم على هدفك', eveAt);
+        }
+      }
+      /* never two reactive pings on top of each other */
+      reactive.sort(function (a, b) { return a.at - b.at; });
+      var keptR = [];
+      reactive.forEach(function (r) {
+        if (!keptR.length || r.at - keptR[keptR.length - 1].at >= 8 * 60000) keptR.push(r);
+      });
+      reactive = keptR;
+    }
+    var reactiveTimes = reactive.map(function (r) { return r.at; });
     /* morning start-of-day: there was NO start ping at all — the first
        possible heads-up was the 21:00 daily reminder, and after a fresh
        wipe (streak 0, no history, no notes) almost every conditional
@@ -2789,13 +2917,16 @@
         if (hStudied > 0) {
           return 'ذاكرت ' + hStudied + ' من ' + hGoal + ' دقيقة — فاضل ' + hLeft + '، سيشن ' + hSug + ' دقيقة وتقرب';
         }
-        return hOpen[hh % hOpen.length] + ': سيشن ' + hSug + ' دقيقة النهاردة تبدأ بيها الستريك';
+        return hOpen[hh % hOpen.length] + ': سيشن ' + hSug + ' دقيقة النهاردة تبدأ بيها الستريك' +
+          (hh % 4 === 0 ? ' — «' + hadith + '»' : '');
       }
       for (var hd = 0; hd < 3; hd++) {
         var hKey = addDays(today, hd);
         for (var hh = 0; hh < 24; hh++) {
           var hWhen = atTime(hKey, pad(hh) + ':00');
           if (inQuiet(hWhen)) continue;
+          /* a reactive ping landing near this hour says it better */
+          if (reactiveTimes.some(function (t) { return Math.abs(t - hWhen.getTime()) < 12 * 60000; })) continue;
           /* a live session already has its timer notification */
           if (store.live && !store.live.paused && hWhen.getTime() - now() < 70 * 60000) continue;
           push(7500 + hd * 24 + hh, 'البطه بتفكرك', hourlyBody(hd, hh), hWhen);
@@ -2909,7 +3040,7 @@
     guard('nextNotifLine', function () {
       var el = $('#nextNotifLine');
       if (!el) return;
-      var next = nativeItems.slice().sort(function (a, b) { return a.at - b.at; })[0];
+      var next = nativeItems.concat(reactive).sort(function (a, b) { return a.at - b.at; })[0];
       if (!masterOn) el.textContent = 'Smart heads-up is off — nothing will pop up';
       else if (!next) el.textContent = 'No reminders scheduled';
       else {
@@ -2941,6 +3072,16 @@
       for (var n = 7150; n < 7600; n++) ids.push({ id: n });
       ln.cancel({ notifications: ids }).catch(function () {}).then(function () {
         if (list.length) ln.schedule({ notifications: list }).catch(function (e) { logErr('notifSchedule', e); });
+      });
+    });
+    /* apply the reactive set: arm what the current state calls for,
+       cancel the rest — coming back is what cancels them */
+    guard('reactiveNotifs', function () {
+      reactiveIds.forEach(function (id) {
+        var item = null;
+        reactive.forEach(function (r) { if (r.id === id) item = r; });
+        if (item) scheduleOneNative(item.id, item.title, item.body, item.at);
+        else cancelOneNative(id);
       });
     });
   }
