@@ -1195,7 +1195,7 @@
     if (applied && !/20\d\d/.test(String(a.sub || ''))) bits.push(fmtDay(applied).slice(4).trim());
     return '<div class="job" data-app-id="' + a.id + '" data-app-status="' + st + '" data-app-type="' + appType(a) +
       '" data-app-method="' + esc(a.method || '') + '">' +
-      '<div class="top"><div class="grow" style="flex:1" data-app-open="' + a.id + '">' +
+      '<div class="top"><div class="grow" style="flex:1;min-width:0" data-app-open="' + a.id + '">' +
       '<h4>' + esc(a.title) + '</h4><p class="job-line">' + esc(bits.join(' · ') || 'Not recorded') + '</p></div>' + pill +
       '<button type="button" class="app-dots" data-app-edit="' + a.id + '" aria-label="Edit this application">' +
       '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="12" cy="19" r="1.7"/></svg></button></div></div>';
