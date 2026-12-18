@@ -2055,6 +2055,7 @@
     try {
       var meta = JSON.parse(localStorage.getItem('wia.v3.flowsync') || 'null');
       if (!localStorage.getItem('wia.v3.flowkey')) return 'No sync key yet — data stays on this phone';
+      if (meta && meta.err) return 'Last sync failed (' + meta.err + ') — tap Save key & sync now to retry';
       if (meta && meta.at) return 'Up to date · ' + fmtDay(dayKeyOf(new Date(meta.at)));
     } catch (_) {}
     return 'Sync key set — first sync on next change';
@@ -3000,35 +3001,70 @@
     store.weeklyReviews = Object.assign({}, remote.weeklyReviews || {}, store.weeklyReviews || {});
     store = normalize(store);
   }
+  /* Transport: the sync Worker only sends CORS headers for the web
+     origin (yousefmuhammad7.github.io), so a plain fetch from the
+     Capacitor WebView (origin https://localhost) is blocked by the
+     browser and sync silently never worked in the APK. In the app,
+     route through the native SyncHttp plugin (no CORS); on the web,
+     plain fetch. Key goes in the x-wia-key header and the query. */
+  function syncRequest(path, method, body, key) {
+    var url = SYNC_API + path;
+    var native = capPlugin('SyncHttp');
+    if (native && native.request) {
+      return native.request({ url: url, method: method || 'GET', body: body || '', key: key || '' })
+        .then(function (r) {
+          var data = null;
+          try { data = r && r.body ? JSON.parse(r.body) : null; } catch (_) {}
+          var status = (r && r.status) || 0;
+          return { ok: status >= 200 && status < 300, status: status, data: data };
+        });
+    }
+    var headers = {};
+    if (key) headers['x-wia-key'] = key;
+    if (body) headers['content-type'] = 'application/json';
+    return fetch(url, { method: method || 'GET', headers: headers, body: body || undefined })
+      .then(function (r) {
+        return r.json().catch(function () { return null; })
+          .then(function (data) { return { ok: r.ok, status: r.status, data: data }; });
+      });
+  }
+  function syncMeta(err) {
+    try { localStorage.setItem('wia.v3.flowsync', JSON.stringify({ at: now(), err: err || '' })); } catch (_) {}
+  }
   var syncing = false;
   function syncNow() {
-    if (typeof fetch !== 'function') return Promise.resolve(false);
     var key = localStorage.getItem('wia.v3.flowkey');
-    if (!key || syncing || !navigator.onLine) return Promise.resolve(false);
+    if (!key) return Promise.resolve({ ok: false, err: 'nokey' });
+    if (syncing) return Promise.resolve({ ok: false, err: 'busy' });
+    if (!navigator.onLine) return Promise.resolve({ ok: false, err: 'offline' });
     syncing = true;
-    return fetch(SYNC_API + '/sync?k=' + encodeURIComponent(key))
-      .then(function (r) { return r.ok ? r.json() : null; })
-      .then(function (remote) {
+    var path = '/sync?k=' + encodeURIComponent(key);
+    return syncRequest(path, 'GET', '', key)
+      .then(function (res) {
+        if (!res.ok) throw new Error('http ' + res.status);
+        var remote = res.data;
+        var hasDoc = !!(remote && (remote.doc || remote.kind === 'flow'));
         var localEmpty = !store.tasks.length && !store.sessions.length && !courses().length;
         if (remote && remote.doc) syncMerge(remote.doc);
         else if (remote && remote.kind === 'flow') syncMerge(remote);
         flushSave(); renderAll();
-        if (localEmpty && remote) return true;
-        return fetch(SYNC_API + '/sync?k=' + encodeURIComponent(key), {
-          method: 'POST', headers: { 'content-type': 'application/json' },
-          body: JSON.stringify(syncDoc())
-        }).then(function () {
-          localStorage.setItem('wia.v3.flowsync', JSON.stringify({ at: now(), err: '' }));
-          return true;
-        });
+        /* fresh empty phone + existing cloud doc: pull only, never
+           overwrite the cloud with the empty local store */
+        if (localEmpty && hasDoc) { syncMeta(''); return { ok: true }; }
+        return syncRequest(path, 'POST', JSON.stringify(syncDoc()), key)
+          .then(function (res2) {
+            if (!res2.ok) throw new Error('http ' + res2.status);
+            syncMeta('');
+            return { ok: true };
+          });
       })
       .catch(function (e) {
-        localStorage.setItem('wia.v3.flowsync', JSON.stringify({ at: now(), err: String(e && e.message || e) }));
-        return false;
+        var err = String(e && e.message || e);
+        syncMeta(err);
+        return { ok: false, err: err };
       })
       .then(function (v) { syncing = false; return v; });
   }
-
   /* ════════════════ in-app date picker ════════════════
      The native Android date dialog renders huge and white with
      unreadable text over the dark theme, so every input[type=date]
@@ -4919,20 +4955,28 @@
     };
     $('#syncSave').onclick = function () {
       var v = $('#syncKeyInput').value.trim();
-      if (v) localStorage.setItem('wia.v3.flowkey', v);
-      syncNow().then(function () { renderAll(); toast('السينك خلص'); });
-      closeSheets();
+      if (!v) { toast('حط المفتاح الأول أو اعمل واحد جديد'); return; }
+      localStorage.setItem('wia.v3.flowkey', v);
+      toast('بنزامن…');
+      syncNow().then(function (res) {
+        renderAll();
+        if (res && res.ok) { toast('السينك خلص ✓'); closeSheets(); }
+        else toast('السينك فشل (' + ((res && res.err) || '?') + ') — المفتاح اتحفظ، جرّب تاني');
+      });
     };
     $('#syncNew').onclick = function () {
-      fetch(SYNC_API + '/key/new', { method: 'POST' })
-        .then(function (r) { return r.json(); })
-        .then(function (data) {
-          if (data && data.k) {
-            localStorage.setItem('wia.v3.flowkey', data.k);
-            $('#syncKeyInput').value = data.k;
-            return syncNow();
-          }
-        }).then(function () { renderAll(); toast('اتعمل مفتاح جديد واتزامن'); })
+      toast('بنعمل مفتاح…');
+      syncRequest('/key/new', 'POST', '', '')
+        .then(function (res) {
+          if (!res.ok || !res.data || !res.data.k) throw new Error('http ' + res.status);
+          localStorage.setItem('wia.v3.flowkey', res.data.k);
+          $('#syncKeyInput').value = res.data.k;
+          return syncNow();
+        }).then(function (res) {
+          renderAll();
+          if (res && res.ok) toast('اتعمل مفتاح جديد واتزامن ✓ — انسخه واحفظه');
+          else toast('المفتاح اتعمل واتحفظ، بس أول سينك فشل — دوس Save key & sync now');
+        })
         .catch(function () { toast('النت مش واصل للسينك دلوقتي'); });
     };
   }
