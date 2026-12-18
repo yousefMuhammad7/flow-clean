@@ -2521,6 +2521,30 @@
       var hm = pad(d.getHours()) + ':' + pad(d.getMinutes());
       return quietFrom > quietTo ? (hm >= quietFrom || hm < quietTo) : (hm >= quietFrom && hm < quietTo);
     }
+    /* morning start-of-day: there was NO start ping at all — the first
+       possible heads-up was the 21:00 daily reminder, and after a fresh
+       wipe (streak 0, no history, no notes) almost every conditional
+       ping was off, so the app looked silent all day. This one always
+       fires (quiet hours permitting), 7 days armed like the daily. */
+    if (masterOn && prefs['toggle:Daily reminder'] !== false) {
+      var morningAt = prefs.morningAt || '09:30';
+      for (var m = 0; m < 7; m++) {
+        var mKey = addDays(today, m);
+        if (m === 0 && studiedMinOn(today) > 0) continue;
+        var mWhen = atTime(mKey, morningAt);
+        if (inQuiet(mWhen)) continue;
+        var mBody;
+        if (m === 0) {
+          var mNext = nextTask();
+          mBody = mNext
+            ? 'أول حاجة النهاردة: ' + mNext.title + ' — سيشن ' + suggestedMin() + ' دقيقة تبدأ بيها'
+            : 'يوم جديد — ضيف تاسك أو ابدأ سيشن ' + suggestedMin() + ' دقيقة على قدك';
+        } else {
+          mBody = 'يوم جديد — البطه مرتّبة خطتك، افتح وشوف أول حاجة';
+        }
+        push(7180 + m, 'صباح الخير من البطه', mBody, mWhen);
+      }
+    }
     /* daily reminder */
     if (masterOn && prefs['toggle:Daily reminder'] !== false) {
       var dailyAt = prefs.dailyReminderAt || '21:00';
@@ -2573,11 +2597,14 @@
     }
     /* early warnings: streak at risk and follow-ups get a heads-up
        with time to act, not after they fall */
-    if (masterOn && prefs['toggle:Daily reminder'] !== false && studiedMinOn(today) === 0 && streak() > 0) {
+    /* fires even at streak 0 (fresh start) — wording just changes */
+    if (masterOn && prefs['toggle:Daily reminder'] !== false && studiedMinOn(today) === 0) {
       [18, 20].forEach(function (h, i) {
         var w = atTime(today, h + ':' + (h === 20 ? '30' : '00'));
-        if (!inQuiet(w)) push(7445 + i, 'الستريك قرب يقع',
-          'لسه ما ذاكرتش النهاردة — سيشن ' + suggestedMin() + ' دقيقة تحفظ الستريك ' + streak() + ' يوم', w);
+        if (!inQuiet(w)) push(7445 + i,
+          streak() > 0 ? 'الستريك قرب يقع' : 'لسه ما بدأتش النهاردة',
+          'لسه ما ذاكرتش النهاردة — سيشن ' + suggestedMin() + ' دقيقة ' +
+            (streak() > 0 ? 'تحفظ الستريك ' + streak() + ' يوم' : 'تبدأ بيها الستريك'), w);
       });
     }
     if (masterOn && prefs['toggle:Follow-up reminders'] !== false) {
@@ -2620,6 +2647,22 @@
           push(7430 + idx, 'عليك: ' + x.t.title, body, x.at);
         });
     }
+    /* show the next armed reminder in Settings so "when will it ping?"
+       has a visible answer instead of silence */
+    guard('nextNotifLine', function () {
+      var el = $('#nextNotifLine');
+      if (!el) return;
+      var next = nativeItems.slice().sort(function (a, b) { return a.at - b.at; })[0];
+      if (!masterOn) el.textContent = 'Smart heads-up is off — nothing will pop up';
+      else if (!next) el.textContent = 'No reminders scheduled';
+      else {
+        var d = new Date(next.at);
+        var day = dayKeyOf(d) === today ? 'today'
+          : dayKeyOf(d) === addDays(today, 1) ? 'tomorrow' : dayKeyOf(d);
+        el.textContent = 'Next: ' + next.title + ' · ' + day + ' ' +
+          pad(d.getHours()) + ':' + pad(d.getMinutes());
+      }
+    });
     guard('notifSchedule', function () {
       if (dr && dr.replace) {
         dr.replace({ items: nativeItems }).then(function (r) {
@@ -2628,15 +2671,16 @@
         return;
       }
       var ids = [];
-      for (var n = 7200; n < 7480; n++) ids.push({ id: n });
+      for (var n = 7150; n < 7480; n++) ids.push({ id: n });
       ln.cancel({ notifications: ids }).catch(function () {}).then(function () {
         if (list.length) ln.schedule({ notifications: list }).catch(function (e) { logErr('notifSchedule', e); });
       });
     });
   }
   function ensureNotifPermission(force) {
-    /* automatic asks happen once; explicit ones (test/settings) always */
-    if (!force && prefs.notifAsked) return;
+    /* automatic asks at most once a day — a single dismissed/denied
+       prompt used to silence reminders forever with no way back */
+    if (!force && prefs.notifAsked && now() - prefs.notifAsked < 24 * 3600000) return;
     prefs.notifAsked = now(); savePrefs();
     var dr = capPlugin('DuckReminders');
     if (dr && dr.requestPermission) {
@@ -4206,9 +4250,10 @@
       }
       if (act === 'quiet' || act === 'times') {
         setTimeout(function () {
-          var qf = $('#qFrom'), qt = $('#qTo'), td = $('#tDaily'), tw = $('#tWeekly');
+          var qf = $('#qFrom'), qt = $('#qTo'), td = $('#tDaily'), tw = $('#tWeekly'), tm = $('#tMorning');
           if (qf) qf.value = prefs.quietFrom || '23:00';
           if (qt) qt.value = prefs.quietTo || '07:00';
+          if (tm) tm.value = prefs.morningAt || '09:30';
           if (td) td.value = prefs.dailyReminderAt || '21:00';
           if (tw) tw.value = prefs.weeklyAt || '21:45';
         }, 60);
@@ -4227,6 +4272,7 @@
       return;
     }
     if ((el = e.target.closest('#tSave'))) {
+      prefs.morningAt = ($('#tMorning') || {}).value || prefs.morningAt;
       prefs.dailyReminderAt = ($('#tDaily') || {}).value || prefs.dailyReminderAt;
       prefs.weeklyAt = ($('#tWeekly') || {}).value || prefs.weeklyAt;
       savePrefs(); save();

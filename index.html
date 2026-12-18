@@ -3745,7 +3745,7 @@
     <div class="sec"><h3>Notifications</h3></div>
     <div class="rows">
       <div class="row"><span class="ri hot"><svg class="ic" aria-hidden="true"><use href="#np-bell"/></svg></span>
-        <span class="grow"><h4>Smart heads-up</h4><p>Arabic, by state — quiet while the timer runs</p></span>
+        <span class="grow"><h4>Smart heads-up</h4><p id="nextNotifLine">Arabic, by state — quiet while the timer runs</p></span>
         <button type="button" class="toggle on" id="setSmart" aria-label="Toggle smart notifications"></button></div>
       <div class="row"><span class="ri"><svg class="ic" aria-hidden="true"><use href="#np-moon"/></svg></span>
         <span class="grow"><h4>Daily reminder</h4><p>If the day is still open</p></span>
@@ -3764,7 +3764,7 @@
         <span class="grow"><h4>Daily weakest note</h4><p>One question in the morning</p></span>
         <button type="button" class="toggle on" data-setting="Daily weakest note" aria-label="Toggle daily weakest note"></button></div>
       <button type="button" class="row" data-xset="quiet"><span class="ri"><svg class="ic" aria-hidden="true"><use href="#np-moon"/></svg></span><span class="grow"><h4>Quiet hours</h4><p>No heads-up while you sleep</p></span><span class="pill set-val" id="quietVal">23:00 – 07:00</span><svg class="ic chev" aria-hidden="true"><use href="#np-chev"/></svg></button>
-      <button type="button" class="row" data-xset="times"><span class="ri"><svg class="ic" aria-hidden="true"><use href="#np-clock"/></svg></span><span class="grow"><h4>Reminder times</h4><p>Daily 9:00 PM · weekly Fri 21:45</p></span><svg class="ic chev" aria-hidden="true"><use href="#np-chev"/></svg></button>
+      <button type="button" class="row" data-xset="times"><span class="ri"><svg class="ic" aria-hidden="true"><use href="#np-clock"/></svg></span><span class="grow"><h4>Reminder times</h4><p>Morning 9:30 AM · daily 9:00 PM · weekly Fri 21:45</p></span><svg class="ic chev" aria-hidden="true"><use href="#np-chev"/></svg></button>
       <button type="button" class="row" data-xset="testnotif"><span class="ri hot"><svg class="ic" aria-hidden="true"><use href="#np-bell"/></svg></span><span class="grow"><h4>Send a test notification</h4><p>See exactly what the duck sends</p></span><svg class="ic chev" aria-hidden="true"><use href="#np-chev"/></svg></button>
     </div>
 
@@ -7339,7 +7339,8 @@
       }
       if (act === 'times') {
         var body4 = makeSheet('times', 'Reminder times', 'Daily nudge and the Friday weekly summary.');
-        body4.innerHTML = '<div class="x-grid2"><div class="field" style="margin-top:0"><label>Daily reminder</label><input type="time" id="tDaily" value="21:00"></div>' +
+        body4.innerHTML = '<div class="x-grid2"><div class="field" style="margin-top:0"><label>Morning start</label><input type="time" id="tMorning" value="09:30"></div>' +
+          '<div class="field" style="margin-top:0"><label>Daily reminder</label><input type="time" id="tDaily" value="21:00"></div>' +
           '<div class="field" style="margin-top:0"><label>Weekly · Friday</label><input type="time" id="tWeekly" value="21:45"></div></div>' +
           '<button type="button" class="btn wide" id="tSave" style="margin-top:16px">Save times</button>';
         $('#tSave').addEventListener('click', function () { closeSheets(); toast('Times saved — daily ' + $('#tDaily').value + ', Friday ' + $('#tWeekly').value); });
