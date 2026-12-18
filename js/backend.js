@@ -4381,7 +4381,17 @@
     if ((el = e.target.closest('#widgetAdd'))) {
       stop();
       writeWidgetSummary();
-      toast(isNative() ? 'الويدجت جاهزة — دوس مطوّل على الشاشة الرئيسية وزودها' : 'الويدجت بتتزود من الشاشة الرئيسية في التطبيق');
+      var wb2 = capPlugin('WidgetBridge');
+      if (isNative() && wb2 && wb2.requestPin) {
+        wb2.requestPin().then(function (r) {
+          if (r && r.requested) toast('اختار Add في النافذة اللي هتطلع عشان الودجت تنزل على شاشتك');
+          else toast('دوس مطوّل على الشاشة الرئيسية، اختار Widgets وبعدين Where I\'m At — Today');
+        }).catch(function () {
+          toast('دوس مطوّل على الشاشة الرئيسية، اختار Widgets وبعدين Where I\'m At — Today');
+        });
+      } else {
+        toast('الويدجت بتتزود من التطبيق على الموبايل');
+      }
       return;
     }
     /* capture speak / screenshot */
