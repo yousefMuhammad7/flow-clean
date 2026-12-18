@@ -1158,6 +1158,23 @@
   /* one line of company, one line of role/source/date, the status pill.
      Everything else (applied date, CV, follow-up, remind) lives in the sheet:
      a hundred and ninety of these should read at a glance, not scroll. */
+  /* the tracker packs "role · source" into one sub line; split it once so the
+     sheet and the edit form can show and change the two separately */
+  function appCompany(a) {
+    if (a.company) return a.company;
+    var t = String(a.title || '').split(' · ');
+    return t.length > 1 ? t.slice(1).join(' · ').trim() : String(a.title || '').trim();
+  }
+  function appRole(a) {
+    if (a.role) return a.role;
+    var t = String(a.title || '').split(' · ');
+    return t.length > 1 ? t[0].trim() : '';
+  }
+  function appSource(a) {
+    if (a.source) return a.source;
+    var p = String(a.sub || '').split(' · ');
+    return p.length ? p[p.length - 1].trim() : '';
+  }
   function jobCard(a) {
     var st = appStatus(a);
     var applied = a.appliedDate || (a.created ? dayKeyOf(new Date(a.created)) : '');
@@ -1172,7 +1189,9 @@
     return '<div class="job" data-app-id="' + a.id + '" data-app-status="' + st + '" data-app-type="' + appType(a) +
       '" data-app-method="' + esc(a.method || '') + '">' +
       '<div class="top"><div class="grow" style="flex:1" data-app-open="' + a.id + '">' +
-      '<h4>' + esc(a.title) + '</h4><p class="job-line">' + esc(bits.join(' · ') || 'Not recorded') + '</p></div>' + pill + '</div></div>';
+      '<h4>' + esc(a.title) + '</h4><p class="job-line">' + esc(bits.join(' · ') || 'Not recorded') + '</p></div>' + pill +
+      '<button type="button" class="app-dots" data-app-edit="' + a.id + '" aria-label="Edit this application">' +
+      '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="12" cy="19" r="1.7"/></svg></button></div></div>';
   }
 
   function renderJobs() {
@@ -3896,6 +3915,10 @@
       stop(); openPrepSheet(findApp(el.dataset.appPrep));
       return;
     }
+    if ((el = e.target.closest('[data-app-edit]'))) {
+      stop(); openAppEdit(findApp(el.dataset.appEdit));
+      return;
+    }
     if ((el = e.target.closest('[data-app-open]'))) {
       stop(); openAppSheet(findApp(el.dataset.appOpen), false);
       return;
@@ -4838,23 +4861,38 @@
       (a.appliedDate ? ' on ' + fmtDay(a.appliedDate) : '') +
       ' and wanted to follow up. I\'m very interested in the role and would welcome the chance to discuss how my background fits.\n\nThank you for your time,\nYousef Muhammad';
   }
+  function appRow(label, value, href) {
+    if (!value) return '';
+    var v = href ? '<a href="' + esc(href) + '" target="_blank" rel="noopener">' + esc(value) + '</a>' : esc(value);
+    return '<div class="ad-row"><span class="ad-k">' + label + '</span><span class="ad-v">' + v + '</span></div>';
+  }
   function openAppSheet(a, focusDraft) {
     if (!a) return;
-    var cvTag = /soc/i.test(a.method || '') || appType(a) === 'SOC' ? 'SOC CV' : 'IT CV';
-    var dated = /20\d\d/.test(String(a.sub || ''));
-    var appliedLine = a.appliedDate ? (dated ? '' : 'applied ' + fmtDay(a.appliedDate).slice(4) + ' · ') : 'not dated · ';
-    var body = makeSheet('appdetail', a.title, (a.sub ? a.sub + ' · ' : '') + appliedLine + cvTag);
+    var st = appStatus(a);
+    var pill = st === 'followup' ? '<span class="pill hot">Follow up</span>'
+      : st === 'interview' ? '<span class="pill solid">Interview</span>'
+      : st === 'rejected' ? '<span class="pill">Rejected</span>'
+      : '<span class="pill pond">Waiting</span>';
+    var body = makeSheet('appdetail', appCompany(a), [appRole(a), appSource(a)].filter(Boolean).join(' · '));
     body.innerHTML =
-      '<div class="field"><label>Status</label><div class="seg" id="adStatus">' +
-      ['applied', 'waiting', 'interview', 'rejected'].map(function (s) {
-        return '<button type="button" data-ad-status="' + s + '"' + (appChip(a) === s ? ' class="on"' : '') + '>' + s + '</button>';
-      }).join('') + '</div></div>' +
-      '<div class="x-grid2"><div class="field"><label>Applied</label><input type="date" id="adApplied" value="' + (a.appliedDate || '') + '"></div>' +
-      '<div class="field"><label>Follow-up</label><input type="date" id="adFollowDate" value="' + (a.followUpDate || '') + '"></div></div>' +
-      '<button type="button" class="mini" id="adRemindBtn" style="margin-top:8px">Remind me in 3 days</button>' +
-      '<div class="field"><label>Follow-up draft — edit, then copy</label><textarea id="adDraftText" rows="7">' + esc(followDraftText(a)) + '</textarea></div>' +
+      '<div class="ad-status">' + pill + '<span class="ad-cv">' + (/soc/i.test(a.method || '') || appType(a) === 'SOC' ? 'SOC CV' : 'IT CV') + '</span></div>' +
+      '<div class="ad-rows">' +
+        appRow('Applied', a.appliedDate ? fmtDay(a.appliedDate).slice(4) : '') +
+        appRow('Follow-up', a.followUpDate ? fmtDay(a.followUpDate).slice(4) : '') +
+        appRow('Source', appSource(a) || 'not set') +
+        appRow('Ad link', a.url ? a.url.replace(/^https?:\/\//, '').slice(0, 42) : 'not set', a.url) +
+        appRow('Company email', a.email || 'not set', a.email ? 'mailto:' + a.email : '') +
+        appRow('Notes', a.notes || 'not set') +
+      '</div>' +
+      '<button type="button" class="mini" id="adRemindBtn">Remind me in 3 days</button>' +
+      '<div class="field"><label>Follow-up draft — edit, then copy</label><textarea id="adDraftText" rows="6">' + esc(followDraftText(a)) + '</textarea></div>' +
       '<button type="button" class="btn wide" id="adCopyBtn">Copy draft</button>' +
-      '<button type="button" class="btn wide" id="adSaveBtn" style="margin-top:8px">Save</button>' +
+      '<div class="x-actions" style="margin-top:10px">' +
+        '<button type="button" class="mini" id="adEditBtn">Edit</button>' +
+        '<button type="button" class="mini" data-app-status-set="applied">Mark applied</button>' +
+        '<button type="button" class="mini" data-app-status-set="interview">Interview</button>' +
+        '<button type="button" class="mini" data-app-status-set="rejected">Rejected</button>' +
+      '</div>' +
       '<div class="field" style="margin-top:14px"><label>Log</label>' +
       ((a.log || []).slice().reverse().map(function (l) {
         return '<p class="small-note">' + fmtDay(dayKeyOf(new Date(l.at))) + ' — ' + esc(l.text) + '</p>';
@@ -4864,36 +4902,79 @@
     if (remindBtn) remindBtn.addEventListener('click', function () {
       if (!a.followUpDate || a.followUpDate <= todayKey()) a.followUpDate = addDays(todayKey(), 3);
       a.log = a.log || []; a.log.push({ at: now(), text: 'Reminder set for ' + fmtDay(a.followUpDate) });
-      stamp(a); save(); renderAll();
-      var f = $('#adFollowDate'); if (f) f.value = a.followUpDate;
+      stamp(a); save(); renderAll(); closeSheets();
       toast('هنفكرك ' + fmtDay(a.followUpDate));
     });
     if (window.__openSheet) window.__openSheet('appdetail');
     if (focusDraft) setTimeout(function () { var d = $('#adDraftText'); if (d) d.focus(); }, 350);
     body.onclick = function (e) {
-      var s = e.target.closest('[data-ad-status]');
+      var s = e.target.closest('[data-app-status-set]');
       if (s) {
-        $$('#adStatus button').forEach(function (b) { b.classList.toggle('on', b === s); });
-        a.status = s.dataset.adStatus;
+        a.status = s.dataset.appStatusSet;
+        a.log = a.log || []; a.log.push({ at: now(), text: 'Status set to ' + a.status });
+        stamp(a); save(); renderAll(); closeSheets();
+        toast('الحالة بقت ' + a.status);
       }
     };
+    $('#adEditBtn').onclick = function () { closeSheets(); openAppEdit(a); };
     $('#adCopyBtn').onclick = function () {
       var text = $('#adDraftText').value;
       a.followDraft = text; stamp(a); save();
       if (navigator.clipboard) navigator.clipboard.writeText(text).then(function () { toast('الدرافت اتنسخ — راجعه قبل ما تبعت'); });
       else toast('انسخه يدوي من الخانة');
     };
-    $('#adSaveBtn').onclick = function () {
-      a.appliedDate = $('#adApplied').value || a.appliedDate;
-      a.followUpDate = $('#adFollowDate').value || a.followUpDate;
-      a.followDraft = $('#adDraftText').value;
-      stamp(a); save(); renderAll(); closeSheets(); toast('اتحفظت');
-    };
     $('#adDeleteBtn').onclick = function () {
       store.items.apps = apps().filter(function (x) { return x.id !== a.id; });
       tomb('adel', a.id); save(); renderAll(); closeSheets(); toast('اتمسحت');
     };
   }
+  /* the three dots: every field in one form */
+  function openAppEdit(a) {
+    if (!a) return;
+    var body = makeSheet('appedit', 'Edit application', a.title || '');
+    var field = function (label, id, value, type) {
+      return '<div class="field"><label>' + label + '</label><input type="' + (type || 'text') + '" id="' + id + '" value="' + esc(value || '') + '"></div>';
+    };
+    body.innerHTML =
+      field('Company', 'aeCompany', appCompany(a)) +
+      field('Role', 'aeRole', appRole(a)) +
+      '<div class="field"><label>Status</label><div class="seg" id="aeStatus">' +
+        ['applied', 'waiting', 'interview', 'rejected'].map(function (s) {
+          return '<button type="button" data-ae-status="' + s + '"' + (appChip(a) === s ? ' class="on"' : '') + '>' + s + '</button>';
+        }).join('') + '</div></div>' +
+      field('Source', 'aeSource', appSource(a)) +
+      '<div class="x-grid2">' + field('Applied', 'aeApplied', a.appliedDate, 'date') + field('Follow-up', 'aeFollow', a.followUpDate, 'date') + '</div>' +
+      field('Ad link', 'aeLink', a.url, 'url') +
+      field('Company email', 'aeEmail', a.email, 'email') +
+      '<div class="field"><label>Notes</label><textarea id="aeNotes" rows="4">' + esc(a.notes || '') + '</textarea></div>' +
+      '<button type="button" class="btn wide" id="aeSave">Save</button>';
+    if (window.__openSheet) window.__openSheet('appedit');
+    var picked = appChip(a);
+    body.onclick = function (e) {
+      var s = e.target.closest('[data-ae-status]');
+      if (s) {
+        picked = s.dataset.aeStatus;
+        $$('#aeStatus button').forEach(function (b) { b.classList.toggle('on', b === s); });
+      }
+    };
+    $('#aeSave').onclick = function () {
+      var role = $('#aeRole').value.trim(), source = $('#aeSource').value.trim();
+      a.company = $('#aeCompany').value.trim() || appCompany(a);
+      a.title = [role, a.company].filter(Boolean).join(' · ');
+      a.role = role;
+      a.source = source;
+      a.sub = [role, source].filter(Boolean).join(' · ');
+      a.status = picked;
+      a.appliedDate = $('#aeApplied').value || a.appliedDate;
+      a.followUpDate = $('#aeFollow').value || '';
+      a.url = $('#aeLink').value.trim() || null;
+      a.email = $('#aeEmail').value.trim();
+      a.notes = $('#aeNotes').value.trim();
+      a.log = a.log || []; a.log.push({ at: now(), text: 'Details edited' });
+      stamp(a); save(); renderAll(); closeSheets(); toast('اتحفظت');
+    };
+  }
+
   function openPrepSheet(a) {
     var weak = dailyItems().slice().sort(function (x, y) {
       return ((x.sr || {}).ease || 2.5) - ((y.sr || {}).ease || 2.5);
