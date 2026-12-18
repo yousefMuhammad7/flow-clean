@@ -3146,6 +3146,7 @@
       next: nt ? nt.title : '', nextId: nt ? nt.id : '',
       queue: open.slice(0, 5).map(function (t) { return { id: t.id, title: t.title }; }),
       dailyDue: dueNotes().length, at: now(), mood: mood(),
+      theme: document.documentElement.dataset.theme || 'pond',
       studied: studiedMinOn(today), goal: goalMin(), streak: streak(),
       freezes: freezesLeft(), sleepMin: sleepMin() || 0, sessionMin: sessionMin(),
       week: (function () {
@@ -5708,6 +5709,7 @@
     var theme = document.documentElement.dataset.theme;
     if (theme && prefs.pvTheme !== theme) {
       prefs.pvTheme = theme; savePrefs();
+      guard('widgetTheme', writeWidgetSummary);
       var sb = capPlugin('SystemBars');
       if (sb) guard('systemBars', function () {
         var bg = { pond: '#0c1714', slate: '#0e151c', petrol: '#08181d', charcoal: '#101012' }[theme] || '#0c1714';
