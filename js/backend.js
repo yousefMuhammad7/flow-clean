@@ -1716,6 +1716,17 @@
           '<span class="grow"><h4' + (t.done ? ' style="text-decoration:line-through;opacity:.6"' : '') + '>' + esc(t.title) + '</h4><p>' + esc(t.tag || 'Daily') + '</p></span></div>';
       }).join('') : '<p class="small-note">Mark a course below and one lesson lands here every day.</p>';
     }
+    var onList = $('#rotOnList');
+    if (onList) {
+      onList.innerHTML = marked.map(function (c) {
+        return '<div class="row"><span class="dot"></span><span class="grow"><h4>' + esc(c.title) + '</h4><p>' +
+          esc(courseNext(c)) + '</p></span></div>';
+      }).join('');
+    }
+    var rotSum = $('#rotSourcesSummary');
+    if (rotSum) rotSum.textContent = marked.length
+      ? marked.length + ' on'
+      : 'None on — tap Edit to choose';
     var sourceList = $('#sourceList');
     if (sourceList) {
       sourceList.innerHTML = courses().length ? courses().map(function (c) {
@@ -4275,6 +4286,17 @@
         c5.pagesDone = Math.min(c5.pagesTotal || 99999, (c5.pagesDone || 0) + pages);
         c5.pageLog = c5.pageLog || []; c5.pageLog.push({ at: now(), pages: pages });
         stamp(c5); save(); renderAll(); toast('اتسجلت ' + pages + ' صفحة');
+      }
+      return;
+    }
+    if ((el = e.target.closest('#rotSourcesToggle'))) {
+      stop();
+      var rotBox = $('#rotSources'), rotBody = $('#rotSourcesBody');
+      if (rotBox && rotBody) {
+        var rotOpen = rotBody.hidden;
+        rotBody.hidden = !rotOpen;
+        rotBox.classList.toggle('open', rotOpen);
+        el.setAttribute('aria-expanded', rotOpen ? 'true' : 'false');
       }
       return;
     }

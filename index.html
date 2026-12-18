@@ -2258,6 +2258,32 @@
   .daily-rotation .sec{margin:12px 2px 6px}
   .daily-rotation .sec h3{font-size:12px}
   .daily-rotation .small-note{margin:7px 2px 0;font-size:11px;line-height:1.45}
+  /* rotation sources: small collapse — enabled only until Edit */
+  .rot-sources{margin-top:10px}
+  .rot-sources-head{display:flex;align-items:center;gap:8px;width:100%;
+    padding:8px 10px;border-radius:14px;background:var(--soft);text-align:left}
+  .rot-sources-head .grow{flex:1;min-width:0}
+  .rot-sources-head b{display:block;font-size:12px;line-height:1.3}
+  .rot-sources-head small{display:block;font-size:10.5px;color:var(--faint);
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .rot-sources-head .rot-edit{margin-left:auto;font-size:11px;font-weight:800;
+    color:var(--amber-deep);display:flex;align-items:center;gap:2px;flex:none}
+  .rot-sources-head .chev{width:14px;height:14px;transition:transform .25s}
+  .rot-sources.open .rot-sources-head .chev{transform:rotate(90deg)}
+  .daily-rotation .rot-on-list{margin-top:6px;padding:0 10px}
+  .daily-rotation .rot-on-list:empty{display:none}
+  .daily-rotation .rot-on-list .row{gap:7px;padding:5px 0}
+  .daily-rotation .rot-on-list .dot{width:6px;height:6px;border-radius:50%;
+    background:var(--amber);flex:none}
+  .daily-rotation .rot-on-list h4{font-size:12px}
+  .daily-rotation .rot-on-list p{font-size:10.5px}
+  .daily-rotation #sourceList{margin-top:6px;padding:0 10px}
+  .daily-rotation #sourceList .row{gap:7px;padding:5px 0}
+  .daily-rotation #sourceList h4{font-size:12px}
+  .daily-rotation #sourceList p{font-size:10.5px}
+  .daily-rotation #sourceList .toggle{width:34px;height:20px;min-height:20px}
+  .daily-rotation #sourceList .toggle::after{width:14px;height:14px}
+  .daily-rotation #sourceList .toggle.on::after{left:17px}
   .daily-close .journal{background:var(--soft);box-shadow:none;border-radius:var(--r-md);padding:13px 14px}
   .daily-close .yesterday{background:var(--soft);border-radius:var(--r-md);padding:13px 14px}
   .daily-close .hist-nav{margin-top:11px}
@@ -3618,7 +3644,13 @@
           <svg class="ic chev"><use href="#np-chev"/></svg></button>
       </div>
 
-      <div class="sec"><h3>Rotation sources</h3><span>MARK ANY</span></div>
+      <div class="rot-sources" id="rotSources">
+      <button type="button" class="rot-sources-head" id="rotSourcesToggle" aria-expanded="false" aria-controls="rotSourcesBody">
+        <span class="grow"><b>Rotation — your courses</b><small id="rotSourcesSummary">Tap Edit to choose</small></span>
+        <span class="rot-edit">Edit<svg class="ic chev" aria-hidden="true"><use href="#np-chev"/></svg></span>
+      </button>
+      <div class="rows rot-on-list" id="rotOnList"></div>
+      <div class="rot-sources-body" id="rotSourcesBody" hidden>
       <div class="rows" id="sourceList">
         <div class="row"><span class="grow"><h4>Drafts</h4><p>Study notes from the vault, weakest first</p></span><button class="toggle on" aria-label="Toggle Drafts source"></button></div>
         <div class="row"><span class="grow"><h4>Book</h4><p>Effective Threat Investigation</p></span><button class="toggle on" aria-label="Toggle Book source"></button></div>
@@ -3626,6 +3658,8 @@
         <div class="row"><span class="grow"><h4>SOC notes</h4><p>Queries and triage steps</p></span><button class="toggle" aria-label="Toggle SOC notes source"></button></div>
       </div>
       <p class="small-note">Rotation follows however many sources you mark — not a fixed three.</p>
+      </div>
+      </div>
     </div>
 
     <!-- zone 4 · close the day: one line, then history -->
@@ -6887,6 +6921,12 @@
     }).join('');
     var n = courses.filter(function (c) { return c.daily; }).length;
     $('#rotCount').textContent = n + (n === 1 ? ' COURSE ON' : ' COURSES ON');
+    var onList = $('#rotOnList');
+    if (onList) onList.innerHTML = courses.filter(function (c) { return c.daily; }).map(function (c) {
+      return '<div class="row"><span class="dot"></span><span class="grow"><h4>' + esc(c.t) + '</h4><p>' + esc(c.n) + '</p></span></div>';
+    }).join('');
+    var sum = $('#rotSourcesSummary');
+    if (sum) sum.textContent = n ? n + ' on' : 'None on — tap Edit to choose';
   }
   (function () {
     /* verdict opens watch details */
@@ -6983,9 +7023,14 @@
       }
     });
     /* sources = his courses */
-    var srcSec = $$('[data-screen="daily"] .sec').filter(function (s) { return s.querySelector('h3').textContent === 'Rotation sources'; })[0];
-    srcSec.querySelector('h3').textContent = 'Rotation — your courses';
-    srcSec.querySelector('span').textContent = 'MARK ANY';
+    $('#rotSourcesToggle').addEventListener('click', function () {
+      if (window.__wiaBackend) return; /* backend owns the collapse in the app */
+      var box = $('#rotSources'), body = $('#rotSourcesBody');
+      var open = body.hidden;
+      body.hidden = !open;
+      box.classList.toggle('open', open);
+      this.setAttribute('aria-expanded', open ? 'true' : 'false');
+    });
     $('#sourceList').addEventListener('click', function (e) {
       var t = e.target.closest('[data-source-course]'); if (!t) return;
       var c = courses[+t.dataset.sourceCourse];
