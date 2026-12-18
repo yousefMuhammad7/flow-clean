@@ -342,75 +342,6 @@
     '.d-toast.on{opacity:1;transform:translateX(-50%)}',
     '.d-keys{display:flex;gap:12px;justify-content:center;margin-top:14px;color:var(--faint);font-size:11.5px;font-weight:700}',
     '.d-keys b{border:1px solid var(--line);border-bottom-width:2px;border-radius:6px;padding:2px 7px;background:var(--soft)}',
-    /* floating orb on the side of the screen: a circle that unfolds
-       into a mini timer panel and folds back, with spring motion */
-    '.d-orb{position:fixed;right:18px;top:50%;z-index:80;width:68px;height:68px;',
-    ' transform:translateY(-50%);border-radius:50%;overflow:hidden;color:#f2f6f8;',
-    ' font-family:Manrope,system-ui,sans-serif;',
-    ' background:radial-gradient(340px 200px at 88% -20%,rgba(87,184,162,.28),transparent 60%),radial-gradient(300px 190px at -15% 115%,rgba(242,169,59,.16),transparent 55%),linear-gradient(160deg,#1b2938 0%,#15212d 52%,#101922 100%);',
-    ' border:1px solid rgba(255,255,255,.16);',
-    ' box-shadow:inset 0 1px 0 rgba(255,255,255,.09),0 18px 44px rgba(0,0,0,.5);',
-    ' transition:width .55s cubic-bezier(.22,1.35,.36,1),height .55s cubic-bezier(.22,1.35,.36,1),border-radius .55s cubic-bezier(.22,1.35,.36,1),box-shadow .4s}',
-    '.d-orb.open{width:302px;height:262px;border-radius:26px;',
-    ' box-shadow:inset 0 1px 0 rgba(255,255,255,.09),0 30px 70px rgba(0,0,0,.6),0 0 60px rgba(242,169,59,.12)}',
-    '.d-orb *{box-sizing:border-box}',
-    '.d-orb button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;min-height:0}',
-    '.d-orb .face{position:absolute;inset:0;display:grid;place-items:center;padding:0;',
-    ' transition:opacity .25s ease,transform .45s cubic-bezier(.22,1.35,.36,1)}',
-    '.d-orb .face:hover{transform:scale(1.06)}',
-    '.d-orb.open .face{opacity:0;transform:scale(.55);pointer-events:none}',
-    '.d-orb .ring{position:absolute;inset:3px;transform:rotate(-90deg)}',
-    '.d-orb .ring circle{fill:none;stroke-width:3.5;stroke-linecap:round}',
-    '.d-orb .ring .track{stroke:rgba(255,255,255,.12)}',
-    '.d-orb .ring .arc{stroke:#f2a93b;transition:stroke-dashoffset .6s linear,stroke .4s}',
-    '.d-orb.break .ring .arc{stroke:#57b8a2}',
-    '.d-orb.running{box-shadow:inset 0 1px 0 rgba(255,255,255,.09),0 18px 44px rgba(0,0,0,.5),0 0 34px rgba(242,169,59,.35)}',
-    '.d-orb .face img{width:42px;height:42px;border-radius:50%;object-fit:cover;border:2px solid #f2a93b}',
-    '.d-orb .face .t{position:absolute;left:50%;bottom:5px;transform:translateX(-50%);',
-    ' background:rgba(10,16,22,.82);border:1px solid rgba(242,169,59,.45);color:#ffc978;',
-    ' border-radius:99px;padding:1px 7px;font-size:10.5px;font-weight:800;font-variant-numeric:tabular-nums}',
-    '.d-orb.paused .face img{opacity:.6} .d-orb.paused .face .t{color:rgba(242,246,248,.6);border-color:rgba(255,255,255,.2)}',
-    '.d-orb .panel{position:absolute;inset:0;padding:15px 17px 16px;display:flex;flex-direction:column;',
-    ' opacity:0;transform:translateX(26px) scale(.94);pointer-events:none;',
-    ' transition:opacity .3s ease .08s,transform .5s cubic-bezier(.22,1.35,.36,1) .05s}',
-    '.d-orb.open .panel{opacity:1;transform:none;pointer-events:auto}',
-    '.d-orb .p-top{display:flex;align-items:center;gap:8px}',
-    '.d-orb .p-top img{width:26px;height:26px;border-radius:50%;object-fit:cover;border:2px solid #f2a93b}',
-    '.d-orb .p-top b{font-size:12.5px;font-weight:800}',
-    '.d-orb .p-streak{margin-left:auto;background:rgba(255,255,255,.09);border:1px solid rgba(255,255,255,.14);',
-    ' color:#ffb25e;border-radius:99px;padding:4px 10px;font-size:11px;font-weight:800}',
-    '.d-orb .p-x{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;',
-    ' background:rgba(255,255,255,.07);color:rgba(242,246,248,.65);font-size:11px}',
-    '.d-orb .p-x:hover{background:rgba(255,255,255,.15);color:#fff}',
-    '.d-orb .p-mid{margin:auto 0;text-align:center}',
-    '.d-orb .p-state{display:inline-flex;align-items:center;gap:6px;background:rgba(242,169,59,.15);',
-    ' border:1px solid rgba(242,169,59,.35);color:#ffc978;border-radius:99px;padding:3px 11px;',
-    ' font-size:10.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase}',
-    '.d-orb .p-state i{width:6px;height:6px;border-radius:50%;background:#f2a93b}',
-    '.d-orb.running .p-state i{animation:orbpulse 1.6s ease-in-out infinite}',
-    '.d-orb.break .p-state{background:rgba(87,184,162,.14);border-color:rgba(87,184,162,.4);color:#7fd8c3}',
-    '.d-orb.break .p-state i{background:#57b8a2}',
-    '@keyframes orbpulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.45;transform:scale(.75)}}',
-    '.d-orb .p-clock{font-size:52px;font-weight:800;line-height:1.05;letter-spacing:-.03em;',
-    ' font-variant-numeric:tabular-nums;margin-top:4px;transition:opacity .4s}',
-    '.d-orb.running .p-clock{text-shadow:0 0 34px rgba(242,169,59,.35)}',
-    '.d-orb.paused .p-clock{opacity:.55}',
-    '.d-orb .p-task{color:rgba(242,246,248,.72);font-size:12.5px;font-weight:700;margin-top:2px;',
-    ' white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
-    '.d-orb .p-prog{height:6px;border-radius:99px;background:rgba(255,255,255,.09);overflow:hidden}',
-    '.d-orb .p-prog i{display:block;height:100%;width:0;border-radius:99px;',
-    ' background:linear-gradient(90deg,#57b8a2,#f2a93b);transition:width .6s linear}',
-    '.d-orb.break .p-prog i{background:#57b8a2}',
-    '.d-orb .p-row{display:flex;align-items:center;justify-content:center;gap:11px;margin-top:13px}',
-    '.d-orb .p-toggle{background:linear-gradient(180deg,#f8c05c,#f2a93b);color:#241a02;font-weight:800;',
-    ' font-size:13px;letter-spacing:.13em;padding:9px 34px;border-radius:12px;',
-    ' box-shadow:0 5px 0 rgba(146,90,10,.55),0 14px 28px rgba(242,169,59,.25)}',
-    '.d-orb .p-toggle:active{transform:translateY(3px);box-shadow:0 2px 0 rgba(146,90,10,.55)}',
-    '.d-orb .p-ghost{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;',
-    ' background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);color:rgba(242,246,248,.78)}',
-    '.d-orb .p-ghost:hover{background:rgba(255,255,255,.15);color:#fff}',
-    '@media (prefers-reduced-motion:reduce){.d-orb,.d-orb .face,.d-orb .panel{transition:none}',
-    ' .d-orb .p-state i{animation:none}}',
     '.d-syncbar{display:flex;align-items:center;gap:14px;margin:0 0 16px;padding:15px 17px;',
     ' border-radius:19px;border:1px solid rgba(242,169,59,.45);',
     ' background:linear-gradient(165deg,rgba(242,169,59,.14),rgba(87,184,162,.08));',
@@ -590,7 +521,8 @@
         '<span>' + Math.round(studied / goal * 100) + '%</span></div>' +
         coursesMini() + '</div></div>' +
       '<div class="d-keys"><span><b>Space</b> start / pause</span><span><b>1–7</b> pages</span>' +
-      '<span><b>S</b> statistics</span></div>';
+      '<span><b>S</b> statistics</span>' +
+      '<span>⧉ mini window = the only browser way to stay on top of other tabs/apps</span></div>';
   }
   function pageTasks() {
     var tasks = todayTasks(), missed = missedTasks();
@@ -797,7 +729,7 @@
       '<p class="sync-status">' + esc(B().syncStatus ? B().syncStatus() : '') + '</p>' +
       '</div></div>' +
       '<div class="d-toast"></div>';
-    bind(); drawOrb();
+    bind();
   }
 
   var popKind = 'task', popTrack = 'Study', popEst = 2;
@@ -980,7 +912,10 @@
     } else render();
   }
   var pipWin = null, pipTimer = null;
-  /* mini timer window: same slate/amber identity as the desktop,
+  /* ONE mini timer only: the Document PiP window. An in-page circle
+     cannot float over other tabs/apps (browser limit); PiP can, but
+     Chrome forces a rectangular window with its title bar - it cannot
+     be a transparent circle. Same slate/amber identity as desktop,
      fills the window edge to edge (no default body margin, no
      scrollbar) and carries working Start/Pause/Reset/Skip */
   function openPip() {
@@ -1088,79 +1023,6 @@
     }).catch(function () { toast('معرفناش نفتح النافذة الصغيرة دلوقتي'); });
   }
 
-  /* floating orb: circle on the side of the screen that unfolds
-     into the mini timer panel and folds back. It lives outside
-     root so render() never resets its motion. */
-  var orb = null, orbOpen = false;
-  function orbState() {
-    var live = S().live, left, total, running, state, task;
-    if (mode === 'focus') {
-      left = live ? liveLeft() : sessionMin() * 60;
-      total = live ? live.totalMs / 1000 : sessionMin() * 60;
-      running = !!(live && !live.paused);
-      state = live ? (live.paused ? 'Paused' : 'Focusing') : 'Ready';
-      var open = todayTasks().filter(function (t) { return !t.done; });
-      task = live ? live.title : (open[0] ? open[0].title : 'Time to focus');
-    } else {
-      left = breakLeft; total = breakTotal; running = breakRunning;
-      state = mode === 'short' ? 'Short break' : 'Long break';
-      task = mode === 'short' ? 'Breathe, water, look away' : 'You earned it';
-    }
-    return { left: left, total: total, running: running, state: state, task: task,
-      paused: mode === 'focus' && !!(live && live.paused) };
-  }
-  function drawOrb() {
-    if (!orb) return;
-    var s = orbState();
-    var pct = s.total ? Math.min(1, Math.max(0, (s.total - s.left) / s.total)) : 0;
-    orb.classList.toggle('open', orbOpen);
-    orb.classList.toggle('running', s.running);
-    orb.classList.toggle('break', mode !== 'focus');
-    orb.classList.toggle('paused', s.paused);
-    orb.querySelector('.face .t').textContent = fmtClock(s.left);
-    orb.querySelector('.ring .arc').style.strokeDashoffset =
-      String(188.5 * (1 - pct));
-    orb.querySelector('.p-clock').textContent = fmtClock(s.left);
-    orb.querySelector('.p-state span').textContent = s.state;
-    orb.querySelector('.p-task').textContent = s.task;
-    orb.querySelector('.p-streak').textContent = '🔥 ' + streak();
-    orb.querySelector('.p-toggle').textContent = s.running ? 'PAUSE' : 'START';
-    orb.querySelector('.p-prog i').style.width = (pct * 100) + '%';
-  }
-  function buildOrb() {
-    if (orb) return;
-    orb = document.createElement('div');
-    orb.className = 'd-orb';
-    orb.innerHTML =
-      '<button class="face" title="Timer — click to unfold" aria-label="Open mini timer">' +
-        '<svg class="ring" viewBox="0 0 68 68">' +
-          '<circle class="track" cx="34" cy="34" r="30"></circle>' +
-          '<circle class="arc" cx="34" cy="34" r="30" stroke-dasharray="188.5" ' +
-            'stroke-dashoffset="188.5"></circle></svg>' +
-        '<img src="assets/duck/img-8475a96100.png" alt="">' +
-        '<span class="t">--:--</span></button>' +
-      '<div class="panel">' +
-        '<div class="p-top"><img src="assets/duck/img-8475a96100.png" alt="">' +
-          '<b>Where I\'m At</b><span class="p-streak"></span>' +
-          '<button class="p-x" title="Fold back" aria-label="Close mini timer">✕</button></div>' +
-        '<div class="p-mid"><span class="p-state"><i></i><span></span></span>' +
-          '<div class="p-clock">--:--</div><div class="p-task"></div></div>' +
-        '<div class="p-prog"><i></i></div>' +
-        '<div class="p-row"><button class="p-ghost p-reset" title="Reset">↺</button>' +
-          '<button class="p-toggle">START</button>' +
-          '<button class="p-ghost p-skip" title="Skip">⏭</button>' +
-          '<button class="p-ghost p-pip" title="Mini window on top of everything">⧉</button></div>' +
-      '</div>';
-    document.body.appendChild(orb);
-    orb.querySelector('.face').onclick = function () { orbOpen = true; drawOrb(); };
-    orb.querySelector('.p-x').onclick = function () { orbOpen = false; drawOrb(); };
-    orb.querySelector('.p-toggle').onclick = function () { toggleStart(); drawOrb(); };
-    orb.querySelector('.p-reset').onclick = function () { resetTimer(); drawOrb(); };
-    orb.querySelector('.p-skip').onclick = function () { skipTimer(); drawOrb(); };
-    orb.querySelector('.p-pip').onclick = function () { openPip(); };
-    drawOrb();
-  }
-
   function tick() {
     if (!root) return;
     if (mode === 'focus' && S().live && !S().live.paused) {
@@ -1173,19 +1035,17 @@
       var pill = root.querySelector('.d-pill.timer');
       if (pill) pill.textContent = '⏱ ' + fmtClock(left);
       document.title = fmtClock(left) + " · Where I'm At";
-      drawOrb();
     } else if (mode !== 'focus' && breakRunning) {
       breakLeft--;
       if (breakLeft <= 0) { breakRunning = false; mode = 'focus';
         laptopNotify('البريك خلص', 'يلا نكمل يا صاحبي'); render(); return; }
       var c2 = root.querySelector('#dClock'); if (c2) c2.textContent = fmtClock(breakLeft);
-      drawOrb();
     }
   }
 
   document.addEventListener('keydown', function (e) {
     if (!root) return;
-    if (e.key === 'Escape') { closePop(); closeSyncPop(); if (orbOpen) { orbOpen = false; drawOrb(); } return; }
+    if (e.key === 'Escape') { closePop(); closeSyncPop(); return; }
     if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
     if (e.code === 'Space' && e.target.tagName !== 'BUTTON') {
       e.preventDefault(); if (page === 'focus') toggleStart(); }
@@ -1201,7 +1061,7 @@
     root = document.createElement('div'); root.id = 'wiaDesktop';
     document.body.appendChild(root);
     document.documentElement.classList.add('wia-desktop');
-    render(); buildOrb();
+    render();
     tickTimer = setInterval(tick, 1000);
     /* pull the phone's latest state on open and whenever the tab
        regains focus; save() pushes our changes back the same way */
@@ -1211,7 +1071,6 @@
   function deactivate() {
     if (!root) return;
     clearInterval(tickTimer); root.remove(); root = null;
-    if (orb) { orb.remove(); orb = null; orbOpen = false; }
     var style = document.getElementById('wiaDesktopCss');
     if (style) style.remove();
     document.documentElement.classList.remove('wia-desktop');
