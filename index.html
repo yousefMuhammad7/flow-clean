@@ -2995,28 +2995,53 @@
   .track-more{margin-top:5px;padding:4px 2px;font-size:11.5px;font-weight:800;
     color:var(--amber-deep);min-height:28px}
 
-  /* draft sheet: small and calm — one amber Save, quiet actions.
-     Yousef called the old one the worst screen: huge yellow buttons
-     and the same link repeated in title, note and link. */
-  #sheet-draftdetail h3{font-size:16px;white-space:nowrap;overflow:hidden;
-    text-overflow:ellipsis;padding-right:36px}
-  #sheet-draftdetail .sub{font-size:11px;margin-top:2px}
-  #sheet-draftdetail .field{margin-top:8px}
-  #sheet-draftdetail .field label{font-size:10.5px;margin-bottom:3px}
-  #sheet-draftdetail .field input[type=text],#sheet-draftdetail .field input[type=url]{
-    padding:9px 11px;font-size:13px;border-radius:12px}
-  #sheet-draftdetail .field textarea{height:42px;min-height:42px;padding:9px 11px;
-    font-size:13px;border-radius:12px}
-  #sheet-draftdetail .chips{gap:5px}
-  #sheet-draftdetail .chip{padding:5px 10px;min-height:28px;font-size:11.5px;box-shadow:none}
-  #sheet-draftdetail .btn.wide{min-height:40px;padding:9px 16px;border-radius:13px;
-    font-size:13.5px;margin-top:12px!important}
-  #sheet-draftdetail .dd-actions{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:8px}
-  #sheet-draftdetail .dd-act{background:var(--soft);color:var(--ink);
-    border:1px solid var(--line);border-radius:12px;padding:9px 6px;
-    font-size:12.5px;font-weight:700;min-height:36px}
-  #sheet-draftdetail .dd-del{display:block;margin:6px auto 0;padding:7px 14px;
-    background:none;border:0;color:#ff8a7a;font-size:12px;font-weight:700;min-height:32px}
+  /* draft sheet: approved compact layout — category badge + date,
+     title, truncated link, a clear Note card, category chips, one
+     amber Save, four quiet actions and a red Delete text button. */
+  #sheet-draftdetail{width:min(330px,calc(100% - 28px));
+    bottom:calc(10px + var(--safe-bottom));border:1px solid var(--line);
+    border-radius:24px;padding:7px 13px 11px}
+  #sheet-draftdetail .grab{width:36px;height:4px;margin:1px auto 9px}
+  #sheet-draftdetail h3,#sheet-draftdetail .sub{display:none}
+  #sheet-draftdetail .dd-top{display:flex;align-items:center;
+    justify-content:space-between;gap:10px}
+  #sheet-draftdetail .dd-badge{max-width:62%;overflow:hidden;text-overflow:ellipsis;
+    white-space:nowrap;background:var(--amber);color:var(--amber-ink);
+    border-radius:999px;padding:4px 8px;font-size:9px;font-weight:900;line-height:1.25}
+  #sheet-draftdetail .dd-when{flex:none;color:var(--muted);font-size:9px;font-weight:700}
+  #sheet-draftdetail .dd-title,#sheet-draftdetail .dd-link{display:block;width:100%;
+    min-width:0;border:0;outline:0;background:transparent;color:var(--ink);
+    font-family:inherit;text-overflow:ellipsis}
+  #sheet-draftdetail .dd-title{margin-top:10px;padding:0;font-size:14px;
+    font-weight:900;line-height:1.25}
+  #sheet-draftdetail .dd-link{margin-top:2px;padding:0;color:var(--muted);
+    font-size:10px;line-height:1.4;direction:ltr;text-align:left}
+  #sheet-draftdetail .dd-title:focus,#sheet-draftdetail .dd-link:focus{color:var(--ink)}
+  #sheet-draftdetail .dd-note-card{display:block;margin-top:11px;background:var(--soft);
+    border:1px solid var(--line);border-radius:16px;padding:10px}
+  #sheet-draftdetail .dd-note-card:focus-within{border-color:var(--amber);
+    box-shadow:0 0 0 3px var(--amber-soft)}
+  #sheet-draftdetail .dd-note-head{display:flex;align-items:center;
+    justify-content:space-between;color:var(--ink);font-size:10px;font-weight:900}
+  #sheet-draftdetail .dd-note-card textarea{display:block;width:100%;height:38px;
+    min-height:38px;margin-top:5px;padding:0;border:0;outline:0;resize:none;
+    background:transparent;color:var(--ink);font-family:inherit;font-size:11px;line-height:1.5}
+  #sheet-draftdetail .dd-note-card textarea::placeholder{color:var(--muted)}
+  #sheet-draftdetail .chips{gap:5px;margin-top:10px}
+  #sheet-draftdetail .chip{padding:6px 9px;min-height:27px;font-size:9px;
+    font-weight:800;box-shadow:none}
+  #sheet-draftdetail .chip.on{background:var(--amber);color:var(--amber-ink);
+    border-color:var(--amber);box-shadow:none}
+  #sheet-draftdetail .btn.wide{width:100%;min-height:38px;padding:10px 14px;
+    border-radius:15px;font-size:12.5px;margin-top:11px!important}
+  #sheet-draftdetail .dd-actions{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));
+    gap:6px;margin-top:8px}
+  #sheet-draftdetail .dd-act{min-width:0;overflow:hidden;text-overflow:ellipsis;
+    white-space:nowrap;background:var(--soft);color:var(--ink);
+    border:1px solid var(--line);border-radius:11px;padding:8px 2px;
+    font-size:9px;font-weight:800;min-height:31px}
+  #sheet-draftdetail .dd-del{display:block;margin:5px auto 0;padding:6px 12px;
+    background:none;border:0;color:#ff8a7a;font-size:10px;font-weight:800;min-height:28px}
 </style>
 </head>
 <body>

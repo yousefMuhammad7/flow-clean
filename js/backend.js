@@ -4191,20 +4191,27 @@
     try { host = link ? new URL(link).hostname.replace(/^www\./, '') : ''; } catch (e) {}
     var title = isUrl(d.name) ? (host || 'Saved link') : (d.name || 'Draft');
     var note = (!d.note || d.note === link || isUrl(d.note)) ? '' : d.note;
-    var body = makeSheet('draftdetail', title, (d.cat || 'Later') + ' · ' + draftWhen(d));
+    var when = draftWhen(d).replace(/^TODAY/, 'Today').replace(/^YESTERDAY$/, 'Yesterday')
+      .replace(/^([A-Z]{3}) /, function (m, mon) {
+        return mon.charAt(0) + mon.slice(1).toLowerCase() + ' ';
+      });
+    var body = makeSheet('draftdetail', title, '');
     body.innerHTML =
-      '<div class="field"><label>Title</label><input type="text" id="ddTitle" value="' + esc(isUrl(d.name) ? '' : (d.name || '')) + '" placeholder="' + esc(title) + '"></div>' +
-      '<div class="field"><label>Note</label><textarea id="ddNote" rows="2" placeholder="Optional note…">' + esc(note) + '</textarea></div>' +
-      '<div class="field"><label>Link</label><input type="url" id="ddLink" value="' + esc(link) + '" placeholder="Paste a link…"></div>' +
-      '<div class="field"><label>Category</label><div class="chips" id="ddCat">' +
+      '<div class="dd-top"><span class="dd-badge" id="ddBadge">' + esc(d.cat || 'Later') + '</span>' +
+      '<span class="dd-when">' + esc(when) + '</span></div>' +
+      '<input type="text" class="dd-title" id="ddTitle" aria-label="Title" value="' + esc(title) + '" placeholder="Title…">' +
+      '<input type="url" class="dd-link" id="ddLink" aria-label="Link" value="' + esc(link) + '" placeholder="Paste a link…">' +
+      '<label class="dd-note-card"><span class="dd-note-head"><span>Note</span><span aria-hidden="true">✎</span></span>' +
+      '<textarea id="ddNote" rows="2" placeholder="اكتب نوت عليها هنا…">' + esc(note) + '</textarea></label>' +
+      '<div class="chips" id="ddCat" aria-label="Category">' +
       draftCats().map(function (c) {
         return '<button type="button" class="chip' + (d.cat === c ? ' on' : '') + '" data-dd-cat="' + esc(c) + '">' + esc(c) + '</button>';
-      }).join('') + '</div></div>' +
+      }).join('') + '</div>' +
       '<button type="button" class="btn wide" id="ddSave">Save</button>' +
       '<div class="dd-actions">' +
       '<button type="button" class="dd-act" id="ddPin">' + (d.pinned ? 'Unpin' : 'Pin') + '</button>' +
-      '<button type="button" class="dd-act" id="ddToTask">Today\'s task</button>' +
-      '<button type="button" class="dd-act" id="ddToDaily">Daily note</button>' +
+      '<button type="button" class="dd-act" id="ddToTask">Task</button>' +
+      '<button type="button" class="dd-act" id="ddToDaily">Daily</button>' +
       '<button type="button" class="dd-act" id="ddArchive">' + (d.archivedAt ? 'Restore' : 'Archive') + '</button>' +
       '</div>' +
       '<button type="button" class="dd-del" id="ddDelete">Delete</button>';
@@ -4214,6 +4221,7 @@
       if (c) {
         $$('#ddCat button').forEach(function (b) { b.classList.toggle('on', b === c); });
         d.cat = c.dataset.ddCat;
+        var badge = $('#ddBadge'); if (badge) badge.textContent = d.cat;
       }
     };
     $('#ddSave').onclick = function () {
@@ -4224,11 +4232,16 @@
     };
     $('#ddPin').onclick = function () { d.pinned = !d.pinned; stamp(d); save(); renderAll(); closeSheets(); };
     $('#ddToTask').onclick = function () {
-      addTask({ title: title, tag: d.cat || 'Draft', notes: note || link || '' });
+      var curTitle = $('#ddTitle').value.trim() || title;
+      var curNote = $('#ddNote').value.trim();
+      var curLink = $('#ddLink').value.trim();
+      addTask({ title: curTitle, tag: d.cat || 'Draft', notes: curNote || curLink || '' });
       closeSheets(); toast('بقت تاسك النهاردة');
     };
     $('#ddToDaily').onclick = function () {
-      addDailyNote(title + (note ? ': ' + note : ''));
+      var curTitle = $('#ddTitle').value.trim() || title;
+      var curNote = $('#ddNote').value.trim();
+      addDailyNote(curTitle + (curNote ? ': ' + curNote : ''));
       save(); renderAll(); closeSheets(); toast('بقت نوت في Daily');
     };
     $('#ddArchive').onclick = function () {
