@@ -784,6 +784,33 @@
     '.d-tasklist2 .d-task .t{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}',
     '.d-taskspage .d-card{padding:15px 17px}',
     '.d-draftempty{min-height:calc(100vh - 330px)}',
+    /* badge text sits dead-centre in its bubble: the mobile .chip
+       min-height (38px) was leaking in and pushing words to the top */
+    '.d-jobcard .chip,.d-job .chip,.d-note .cat,.d-recallrow .due,.d-duck .mood{' +
+    'display:inline-flex;align-items:center;justify-content:center;min-height:0;' +
+    'line-height:1.2;padding:4px 11px;vertical-align:middle}',
+    /* tasks page improvements he approved: one wider column instead of
+       two squeezed ones, Missed+Tomorrow merged into one smaller card,
+       Steps beside the task name, finished names in full, smaller week */
+    '.d-taskspage{grid-template-columns:minmax(0,1.85fr) minmax(0,1fr)}',
+    '.d-tasklist2{grid-template-columns:minmax(0,1fr)}',
+    '.d-tasklist2 .d-task .t{display:block;white-space:normal;overflow:visible}',
+    '.d-taskspage .d-task{grid-template-columns:22px minmax(0,auto) auto minmax(0,1fr) 28px}',
+    '.d-taskspage .d-task .d-stepsbtn{grid-column:3;grid-row:1;justify-self:start}',
+    '.d-sidetasks .d-task .d-stepsbtn{grid-column:2;grid-row:2}',
+    '.d-taskspage .d-task .play{grid-column:4;justify-self:end}',
+    '.d-taskspage .d-task .d-menubtn{grid-column:5}',
+    '.d-sidetasks .d-task{grid-template-columns:22px minmax(0,1fr) auto 28px 28px}',
+    '.d-sidetasks .d-task .play{grid-column:4;justify-self:auto}',
+    '.d-sidetasks .d-task .d-menubtn{grid-column:5}',
+    '.d-taskspage .d-week{max-width:560px;gap:5px;margin:8px 0 2px}',
+    '.d-taskspage .d-week div{padding:4px 0;font-size:10px;border-radius:9px}',
+    '.d-taskspage .d-week i{width:5px;height:5px;margin-top:3px}',
+    '.d-sidetasks{padding:13px 15px}',
+    '.d-sidetasks .d-sec:first-child{margin-top:0}',
+    '.d-sidetasks .d-empty{padding:8px 4px;font-size:12px}',
+    '.d-sidetasks .d-task{padding:7px 4px;min-height:0}',
+    '.d-sidetasks .d-task .t{flex:1}',
   ].join('\n');
 
   /* ── pieces ── */
@@ -1033,14 +1060,14 @@
           done.map(function (t) { return taskRow(t, false); }).join('') + '</div>'
         : '<div class="d-empty">Nothing finished yet today</div>') +
       '</div>' +
-      '<div class="d-colstack">' +
-      '<div class="d-card"><h2>Missed<span class="right">' + missed.length + '</span></h2>' +
+      '<div class="d-card d-sidetasks">' +
+      sec('Missed', missed.length) +
       (missed.length ? missed.slice(0, 8).map(function (t) {
           return taskRow(t, false, { missed: true });
-        }).join('') : '<div class="d-empty">Nothing missed. البطه مبسوطة</div>') + '</div>' +
-      '<div class="d-card"><h2>Tomorrow<span class="right">' + tom.length + '</span></h2>' +
+        }).join('') : '<div class="d-empty">Nothing missed. البطه مبسوطة</div>') +
+      sec('Tomorrow', tom.length) +
       (tom.length ? tom.map(function (t) { return taskRow(t, false); }).join('')
-        : '<div class="d-empty">Nothing planned for tomorrow yet</div>') + '</div>' +
+        : '<div class="d-empty">Nothing planned for tomorrow yet</div>') +
       '</div></div>';
   }
   function pagerHtml(kind, pageNo, pages, total, per) {
