@@ -1757,6 +1757,32 @@
   .cal-detail .cal-val{flex:none;margin-left:auto;padding-left:10px;font-size:15px;
     font-weight:800;color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap}
   .field input[type=time],.field input[type=date]{width:100%;background:var(--card);border:1.5px solid var(--line);border-radius:15px;padding:12px 14px;font-size:14.5px;color:var(--ink);outline:0;color-scheme:dark}
+  /* in-app time picker: small, dark, themed — never the white native one */
+  .tpick-wrap{position:fixed;inset:0;z-index:400;display:grid;place-items:center;padding:20px;
+    background:rgba(4,10,8,.55);backdrop-filter:blur(3px);opacity:0;transition:opacity .18s ease}
+  .tpick-wrap.on{opacity:1}
+  .tpick{width:min(290px,100%);background:var(--sheet,#18261f);border:1px solid var(--line);
+    border-radius:24px;padding:16px 16px 14px;box-shadow:0 24px 60px rgba(0,0,0,.5);
+    transform:translateY(10px) scale(.97);transition:transform .22s cubic-bezier(.22,1,.36,1)}
+  .tpick-wrap.on .tpick{transform:none}
+  .tpick-head{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:10px}
+  .tpick-head span{font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--faint)}
+  .tpick-head b{font-size:26px;font-weight:800;color:var(--ink);font-variant-numeric:tabular-nums}
+  .tpick-cols{display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:center}
+  .tpick-colon{font-size:20px;font-weight:800;color:var(--faint)}
+  .tpick-col{height:168px;overflow-y:auto;scroll-snap-type:y mandatory;scrollbar-width:none;
+    border-radius:16px;background:var(--card);border:1px solid var(--line);padding:62px 0;
+    -webkit-mask-image:linear-gradient(transparent,#000 28%,#000 72%,transparent);
+    mask-image:linear-gradient(transparent,#000 28%,#000 72%,transparent)}
+  .tpick-col::-webkit-scrollbar{display:none}
+  .tpick-col button{display:block;width:100%;height:44px;border:0;background:none;cursor:pointer;
+    scroll-snap-align:center;font:inherit;font-size:17px;font-weight:700;color:var(--muted);
+    font-variant-numeric:tabular-nums;border-radius:12px}
+  .tpick-col button.on{color:var(--amber);font-size:20px;font-weight:800}
+  .tpick-foot{display:flex;gap:8px;margin-top:12px}
+  .tpick-foot button{flex:1;height:44px;border-radius:14px;border:1px solid var(--line);
+    background:var(--card);color:var(--ink);font:inherit;font-size:14px;font-weight:800;cursor:pointer}
+  .tpick-foot button.done{flex:1.6;background:var(--amber);border-color:var(--amber);color:var(--amber-ink)}
   .inv li{list-style:none;position:relative}
   .inv-card li::before,.inv-body li::before{content:"✓ ";color:var(--pond2);font-weight:800}
   .inv-card ol li::before{content:"✓ "}

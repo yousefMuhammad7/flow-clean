@@ -5459,9 +5459,6 @@
       '<input type="number" id="tdEst" value="' + (t.est || 25) + '"></div>' +
       '<div class="field" style="margin-top:0"><label>Track</label>' +
       '<input type="text" id="tdTag" value="' + esc(t.tag || '') + '"></div></div>' +
-      '<div class="x-actions"><button type="button" class="mini hot" id="tdStart">Start focus</button>' +
-      '<button type="button" class="mini" id="tdDone">' + (t.done ? 'Reopen' : 'Mark done') + '</button>' +
-      '<button type="button" class="mini danger" id="tdDelete">Delete</button></div>' +
       '<button type="button" class="btn wide" id="tdSave" style="margin-top:12px">Save task</button>';
     if (window.__openSheet) window.__openSheet('taskdetail');
 
@@ -5554,14 +5551,6 @@
       if (effectiveRemind(t) !== 'none' && !t.done) ensureNotifPermission();
       toast(reminderLine());
     };
-    $('#tdStart').onclick = function () {
-      collect(); save(); closeSheets(); startFocus(t, suggestedMin());
-    };
-    $('#tdDone').onclick = function () {
-      var wasDone = t.done;
-      collect(); closeSheets(); setTaskDone(t, !wasDone);
-    };
-    $('#tdDelete').onclick = function () { closeSheets(); deleteTask(t); toast('اتمسحت التاسك'); };
   }
   function followDraftText(a) {
     if (a.followDraft) return a.followDraft;
@@ -6224,8 +6213,108 @@
     planObserver._t = setTimeout(function () { guard('patchPlan', patchPlanText); }, 80);
   });
 
+  /* in-app time picker: small, dark, themed — replaces the huge
+     white native picker on every input[type=time] in the app */
+  function installTimePicker() {
+    document.addEventListener('click', function (e) {
+      var input = e.target.closest && e.target.closest('input[type="time"]');
+      if (!input || input.disabled || input.readOnly) return;
+      e.preventDefault();
+      input.blur();
+      openTimePicker(input);
+    }, true);
+    function openTimePicker(input) {
+      var m = /^(\d{1,2}):(\d{2})/.exec(input.value || '');
+      var nowD = new Date();
+      var selH = m ? +m[1] : nowD.getHours();
+      var selM = m ? +m[2] : Math.round(nowD.getMinutes() / 5) * 5 % 60;
+      var mins = [];
+      for (var i = 0; i < 60; i += 5) mins.push(i);
+      if (mins.indexOf(selM) < 0) { mins.push(selM); mins.sort(function (a, b) { return a - b; }); }
+      var wrap = document.createElement('div');
+      wrap.className = 'tpick-wrap';
+      wrap.setAttribute('role', 'dialog');
+      wrap.setAttribute('aria-label', 'Pick a time');
+      function col(id, values) {
+        return '<div class="tpick-col" id="' + id + '">' + values.map(function (v) {
+          return '<button type="button" data-v="' + v + '">' + pad(v) + '</button>';
+        }).join('') + '</div>';
+      }
+      var hours = [];
+      for (var h = 0; h < 24; h++) hours.push(h);
+      wrap.innerHTML = '<div class="tpick">' +
+        '<div class="tpick-head"><span>Time</span><b id="tpickVal"></b></div>' +
+        '<div class="tpick-cols">' + col('tpickH', hours) +
+        '<span class="tpick-colon">:</span>' + col('tpickM', mins) + '</div>' +
+        '<div class="tpick-foot"><button type="button" id="tpickClear">Clear</button>' +
+        '<button type="button" class="done" id="tpickDone">Done</button></div></div>';
+      document.body.appendChild(wrap);
+      requestAnimationFrame(function () { wrap.classList.add('on'); });
+      var colH = wrap.querySelector('#tpickH'), colM = wrap.querySelector('#tpickM');
+      var val = wrap.querySelector('#tpickVal');
+      function paint() {
+        val.textContent = pad(selH) + ':' + pad(selM);
+        [colH, colM].forEach(function (c, ci) {
+          var sel = ci === 0 ? selH : selM;
+          $$('button', c).forEach(function (b) {
+            b.classList.toggle('on', +b.dataset.v === sel);
+          });
+        });
+      }
+      function scrollToSel(c, v, smooth) {
+        var b = c.querySelector('[data-v="' + v + '"]');
+        if (!b) return;
+        c._tpickLock = Date.now() + (smooth ? 450 : 120);
+        var top = c.scrollTop + (b.getBoundingClientRect().top -
+          c.getBoundingClientRect().top) - c.clientHeight / 2 + b.clientHeight / 2;
+        c.scrollTo({ top: top, behavior: smooth ? 'smooth' : 'auto' });
+      }
+      function bindCol(c, isHour) {
+        var t = null;
+        c.addEventListener('scroll', function () {
+          if (Date.now() < (c._tpickLock || 0)) return;
+          clearTimeout(t);
+          t = setTimeout(function () {
+            if (Date.now() < (c._tpickLock || 0)) return;
+            var idx = Math.round(c.scrollTop / 44);
+            var btns = $$('button', c);
+            idx = Math.max(0, Math.min(btns.length - 1, idx));
+            var v = +btns[idx].dataset.v;
+            if (isHour) selH = v; else selM = v;
+            paint();
+          }, 60);
+        });
+        c.addEventListener('click', function (e) {
+          var b = e.target.closest && e.target.closest('[data-v]');
+          if (!b) return;
+          if (isHour) selH = +b.dataset.v; else selM = +b.dataset.v;
+          paint(); scrollToSel(c, +b.dataset.v, true); buzz();
+        });
+      }
+      bindCol(colH, true); bindCol(colM, false);
+      paint();
+      scrollToSel(colH, selH, false); scrollToSel(colM, selM, false);
+      function close() {
+        wrap.classList.remove('on');
+        setTimeout(function () { wrap.remove(); }, 200);
+      }
+      function commit(v) {
+        input.value = v;
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+        close();
+      }
+      wrap.querySelector('#tpickDone').onclick = function () {
+        commit(pad(selH) + ':' + pad(selM));
+      };
+      wrap.querySelector('#tpickClear').onclick = function () { commit(''); };
+      wrap.addEventListener('click', function (e) { if (e.target === wrap) close(); });
+    }
+  }
+
   /* ════════════════ init ════════════════ */
   function init() {
+    installTimePicker();
     window.__wiaBackend = {
       store: function () { return store; },
       renderAll: renderAll, save: save, syncNow: syncNow,

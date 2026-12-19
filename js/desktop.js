@@ -1735,11 +1735,6 @@
       '<div class="d-popgrid2">' +
       field('Minutes', '<input type="number" min="1" max="600" data-efield="est" value="' + esc(d.est) + '">') +
       field('Track', '<input type="text" data-efield="tag" value="' + esc(d.tag) + '">') + '</div>' +
-      '<div class="d-popactions">' +
-      '<button class="d-ghostbtn" data-eact="start">Start focus</button>' +
-      '<button class="d-ghostbtn" data-eact="done">' + (t.done ? 'Reopen' : 'Mark done') + '</button>' +
-      '<span class="grow"></span>' +
-      '<button class="d-dangerbtn" data-eact="delete">Delete</button></div>' +
       '<button class="save wide" data-esave>Save task</button>' +
       '</div></div>';
   }
@@ -2024,13 +2019,6 @@
       collectEdit(t); postpone(t, b.dataset.epost);
       editId = null; editDraft = null;
       save(); render(); toast('اتأجلت لـ ' + t.date + (t.time ? ' ' + t.time : '')); }; });
-    root.querySelectorAll('[data-eact]').forEach(function (b) { b.onclick = function () {
-      var t = findTask(editId); if (!t) return;
-      if (b.dataset.eact === 'delete') { confirmDelId = t.id; render(); return; }
-      collectEdit(t); save();
-      if (b.dataset.eact === 'start') {
-        editId = null; editDraft = null; page = 'focus'; startFocus(t, sessionMin()); }
-      else { var was = t.done; editId = null; editDraft = null; setDone(t, !was); } }; });
     var esave = root.querySelector('[data-esave]');
     if (esave) esave.onclick = function () {
       var t = findTask(editId); if (!t) return;
