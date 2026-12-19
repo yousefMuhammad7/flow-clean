@@ -1,6 +1,6 @@
 /* Shell cache for the new app (preview UI + backend).
    Cache first with background refresh; version.js always network. */
-const CACHE = 'wia-shell-v6';
+const CACHE = 'wia-shell-v7';
 const SHARE_CACHE = 'wia-share-in';
 const ASSETS = ['./', './index.html', './js/version.js', './js/backend.js', './js/desktop.js', './manifest.json',
   './assets/fonts/fonts.css',
@@ -42,6 +42,7 @@ self.addEventListener('fetch', e => {
   if (req.method !== 'GET') return;
   if (reqUrl.origin !== self.location.origin) return;
   if (reqUrl.pathname.endsWith('/js/version.js')) return;
+  if (req.mode === 'navigate' || /\/(index\.html|js\/(backend|desktop)\.js)$/.test(reqUrl.pathname)) { e.respondWith(net.catch(async () => (await caches.open(CACHE)).match('./index.html'))); return; }
   const net = fetch(req).then(r => {
     if (r && r.ok) {
       const copy = r.clone();

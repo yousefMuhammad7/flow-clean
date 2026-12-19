@@ -1534,7 +1534,12 @@
   .tasks-head .eyebrow i{width:3px;height:3px;border-radius:50%;background:var(--amber);flex:none}
   .tasks-head .eyebrow .day{color:var(--faint)}
   .tasks-head h2{margin-top:4px;font-size:clamp(20px,5.6vw,23px);white-space:nowrap}
-  .tasks-head .head-actions{gap:0;align-items:center}
+  .tasks-head .head-actions{gap:8px;align-items:center}
+  .standby-open-btn{display:inline-flex;align-items:center;gap:7px;height:46px;padding:0 14px;
+    border-radius:16px;background:var(--pond);color:#fff;font-size:13px;font-weight:800;
+    box-shadow:var(--shadow);flex:none}
+  .standby-open-btn .ic{width:18px;height:18px}
+  @media (max-width:430px){.standby-open-btn{padding:0 11px}.standby-open-btn span{display:none}}
   .head-stats{display:flex;align-items:stretch;height:46px;border-radius:16px;overflow:hidden;
     background:var(--card);border:1px solid var(--line);box-shadow:var(--shadow)}
   .head-stats .statseg{display:flex;align-items:center;justify-content:center;gap:5px;
@@ -3627,10 +3632,10 @@
   .daily-fold-body.open{display:block;animation:unfold var(--dur-2) var(--ease) both}
 
   /* landscape phones: use the width, bar spans with the content */
-  @media (orientation:landscape) and (max-height:540px){
-    .np-scroll{max-width:780px;padding-left:24px;padding-right:24px;
+  @media (orientation:landscape) and (max-width:1099px){
+    .np-scroll{width:100%;max-width:min(980px,100vw);padding-left:28px;padding-right:28px;
       padding-bottom:calc(76px + var(--safe-bottom))}
-    .bottomnav{max-width:732px;left:24px;right:24px}
+    .bottomnav{max-width:min(924px,calc(100vw - 56px));left:28px;right:28px}
     .head{padding-top:10px;padding-bottom:8px}
     .daycard,.daily-hero{padding:14px 18px}
     .sheet{max-width:640px}
@@ -3792,7 +3797,7 @@
         <h2>Morning, Yousef</h2>
       </div>
       <div class="head-actions">
-        <button type="button" class="iconbtn" data-standby-open aria-label="Standby clock"><svg class="ic" aria-hidden="true"><use href="#np-clock"/></svg></button>
+        <button type="button" class="standby-open-btn" data-standby-open aria-label="Open Standby clock"><svg class="ic" aria-hidden="true"><use href="#np-clock"/></svg><span>Standby</span></button>
         <div class="head-stats" role="group" aria-label="Streak, freezes and notifications">
           <button type="button" class="statseg streak-seg" id="streakPill" aria-label="12-day streak — tap for details">
             <svg class="ic" aria-hidden="true"><use href="#np-flame"/></svg><b>12</b>
