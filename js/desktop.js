@@ -906,6 +906,59 @@
     '.d-start{padding:12px 46px;font-size:16px}',
     '.d-heatflex{gap:34px}',
     '.d-heatsum{margin-left:0}',
+    /* 2026-12-19 applications + focus fit pass from his real photos:
+       at 125% scaling the CSS viewport is ~1536x760, so the third
+       row of application cards and the pager must fit inside it,
+       and the timer card must stop dwarfing its neighbours. */
+    '.d-main{padding-top:12px;padding-bottom:12px}',
+    '.d-pagehead{margin-bottom:8px}.d-pagehead h1{font-size:19px}',
+    '.d-pagehead .sub{font-size:12px;margin-top:1px}',
+    '.d-fbar{padding:9px 12px;margin-bottom:10px;border-radius:16px}',
+    '.d-frow{margin-top:7px;gap:6px}',
+    '.d-frow button{padding:4px 11px;font-size:11.5px}',
+    '.d-search{padding:6px 13px}.d-search input{font-size:12.5px}',
+    '.d-viaselect{padding:5px 11px;font-size:11.5px}',
+    '.d-jobs{grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}',
+    '.d-jobcard{padding:10px 12px;border-radius:14px;min-height:0}',
+    '.d-jobcard h3{font-size:13px;line-height:1.32;margin:0;display:-webkit-box;',
+    ' -webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}',
+    '.d-jobcard .co{font-size:12px;margin-top:1px;white-space:nowrap;',
+    ' overflow:hidden;text-overflow:ellipsis}',
+    '.d-jobcard .meta{font-size:11px;margin-top:3px;white-space:nowrap;',
+    ' overflow:hidden;text-overflow:ellipsis}',
+    '.d-jobcard .chips{padding-top:7px;gap:5px}',
+    '.d-jobcard .chip{padding:2px 9px;font-size:10px}',
+    '.d-pager{margin-top:10px;gap:5px}',
+    '.d-pager button{min-width:30px;height:30px;font-size:12px;border-radius:10px}',
+    '.d-pager .showing{font-size:11.5px}',
+    '@media (max-width:1250px){.d-jobs{grid-template-columns:repeat(3,minmax(0,1fr))}}',
+    '.d-focus{grid-template-columns:minmax(0,1.22fr) minmax(0,1fr) minmax(0,1.08fr);gap:11px}',
+    '.d-hero{padding:14px 18px 13px;border-radius:17px}',
+    '.d-modes{width:min(100%,320px)}',
+    '.d-modes button{font-size:12.5px;padding:6px 10px}',
+    '.d-clock{font-size:clamp(52px,19cqw,78px);margin:9px 0 1px}',
+    '.d-now{font-size:12.5px}',
+    '.d-startrow{gap:11px;margin-top:12px}',
+    '.d-start{padding:11px 40px;font-size:15px;border-radius:12px}',
+    '.d-icon{width:33px;height:33px}',
+    '.d-dots{margin-top:11px}.d-dots i{width:8px;height:8px}',
+    '.d-chips{margin-top:10px;gap:6px}.d-chips button{padding:6px 12px}',
+    '.d-tl{margin-top:13px;padding-top:10px;border-top:1px solid var(--line)}',
+    '.d-focus .d-card{padding:14px 15px}',
+    '.d-plan{gap:7px;margin-top:10px}.d-plan .d-course{padding:9px 12px}',
+    '.d-duck img{width:48px;height:48px}',
+    '.d-greet{margin-bottom:10px}.d-greet b{font-size:16px}',
+    '.d-jobs{align-items:start}.d-jobcard .chips{margin-top:7px}',
+    '.d-focus{grid-template-columns:minmax(0,1.18fr) minmax(0,1.04fr) minmax(0,1.08fr)}',
+    '.d-chips{flex-wrap:nowrap;gap:5px}.d-chips button{padding:6px 10px;font-size:11px}',
+    '.d-custom{padding-left:9px;font-size:11px}.d-custom input{width:62px}',
+    '.d-custom button{padding:5px 11px}',
+    '.d-plan .d-course{padding:8px 11px}.d-plan .d-course .bar{margin-top:6px}',
+    '.d-jobcard{padding:8px 11px}.d-jobcard h3{font-size:12.5px}',
+    '.d-jobcard .co{font-size:11.5px;line-height:1.3}',
+    '.d-jobcard .meta{font-size:10.5px;margin-top:2px}',
+    '.d-jobcard .chips{margin-top:5px;padding-top:5px}',
+    '.d-jobcard .chip{font-size:9.5px;padding:1px 8px}',
   ].join('\n');
 
   /* ── pieces ── */
@@ -1280,9 +1333,17 @@
     var p = String(a.sub || '').split(' · ');
     return p.length > 1 ? p[p.length - 1].trim() : 'Other'; }
   function appTypeOf(a) {
-    if (/(interns?|internships?|trainees?|co-?ops?)/i.test(appRoleOf(a))) return 'Intern';
-    var s = ((a.title || '') + ' ' + (a.sub || '')).toLowerCase();
-    return /soc|security|cyber|analyst/.test(s) ? 'SOC' : 'IT Support'; }
+    var explicit = String(a.type || a.track || '').trim().toLowerCase();
+    if (/intern|trainee|co-?op/.test(explicit)) return 'Intern';
+    if (/soc|security|cyber/.test(explicit)) return 'SOC';
+    if (/it|support|help|service desk/.test(explicit)) return 'IT Support';
+    var role = appRoleOf(a);
+    if (/(^|[^a-z])(interns?|internships?|trainees?|co-?ops?)([^a-z]|$)/i.test(role)) return 'Intern';
+    /* support roles first: a Service Desk Analyst is IT Support,
+       the word Analyst alone never makes a job SOC */
+    if (/service desk|help ?desk|technical support|it support|desktop support|workplace|system (admin|administrator|engineer)|network (admin|administrator|engineer)|it (specialist|engineer|technician|coordinator)|application support/i.test(role)) return 'IT Support';
+    if (/(^|[^a-z])soc([^a-z]|$)|security operations|cyber ?security|information security|security (analyst|engineer|specialist|operations)|vulnerability|threat|incident response|blue team|siem/i.test(role)) return 'SOC';
+    return 'IT Support'; }
   function appBucket(a) { var st = String(a.status || '').trim().toLowerCase();
     if (st === 'rejected') return 'Rejected';
     if (st === 'interview') return 'Interview';
@@ -1297,16 +1358,22 @@
       if (skip !== 'via' && appF.via !== 'All' && appViaOf(a) !== appF.via) return false;
       if (q && (a.title + ' ' + (a.sub || '')).toLowerCase().indexOf(q) < 0) return false;
       return true; }
-    var order = { 'Needs you': 0, 'Interview': 1, 'Awaiting': 2, 'Rejected': 3 };
+    /* newest first, always: date, then the tracker number inside
+       that date (#199 before #196), then creation time */
+    function seqOf(a) {
+      var m = String(a.sub || '').match(/^#(\d+)/) ||
+        String(a.id || '').match(/(\d+)$/);
+      return m ? Number(m[1]) : 0; }
     var list = all.filter(function (a) { return match(a, ''); })
       .sort(function (a, b) {
-        return order[appBucket(a)] - order[appBucket(b)] ||
-          String(b.appliedDate || '').localeCompare(String(a.appliedDate || '')) ||
-          (b.created || 0) - (a.created || 0); });
+        return String(b.appliedDate || '').localeCompare(String(a.appliedDate || '')) ||
+          seqOf(b) - seqOf(a) ||
+          (b.created || 0) - (a.created || 0) ||
+          String(a.title || '').localeCompare(String(b.title || '')); });
     var vias = {};
     all.forEach(function (a) { vias[appViaOf(a)] = (vias[appViaOf(a)] || 0) + 1; });
     var viaList = Object.keys(vias).sort(function (a, b) { return vias[b] - vias[a]; });
-    var per = 9, pages = Math.max(1, Math.ceil(list.length / per));
+    var per = window.innerWidth >= 1400 ? 16 : 12, pages = Math.max(1, Math.ceil(list.length / per));
     if (appPage > pages) appPage = pages;
     var slice = list.slice((appPage - 1) * per, appPage * per);
     var filtering = appF.status !== 'All' || appF.type !== 'All' || appF.via !== 'All' || q;

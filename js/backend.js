@@ -1095,8 +1095,17 @@
     return 'waiting';
   }
   function appType(a) {
-    var s = ((a.title || '') + ' ' + (a.sub || '')).toLowerCase();
-    return /soc|security|cyber|analyst/.test(s) ? 'SOC' : 'IT Support';
+    var explicit = String((a && (a.type || a.track)) || '').trim().toLowerCase();
+    if (/intern|trainee|co-?op/.test(explicit)) return 'Intern';
+    if (/soc|security|cyber/.test(explicit)) return 'SOC';
+    if (/it|support|help|service desk/.test(explicit)) return 'IT Support';
+    var role = appRole(a) || String((a && a.title) || '');
+    if (/(^|[^a-z])(interns?|internships?|trainees?|co-?ops?)([^a-z]|$)/i.test(role)) return 'Intern';
+    /* support roles first: a Service Desk Analyst is IT Support,
+       the word Analyst alone never makes a job SOC */
+    if (/service desk|help ?desk|technical support|it support|desktop support|workplace|system (admin|administrator|engineer)|network (admin|administrator|engineer)|it (specialist|engineer|technician|coordinator)|application support/i.test(role)) return 'IT Support';
+    if (/(^|[^a-z])soc([^a-z]|$)|security operations|cyber ?security|information security|security (analyst|engineer|specialist|operations)|vulnerability|threat|incident response|blue team|siem/i.test(role)) return 'SOC';
+    return 'IT Support';
   }
   /* which CV went out: his own field when he set it, the title's read otherwise */
   function appCvTag(a) {
