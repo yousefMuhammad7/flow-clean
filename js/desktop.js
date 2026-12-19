@@ -18,6 +18,13 @@
   var courseF = { state: 'All', q: '' }, coursePage = 1, refocusQ = '';
   var openSubs = {}, menuId = null, detailId = null, editId = null,
       editDraft = null, confirmDelId = null;
+  /* Focus side columns (Tasks left, duck/courses right) collapse to a
+     slim rail and reopen — Yousef asked 2026-12-20. Choice persists. */
+  var focusCols = { left: true, right: true };
+  try { var fc = JSON.parse(localStorage.getItem('wia.dfocus.cols') || 'null');
+    if (fc) focusCols = { left: fc.left !== false, right: fc.right !== false }; } catch (e) {}
+  function saveFocusCols() { try {
+    localStorage.setItem('wia.dfocus.cols', JSON.stringify(focusCols)); } catch (e) {} }
 
   function B() { return window.__wiaBackend; }
   function S() { return B().store(); }
@@ -996,6 +1003,209 @@
     ' left:50%;bottom:2px;width:4px;height:4px;border-radius:50%;',
     ' background:var(--amber);transform:translateX(-50%)}',
     '@media (max-width:1500px){.d-brand span{display:none}.d-nav button{padding:5px 8px 7px}}',
+    /* 2026-12-20: desktop colours = his phone identity (cream +
+       green), approved from the preview; plus collapsible Focus
+       side columns. Last in the cascade on purpose. */
+    'html.wia-desktop body{',
+    'background:',
+    'radial-gradient(900px 480px at 92% -10%,rgba(87,184,162,.20),transparent 60%),',
+    'radial-gradient(760px 460px at -8% 108%,rgba(217,236,220,.65),transparent 55%),',
+    'linear-gradient(165deg,#f8f3e9 0%,#f4efe2 52%,#eef3e6 100%)!important;',
+    'color:#17352c;min-height:100vh}',
+    'html.wia-desktop body[data-mode="short"]{',
+    'background:radial-gradient(900px 480px at 92% -10%,rgba(87,184,162,.30),transparent 60%),',
+    'linear-gradient(165deg,#eef6ec,#e6f2e4)!important}',
+    'html.wia-desktop body[data-mode="long"]{',
+    'background:radial-gradient(900px 480px at 92% -10%,rgba(87,184,162,.16),transparent 60%),',
+    'linear-gradient(165deg,#f3efe4,#eceadf)!important}',
+    'html.wia-desktop #wiaDesktop{',
+    '--ink:#17352c;--muted:#54685e;--faint:#8a9a90;',
+    '--amber:#17806f;--amber-deep:#0f6b58;--amber-ink:#ffffff;',
+    '--amber-soft:rgba(23,128,111,.12);--amber-glow:rgba(23,128,111,.35);',
+    '--pond2:#17806f;--pond:#2b9a82;--pond-soft:rgba(23,128,111,.10);',
+    '--card:rgba(255,255,255,.90);--soft:rgba(23,53,44,.05);--soft2:rgba(23,53,44,.09);',
+    '--line:rgba(23,53,44,.10);--sheet:#ffffff;--checkline:rgba(23,53,44,.30);',
+    '--onpond-soft:#54685e;--onpond-strong:#17352c;',
+    '--shadow:0 1px 2px rgba(23,53,44,.05),0 10px 28px rgba(23,53,44,.07);',
+    '--shadow-lg:0 2px 4px rgba(23,53,44,.06),0 22px 48px rgba(23,53,44,.13);',
+    'color:var(--ink);font-size:13.5px}',
+    'html.wia-desktop{scrollbar-color:rgba(23,53,44,.25) transparent}',
+    'html.wia-desktop::-webkit-scrollbar-thumb{background:rgba(23,53,44,.22)}',
+    '/* one quiet top bar: brand · pages · timer/streak/icons */',
+    '#wiaDesktop .d-top{padding:7px 20px;gap:18px;background:rgba(255,255,255,.72);',
+    'border-bottom:1px solid rgba(23,53,44,.08);backdrop-filter:blur(16px)}',
+    '#wiaDesktop .d-brand{gap:9px}',
+    '#wiaDesktop .d-brand img{width:30px;height:30px;border:0;box-shadow:0 0 0 3px #d9ecdc}',
+    '#wiaDesktop .d-brand b{font-size:13.5px}',
+    '#wiaDesktop .d-brand span{font-size:10.5px;color:var(--faint)}',
+    '#wiaDesktop .d-nav{gap:2px}',
+    '#wiaDesktop .d-nav button{padding:6px 12px;font-size:12.5px;font-weight:700;color:var(--muted);border-radius:99px}',
+    '#wiaDesktop .d-nav button:hover{color:var(--ink);background:rgba(23,53,44,.06)}',
+    '#wiaDesktop .d-nav button.on,#wiaDesktop .d-nav button.on:hover{',
+    'background:#17806f;color:#fff;box-shadow:0 4px 12px rgba(23,128,111,.28)}',
+    '#wiaDesktop .d-nav button.on::after{display:none}',
+    '#wiaDesktop .d-topright{gap:8px}',
+    '#wiaDesktop .d-topright .d-ic{display:inline-flex;align-items:center;gap:6px;',
+    'background:#e4f0e2;border:1px solid rgba(23,128,111,.14);border-radius:99px;',
+    'padding:4px 11px 4px 8px;font-size:12.5px;font-weight:800;color:#0f6b58;',
+    'font-variant-numeric:tabular-nums}',
+    '#wiaDesktop .d-topright .d-ic .ic{display:inline-flex}',
+    '#wiaDesktop .d-topright .d-ic svg{width:15px;height:15px}',
+    '#wiaDesktop .d-topright .d-icbtn{width:30px;height:30px;border-radius:50%;',
+    'background:rgba(255,255,255,.85);border:1px solid rgba(23,53,44,.10);color:var(--ink)}',
+    '#wiaDesktop .d-topright .d-icbtn:hover{background:#fff}',
+    '#wiaDesktop .d-topright .d-icbtn svg{width:15px;height:15px}',
+    '#wiaDesktop .d-topright .d-icbtn .dot{background:#17806f}',
+    '/* page frame */',
+    '#wiaDesktop .d-main{max-width:1440px;padding:18px 24px 20px}',
+    '#wiaDesktop .d-greet{margin:0 2px 14px}',
+    '#wiaDesktop .d-greet b{font-size:16.5px}',
+    '#wiaDesktop .d-pagehead{margin-bottom:12px}',
+    '#wiaDesktop .d-pagehead h1{font-size:20px;letter-spacing:-.01em}',
+    '#wiaDesktop .d-pagehead .sub{font-size:12.5px;color:var(--muted)}',
+    '#wiaDesktop .d-card,#wiaDesktop .d-chartcard,#wiaDesktop .d-note,#wiaDesktop .d-stat{',
+    'background:var(--card);border:1px solid var(--line);border-radius:18px;',
+    'padding:15px 17px;box-shadow:var(--shadow)}',
+    '#wiaDesktop .d-card h2,#wiaDesktop .d-chartcard h2{font-size:13.5px}',
+    '#wiaDesktop .d-plus{width:27px;height:27px;background:#17806f;color:#fff;font-size:17px;',
+    'box-shadow:0 5px 13px rgba(23,128,111,.30)}',
+    '/* focus */',
+    '#wiaDesktop .d-focus{grid-template-columns:minmax(0,1fr) minmax(0,1.22fr) minmax(0,1fr);gap:14px}',
+    '#wiaDesktop .d-hero{background:linear-gradient(160deg,#fdf8ec 0%,#eef6e9 55%,#dff0e2 100%);',
+    'border:1px solid rgba(23,128,111,.20);border-radius:20px;padding:18px 22px 16px;',
+    'box-shadow:var(--shadow)}',
+    '#wiaDesktop .d-clock{font-size:74px;color:#17352c;margin:8px 0 0;letter-spacing:-.02em}',
+    '#wiaDesktop .d-modes{background:rgba(255,255,255,.75);border:1px solid rgba(23,53,44,.08)}',
+    '#wiaDesktop .d-modes button{font-size:12.5px;padding:6px 13px;color:var(--muted)}',
+    '#wiaDesktop .d-modes button.on{background:#17806f;color:#fff;box-shadow:0 4px 11px rgba(23,128,111,.28)}',
+    '#wiaDesktop .d-now{font-size:13px;color:var(--muted)}',
+    '#wiaDesktop .d-start{background:linear-gradient(180deg,#1a8a74,#14705f);color:#fff;',
+    'padding:11px 46px;font-size:15px;border-radius:99px;',
+    'box-shadow:0 8px 20px rgba(23,128,111,.32)}',
+    '#wiaDesktop .d-icon{width:34px;height:34px;background:rgba(255,255,255,.85);',
+    'border:1px solid rgba(23,53,44,.10);color:var(--ink);font-size:14px}',
+    '#wiaDesktop .d-chips button{background:rgba(255,255,255,.8);border:1px solid rgba(23,53,44,.09);',
+    'color:var(--muted);font-size:12px;padding:5px 12px}',
+    '#wiaDesktop .d-chips button.on{background:#17806f;color:#fff;border-color:#17806f}',
+    '#wiaDesktop .d-custom{background:rgba(255,255,255,.8);border:1px solid rgba(23,53,44,.09)}',
+    '#wiaDesktop .d-custom input{color:var(--ink)}',
+    '#wiaDesktop .d-dots i{background:rgba(23,53,44,.14)}',
+    '#wiaDesktop .d-dots i.done{background:#17806f}',
+    '#wiaDesktop .d-tl .track{background:rgba(23,53,44,.10)}',
+    '#wiaDesktop .d-tl .seg{background:#2b9a82}',
+    '#wiaDesktop .d-tl .now{background:#0f6b58}',
+    '#wiaDesktop .d-keys{color:var(--faint);font-size:11.5px;margin-top:12px}',
+    '#wiaDesktop .d-keys b{background:rgba(255,255,255,.8);border:1px solid rgba(23,53,44,.12);color:var(--muted)}',
+    '/* tasks / rows */',
+    '#wiaDesktop .d-task{padding:8px 4px;border-bottom:1px solid rgba(23,53,44,.07)}',
+    '#wiaDesktop .d-task .t{font-size:13px}',
+    '#wiaDesktop .d-task .t .meta{font-size:11px;color:var(--faint)}',
+    '#wiaDesktop .d-check{border-color:var(--checkline);background:#fff}',
+    '#wiaDesktop .d-task.done .d-check{background:#17806f;border-color:#17806f;color:#fff}',
+    '#wiaDesktop .d-stepsbtn{background:#eef4ea;border:1px solid rgba(23,53,44,.09);color:var(--muted)}',
+    '#wiaDesktop .d-week div{background:rgba(23,53,44,.05);color:var(--muted)}',
+    '#wiaDesktop .d-week .today{background:#17806f;color:#fff}',
+    '#wiaDesktop .d-week i{background:rgba(23,53,44,.18)}',
+    '#wiaDesktop .d-week .done i{background:#2b9a82}',
+    '#wiaDesktop .d-week .today i{background:#fff}',
+    '#wiaDesktop .d-est{background:#eef4ea;color:var(--muted)}',
+    '#wiaDesktop .d-dayprog{background:rgba(23,53,44,.10)}',
+    '#wiaDesktop .d-dayprog i{background:#17806f}',
+    '#wiaDesktop .d-sec{color:var(--faint)}',
+    '#wiaDesktop .d-sec .n{background:#e4f0e2;color:#0f6b58}',
+    '#wiaDesktop .d-more{background:rgba(23,53,44,.05);color:var(--muted)}',
+    '#wiaDesktop .d-more:hover{color:#0f6b58;background:#e4f0e2}',
+    '/* duck + courses mini */',
+    '#wiaDesktop .d-duck img{width:48px;height:48px;box-shadow:0 0 0 3px #d9ecdc}',
+    '#wiaDesktop .d-duck .ar{font-size:14.5px}',
+    '#wiaDesktop .d-duck .mood{background:#d9ecdc;color:#0f6b58;border:1px solid rgba(23,128,111,.18)}',
+    '#wiaDesktop .d-goalbar{background:rgba(23,53,44,.10)}',
+    '#wiaDesktop .d-goalbar i{background:linear-gradient(90deg,#2b9a82,#17806f)}',
+    '#wiaDesktop .d-course{background:#f7f4ea;border:1px solid rgba(23,53,44,.08);border-radius:13px;padding:10px 12px}',
+    '#wiaDesktop .d-course .bar{background:rgba(23,53,44,.10)}',
+    '#wiaDesktop .d-course .bar i{background:linear-gradient(90deg,#2b9a82,#17806f)}',
+    '#wiaDesktop .d-course .pct{color:#0f6b58}',
+    '/* filters / cards grids */',
+    '#wiaDesktop .d-fbar{background:var(--card);border:1px solid var(--line);border-radius:16px;',
+    'padding:10px 14px;box-shadow:var(--shadow)}',
+    '#wiaDesktop .d-search{background:#f7f4ea;border:1px solid rgba(23,53,44,.09)}',
+    '#wiaDesktop .d-search input{color:var(--ink)}',
+    '#wiaDesktop .d-frow button,#wiaDesktop .d-filters button{',
+    'background:rgba(255,255,255,.85);border:1px solid rgba(23,53,44,.10);color:var(--muted)}',
+    '#wiaDesktop .d-frow button.on,#wiaDesktop .d-filters button.on{',
+    'background:#17806f;color:#fff;border-color:#17806f}',
+    '#wiaDesktop .d-jobcard,#wiaDesktop .d-coursecard{padding:12px 14px;border-radius:16px}',
+    '#wiaDesktop .d-jobcard h3,#wiaDesktop .d-coursecard h3,#wiaDesktop .d-note h3{font-size:13.5px}',
+    '#wiaDesktop .d-jobcard .chip,#wiaDesktop .d-note .cat{',
+    'background:#e4f0e2;color:#0f6b58;border:1px solid rgba(23,128,111,.14)}',
+    '#wiaDesktop .d-coursecard .meta button{background:#e4f0e2;color:#0f6b58}',
+    '#wiaDesktop .d-pager button{background:rgba(255,255,255,.85);border:1px solid rgba(23,53,44,.10);color:var(--muted)}',
+    '#wiaDesktop .d-pager button.on{background:#17806f;color:#fff;border-color:#17806f}',
+    '/* daily / stats */',
+    '#wiaDesktop .d-daystat{background:#f7f4ea;border:1px solid rgba(23,53,44,.08)}',
+    '#wiaDesktop .d-recallrow .due{background:#d9ecdc;color:#0f6b58}',
+    '#wiaDesktop .d-recallrow .due.weak{background:#eef4ea;color:#54685e}',
+    '#wiaDesktop .d-hbar .track{background:rgba(23,53,44,.10)}',
+    '#wiaDesktop .d-hbar .track i{background:linear-gradient(90deg,#2b9a82,#17806f)}',
+    '#wiaDesktop .d-hbar.best{color:#0f6b58}',
+    '#wiaDesktop .d-ring .hole{background:#fff}',
+    '#wiaDesktop .d-heat i{background:rgba(23,53,44,.10)}',
+    '#wiaDesktop .d-heatlegend i{background:rgba(23,53,44,.12)}',
+    '#wiaDesktop .d-heatlegend i.l1{background:#a8d8c4}',
+    '#wiaDesktop .d-heatlegend i.l2{background:#2b9a82}',
+    '#wiaDesktop .d-heatlegend i.l3{background:#0f6b58}',
+    '#wiaDesktop .d-kpis .d-stat b{font-size:18px}',
+    '/* popups */',
+    '#wiaDesktop .d-popup{background:#fff;border:1px solid rgba(23,53,44,.10);color:var(--ink);',
+    'box-shadow:var(--shadow-lg)}',
+    '#wiaDesktop .d-popup input,#wiaDesktop .d-popup textarea{',
+    'background:#f7f4ea;border:1px solid rgba(23,53,44,.12);color:var(--ink)}',
+    '#wiaDesktop .d-popup .seg{background:rgba(23,53,44,.06)}',
+    '#wiaDesktop .d-popup .seg button.on{background:#fff;color:var(--ink);',
+    'box-shadow:0 2px 8px rgba(23,53,44,.12)}',
+    '#wiaDesktop .d-popup .save,#wiaDesktop .sync-save{background:#17806f;color:#fff}',
+    '#wiaDesktop .d-toast{background:#17352c;color:#f4efe2}',
+    '#wiaDesktop .d-task.active{background:#eef6e9;border:1px solid rgba(23,128,111,.22);',
+    'border-radius:13px;box-shadow:none}',
+    '#wiaDesktop .d-greet{direction:ltr;justify-content:flex-start}',
+    '#wiaDesktop .d-duck .ar{color:var(--ink)}',
+    '#wiaDesktop .d-course .nm{color:var(--ink)}',
+    'html.wia-desktop #wiaDesktop .d-nav button.on,',
+    'html.wia-desktop #wiaDesktop .d-nav button.on:hover{background:#17806f;color:#fff;',
+    'box-shadow:0 4px 12px rgba(23,128,111,.28);border-radius:99px;padding:6px 12px}',
+    'html.wia-desktop #wiaDesktop .d-nav button.on::after{display:none}',
+    '#wiaDesktop .d-now{color:var(--muted)}',
+    '#wiaDesktop .d-now b{color:var(--ink)}',
+    '#wiaDesktop .d-task .tick{width:21px;height:21px;border:2px solid rgba(23,128,111,.38);',
+    'background:#fff;color:transparent}',
+    '#wiaDesktop .d-task .tick:hover{border-color:#17806f;color:#17806f}',
+    '#wiaDesktop .d-task.done .tick{background:#17806f;border-color:#17806f;color:#fff;box-shadow:none}',
+    '#wiaDesktop .d-task.done{background:#eef6e9}',
+    '#wiaDesktop .d-task.done .t .meta{color:var(--faint)}',
+    '#wiaDesktop .d-pagehead .counts span{background:rgba(255,255,255,.85);',
+    'border:1px solid rgba(23,53,44,.10);color:var(--muted)}',
+    '#wiaDesktop .d-pagehead .counts b{color:#0f6b58}',
+    '#wiaDesktop .d-heat i.l1{background:#a8d8c4}',
+    '#wiaDesktop .d-heat i.l2{background:#2b9a82}',
+    '#wiaDesktop .d-heat i.l3{background:#0f6b58}',
+    '#wiaDesktop .d-taskspage .d-task{padding:5px 6px;min-height:0}',
+    '#wiaDesktop .d-taskspage .d-sec{margin:10px 2px 2px}',
+    '#wiaDesktop .d-taskspage .d-week div{padding:4px 0}',
+    '#wiaDesktop .d-focus{transition:grid-template-columns .38s cubic-bezier(.22,1,.36,1)}',
+    '#wiaDesktop .d-focus.lclosed{grid-template-columns:46px minmax(0,1.35fr) minmax(0,1.08fr)}',
+    '#wiaDesktop .d-focus.rclosed{grid-template-columns:minmax(0,1.18fr) minmax(0,1.35fr) 46px}',
+    '#wiaDesktop .d-focus.lclosed.rclosed{grid-template-columns:46px minmax(0,1fr) 46px}',
+    '#wiaDesktop .d-sidewrap{position:relative;min-width:0}',
+    '#wiaDesktop .d-coltoggle{position:absolute;top:10px;z-index:3;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-size:15px;line-height:1;background:rgba(255,255,255,.9);border:1px solid rgba(23,53,44,.12);color:#0f6b58;box-shadow:0 2px 8px rgba(23,53,44,.10);transition:transform .18s,background .18s}',
+    '#wiaDesktop .d-coltoggle:hover{background:#e4f0e2;transform:scale(1.08)}',
+    '#wiaDesktop .d-sidewrap.left .d-coltoggle{right:12px;top:48px}',
+    '#wiaDesktop .d-sidewrap.right .d-coltoggle{left:10px}',
+    '#wiaDesktop .d-sidewrap.right .d-card{padding-left:44px}',
+    '#wiaDesktop .d-rail{width:100%;height:100%;min-height:280px;border-radius:18px;background:rgba(255,255,255,.75);border:1px solid rgba(23,53,44,.10);box-shadow:var(--shadow);display:flex;flex-direction:column;align-items:center;gap:12px;padding:14px 0;color:#0f6b58;transition:background .18s}',
+    '#wiaDesktop .d-rail:hover{background:#eef6e9}',
+    '#wiaDesktop .d-rail .chev{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:#e4f0e2;font-size:15px;line-height:1}',
+    '#wiaDesktop .d-rail .lbl{writing-mode:vertical-rl;font-size:11.5px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}',
+    '@media (prefers-reduced-motion:reduce){#wiaDesktop .d-focus{transition:none}}',
   ].join('\n');
 
   /* ── pieces ── */
@@ -1159,14 +1369,16 @@
     var chips = [15, 25, 35, 50].map(function (m) {
       return '<button data-dur="' + m + '" class="' + (curDur === m ? 'on' : '') + '">' + m + 'm</button>';
     }).join('');
-    return greeting() + '<div class="d-focus">' +
+    var leftCard = '<div class="d-sidewrap left">' +
+      '<button class="d-coltoggle" data-coltoggle="left" title="Hide tasks column" aria-label="Hide tasks column">‹</button>' +
       '<div class="d-card"><h2>Tasks<button class="d-plus" data-add-task title="Add task">+</button></h2>' +
         (tasks.length ? tasks.slice(0, 4).map(function (t) {
             return taskRow(t, t.id === activeId); }).join('') +
             (tasks.length > 4 ? '<button class="d-more" data-page="tasks">+' +
               (tasks.length - 4) + ' more in Tasks</button>' : '')
           : '<div class="d-empty">No tasks today yet</div>') +
-        weekStrip() + estFinish + '</div>' +
+        weekStrip() + estFinish + '</div>' + '</div>';
+    var heroCard =
       '<div class="d-hero' + (Date.now() - justStartedAt < 1200 ? ' just-started' : '') + '"><div class="prog" style="width:' +
         (total ? Math.min(100, (total - clock) / total * 100) : 0) + '%"></div>' +
         '<div class="d-modes">' +
@@ -1191,7 +1403,9 @@
           '<span class="d-custom"><input id="dCustom" type="number" min="1" max="600" ' +
           'placeholder="Custom" aria-label="Custom minutes"><span>min</span>' +
           '<button data-custom>Set</button></span></div>' +
-        timeline() + '</div>' +
+        timeline() + '</div>';
+    var rightCard = '<div class="d-sidewrap right">' +
+      '<button class="d-coltoggle" data-coltoggle="right" title="Hide duck and courses column" aria-label="Hide duck and courses column">›</button>' +
       '<div class="d-card"><div class="d-duck"><img src="assets/duck/img-8475a96100.png" alt="">' +
         '<div><div class="ar">' + (studied >= goal ? 'خلصت هدف النهاردة'
           : 'يلا بينا، سيشن واحدة وتقرب من هدفك') + '</div>' +
@@ -1200,7 +1414,17 @@
         '<div class="d-goalbar"><i style="width:' + Math.min(100, studied / goal * 100) + '%"></i></div>' +
         '<div class="d-goalmeta"><span>' + fmtMin(studied) + ' of ' + fmtMin(goal) + ' goal</span>' +
         '<span>' + Math.round(studied / goal * 100) + '%</span></div>' +
-        coursesMini() + '</div></div>' +
+        coursesMini() + '</div></div>' + '</div>';
+    function rail(side, label, chev) {
+      return '<button class="d-rail" data-coltoggle="' + side + '" title="Show ' + label +
+        ' column" aria-label="Show ' + label + ' column"><span class="chev">' + chev +
+        '</span><span class="lbl">' + label + '</span></button>'; }
+    return greeting() + '<div class="d-focus' +
+        (focusCols.left ? '' : ' lclosed') + (focusCols.right ? '' : ' rclosed') + '">' +
+      (focusCols.left ? leftCard : rail('left', 'Tasks', '›')) +
+      heroCard +
+      (focusCols.right ? rightCard : rail('right', 'Duck · Courses', '‹')) +
+      '</div>' +
       '<div class="d-keys"><span><b>Space</b> start / pause</span><span><b>1–7</b> pages</span>' +
       '<span><b>S</b> statistics</span>' +
       '<span>⧉ mini window = the only browser way to stay on top of other tabs/apps</span></div>';
@@ -2037,6 +2261,9 @@
     root.querySelectorAll('[data-today]').forEach(function (b) { b.onclick = function () {
       var t = S().tasks.filter(function (x) { return x.id === b.dataset.today; })[0];
       if (t) { t.date = todayKey(); stamp(t); save(); render(); } }; });
+    root.querySelectorAll('[data-coltoggle]').forEach(function (b) {
+      b.onclick = function () { var side = b.dataset.coltoggle;
+        focusCols[side] = !focusCols[side]; saveFocusCols(); render(); }; });
     root.querySelectorAll('[data-add-task]').forEach(function (b) {
       b.onclick = function () { openPop('task'); }; });
     root.querySelectorAll('[data-add-draft]').forEach(function (b) {
