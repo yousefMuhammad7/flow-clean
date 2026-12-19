@@ -3417,10 +3417,14 @@
       })[0];
       var hWeak = weakestNote();
       var hSug = suggestedMin();
-      var hOpen = ['البطه بتفكرك', 'لسه معاك', 'خطوة صغيرة وتعدي', 'وقتنا يا يوسف', 'يلا بينا', 'على قدك'];
-      function hourlyBody(hd, hh) {
+      var hDue = dueNotes().length;
+      var hCourse = courses().filter(function (c) { return coursePct(c) < 100; })[0] || null;
+      var hOpen = ['البطه بتفكرك', 'لسه معاك', 'خطوة صغيرة وتعدي', 'وقتنا يا يوسف',
+        'يلا بينا', 'على قدك', 'لسه اليوم مفتوح', 'البطه جنبك', 'دقيقة تركيز؟',
+        'نكمّل على مهلنا'];
+      function hourlyBody(hd, hh, slot) {
         if (hd > 0) {
-          /* future wake periods are armed days ahead: rotate these
+          /* future wake periods are armed days ahead: rotate topics
              too, or an unopened app repeats one line all night */
           var futureLines = hStreak > 0 ? [
             'يوم جديد والستريك ' + hStreak + ' يوم — سيشن ' + hSug + ' دقيقة تحافظ عليه',
@@ -3428,6 +3432,8 @@
             'على قدك النهاردة: سيشن ' + hSug + ' دقيقة تحفظ الستريك من غير ضغط',
             'افتح وشوف أول حاجة — سيشن ' + hSug + ' دقيقة نبدأ بيها اليوم سوا',
             'مش لازم يوم كبير، سيشن ' + hSug + ' دقيقة وتتحسب',
+            '«' + hadith + '» — القليل الدايم بيكسب يا يوسف',
+            'في مراجعة مستنياك في Daily — خمس دقايق وتخلص منها',
             'البطه مستنياك يا يوسف — ' + hSug + ' دقيقة تركيز ونقرّب من الهدف'
           ] : [
             'يوم جديد — أول سيشن ' + hSug + ' دقيقة تبدأ بيها الستريك',
@@ -3435,54 +3441,63 @@
             'لسه اليوم مفتوح — سيشن ' + hSug + ' دقيقة على قدك',
             'خطوة واحدة النهاردة: ' + hSug + ' دقيقة وتبقى بدأت',
             'افتح وشوف أول حاجة — ' + hSug + ' دقيقة تكفي نبدأ بيها',
+            '«' + hadith + '» — ابدأ بقليل يدوم يا يوسف',
+            'مراجعة Daily مستنياك — جاوب من دماغك الأول وبعدين شوف الصح',
             'البطه معاك يا يوسف — سيشن ' + hSug + ' دقيقة ونبني الستريك من أوله سوا'
           ];
-          return futureLines[hh % futureLines.length];
+          return futureLines[slot % futureLines.length];
         }
         if (hStudied >= hGoal) {
-          return (hh >= 20 || hh <= 5)
-            ? 'خلصت هدف النهاردة (' + hStudied + ' دقيقة) — ارتاح، بكرة نكمّل'
-            : 'هدف النهاردة خلص بدري — أي زيادة دلوقتي بونص، أو ارتاح براحتك';
-        }
-        if (hh >= 18 && hStudied === 0 && hStreak > 0) {
-          return 'الستريك ' + hStreak + ' يوم قرب يقع يا يوسف — سيشن ' + hSug + ' دقيقة دلوقتي تحفظه' +
-            (hNext ? '، ابدأ بـ' + hNext.title : '');
-        }
-        if (hFollow && hh === 16) {
-          return 'في متابعة شغل مستنياك: ' + hFollow.title + ' — رسالة صغيرة كده وتخلص منها';
-        }
-        if (hTired && hStudied === 0) {
-          /* rotate: the same tired line every hour read as spam in his
-             shade (7 identical pings while he was asleep) */
-          var tiredLines = [
-            'نومك كان قليل، فالنهاردة خفيف: سيشن ' + hSug + ' دقيقة بس' +
-              (hNext ? ' على ' + hNext.title : '') + ' ومن غير ذنب',
-            'يوم خفيف — ' + hSug + ' دقيقة' +
-              (hNext ? ' على ' + hNext.title : '') + ' وتتحسب، مش لازم أكتر',
-            'على قد طاقتك النهاردة: أصغر خطوة' +
-              (hNext ? ' في ' + hNext.title : '') + ' وخلاص، الباقي بكرة',
-            'لسه اليوم مفتوح — سيشن صغيرة ' + hSug + ' دقيقة' +
-              (hNext ? ' على ' + hNext.title : '') + ' تحفظ الستريك من غير ضغط'
+          var doneLines = [
+            'خلصت هدف النهاردة (' + hStudied + ' دقيقة) — ارتاح، بكرة نكمّل',
+            'هدف النهاردة خلص — أي زيادة دلوقتي بونص، أو ارتاح براحتك',
+            'اليوم اتقفل صح يا يوسف — ' + hStudied + ' دقيقة والستريك في أمان',
+            'عملت اللي عليك النهاردة — لو حابب مراجعة خفيفة في Daily وخلاص'
           ];
-          return tiredLines[hh % tiredLines.length];
+          return doneLines[slot % doneLines.length];
         }
-        if (hMissed > 0 && hh === 19) {
-          return 'عندك ' + hMissed + (hMissed === 1 ? ' تاسك فايت' : ' تاسكات فايتة') +
-            ' — اختار أصغر واحد واقفله في سيشن ' + hSug + ' دقيقة وخلاص';
-        }
-        if (hWeak && hh === 17) {
-          return 'مراجعة سريعة كده: أضعف نوت عندك «' + (hWeak.title || 'مراجعة') + '» — جاوب من دماغك الأول';
-        }
-        if (hNext) {
-          var phases = ['اللي عليك دلوقتي: ', 'خطوتك الجاية: ', 'قبل ما اليوم يقفل: ', 'ركّز على دي كده: '];
-          return phases[hh % phases.length] + hNext.title + ' — فاضل ' + hLeft +
-            ' دقيقة على هدف النهاردة، سيشن ' + hSug + ' دقيقة تقرّبك';
-        }
-        if (hStudied > 0) {
-          return 'ذاكرت ' + hStudied + ' من ' + hGoal + ' دقيقة — فاضل ' + hLeft + '، سيشن ' + hSug + ' دقيقة وتقرّب';
-        }
-        return 'سيشن ' + hSug + ' دقيقة النهاردة تبدأ بيها الستريك يا يوسف' +
-          (hh % 4 === 0 ? ' — «' + hadith + '»' : '');
+        /* 2026-12-20: he asked why every ping named the task — the
+           old default branch did exactly that every single hour.
+           Now the hourly ping rotates TOPICS by slot: goal, review,
+           streak, energy, course, hadith, follow-up/missed, time of
+           day, encouragement — and the task name itself only comes
+           up once in the cycle, like one topic among many. */
+        var topics = [];
+        topics.push(hStudied > 0
+          ? (hh <= 5 ? 'قربت تخلص يومك: ' + hStudied + ' دقيقة اتعملت وفاضل ' + hLeft + ' على الهدف'
+                     : 'ذاكرت ' + hStudied + ' من ' + hGoal + ' دقيقة — فاضل ' + hLeft + '، سيشن ' + hSug + ' دقيقة وتقرّب')
+          : 'هدف النهاردة ' + hGoal + ' دقيقة ولسه ما بدأتش — أول سيشن ' + hSug + ' دقيقة تكسر الجليد');
+        if (hDue > 0) topics.push(hh <= 5
+          ? 'قبل ما تنام، مراجعة Daily فيها ' + hDue + ' مستنيينك — جاوب من دماغك الأول'
+          : 'عندك ' + hDue + (hDue === 1 ? ' نوت مستنية مراجعة' : ' نوتات مستنية مراجعة') +
+            ' في Daily — خمس دقايق وجاوب من دماغك الأول');
+        else if (hWeak) topics.push('مراجعة سريعة كده: أضعف نوت عندك «' + (hWeak.title || 'مراجعة') + '» — جاوب من دماغك الأول');
+        if (hNext) topics.push('خطوتك الجاية: ' + hNext.title + ' — سيشن ' + hSug + ' دقيقة عليها تقرّبك من هدف النهاردة');
+        topics.push(hStreak > 0
+          ? 'الستريك ' + hStreak + ' يوم ولسه عايش — سيشن واحدة النهاردة تحفظه، مش لازم أكتر'
+          : 'لسه الستريك ما بدأش — سيشن ' + hSug + ' دقيقة النهاردة وتبقى بدأته يا يوسف');
+        topics.push(hTired
+          ? 'نومك كان قليل فالنهاردة خفيف: سيشن ' + hSug + ' دقيقة بس ومن غير ذنب، الباقي بكرة'
+          : 'طاقتك تسمح بسيشن ' + hSug + ' دقيقة مركزة — اقفل المشتتات وابدأ على مهلك');
+        if (hCourse) topics.push('«' + hCourse.title + '» وصلت ' + coursePct(hCourse) +
+          '% — درس واحد كمان النهاردة يقرّبك من آخرها');
+        topics.push('«' + hadith + '» — قليل دايم أحسن من كتير بيقطع يا يوسف');
+        if (hFollow) topics.push('في متابعة شغل مستنياك: ' + hFollow.title + ' — رسالة صغيرة كده وتخلص منها');
+        else if (hMissed > 0) topics.push('عندك ' + hMissed + (hMissed === 1 ? ' تاسك فايت' : ' تاسكات فايتة') +
+          ' — اختار أصغر واحد واقفله في سيشن ' + hSug + ' دقيقة وخلاص');
+        topics.push(hh >= 16 && hh <= 19
+          ? 'لسه بدري واليوم قدامك — سيشن ' + hSug + ' دقيقة دلوقتي تخلي باقي اليوم أخف'
+          : hh >= 20 && hh <= 23
+            ? 'الليل لسه في أوله — سيشن ' + hSug + ' دقيقة وبعدها خد بريك براحتك'
+            : 'سهرنا يا يوسف — سيشن أخيرة ' + hSug + ' دقيقة وبعدها نهدى ونقفل اليوم');
+        var cheers = [
+          'مش لازم تبقى في المود عشان تبدأ — ابدأ خمس دقايق والمود هييجي وراك',
+          'أصغر خطوة النهاردة أحسن من خطة كبيرة لبكرة',
+          'البطه شايفاك بتحاول يا يوسف — كمّل على قدك وخلاص',
+          'لو السيشن تقيلة، قسّمها: ' + Math.max(5, Math.round(hSug / 2)) + ' دقيقة بس وتتحسب'
+        ];
+        topics.push(cheers[slot % cheers.length]);
+        return topics[slot % topics.length];
       }
       /* His awake window is 16:00-05:00: he wakes mid-afternoon,
          is up through the night, and sleeps 05:00-16:00. One wake
@@ -3506,8 +3521,8 @@
           if (reactiveTimes.some(function (t) { return Math.abs(t - hWhen.getTime()) < 12 * 60000; })) continue;
           /* a live session already has its timer notification */
           if (store.live && !store.live.paused && hWhen.getTime() - now() < 70 * 60000) continue;
-          push(7500 + (hd + 1) * 24 + slot, hOpen[hh % hOpen.length],
-            hourlyBody(Math.max(hd, 0), hh), hWhen, { notifyId: 7500 });
+          push(7500 + (hd + 1) * 24 + slot, hOpen[slot % hOpen.length],
+            hourlyBody(Math.max(hd, 0), hh, slot), hWhen, { notifyId: 7500 });
         }
       }
     }
@@ -3518,8 +3533,14 @@
         var key = addDays(today, i);
         if (i === 0 && studiedMinOn(today) >= goalMin()) continue;
         var when = atTime(key, dailyAt);
+        var dailyLines = [
+          'لسه اليوم مفتوح — سيشن صغيرة كده وتتحسب، والستريك ' + streak() + ' يوم يبقى في أمان',
+          'لسه ما قفلتش يومك — ' + suggestedMin() + ' دقيقة تركيز وتقفل على مهلك',
+          'مراجعة Daily مستنياك، وسيشن صغيرة بعدها تقفل اليوم صح',
+          '«' + hadith + '» — سيشن صغيرة النهاردة أحسن من مفيش يا يوسف'
+        ];
         if (!inQuiet(when)) push(7200 + i, 'البطه بتسأل عليك يا يوسف',
-          'لسه اليوم مفتوح — سيشن صغيرة كده وتتحسب، والستريك ' + streak() + ' يوم يبقى في أمان', when, { notifyId: 7200 });
+          dailyLines[i % dailyLines.length], when, { notifyId: 7200 });
       }
     }
     /* wind-down an hour before sleep: close the day gently, and
