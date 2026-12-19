@@ -830,7 +830,7 @@
     '.d-topright{display:flex;align-items:center;gap:8px;flex:none;margin-left:auto}',
     '.d-pill{padding:6px 12px;font-size:12px}',
     '.d-topbtn{padding:7px 11px;font-size:12.5px}',
-    '@media (max-width:1400px){.d-brand span{display:none}.d-nav button{padding:7px 9px;font-size:12px}.d-pill.streak{display:none}}',
+    '@media (max-width:1400px){.d-brand span{display:none}.d-nav button{padding:7px 9px;font-size:12px}.d-ic.streak{display:none}}',
     '.d-main{padding-top:16px;padding-bottom:18px}',
     /* greeting is one quiet line now (plan line removed at his say-so) */
     '.d-greet{margin:0 4px 12px}.d-greet b{font-size:17px}',
@@ -959,23 +959,26 @@
     '.d-jobcard .meta{font-size:10.5px;margin-top:2px}',
     '.d-jobcard .chips{margin-top:5px;padding-top:5px}',
     '.d-jobcard .chip{font-size:9.5px;padding:1px 8px}',
-    /* 2026-12-19 top-right cluster: one pill shape for timer, streak,
-       notifications and sync — same height, border and spacing, so
-       the right side reads as one tidy group, not pills + bare text */
-    '.d-topright{gap:7px}',
-    '.d-topright .d-pill,.d-topright .d-topbtn{height:32px;padding:0 13px;border-radius:99px;',
-    ' display:inline-flex;flex-direction:row;flex-wrap:nowrap;align-items:center;gap:7px;',
-    ' font-size:12.5px;font-weight:800;',
-    ' line-height:1.25;border:1px solid var(--line);background:rgba(255,255,255,.07);white-space:nowrap}',
-    '.d-topright .d-topbtn{color:var(--ink);transition:background .18s,transform .18s}',
-    '.d-topright .d-topbtn:hover{background:rgba(255,255,255,.14)}',
-    '.d-topright .d-topbtn:active{transform:scale(.97)}',
-    '.d-topright .d-topbtn.needkey{background:rgba(242,169,59,.16);color:var(--amber);',
-    ' border-color:rgba(242,169,59,.5);box-shadow:none}',
-    '.d-topright .d-pill>span{font-size:12.5px}',
-    '.d-topright .ic{font-size:13px;line-height:1;display:inline-flex;align-items:center}',
-    '.d-notify .dot{width:7px;height:7px;border-radius:50%;background:#57b8a2;',
-    ' box-shadow:0 0 0 3px rgba(87,184,162,.18);flex:none}',
+    /* 2026-12-19 top-right cluster: small clean icons only — Yousef
+       called the big pills silly; icons do the job. Timer icon+time,
+       flame+number, bell with status dot, sync icon; tooltips carry
+       the words. No pill backgrounds or borders. */
+    '.d-topright{gap:16px}',
+    '.d-topright .d-ic{display:inline-flex;flex-direction:row;flex-wrap:nowrap;',
+    ' align-items:center;gap:5px;font-size:13px;font-weight:800;line-height:1;',
+    ' white-space:nowrap;background:none;border:none;padding:0}',
+    '.d-topright .d-ic.timer{color:var(--amber)}',
+    '.d-topright .d-ic.streak{color:#ffb25e}',
+    '.d-topright .d-icbtn{position:relative;width:30px;height:30px;border-radius:50%;',
+    ' display:inline-flex;align-items:center;justify-content:center;background:none;',
+    ' border:none;color:var(--ink);font-size:16px;line-height:1;cursor:pointer;',
+    ' transition:background .18s,transform .18s}',
+    '.d-topright .d-icbtn:hover{background:rgba(255,255,255,.1)}',
+    '.d-topright .d-icbtn:active{transform:scale(.94)}',
+    '#wiaDesktop .d-topright .d-icbtn.needkey{color:var(--amber)}',
+    '.d-topright .ic{font-size:15px;line-height:1;display:inline-flex;align-items:center}',
+    '.d-notify .dot{position:absolute;top:3px;right:3px;width:7px;height:7px;',
+    ' border-radius:50%;background:#57b8a2;box-shadow:0 0 0 2px rgba(87,184,162,.25)}',
     '.d-notify.off{color:var(--muted)}',
     '.d-notify.off .dot{background:rgba(255,255,255,.35);box-shadow:none}',
     '@media (max-width:1500px){.d-brand span{display:none}.d-nav button{padding:7px 10px}}',
@@ -1802,18 +1805,20 @@
           (page === p[0] ? ' aria-current="page"' : '') + '>' +
           p[1] + '</button>'; }).join('') + '</nav>' +
       '<div class="d-topright">' +
-      '<span class="d-pill timer' + (running ? ' running' : '') +
-      '"><span class="ic">⏱</span>' + fmtClock(clock) + '</span>' +
-      '<span class="d-pill streak"><span class="ic">🔥</span><span>' + streak() +
-      '-day streak · ' + (Number(S().freezes) || 0) + ' freezes</span></span>' +
-      '<button class="d-topbtn d-notify' +
+      '<span class="d-ic timer' + (running ? ' running' : '') +
+      '" title="Session timer"><span class="ic">⏱</span>' + fmtClock(clock) + '</span>' +
+      '<span class="d-ic streak" title="' + streak() + '-day streak · ' +
+      (Number(S().freezes) || 0) + ' freezes"><span class="ic">🔥</span>' +
+      streak() + '</span>' +
+      '<button class="d-icbtn d-notify' +
       (('Notification' in window && Notification.permission === 'granted') ? '' : ' off') +
-      '" data-notify title="Laptop notifications"><span class="ic">🔔</span>Notifications' +
-      '<span class="dot"></span>' +
+      '" data-notify title="Laptop notifications: ' +
       (('Notification' in window && Notification.permission === 'granted')
-        ? 'On' : 'Off') + '</button>' +
-      '<button class="d-topbtn' + (syncKey() ? '' : ' needkey') + '" data-sync>' +
-      '<span class="ic">↻</span>Sync' + '</button></div></header>' +
+        ? 'on' : 'off') + '" aria-label="Laptop notifications">' +
+      '<span class="ic">🔔</span><span class="dot"></span></button>' +
+      '<button class="d-icbtn' + (syncKey() ? '' : ' needkey') +
+      '" data-sync title="Sync with your phone" aria-label="Sync">' +
+      '<span class="ic">↻</span></button></div></header>' +
       '<main class="d-main">' +
       '<section class="d-page">' + RENDER[page]() + '</section></main>' +
       '<div class="d-overlay" id="dOverlay"><div class="d-popup" role="dialog" aria-label="Add task">' +
@@ -2326,8 +2331,8 @@
         laptopNotify('فاضل خمس دقايق', 'التايمر قرب يخلص، كمّل يا صاحبي'); }
       if (left <= 0) { endFocus(true); return; }
       var c = root.querySelector('#dClock'); if (c) c.textContent = fmtClock(left);
-      var pill = root.querySelector('.d-pill.timer');
-      if (pill) pill.textContent = '⏱ ' + fmtClock(left);
+      var pill = root.querySelector('.d-ic.timer');
+      if (pill) pill.innerHTML = '<span class="ic">⏱</span>' + fmtClock(left);
       document.title = fmtClock(left) + " · Where I'm At";
     } else if (mode !== 'focus' && breakRunning) {
       breakLeft--;
