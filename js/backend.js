@@ -155,6 +155,23 @@
   var prefs = {};
   guard('loadPrefs', function () { prefs = JSON.parse(localStorage.getItem(PREFS_KEY) || '{}') || {}; });
   function savePrefs() { guard('savePrefs', function () { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); }); }
+  /* His awake day runs 16:00-05:00 (he wakes mid-afternoon and is up
+     through the night), so quiet hours are the asleep stretch
+     05:00-16:00. One-time migration off the old 23:00-07:00 default,
+     which would have silenced the whole night he asked to keep;
+     after this he can still change quiet hours in Settings. */
+  function normalizeAwakeQuiet() {
+    if (!prefs.awakeQuietV1) {
+      prefs.quietFrom = '05:00'; prefs.quietTo = '16:00';
+      prefs.awakeQuietV1 = true; savePrefs();
+    }
+    var S = window.__settingsState;
+    if (S) {
+      S.quietFrom = prefs.quietFrom || '05:00';
+      S.quietTo = prefs.quietTo || '16:00';
+    }
+  }
+  normalizeAwakeQuiet();
 
   function apps() { return store.items.apps; }
   function courses() { return store.items.courses; }
@@ -2304,7 +2321,7 @@
       var t = $(sel); if (t) t.classList.toggle('on', prefs.smartNotif !== false);
     });
     var quietVal = $('#quietVal');
-    if (quietVal) quietVal.textContent = (prefs.quietFrom || '23:00') + ' – ' + (prefs.quietTo || '07:00');
+    if (quietVal) quietVal.textContent = (prefs.quietFrom || '05:00') + ' – ' + (prefs.quietTo || '16:00');
     /* restore toggle states from prefs */
     $$('[data-x-toggle]').forEach(function (t) {
       var key = 'toggle:' + t.dataset.xToggle;
@@ -2894,11 +2911,14 @@
         smallIcon: 'ic_stat_duck', channelId: 'wia-reminders-headsup'
       }, extra || {}));
     }
-    var quietFrom = prefs.quietFrom || '23:00', quietTo = prefs.quietTo || '07:00';
+    normalizeAwakeQuiet();
+    var quietFrom = prefs.quietFrom || '05:00', quietTo = prefs.quietTo || '16:00';
     var masterOn = prefs.smartNotif !== false;
     function inQuiet(d) {
       var hm = pad(d.getHours()) + ':' + pad(d.getMinutes());
-      return quietFrom > quietTo ? (hm >= quietFrom || hm < quietTo) : (hm >= quietFrom && hm < quietTo);
+      /* start minute itself is still awake time: the 05:00 hourly
+         ping lands, silence is after it until 16:00 */
+      return quietFrom > quietTo ? (hm > quietFrom || hm < quietTo) : (hm > quietFrom && hm < quietTo);
     }
     /* ── reactive reminders: the duck reacts to what he just did,
        not only to the clock. His example: a 15-minute session at
@@ -2980,7 +3000,8 @@
                     (rNext ? ' على ' + rNext.title : '') + ' — «' + hadith + '»',
               le.at + delay * 60000);
             var secondAt = le.at + (delay + 35) * 60000;
-            if (new Date(secondAt).getHours() < 21) {
+            var secondHour = new Date(secondAt).getHours();
+            if (secondHour >= 16 || secondHour <= 5) {
               rAdd(7313, 'لسه مستنياك',
                 'لسه ما كمّلتش من ساعة ما وقفت — سيشن ' + suggestedMin() +
                 ' دقيقة دلوقتي وتقرّب من هدفك (فاضل ' + rLeft + ')', secondAt);
@@ -3060,12 +3081,27 @@
       var hOpen = ['البطه بتفكرك', 'لسه معاك', 'خطوة صغيرة', 'وقتنا', 'يلا بينا', 'على قدك'];
       function hourlyBody(hd, hh) {
         if (hd > 0) {
-          return hStreak > 0
-            ? 'يوم جديد والستريك ' + hStreak + ' يوم — سيشن ' + hSug + ' دقيقة تحافظ عليه'
-            : 'يوم جديد — أول سيشن ' + hSug + ' دقيقة تبدأ بيها الستريك';
+          /* future wake periods are armed days ahead: rotate these
+             too, or an unopened app repeats one line all night */
+          var futureLines = hStreak > 0 ? [
+            'يوم جديد والستريك ' + hStreak + ' يوم — سيشن ' + hSug + ' دقيقة تحافظ عليه',
+            'لسه الستريك عايش — خطوة صغيرة ' + hSug + ' دقيقة وتكمل',
+            'على قدك النهاردة: سيشن ' + hSug + ' دقيقة تحفظ الستريك من غير ضغط',
+            'افتح وشوف أول حاجة — سيشن ' + hSug + ' دقيقة تبدأ بيها اليوم',
+            'مش لازم يوم كبير، سيشن ' + hSug + ' دقيقة وتتحسب',
+            'البطه مستنياك — ' + hSug + ' دقيقة تركيز ونقرّب من الهدف'
+          ] : [
+            'يوم جديد — أول سيشن ' + hSug + ' دقيقة تبدأ بيها الستريك',
+            'ابدأ صغير: ' + hSug + ' دقيقة تركيز وتتحسب بداية',
+            'لسه اليوم مفتوح — سيشن ' + hSug + ' دقيقة على قدك',
+            'خطوة واحدة النهاردة: ' + hSug + ' دقيقة وتبقى بدأت',
+            'افتح وشوف أول حاجة — ' + hSug + ' دقيقة تكفي للبداية',
+            'البطه معاك — سيشن ' + hSug + ' دقيقة ونبني الستريك من أوله'
+          ];
+          return futureLines[hh % futureLines.length];
         }
         if (hStudied >= hGoal) {
-          return hh >= 20
+          return (hh >= 20 || hh <= 5)
             ? 'خلصت هدف النهاردة (' + hStudied + ' دقيقة) — ارتاح، بكرة نكمل'
             : 'هدف النهاردة خلص بدري — أي زيادة دلوقتي بونص، أو ارتاح';
         }
@@ -3109,24 +3145,30 @@
         return hOpen[hh % hOpen.length] + ': سيشن ' + hSug + ' دقيقة النهاردة تبدأ بيها الستريك' +
           (hh % 4 === 0 ? ' — «' + hadith + '»' : '');
       }
-      /* he wakes 15:00-16:00 and sleeps through the morning/midday:
-         hourly pings before 16:00 landed while he was asleep and
-         stacked up identical in the shade. Start at 16:00 (after his
-         wake / first afternoon open — push() already drops past
-         times, so opening at 16:38 arms 17:00 next). */
-      for (var hd = 0; hd < 3; hd++) {
-        var hKey = addDays(today, hd);
-        for (var hh = 16; hh < 23; hh++) {
+      /* His awake window is 16:00-05:00: he wakes mid-afternoon,
+         is up through the night, and sleeps 05:00-16:00. One wake
+         period therefore crosses midnight — 16:00..23:00 on its
+         start date, then 00:00..05:00 on the next date, with the
+         05:00 ping the last one before silence. Period hd=-1 is
+         the one already running after midnight, so opening the app
+         at 02:00 still arms 03:00/04:00/05:00; push() drops past
+         times, so opening at 16:38 arms 17:00 next. Titles and
+         bodies keep rotating by hour and every ping shares one
+         notifyId, so each new ping replaces the last in the shade
+         instead of stacking up. */
+      var awakeHours = [16, 17, 18, 19, 20, 21, 22, 23, 0, 1, 2, 3, 4, 5];
+      for (var hd = -1; hd < 3; hd++) {
+        for (var slot = 0; slot < awakeHours.length; slot++) {
+          var hh = awakeHours[slot];
+          var hKey = addDays(today, hh >= 16 ? hd : hd + 1);
           var hWhen = atTime(hKey, pad(hh) + ':00');
           if (inQuiet(hWhen)) continue;
           /* a reactive ping landing near this hour says it better */
           if (reactiveTimes.some(function (t) { return Math.abs(t - hWhen.getTime()) < 12 * 60000; })) continue;
           /* a live session already has its timer notification */
           if (store.live && !store.live.paused && hWhen.getTime() - now() < 70 * 60000) continue;
-          /* one notifyId for every hour: the new ping replaces the old
-             in the shade instead of stacking up */
-          push(7500 + hd * 24 + hh, hOpen[hh % hOpen.length], hourlyBody(hd, hh), hWhen,
-            { notifyId: 7500 });
+          push(7500 + (hd + 1) * 24 + slot, hOpen[hh % hOpen.length],
+            hourlyBody(Math.max(hd, 0), hh), hWhen, { notifyId: 7500 });
         }
       }
     }
@@ -3204,8 +3246,9 @@
     /* session nudge at his learned real focus hour */
     if (masterOn && studiedMinOn(today) === 0) {
       var bh3 = bestFocusHour();
-      if (bh3 !== null && bh3 >= 16) {
-        var bw = atTime(today, bh3 + ':00');
+      if (bh3 !== null && (bh3 >= 16 || bh3 <= 5)) {
+        var bw = atTime(bh3 <= 5 && new Date(now()).getHours() >= 16 ? addDays(today, 1) : today,
+          pad(bh3) + ':00');
         if (!inQuiet(bw)) push(7460, 'ده وقت تركيزك',
           'عادة بتذاكر حوالين دلوقتي — سيشن ' + suggestedMin() + ' دقيقة على قدك', bw);
       }
@@ -4081,7 +4124,7 @@
       localStorage.setItem('wia.v3.flow.before-restore', JSON.stringify(store));
     } catch (_) {}
     store = normalize(got.store);
-    if (got.prefs && typeof got.prefs === 'object') { prefs = got.prefs; savePrefs(); }
+    if (got.prefs && typeof got.prefs === 'object') { prefs = got.prefs; normalizeAwakeQuiet(); savePrefs(); }
     flushSave(); save(); renderAll();
     return {
       tasks: store.tasks.length, courses: store.items.courses.length,
@@ -5011,8 +5054,8 @@
       if (act === 'quiet' || act === 'times') {
         setTimeout(function () {
           var qf = $('#qFrom'), qt = $('#qTo'), td = $('#tDaily'), tw = $('#tWeekly'), tm = $('#tMorning');
-          if (qf) qf.value = prefs.quietFrom || '23:00';
-          if (qt) qt.value = prefs.quietTo || '07:00';
+          if (qf) qf.value = prefs.quietFrom || '05:00';
+          if (qt) qt.value = prefs.quietTo || '16:00';
           if (tm) tm.value = (prefs.morningAt && prefs.morningAt !== '09:30') ? prefs.morningAt : '16:00';
           if (td) td.value = prefs.dailyReminderAt || '21:00';
           if (tw) tw.value = prefs.weeklyAt || '21:45';
@@ -5028,6 +5071,8 @@
     if ((el = e.target.closest('#qSave'))) {
       prefs.quietFrom = ($('#qFrom') || {}).value || prefs.quietFrom;
       prefs.quietTo = ($('#qTo') || {}).value || prefs.quietTo;
+      prefs.awakeQuietV1 = true;
+      normalizeAwakeQuiet();
       savePrefs(); save();
       return;
     }
@@ -6169,6 +6214,8 @@
         S.dailyReminder = prefs['toggle:Daily reminder'] !== false;
         S.weekly = prefs['toggle:Weekly summary'] !== false;
         S.weakest = prefs['toggle:Daily weakest note'] !== false;
+        S.quietFrom = prefs.quietFrom || '05:00';
+        S.quietTo = prefs.quietTo || '16:00';
       }
     });
     renderAll();

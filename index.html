@@ -3902,8 +3902,8 @@
       <div class="row"><span class="ri"><svg class="ic" aria-hidden="true"><use href="#np-sun"/></svg></span>
         <span class="grow"><h4>Daily weakest note</h4><p>One question in the morning</p></span>
         <button type="button" class="toggle on" data-setting="Daily weakest note" aria-label="Toggle daily weakest note"></button></div>
-      <button type="button" class="row" data-xset="quiet"><span class="ri"><svg class="ic" aria-hidden="true"><use href="#np-moon"/></svg></span><span class="grow"><h4>Quiet hours</h4><p>No heads-up while you sleep</p></span><span class="pill set-val" id="quietVal">23:00 – 07:00</span><svg class="ic chev" aria-hidden="true"><use href="#np-chev"/></svg></button>
-      <button type="button" class="row" data-xset="times"><span class="ri"><svg class="ic" aria-hidden="true"><use href="#np-clock"/></svg></span><span class="grow"><h4>Reminder times</h4><p>Morning 9:30 AM · daily 9:00 PM · weekly Fri 21:45</p></span><svg class="ic chev" aria-hidden="true"><use href="#np-chev"/></svg></button>
+      <button type="button" class="row" data-xset="quiet"><span class="ri"><svg class="ic" aria-hidden="true"><use href="#np-moon"/></svg></span><span class="grow"><h4>Quiet hours</h4><p>No heads-up while you sleep</p></span><span class="pill set-val" id="quietVal">05:00 – 16:00</span><svg class="ic chev" aria-hidden="true"><use href="#np-chev"/></svg></button>
+      <button type="button" class="row" data-xset="times"><span class="ri"><svg class="ic" aria-hidden="true"><use href="#np-clock"/></svg></span><span class="grow"><h4>Reminder times</h4><p>Wake-up 4:00 PM · daily 9:00 PM · weekly Fri 21:45</p></span><svg class="ic chev" aria-hidden="true"><use href="#np-chev"/></svg></button>
       <button type="button" class="row" data-xset="testnotif"><span class="ri hot"><svg class="ic" aria-hidden="true"><use href="#np-bell"/></svg></span><span class="grow"><h4>Send a test notification</h4><p>See exactly what the duck sends</p></span><svg class="ic chev" aria-hidden="true"><use href="#np-chev"/></svg></button>
     </div>
 
@@ -8525,7 +8525,7 @@
     endSound: true, endVibration: true,
     smart: true, dailyReminder: true, dailyTime: '21:00',
     weekly: true, weeklyTime: '21:45',
-    quietFrom: '23:00', quietTo: '07:00',
+    quietFrom: '05:00', quietTo: '16:00',
     taskReminders: true, weakest: true, followup: true,
     depth: 'deep', lang: 'en-ar', haptics: true,
     bubble: true, widgetAdded: false, widgetKind: 'today', widgetSize: '4x2',
@@ -9161,7 +9161,7 @@
         : 'Focus shield is off, so nothing was blocked today. Turn it on in Settings → Study.') + '</p>', null);
   }
   function quietSheet() {
-    openCustom('quiet', 'Quiet hours', 'The duck stays silent in between — notifications wait until morning.',
+    openCustom('quiet', 'Quiet hours', 'The duck stays silent while you sleep — notifications run 16:00 to 05:00.',
       '<div class="x-grid2"><div class="field" style="margin-top:0"><label>From</label><input type="time" id="sQFrom" value="' + S.quietFrom + '"></div>' +
       '<div class="field" style="margin-top:0"><label>Until</label><input type="time" id="sQTo" value="' + S.quietTo + '"></div></div>' +
       '<p class="small-note" id="sQNote"></p>' +
