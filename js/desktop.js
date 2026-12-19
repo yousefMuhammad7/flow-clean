@@ -107,7 +107,7 @@
     S().lastEnd = { at: Date.now(), secs: secs, plannedMs: l.totalMs || 0,
       natural: !!natural, title: l.title || '', taskId: l.taskId || '' };
     S().live = null; S().liveU = Date.now(); save(); pushSync();
-    if (natural) { laptopNotify('خلصت السيشن', 'عاش يا صاحبي، خد بريك');
+    if (natural) { laptopNotify('خلصت السيشن', 'خلصت، خد بريك براحتك');
       setBreak(S().sessions.filter(function (s) { return s.date === todayKey(); }).length >= 4 ? 'long' : 'short'); }
     render(); }
   function setBreak(m) { mode = m;
@@ -1193,7 +1193,7 @@
           '<button data-custom>Set</button></span></div>' +
         timeline() + '</div>' +
       '<div class="d-card"><div class="d-duck"><img src="assets/duck/img-8475a96100.png" alt="">' +
-        '<div><div class="ar">' + (studied >= goal ? 'خلصت هدف النهاردة، عاش يا بطل'
+        '<div><div class="ar">' + (studied >= goal ? 'خلصت هدف النهاردة'
           : 'يلا بينا، سيشن واحدة وتقرب من هدفك') + '</div>' +
         '<span class="mood">' + (live && !live.paused ? 'Focused duck'
           : studied >= goal ? 'Goal hit' : 'Sleepy duck') + '</span></div></div>' +
@@ -2330,7 +2330,7 @@
       var left = liveLeft();
       if (left === 300 && S().live.totalMs > 300000 && !notified5) {
         notified5 = true;
-        laptopNotify('فاضل خمس دقايق', 'التايمر قرب يخلص، كمّل يا صاحبي'); }
+        laptopNotify('فاضل خمس دقايق', 'التايمر قرب يخلص، كمّل على مهلك'); }
       if (left <= 0) { endFocus(true); return; }
       var c = root.querySelector('#dClock'); if (c) c.textContent = fmtClock(left);
       var pill = root.querySelector('.d-ic.timer');
@@ -2339,7 +2339,7 @@
     } else if (mode !== 'focus' && breakRunning) {
       breakLeft--;
       if (breakLeft <= 0) { breakRunning = false; mode = 'focus';
-        laptopNotify('البريك خلص', 'يلا نكمل يا صاحبي'); render(); return; }
+        laptopNotify('البريك خلص', 'يلا نكمل'); render(); return; }
       var c2 = root.querySelector('#dClock'); if (c2) c2.textContent = fmtClock(breakLeft);
     }
   }

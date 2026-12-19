@@ -728,7 +728,7 @@
       brief.textContent = badDay() && studied < goal
         ? 'النهاردة يوم خفيف، ومفيش ذنب: سيشن صغيرة ومراجعة واحدة ويكفي.'
         : studied >= goal
-        ? 'هدف النهاردة خلص يا بطل. الباقي بونص، والنهاردة اتحسب خلاص.'
+        ? 'هدف النهاردة خلص. الباقي بونص، والنهاردة اتحسب خلاص.'
         : sl !== null && sl < 360
           ? 'نومك قليل، فمش هنضغط: سيشن قصيرة، متابعة واحدة، ونقفل بسطر.'
           : done > 0
@@ -3009,7 +3009,7 @@
     if (prefs.smartNotif !== false && prefs['toggle:Break reminder'] !== false &&
         !quietAt(new Date(now() + mins * 60000))) {
       guard('breakNotif', function () {
-        scheduleOneNative(7301, 'البريك خلص يا صاحبي', 'يلا ارجع نكمّل على مهلنا، أنا مستنياك', now() + mins * 60000, 7310);
+        scheduleOneNative(7301, 'البريك خلص', 'يلا ارجع نكمّل على مهلنا، أنا مستنياك', now() + mins * 60000, 7310);
       });
     }
   }
@@ -3102,14 +3102,14 @@
            from the notification with the app closed. */
         var pausedFor = Math.round((now() - store.live.pausedAt) / 60000);
         var pTitle = store.live.title || 'السيشن';
-        rAdd(7310, 'واقفين ليه يا صاحبي؟', '«' + pTitle + '» واقفة بقالها ١٠ دقايق — نكمّلها ولا نقفلها على كده؟',
+        rAdd(7310, 'واقفين ليه؟', '«' + pTitle + '» واقفة بقالها ١٠ دقايق — نكمّلها ولا نقفلها على كده؟',
           store.live.pausedAt + 10 * 60000);
         rAdd(7311, 'لسه واقفة يا يوسف', 'نص ساعة بوز على «' + pTitle + '» — تعالى كمّلها، أو اقفلها واحسب اللي عملته وخلاص',
           store.live.pausedAt + 30 * 60000);
         if (pausedFor >= 30 && !reactive.length) {
           /* found long-paused on open: one ping shortly after he
              leaves again, not silence */
-          rAdd(7310, 'واقفين ليه يا صاحبي؟', '«' + pTitle + '» واقفة بقالها ' + pausedFor + ' دقيقة — نكمّلها؟',
+          rAdd(7310, 'واقفين ليه؟', '«' + pTitle + '» واقفة بقالها ' + pausedFor + ' دقيقة — نكمّلها؟',
             now() + 3 * 60000);
         }
       } else if (!store.live && rLeft > 0) {
@@ -3141,11 +3141,11 @@
                A long session earns a longer rest before the ping. */
             var delay = le.secs >= 2700 ? 25 : 10;
             var close = rLeft <= 15;
-            rAdd(7312, 'تعالى نكمّل يا صاحبي',
+            rAdd(7312, 'تعالى نكمّل',
               close
                 ? 'فاضل ' + rLeft + ' دقيقة بس على هدف النهاردة — سيشن صغيرة كده وتقفل اليوم وانت مرتاح'
                 : abortsToday >= 2
-                  ? 'دي تاني سيشن قصيرة النهاردة — عادي يا صاحبي، مش لازم كبيرة، ' + Math.min(suggestedMin(), 15) +
+                  ? 'دي تاني سيشن قصيرة النهاردة — عادي، مش لازم كبيرة، ' + Math.min(suggestedMin(), 15) +
                     ' دقيقة على ' + (rNext ? rNext.title : 'أصغر حاجة عندك') + ' وتتحسب'
                   : 'عملت ' + leMins + ' دقيقة ووقفت، وفاضل ' + rLeft + ' على هدفك — تعالى نكمّل سوا' +
                     (rNext ? ' على ' + rNext.title : '') + ' — «' + hadith + '»',
@@ -3162,7 +3162,7 @@
                (7301) fires at break end; this one only if he still
                has not come back well after it */
             var breakMin = Number(settings().shortBreakMin) || 5;
-            rAdd(7314, 'البريك طول يا صاحبي',
+            rAdd(7314, 'البريك طول شوية',
               'خدت بريكك وزيادة حبتين — فاضل ' + rLeft + ' دقيقة على هدف النهاردة، سيشن ' +
               suggestedMin() + ' دقيقة ونقرّب سوا', le.at + (breakMin + 15) * 60000);
           }
@@ -3172,7 +3172,7 @@
         if (rStudied > 0) {
           var eveAt = atTime(today, '20:30').getTime();
           var clash = reactive.some(function (r) { return Math.abs(r.at - eveAt) < 15 * 60000; });
-          if (!clash) rAdd(7316, 'آخر فرصة النهاردة يا بطل',
+          if (!clash) rAdd(7316, 'آخر فرصة النهاردة',
             'ذاكرت ' + rStudied + ' من ' + rGoal + ' دقيقة — سيشن أخيرة ' +
             Math.min(rLeft, suggestedMin()) + ' دقيقة وتقفل اليوم وانت عامل اللي عليك', eveAt);
         }
@@ -3203,7 +3203,7 @@
           var mNext = nextTask();
           mBody = mNext
             ? 'صحيت يا يوسف؟ أول حاجة النهاردة: ' + mNext.title + ' — سيشن ' + suggestedMin() + ' دقيقة نبدأ بيها على مهلنا'
-            : 'يوم جديد يا صاحبي — ضيف تاسك أو ابدأ سيشن ' + suggestedMin() + ' دقيقة على قدك';
+            : 'يوم جديد — ضيف تاسك أو ابدأ سيشن ' + suggestedMin() + ' دقيقة على قدك';
         } else {
           mBody = 'يوم جديد يا يوسف — البطه مرتّبالك يومك، افتح وشوف أول حاجة';
         }
@@ -3229,20 +3229,20 @@
       })[0];
       var hWeak = weakestNote();
       var hSug = suggestedMin();
-      var hOpen = ['البطه بتفكرك يا صاحبي', 'لسه معاك', 'خطوة صغيرة وتعدي', 'وقتنا يا يوسف', 'يلا بينا', 'على قدك يا بطل'];
+      var hOpen = ['البطه بتفكرك', 'لسه معاك', 'خطوة صغيرة وتعدي', 'وقتنا يا يوسف', 'يلا بينا', 'على قدك'];
       function hourlyBody(hd, hh) {
         if (hd > 0) {
           /* future wake periods are armed days ahead: rotate these
              too, or an unopened app repeats one line all night */
           var futureLines = hStreak > 0 ? [
-            'يوم جديد والستريك ' + hStreak + ' يوم — سيشن ' + hSug + ' دقيقة تحافظ عليه يا بطل',
+            'يوم جديد والستريك ' + hStreak + ' يوم — سيشن ' + hSug + ' دقيقة تحافظ عليه',
             'لسه الستريك عايش — خطوة صغيرة ' + hSug + ' دقيقة وتكمّل، أنا معاك',
             'على قدك النهاردة: سيشن ' + hSug + ' دقيقة تحفظ الستريك من غير ضغط',
             'افتح وشوف أول حاجة — سيشن ' + hSug + ' دقيقة نبدأ بيها اليوم سوا',
             'مش لازم يوم كبير، سيشن ' + hSug + ' دقيقة وتتحسب',
             'البطه مستنياك يا يوسف — ' + hSug + ' دقيقة تركيز ونقرّب من الهدف'
           ] : [
-            'يوم جديد يا صاحبي — أول سيشن ' + hSug + ' دقيقة تبدأ بيها الستريك',
+            'يوم جديد — أول سيشن ' + hSug + ' دقيقة تبدأ بيها الستريك',
             'ابدأ صغير: ' + hSug + ' دقيقة تركيز وتتحسب بداية',
             'لسه اليوم مفتوح — سيشن ' + hSug + ' دقيقة على قدك',
             'خطوة واحدة النهاردة: ' + hSug + ' دقيقة وتبقى بدأت',
@@ -3253,7 +3253,7 @@
         }
         if (hStudied >= hGoal) {
           return (hh >= 20 || hh <= 5)
-            ? 'خلصت هدف النهاردة (' + hStudied + ' دقيقة) — ارتاح يا بطل، بكرة نكمّل'
+            ? 'خلصت هدف النهاردة (' + hStudied + ' دقيقة) — ارتاح، بكرة نكمّل'
             : 'هدف النهاردة خلص بدري — أي زيادة دلوقتي بونص، أو ارتاح براحتك';
         }
         if (hh >= 18 && hStudied === 0 && hStreak > 0) {
@@ -3269,7 +3269,7 @@
           var tiredLines = [
             'نومك كان قليل، فالنهاردة خفيف: سيشن ' + hSug + ' دقيقة بس' +
               (hNext ? ' على ' + hNext.title : '') + ' ومن غير ذنب',
-            'يوم خفيف يا بطل — ' + hSug + ' دقيقة' +
+            'يوم خفيف — ' + hSug + ' دقيقة' +
               (hNext ? ' على ' + hNext.title : '') + ' وتتحسب، مش لازم أكتر',
             'على قد طاقتك النهاردة: أصغر خطوة' +
               (hNext ? ' في ' + hNext.title : '') + ' وخلاص، الباقي بكرة',
@@ -3283,15 +3283,15 @@
             ' — اختار أصغر واحد واقفله في سيشن ' + hSug + ' دقيقة وخلاص';
         }
         if (hWeak && hh === 17) {
-          return 'مراجعة سريعة كده: أضعف نوت عندك «' + (hWeak.title || 'مراجعة') + '» — جاوب من دماغك الأول يا بطل';
+          return 'مراجعة سريعة كده: أضعف نوت عندك «' + (hWeak.title || 'مراجعة') + '» — جاوب من دماغك الأول';
         }
         if (hNext) {
-          var phases = ['اللي عليك دلوقتي يا صاحبي: ', 'خطوتك الجاية: ', 'قبل ما اليوم يقفل: ', 'ركّز على دي كده: '];
+          var phases = ['اللي عليك دلوقتي: ', 'خطوتك الجاية: ', 'قبل ما اليوم يقفل: ', 'ركّز على دي كده: '];
           return phases[hh % phases.length] + hNext.title + ' — فاضل ' + hLeft +
             ' دقيقة على هدف النهاردة، سيشن ' + hSug + ' دقيقة تقرّبك';
         }
         if (hStudied > 0) {
-          return 'ذاكرت ' + hStudied + ' من ' + hGoal + ' دقيقة — فاضل ' + hLeft + '، سيشن ' + hSug + ' دقيقة وتقرّب يا بطل';
+          return 'ذاكرت ' + hStudied + ' من ' + hGoal + ' دقيقة — فاضل ' + hLeft + '، سيشن ' + hSug + ' دقيقة وتقرّب';
         }
         return 'سيشن ' + hSug + ' دقيقة النهاردة تبدأ بيها الستريك يا يوسف' +
           (hh % 4 === 0 ? ' — «' + hadith + '»' : '');
@@ -3343,7 +3343,7 @@
         if (new Date(+p2[0], +p2[1] - 1, +p2[2]).getDay() === 5) {
           var w2 = atTime(k2, weeklyAt);
           if (!inQuiet(w2)) push(7210, 'أسبوعك عند البطه',
-            'الستريك ' + streak() + ' يوم يا بطل — افتح شوف أحسن سيشن عملتها الأسبوع ده', w2);
+            'الستريك ' + streak() + ' يوم — افتح شوف أحسن سيشن عملتها الأسبوع ده', w2);
           break;
         }
       }
@@ -3370,7 +3370,7 @@
       if (weak) {
         var mw = atTime(today, '16:30');
         if (mw.getTime() <= now() + 30000) mw = atTime(addDays(today, 1), '16:30');
-        if (!inQuiet(mw)) push(7420, 'سؤال البطه ليك', 'أضعف نوت عندك: ' + (weak.title || 'مراجعة') + ' — جاوب من دماغك الأول يا بطل', mw);
+        if (!inQuiet(mw)) push(7420, 'سؤال البطه ليك', 'أضعف نوت عندك: ' + (weak.title || 'مراجعة') + ' — جاوب من دماغك الأول', mw);
       }
     }
     /* no separate 18:00/20:30 streak warning: the hourly ping at
@@ -3382,7 +3382,7 @@
         return !appStatusIs(a, 'rejected') && a.followUpDate === addDays(today, 1);
       }).slice(0, 5).forEach(function (a, idx) {
         var w = atTime(today, '18:00');
-        if (!inQuiet(w)) push(7450 + idx, 'متابعة بكرة يا صاحبي',
+        if (!inQuiet(w)) push(7450 + idx, 'متابعة بكرة',
           a.title + ' — جهّز رسالتك من النهاردة على مهلك عشان ما تفوتكش', w, { notifyId: 7401 });
       });
     }
@@ -3400,7 +3400,7 @@
     if (masterOn) {
       var planItems = tomorrowPlanItems();
       var pw = atTime(today, '21:30');
-      if (planItems.length && !inQuiet(pw)) push(7458, 'خطة بكرة جاهزة يا بطل',
+      if (planItems.length && !inQuiet(pw)) push(7458, 'خطة بكرة جاهزة',
         planItems.slice(0, 3).join(' · ') + (planItems.length > 3 ? ' وغيرها' : ''), pw);
     }
     /* task reminders: the sheet's reminder choice decides when the duck pings.
@@ -3411,10 +3411,10 @@
         .sort(function (a, b) { return a.at - b.at; })
         .slice(0, 12).forEach(function (x, idx) {
           var mode = effectiveRemind(x.t);
-          var body = mode === '15m' ? 'كمان ربع ساعة يا صاحبي — البطه مجهزالك السيشن'
+          var body = mode === '15m' ? 'كمان ربع ساعة — البطه مجهزالك السيشن'
             : mode === '1h' ? 'كمان ساعة يا يوسف — البطه مجهزالك السيشن'
             : mode === 'tonight21' ? 'لسه عليك النهاردة — سيشن صغيرة كده وتتقفل'
-            : 'وقتها دلوقتي يا بطل — البطه مجهزالك السيشن';
+            : 'وقتها دلوقتي — البطه مجهزالك السيشن';
           push(7430 + idx, 'عليك: ' + x.t.title, body, x.at, { notifyId: 7430 + idx });
         });
     }
@@ -3687,7 +3687,7 @@
       say = 'واقفين مؤقتًا، نرجع نكمل؟';
       why = 'فاضل ' + Math.ceil(liveLeftSecs() / 60) + ' دقيقة ونخلص السيشن.';
     } else if (studied >= goal) {
-      say = 'هدف النهاردة خلص يا بطل، الباقي بونص.';
+      say = 'هدف النهاردة خلص، الباقي بونص.';
       why = 'ذاكرت ' + fmtMin(studied) + ' واليوم اتحسب خلاص.';
     } else if (badDay()) {
       say = 'النهاردة خفيف، ومفيش ذنب.';

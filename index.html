@@ -3915,7 +3915,7 @@
   <h3 id="celTitle">Goal hit!</h3>
   <p class="ar" id="celAr" dir="rtl" lang="ar">خلصنا!</p>
   <p id="celSub"></p>
-  <button type="button" class="btn wide" data-cel-close style="margin-top:16px">كمّل يا بطل</button>
+  <button type="button" class="btn wide" data-cel-close style="margin-top:16px">كمّل</button>
 </div></div>
 
 <div class="standby" id="standby" role="dialog" aria-label="Standby clock" aria-hidden="true">
@@ -8342,7 +8342,7 @@
       $$('[data-start-label]').forEach(function (el) { el.textContent = 'Start 25m'; });
     });
     openSheet('sessionend');
-    if (natural) celebrate('Session done!', 'خلصت السيشن يا بطل.', 'Studied ' + fmt(studied) + ' · streak safe at 12.');
+    if (natural) celebrate('Session done!', 'خلصت السيشن.', 'Studied ' + fmt(studied) + ' · streak safe at 12.');
   }
 
 
@@ -8960,7 +8960,7 @@
         followStep, nightStep];
     }
     var brief;
-    if (stepDone >= 3) brief = 'خلصنا الخطة كلها يا بطل. الباقي بونص، والنهاردة اتحسب خلاص.';
+    if (stepDone >= 3) brief = 'خلصنا الخطة كلها. الباقي بونص، والنهاردة اتحسب خلاص.';
     else if (stepDone > 0) brief = 'حلو، ' + (stepDone === 1 ? 'واحدة خلصت' : 'اتنين خلصوا') + '. اللي جاي أخف، كمّل على مهلك.';
     else if (mode === 'tired') brief = 'تمام، النهاردة على قد الطاقة. صغيّرة وتتحسب، وبعدين راحة بجد.';
     else if (mode === 'hour') brief = 'عندك ساعة؟ نعملها سيشن تقيلة ونخلص، وبعدها المتابعة ونقفل اليوم بدري.';
