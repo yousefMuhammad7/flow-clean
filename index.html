@@ -3763,6 +3763,14 @@
   .today-bar{height:7px;margin:0 2px 14px;background:var(--soft2);
     box-shadow:inset 0 1px 2px rgba(0,0,0,.08)}
   .today-bar i{border-radius:99px}
+  /* segmented bar: one segment per today's task */
+  .today-bar.segbar{display:flex;gap:4px;height:8px;background:transparent;
+    box-shadow:none;overflow:visible}
+  .today-bar.segbar i{flex:1;height:100%;width:auto;border-radius:99px;
+    background:var(--soft2);box-shadow:inset 0 1px 2px rgba(0,0,0,.08);
+    transition:background var(--dur-3) var(--ease)}
+  .today-bar.segbar i.done{background:linear-gradient(90deg,var(--pond2),var(--pond))}
+  .today-bar.segbar i.next{background:color-mix(in srgb,var(--pond2) 38%,var(--soft2))}
   .missed-add-row{margin-top:18px}
   .missed-add-row .zone-btn{margin:0}
   .missed-add-row .zone-btn span{background:var(--soft)}
@@ -3929,7 +3937,7 @@
     </div>
 
     <div class="zone"><h3>Today's tasks</h3><span id="todayCount">2 OF 5 DONE</span></div>
-    <div class="today-bar" aria-hidden="true"><i id="todayBar"></i></div>
+    <div class="today-bar segbar" id="todayBar" aria-hidden="true"></div>
     <div id="taskList" class="task-list">
       <div class="trow is-now"><span class="rail"><i></i></span>
         <div class="task now">
@@ -5326,8 +5334,7 @@
   function updateCount() {
     var open = $$('.task-list .task').length, done = $$('#doneList .task').length;
     $('#todayCount').textContent = done + ' OF ' + (open + done) + ' DONE';
-    var bar = $('#todayBar');
-    if (bar) bar.style.width = (open + done ? Math.round(done / (open + done) * 100) : 0) + '%';
+    if (window.paintSegBar) window.paintSegBar(done, open + done);
     $('#doneMeta').textContent = done + ' DONE TODAY';
     var tom = $$('#tomList .task').length;
     $('#tomMeta').textContent = tom + (tom === 1 ? ' TASK' : ' TASKS');
@@ -10103,8 +10110,7 @@
   function updateTodayCount() {
     var open = $$('.task-list .task').length, done = $$('#doneList .task').length;
     $('#todayCount').textContent = done + ' OF ' + (open + done) + ' DONE';
-    var bar = $('#todayBar');
-    if (bar) bar.style.width = (open + done ? Math.round(done / (open + done) * 100) : 0) + '%';
+    if (window.paintSegBar) window.paintSegBar(done, open + done);
     $('#doneMeta').textContent = done + ' DONE TODAY';
   }
   function syncKeySheet() {
@@ -10504,6 +10510,7 @@
         }
       } else if (t.closest && t.closest('[data-open-sheet="widget"]')) {
         refreshWidget();
+      }
     }, 0);
   });
 

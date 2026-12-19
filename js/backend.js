@@ -37,6 +37,18 @@
   try {
     if (!localStorage.getItem(WIPE_MARKER)) { wipeAllData(); wipedNow = true; }
   } catch (_) {}
+  /* segmented progress bar under Today's tasks: one segment per task,
+     done = dark green, next = light green, rest empty (preview approved
+     by Yousef 2026-12-19). Exposed for the inline UI scripts too. */
+  window.paintSegBar = function (done, total) {
+    var bar = document.getElementById('todayBar');
+    if (!bar) return;
+    bar.classList.add('segbar');
+    var html = '';
+    for (var i = 0; i < total; i++)
+      html += '<i class="' + (i < done ? 'done' : i === done ? 'next' : '') + '"></i>';
+    if (bar.innerHTML !== html) bar.innerHTML = html;
+  };
   var SYNC_API = 'https://where-im-at-push.yousefmuhammad217.workers.dev';
 
   function $(s, c) { return (c || document).querySelector(s); }
@@ -1094,8 +1106,7 @@
     var total = open.length + done.length;
     var tc = $('#todayCount');
     if (tc) tc.textContent = done.length + ' OF ' + total + ' DONE';
-    var bar = $('#todayBar');
-    if (bar) bar.style.width = (total ? Math.round(done.length / total * 100) : 0) + '%';
+    window.paintSegBar(done.length, total);
     var dm = $('#doneMeta'); if (dm) dm.textContent = done.length + ' DONE TODAY';
     var mm = $('#missedMeta'); if (mm) mm.textContent = missed.length ? missed.length + ' MISSED' : 'ALL CLEAR';
     var tm = $('#tomMeta');
