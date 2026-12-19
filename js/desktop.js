@@ -34,6 +34,9 @@
     document.documentElement.dataset.dtheme = dtheme; }
   function saveDtheme() { try {
     localStorage.setItem('wia.desktop.theme', dtheme); } catch (e) {} }
+  /* Free focus is the default: a session is only tied to a task when
+     he picks the task option (assigns the time to that task). */
+  var freeFocus = true;
 
   function B() { return window.__wiaBackend; }
   function S() { return B().store(); }
@@ -108,6 +111,7 @@
       totalMs: mins * 60000, paused: false, pausedAccum: 0, pausedAt: 0,
       segments: [], segStartElapsed: 0, doneTaskIds: [],
       device: 'web', devId: localStorage.getItem('wia.devid') || '' };
+    freeFocus = !task;
     S().liveU = Date.now(); notified5 = false; mode = 'focus'; justStartedAt = Date.now();
     save(); pushSync(); render();
   }
@@ -122,7 +126,7 @@
       date: todayKey(), start: l.startedAt, secs: secs, manual: false }));
     S().lastEnd = { at: Date.now(), secs: secs, plannedMs: l.totalMs || 0,
       natural: !!natural, title: l.title || '', taskId: l.taskId || '' };
-    S().live = null; S().liveU = Date.now(); save(); pushSync();
+    S().live = null; S().liveU = Date.now(); freeFocus = true; save(); pushSync();
     if (natural) { laptopNotify('خلصت السيشن', 'خلصت، خد بريك براحتك');
       setBreak(S().sessions.filter(function (s) { return s.date === todayKey(); }).length >= 4 ? 'long' : 'short'); }
     render(); }
@@ -1398,6 +1402,16 @@
     'border-color:rgba(163,178,234,.72);box-shadow:inset 0 1px 0 rgba(255,255,255,.10),0 34px 80px rgba(0,0,0,.70),0 0 90px rgba(122,140,220,.36)}',
     'html.wia-desktop[data-dtheme="charcoal"] body[data-mode="long"] #wiaDesktop.focusing .d-clock{' +
     'text-shadow:0 0 42px rgba(143,160,224,.62)}',
+    /* greeting centred on the page, above the timer card */
+    '#wiaDesktop .d-greet{justify-content:center;text-align:center}',
+    /* session target: Free focus (default) or assign to the next task */
+    '#wiaDesktop .d-target{display:flex;justify-content:center;gap:6px;margin-top:12px}',
+    '#wiaDesktop .d-target button{max-width:230px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:6px 14px;border-radius:99px;font-size:12px;font-weight:800;color:var(--muted);background:rgba(255,255,255,.75);border:1px solid rgba(23,53,44,.10);transition:background .18s,color .18s}',
+    '#wiaDesktop .d-target button:hover{color:var(--ink)}',
+    '#wiaDesktop .d-target button.on{background:#17806f;color:#fff;border-color:#17806f;box-shadow:0 4px 11px rgba(23,128,111,.28)}',
+    '#wiaDesktop .d-target button:disabled{opacity:.45;cursor:default}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-target button{background:rgba(255,255,255,.07);border-color:rgba(255,255,255,.12)}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-target button.on{background:#f5c518;color:#221a00;border-color:#f5c518;box-shadow:0 4px 11px rgba(245,197,24,.28)}',
   ].join('\n');
 
   /* ── pieces ── */
@@ -1546,7 +1560,7 @@
   function pageFocus() {
     var live = S().live, tasks = todayTasks();
     var open = tasks.filter(function (t) { return !t.done; });
-    var activeId = live ? live.taskId : (open[0] && open[0].id);
+    var activeId = live ? live.taskId : (freeFocus ? '' : (open[0] && open[0].id));
     var clock = mode === 'focus' ? (live ? liveLeft() : sessionMin() * 60) : breakLeft;
     var total = mode === 'focus' ? (live ? live.totalMs / 1000 : sessionMin() * 60) : breakTotal;
     var running = mode === 'focus' ? !!(live && !live.paused) : breakRunning;
@@ -1558,6 +1572,16 @@
       estFinish = '<div class="d-est">Estimated finish <b>' + pad(end.getHours()) + ':' +
         pad(end.getMinutes()) + '</b></div>'; }
     var curDur = live ? Math.round(live.totalMs / 60000) : sessionMin();
+    var targetFree = live ? !live.taskId : freeFocus;
+    var targetHtml = mode === 'focus'
+      ? '<div class="d-target" role="group" aria-label="Session target">' +
+        '<button data-target="free" class="' + (targetFree ? 'on' : '') + '"' +
+        (live ? ' disabled' : '') + '>Free focus</button>' +
+        '<button data-target="task" class="' + (!targetFree ? 'on' : '') + '"' +
+        (live || !open[0] ? ' disabled' : '') + ' title="' +
+        (open[0] ? 'Assign this session to: ' + esc(open[0].title) : 'No open task today') +
+        '">' + (open[0] ? esc(open[0].title) : 'No task') + '</button></div>'
+      : '';
     var chips = [15, 25, 35, 50].map(function (m) {
       return '<button data-dur="' + m + '" class="' + (curDur === m ? 'on' : '') + '">' + m + 'm</button>';
     }).join('');
@@ -1582,9 +1606,10 @@
         '<div class="d-clock" id="dClock">' + fmtClock(clock) + '</div>' +
         '<p class="d-now">' + (mode === 'focus'
           ? (live ? 'Time to focus — <b><bdi>' + esc(live.title) + '</bdi></b>'
-                  : open[0] ? 'Time to focus — <b><bdi>' + esc(open[0].title) + '</bdi></b>' : 'Time to focus')
+                  : freeFocus || !open[0] ? 'Time to focus — <b>Free focus</b>'
+                  : 'Time to focus — <b><bdi>' + esc(open[0].title) + '</bdi></b>')
           : mode === 'short' ? 'Short break — breathe, water, look away'
-                             : 'Long break — you earned it') + '</p>' +
+                             : 'Long break — you earned it') + '</p>' + targetHtml +
         '<div class="d-startrow"><button class="d-icon" data-reset title="Reset">↺</button>' +
           '<button class="d-start" data-start>' + (running ? 'PAUSE' : 'START') + '</button>' +
           '<button class="d-icon" data-skip title="Skip">⏭</button>' +
@@ -2545,6 +2570,9 @@
       var v = Math.round(+root.querySelector('#dCustom').value);
       if (!v || v < 1 || v > 600) { root.querySelector('#dCustom').focus(); return; }
       setDuration(v); };
+    root.querySelectorAll('[data-target]').forEach(function (b) { b.onclick = function () {
+      if (S().live) return;
+      freeFocus = b.dataset.target === 'free'; render(); }; });
     var startBtn = root.querySelector('[data-start]');
     if (startBtn) startBtn.onclick = toggleStart;
     var resetBtn = root.querySelector('[data-reset]');
@@ -2626,7 +2654,7 @@
     if (mode !== 'focus') { breakRunning = !breakRunning; if (breakRunning) justStartedAt = Date.now(); render(); return; }
     if (!S().live) {
       var open = todayTasks().filter(function (t) { return !t.done; });
-      startFocus(open[0] || null, sessionMin());
+      startFocus(freeFocus ? null : (open[0] || null), sessionMin());
       if ('Notification' in window && Notification.permission === 'default') enableNotify();
     } else pauseResume();
   }
