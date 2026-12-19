@@ -94,6 +94,175 @@
     return h + 'h' + (r ? ' ' + r + 'm' : '');
   }
 
+
+  /* ── one-sentence task entry ──
+     "CCNA بكرة 9" / "مذاكرة الجمعة ٩ ونص بالليل" / "Book tomorrow 21:30"
+     understands the date and time in the sentence, strips them from the
+     title, and leaves lesson numbers alone ("CCNA video 21" stays a title:
+     a bare hour only counts next to a date word, الساعة, or at/@). */
+  function parseTaskSentence(input, baseNow) {
+    var raw = String(input || '').trim();
+    if (!raw) return { title: '', date: '', time: '', est: 0, matched: false, label: '' };
+    var s = raw.replace(/[٠-٩]/g, function (c) { return String(c.charCodeAt(0) - 0x660); })
+               .replace(/[۰-۹]/g, function (c) { return String(c.charCodeAt(0) - 0x6f0); });
+    var low = s.toLowerCase();
+    var nowD = baseNow ? new Date(baseNow) : new Date();
+    var baseKey = baseNow ? dayKeyOf(nowD) : todayKey();
+    var spans = [], date = '', time = '', est = 0, explicitDate = false;
+    function take(re, fn) {
+      var m = low.match(re);
+      if (!m) return null;
+      spans.push([m.index, m.index + m[0].length]);
+      if (fn) fn(m);
+      return m;
+    }
+    function setTime(h, min, period) {
+      h = +h; min = +min || 0;
+      if (period) {
+        if (/am|صباح|الصبح|فجر/.test(period)) { if (h === 12) h = 0; }
+        else if (/pm|مساء|بالليل|ليلا|ليلاً|المغرب|العشا/.test(period)) { if (h < 12) h += 12; else if (h === 12 && /بالليل|ليلا|ليلاً/.test(period)) h = 0; }
+        else if (/العصر/.test(period)) { if (h >= 1 && h <= 7) h += 12; }
+        else if (/الضهر|الظهر/.test(period)) { if (h >= 1 && h <= 5) h += 12; }
+      } else if (h >= 1 && h <= 11) h += 12; /* his day runs into the night: bare 9 = 21:00 */
+      if (h > 23 || min > 59) return false;
+      time = pad(h) + ':' + pad(min);
+      return true;
+    }
+    /* relative: بعد ساعة / بعد ٣ ساعات / بعد نص ساعة / in 2 hours */
+    var rel = take(/(?:^|[\s،,])((?:بعد|in)\s+(?:(\d+)\s*)?(نص\s*ساعة|ربع\s*ساعة|ساعتين|ساعة|ساعات|دقيقة|دقايق|دقائق|minutes?|mins?|hours?|hrs?))(?=$|[\s،,.])/i, function (m) {
+      var n = m[2] ? +m[2] : 1, unit = m[3], mins;
+      if (/نص/.test(unit)) mins = 30;
+      else if (/ربع/.test(unit)) mins = 15;
+      else if (/ساعتين/.test(unit)) mins = 120;
+      else if (/ساعة|ساعات|hour|hr/.test(unit)) mins = n * 60;
+      else mins = n;
+      var at = new Date(nowD.getTime() + mins * 60000);
+      date = dayKeyOf(at); explicitDate = true;
+      time = pad(at.getHours()) + ':' + pad(at.getMinutes());
+    });
+    if (!rel) {
+      /* explicit numeric dates */
+      take(/(?:^|[\s،,])((\d{4})-(\d{1,2})-(\d{1,2}))(?=$|[\s،,.])/, function (m) {
+        date = m[2] + '-' + pad(+m[3]) + '-' + pad(+m[4]); explicitDate = true;
+      }) || take(/(?:^|[\s،,])((\d{1,2})[\/.\-](\d{1,2})(?:[\/.\-](\d{2,4}))?)(?=$|[\s،,.])/, function (m) {
+        var y = m[4] ? (+m[4] < 100 ? 2000 + +m[4] : +m[4]) : nowD.getFullYear();
+        var key = y + '-' + pad(+m[3]) + '-' + pad(+m[2]);
+        if (!m[4] && key < baseKey) key = (y + 1) + '-' + pad(+m[3]) + '-' + pad(+m[2]);
+        date = key; explicitDate = true;
+      });
+      /* month names, both orders */
+      if (!date) {
+        var months = { 'يناير':1,'فبراير':2,'مارس':3,'أبريل':4,'ابريل':4,'مايو':5,'يونيو':6,'يوليو':7,'أغسطس':8,'اغسطس':8,'سبتمبر':9,'أكتوبر':10,'اكتوبر':10,'نوفمبر':11,'ديسمبر':12,
+          jan:1,feb:2,mar:3,apr:4,may:5,jun:6,jul:7,aug:8,sep:9,sept:9,oct:10,nov:11,dec:12,
+          january:1,february:2,march:3,april:4,june:6,july:7,august:8,september:9,october:10,november:11,december:12 };
+        var mNames = Object.keys(months).join('|');
+        take(new RegExp('(?:^|[\\s،,])((\\d{1,2})\\s+(' + mNames + ')(?:\\s+(\\d{4}))?)(?=$|[\\s،,.])', 'i'), function (m) {
+          var y = m[4] ? +m[4] : nowD.getFullYear();
+          var key = y + '-' + pad(months[m[3]]) + '-' + pad(+m[2]);
+          if (!m[4] && key < baseKey) key = (y + 1) + '-' + pad(months[m[3]]) + '-' + pad(+m[2]);
+          date = key; explicitDate = true;
+        }) || take(new RegExp('(?:^|[\\s،,])((' + mNames + ')\\s+(\\d{1,2})(?:st|nd|rd|th)?(?:,?\\s+(\\d{4}))?)(?=$|[\\s،,.])', 'i'), function (m) {
+          var y = m[4] ? +m[4] : nowD.getFullYear();
+          var key = y + '-' + pad(months[m[2]]) + '-' + pad(+m[3]);
+          if (!m[4] && key < baseKey) key = (y + 1) + '-' + pad(months[m[2]]) + '-' + pad(+m[3]);
+          date = key; explicitDate = true;
+        });
+      }
+      /* day words */
+      if (!date) {
+        if (take(/(?:^|[\s،,])((?:بعد\s+بكرة|بعد\s+بكره|بعد\s+غد|day\s+after\s+tomorrow))(?=$|[\s،,.])/i)) { date = addDays(baseKey, 2); explicitDate = true; }
+        else if (take(/(?:^|[\s،,])((?:بكرة|بكره|غداً|غدا|tomorrow))(?=$|[\s،,.])/i)) { date = addDays(baseKey, 1); explicitDate = true; }
+        else if (take(/(?:^|[\s،,])((?:الليلة|الليله|tonight))(?=$|[\s،,.])/i)) { date = baseKey; explicitDate = true; if (!time) time = '21:00'; }
+        else if (take(/(?:^|[\s،,])((?:النهاردة|النهارده|اليوم|today))(?=$|[\s،,.])/i)) { date = baseKey; explicitDate = true; }
+      }
+      /* weekdays */
+      if (!date) {
+        var days = { 'الأحد':0,'الاحد':0,'الاتنين':1,'الاثنين':1,'الثلاثاء':2,'التلات':2,'الأربعاء':3,'الاربعاء':3,'الأربع':3,'الاربع':3,'الخميس':4,'الجمعة':5,'الجمعه':5,'السبت':6,
+          sunday:0,sun:0,monday:1,mon:1,tuesday:2,tue:2,tues:2,wednesday:3,wed:3,thursday:4,thu:4,thur:4,thurs:4,friday:5,fri:5,saturday:6,sat:6 };
+        var dNames = Object.keys(days).join('|');
+        take(new RegExp('(?:^|[\\s،,])((?:يوم\\s+)?(' + dNames + ')(\\s+(?:الجاية|الجاي|القادمة|القادم|next))?)(?=$|[\\s،,.])', 'i'), function (m) {
+          var cur = new Date(+baseKey.slice(0,4), +baseKey.slice(5,7) - 1, +baseKey.slice(8,10)).getDay();
+          var diff = (days[m[2]] - cur + 7) % 7;
+          if (m[3] && diff === 0) diff = 7;
+          date = addDays(baseKey, diff); explicitDate = true;
+        }) || take(new RegExp('(?:^|[\\s،,])((?:next\\s+)(' + dNames + '))(?=$|[\\s،,.])', 'i'), function (m) {
+          var cur = new Date(+baseKey.slice(0,4), +baseKey.slice(5,7) - 1, +baseKey.slice(8,10)).getDay();
+          var diff = (days[m[2]] - cur + 7) % 7;
+          if (diff === 0) diff = 7;
+          date = addDays(baseKey, diff); explicitDate = true;
+        });
+      }
+      /* duration: لمدة 45 دقيقة / for 1h */
+      take(/(?:^|[\s،,])((?:لمدة|for)\s+(\d+)\s*(دقيقة|دقايق|دقائق|ساعة|ساعات|m|min|mins|minutes?|h|hours?|hrs?))(?=$|[\s،,.])/i, function (m) {
+        est = /ساعة|ساعات|^h|hour|hr/.test(m[3]) ? +m[2] * 60 : +m[2];
+      });
+      /* clock times */
+      if (!time) {
+        var period = '(صباحاً|صباحا|الصبح|مساءً|مساء|بالليل|ليلاً|ليلا|العصر|الضهر|الظهر|المغرب|العشا|الفجر|am|pm)';
+        var frac = '(ونص|ونصف|وربع|إلا\\s*ربع|الا\\s*ربع|إلا\\s*خمسة|الا\\s*خمسة)';
+        function fracMin(f) { return !f ? 0 : /نص/.test(f) ? 30 : /إلا|الا/.test(f) ? (/خمسة/.test(f) ? -5 : -15) : 15; }
+        var got = take(new RegExp('(?:^|[\\s،,])((?:الساعة|الساعه|at|@)\\s*(\\d{1,2})(?:[:.](\\d{2}))?\\s*' + frac + '?\\s*' + period + '?)(?=$|[\\s،,.])', 'i'), function (m) {
+          var fm = fracMin(m[4]);
+          setTime(+m[2] + (fm < 0 ? -1 : 0), fm < 0 ? 60 + fm : (m[3] ? +m[3] : fm), m[5]);
+        });
+        if (!got) got = take(new RegExp('(?:^|[\\s،,])((\\d{1,2})[:.](\\d{2})\\s*' + period + '?)(?=$|[\\s،,.])', 'i'), function (m) {
+          setTime(m[2], m[3], m[4]);
+        });
+        if (!got) got = take(new RegExp('(?:^|[\\s،,])((\\d{1,2})\\s*' + frac + '?\\s*' + period + ')(?=$|[\\s،,.])', 'i'), function (m) {
+          var fm = fracMin(m[3]);
+          setTime(+m[2] + (fm < 0 ? -1 : 0), fm < 0 ? 60 + fm : fm, m[4]);
+        });
+        /* bare hour only when a date word anchored the sentence;
+           search the sentence with already-claimed parts blanked out,
+           so "بكرة 9 لمدة 45 دقيقة" still finds the 9 */
+        if (!got && date) {
+          var masked = low.split('');
+          spans.forEach(function (sp) { for (var i = sp[0]; i < sp[1]; i++) masked[i] = ' '; });
+          masked = masked.join('');
+          var bm = masked.match(/(?:^|[\s،,])((\d{1,2})(?:\s*(ونص|ونصف|وربع|إلا\s*ربع|الا\s*ربع))?)\s*$/) ||
+                   masked.match(/^((\d{1,2})(?:\s*(ونص|ونصف|وربع|إلا\s*ربع|الا\s*ربع))?)(?=[\s،,])/);
+          if (bm && +bm[2] >= 1 && +bm[2] <= 12) {
+            spans.push([bm.index, bm.index + bm[0].length]);
+            var bfm = fracMin(bm[3]);
+            setTime(+bm[2] + (bfm < 0 ? -1 : 0), bfm < 0 ? 60 + bfm : bfm, '');
+          }
+        }
+        /* named parts of his day, anchored by a date or في */
+        if (!time && date) {
+          take(/(?:^|[\s،,])((?:في\s+)?(الفجر|الضهر|الظهر|العصر|المغرب|العشا|نص\s+الليل))(?=$|[\s،,.])/i, function (m) {
+            time = { 'الفجر':'05:00','الضهر':'12:00','الظهر':'12:00','العصر':'16:00','المغرب':'18:30','العشا':'20:00' }[m[2]] || '00:00';
+          });
+        }
+      }
+    }
+    /* a bare clock time with no date: today if still ahead, else tomorrow */
+    if (time && !date) {
+      var p = time.split(':');
+      var at = new Date(nowD.getFullYear(), nowD.getMonth(), nowD.getDate(), +p[0], +p[1]);
+      date = dayKeyOf(at.getTime() > nowD.getTime() ? at : new Date(at.getTime() + 86400000));
+    }
+    var title = s;
+    spans.sort(function (a, b) { return b[0] - a[0]; }).forEach(function (sp) {
+      title = title.slice(0, sp[0]) + ' ' + title.slice(sp[1]);
+    });
+    title = title.replace(/\s+/g, ' ').replace(/^[\s،,.:;\-–—]+|[\s،,.:;\-–—]+$/g, '').trim();
+    var matched = !!(date || time || est);
+    if (!title) title = raw;
+    var label = '';
+    if (matched && date) {
+      var dayLabel = date === baseKey ? 'النهاردة' : date === addDays(baseKey, 1) ? 'بكرة'
+        : date === addDays(baseKey, 2) ? 'بعد بكرة' : fmtDay(date);
+      label = dayLabel;
+      if (time) {
+        var tp = time.split(':'), th = +tp[0];
+        var h12 = th % 12 === 0 ? 12 : th % 12;
+        label += ' · ' + h12 + ':' + tp[1] + ' ' + (th < 6 ? 'الفجر' : th < 12 ? 'الصبح' : th < 15 ? 'الضهر' : th < 18 ? 'العصر' : th < 20 ? 'المغرب' : 'بالليل');
+      }
+      if (est) label += ' · ' + fmtMin(est);
+    }
+    return { title: title, date: date, time: time, est: est, matched: matched, label: label };
+  }
+
   /* ── store ── */
   function emptyStore() {
     return {
@@ -261,11 +430,15 @@
     var r = { high: 0, medium: 1, low: 2 }[t && t.prio];
     return r != null ? r : 1;
   }
+  /* automatic order everywhere: importance first, then the clock,
+     then the shorter job, then age — he never sorts by hand */
   function taskOrder(a, b) {
     var pa = prioRank(a), pb = prioRank(b);
     if (pa !== pb) return pa - pb;
     var ta = a.time || '99:99', tb = b.time || '99:99';
     if (ta !== tb) return ta < tb ? -1 : 1;
+    var ea = Number(a.est) || 25, eb = Number(b.est) || 25;
+    if (ea !== eb) return ea - eb;
     return (a.created || 0) - (b.created || 0);
   }
   function nextTask() {
@@ -1055,6 +1228,7 @@
     var menu = '<div class="task-menu" data-task-menu-panel="' + t.id + '" role="menu" hidden>' +
       '<button type="button" role="menuitem" data-task-act="edit" data-task-id="' + t.id + '">Edit</button>' +
       '<button type="button" role="menuitem" data-task-act="start" data-task-id="' + t.id + '">Start focus</button>' +
+      '<button type="button" role="menuitem" data-task-act="duplicate" data-task-id="' + t.id + '">Duplicate</button>' +
       '<button type="button" role="menuitem" data-task-act="done" data-task-id="' + t.id + '">' +
         (t.done ? 'Reopen' : 'Mark done') + '</button>' +
       '<button type="button" role="menuitem" class="danger" data-task-act="delete" data-task-id="' + t.id + '">Delete</button></div>';
@@ -1399,6 +1573,7 @@
     var menu = '<div class="app-menu" data-app-menu-panel="' + a.id + '" role="menu" hidden>' +
       '<div class="app-menu-main">' +
       '<button type="button" role="menuitem" data-app-act="edit" data-app-id="' + a.id + '">Edit</button>' +
+      '<button type="button" role="menuitem" data-app-act="duplicate" data-app-id="' + a.id + '">Duplicate</button>' +
       '<button type="button" role="menuitem" data-app-act="state" data-app-id="' + a.id + '">Change state<span aria-hidden="true">›</span></button>' +
       '<button type="button" role="menuitem" class="danger" data-app-act="delete" data-app-id="' + a.id + '">Delete</button></div>' +
       '<div class="app-menu-states" hidden>' +
@@ -1982,6 +2157,9 @@
       else if (lightDayInfo().rough) { vt.textContent = 'Rough sleep.'; vx.textContent = '15m keeps the streak.'; }
       else if (lightDayInfo().light) { vt.textContent = 'Light day.'; vx.textContent = '25m fits today.'; }
       else { vt.textContent = 'Steady day.'; vx.textContent = sessionMin() + 'm fits today.'; }
+      if (sl !== null && studied < effectiveGoalMin())
+        vx.textContent += ' Goal today: ' + fmtMin(effectiveGoalMin()) +
+          (effectiveGoalMin() < goalMin() ? ' — tuned to last night.' : '.');
     }
     if (moodToday) {
       $$('#moodRow button').forEach(function (b) { b.classList.toggle('on', b.textContent.trim() === moodToday); });
@@ -2136,9 +2314,19 @@
     var sr = d.sr || (d.sr = { due: todayKey(), interval: 1, ease: 2.5, reps: 0, lapses: 0, reviews: 0, last: '' });
     sr.reviews = (sr.reviews || 0) + 1;
     sr.last = todayKey();
-    if (grade === 'again') { sr.lapses = (sr.lapses || 0) + 1; sr.ease = Math.max(1.3, sr.ease - 0.2); sr.interval = 1; sr.reps = 0; }
-    else if (grade === 'hard') { sr.ease = Math.max(1.3, sr.ease - 0.05); sr.interval = Math.max(1, Math.round(sr.interval * 1.2)); sr.reps++; }
-    else { sr.ease = Math.min(3, sr.ease + 0.05); sr.interval = sr.reps === 0 ? 3 : Math.min(90, Math.round(sr.interval * sr.ease)); sr.reps++; }
+    if (grade === 'again') {
+      /* a mistake comes back tomorrow, then in 3 days, then a week —
+         it only leaves the mistake loop after passing all three */
+      sr.lapses = (sr.lapses || 0) + 1; sr.ease = Math.max(1.3, sr.ease - 0.2);
+      sr.interval = 1; sr.reps = 0; sr.mistake = true; sr.mistakeStage = 0; sr.mistakeAt = todayKey();
+    }
+    else if (grade === 'hard') { sr.ease = Math.max(1.3, sr.ease - 0.05); sr.interval = sr.mistake ? 2 : Math.max(1, Math.round(sr.interval * 1.2)); sr.reps++; }
+    else if (sr.mistake && (sr.mistakeStage || 0) === 0) { sr.interval = 3; sr.mistakeStage = 1; sr.reps++; }
+    else if (sr.mistake && sr.mistakeStage === 1) { sr.interval = 7; sr.mistakeStage = 2; sr.reps++; }
+    else {
+      if (sr.mistake) { sr.mistake = false; sr.mistakeStage = 0; }
+      sr.ease = Math.min(3, sr.ease + 0.05); sr.interval = sr.reps === 0 ? 3 : Math.min(90, Math.round(sr.interval * sr.ease)); sr.reps++;
+    }
     sr.due = addDays(todayKey(), sr.interval);
     stamp(d); save();
   }
@@ -3334,6 +3522,23 @@
           'لسه اليوم مفتوح — سيشن صغيرة كده وتتحسب، والستريك ' + streak() + ' يوم يبقى في أمان', when, { notifyId: 7200 });
       }
     }
+    /* wind-down an hour before sleep: close the day gently, and
+       tomorrow's goal will be tuned to tonight's sleep when he wakes */
+    if (masterOn) {
+      var qf = quietFrom.split(':');
+      var windMin = (+qf[0] * 60 + +qf[1] - 60 + 1440) % 1440;
+      var windAt = pad(Math.floor(windMin / 60)) + ':' + pad(windMin % 60);
+      for (var wi = 0; wi < 3; wi++) {
+        var wKey = addDays(today, wi);
+        var wWhen = atTime(wKey, windAt);
+        if (inQuiet(wWhen)) continue;
+        var wLeft = Math.max(0, effectiveGoalMin() - studiedMinOn(today));
+        push(7470 + wi, 'قربنا ننام يا يوسف',
+          (wLeft > 0 ? 'فاضل ' + wLeft + ' دقيقة على هدف النهاردة — سيشن صغيرة وتقفل اليوم على مهلك. '
+                     : 'هدف النهاردة خلص — اقفل اليوم على مهلك. ') +
+          'هدف بكرة هيتظبط على نوم الليلة لما تصحى', wWhen, { notifyId: 7470 });
+      }
+    }
     /* Friday weekly summary */
     if (masterOn && prefs['toggle:Weekly summary'] !== false) {
       var weeklyAt = prefs.weeklyAt || '21:45';
@@ -3401,7 +3606,8 @@
       var planItems = tomorrowPlanItems();
       var pw = atTime(today, '21:30');
       if (planItems.length && !inQuiet(pw)) push(7458, 'خطة بكرة جاهزة',
-        planItems.slice(0, 3).join(' · ') + (planItems.length > 3 ? ' وغيرها' : ''), pw);
+        planItems.slice(0, 3).join(' · ') + (planItems.length > 3 ? ' وغيرها' : '') +
+        ' — وهدف بكرة هيتظبط على نوم الليلة', pw);
     }
     /* task reminders: the sheet's reminder choice decides when the duck pings.
        Explicit reminders ignore quiet hours — he asked for that exact time. */
@@ -3431,6 +3637,7 @@
       if (id >= 7180 && id < 7200) return 60;           /* wake ping */
       if (id === 7458 || id === 7210) return 60;        /* tomorrow plan / weekly */
       if (id >= 7450 && id < 7458) return 55;           /* follow-up prep */
+      if (id >= 7470 && id < 7475) return 65;           /* wind-down before sleep */
       if (id === 7460) return 50;                       /* learned focus hour */
       if (id >= 7200 && id < 7210) return 40;           /* daily reminder */
       return 10;                                        /* hourly */
@@ -4626,6 +4833,18 @@
     }
   }, true);
 
+    /* one-sentence entry: show what was understood before saving */
+    document.addEventListener('input', function (e) {
+      var map = { taskTitle: '#taskParse', captureText: '#captureParse' };
+      var sel = map[e.target && e.target.id];
+      if (!sel) return;
+      var hint = $(sel); if (!hint) return;
+      var parsed = parseTaskSentence(e.target.value);
+      if (parsed.matched && parsed.title) {
+        hint.textContent = 'فهمتها: ' + parsed.title + ' · ' + parsed.label;
+        hint.classList.add('on');
+      } else { hint.textContent = ''; hint.classList.remove('on'); }
+    });
   function closeTaskMenus() {
     $$('.task-menu').forEach(function (m) { m.hidden = true; });
     $$('[data-task-menu]').forEach(function (b) { b.setAttribute('aria-expanded', 'false'); });
@@ -4721,6 +4940,16 @@
       if (el.dataset.taskAct === 'edit') openTaskSheet(mt);
       else if (el.dataset.taskAct === 'start') startFocus(mt, suggestedMin());
       else if (el.dataset.taskAct === 'done') setTaskDone(mt, !mt.done);
+      else if (el.dataset.taskAct === 'duplicate') {
+        var copy = JSON.parse(JSON.stringify(mt));
+        copy.id = uid('t'); copy.done = false; copy.doneDate = null; copy.doneAt = null;
+        copy.date = (mt.done || !mt.date || mt.date < todayKey()) ? todayKey() : mt.date;
+        copy.subs = (copy.subs || []).map(function (s) { s.id = uid('s'); s.done = false; return s; });
+        copy.trackCourseId = ''; copy.trackItemId = ''; copy.postponeCount = 0;
+        copy.created = now(); stamp(copy);
+        store.tasks.push(copy); save(); renderAll();
+        toast('اتنسخت التاسك' + (copy.date === todayKey() ? ' لنهاردة' : ''));
+      }
       else if (el.dataset.taskAct === 'delete') { deleteTask(mt); toast('اتمسحت التاسك'); }
       return;
     }
@@ -4757,6 +4986,18 @@
       } else if (act === 'back' && menu) {
         menu.querySelector('.app-menu-main').hidden = false;
         menu.querySelector('.app-menu-states').hidden = true;
+      } else if (act === 'duplicate') {
+        closeAppMenus();
+        if (app) {
+          var acopy = JSON.parse(JSON.stringify(app));
+          acopy.id = uid('a'); acopy.src = 'local'; acopy.localEdit = true;
+          acopy.status = 'applied'; acopy.appliedDate = todayKey();
+          acopy.followUpDate = addDays(todayKey(), 4); acopy.created = now();
+          acopy.log = [{ at: now(), text: 'Duplicated from ' + (app.title || 'application') }];
+          stamp(acopy);
+          store.items.apps = apps().concat([acopy]);
+          save(); renderAll(); toast('اتنسخ التقديم — متابعته كمان ٤ أيام');
+        }
       } else if (act === 'edit') {
         closeAppMenus(); openAppEdit(app);
       } else if (act === 'delete') {
@@ -4993,7 +5234,8 @@
         var grade = (el.dataset.grade || el.textContent).toLowerCase();
         gradeNote(note, grade.indexOf('again') >= 0 ? 'again' : grade.indexOf('hard') >= 0 ? 'hard' : 'got');
         recallIdx = 0; renderAll();
-        toast('اتسجلت — هترجعلك في معادها');
+        toast(grade.indexOf('again') >= 0 ? 'غلطة متسجلة — هترجع بكرة، وبعدها بـ٣ أيام، وبعد أسبوع'
+          : 'اتسجلت — هترجعلك في معادها');
       } else toast('مفيش نوت مستنية دلوقتي');
       return;
     }
@@ -5022,39 +5264,55 @@
       var capText = ($('#captureText') || {}).value || '';
       capText = capText.trim();
       if (!capText) { toast('اكتب أو قول حاجة الأول'); return; }
-      if (kind === 'Task') addTask({ title: capText, tag: 'Captured', est: 25 });
+      if (kind === 'Task') {
+        var capParsed = parseTaskSentence(capText);
+        addTask({ title: capParsed.title || capText, tag: 'Captured',
+          est: capParsed.est || 25, date: capParsed.date || todayKey(),
+          time: capParsed.time || '', remind: capParsed.time ? 'start' : '' });
+      }
       else if (kind === 'Draft') {
         var catEl = $('#captureCat .on-v, #captureCat .on');
         addDraft(capText, catEl ? catEl.textContent.trim() : 'Later');
         save(); renderAll();
       } else { addDailyNote(capText); save(); renderAll(); }
       var ct2 = $('#captureText'); if (ct2) ct2.value = '';
+      var ch = $('#captureParse'); if (ch) { ch.textContent = ''; ch.classList.remove('on'); }
       closeSheets();
       toast('اتحفظت في ' + (kind === 'Task' ? 'التاسكات' : kind === 'Draft' ? 'الدرافتس' : 'الديلي'));
       return;
     }
     if ((el = e.target.closest('#addTask'))) {
       stop();
-      var title = (($('#taskTitle') || {}).value || '').trim();
-      if (!title) { toast('سمّي التاسك الأول'); return; }
+      var rawTitle = (($('#taskTitle') || {}).value || '').trim();
+      if (!rawTitle) { toast('سمّي التاسك الأول'); return; }
+      var parsed = parseTaskSentence(rawTitle);
+      var title = parsed.title || rawTitle;
       var track = segValue('#trackChips') || 'General';
       var dur = chipMinutes(segValue('#durChips'), 25);
       var dayPick = segValue('#daySeg') || 'Today';
-      var date = dayPick === 'Tomorrow' ? addDays(todayKey(), 1)
+      var date = parsed.date || (dayPick === 'Tomorrow' ? addDays(todayKey(), 1)
         : dayPick === 'Today' ? todayKey()
-        : (($('#taskDate') || {}).value || todayKey());
+        : (($('#taskDate') || {}).value || todayKey()));
       var stepsText = (($('#taskSteps') || {}).value || '').trim();
       var subs = stepsText ? stepsText.split('\n').map(function (s) { return s.trim(); }).filter(Boolean)
         .map(function (s) { return { id: uid('s'), title: s, done: false }; }) : [];
       var prioText = segValue('#prioSeg, #prioChips');
+      var remPick = segValue('#newRem') || '';
+      var repPick = segValue('#newRep') || '';
       addTask({
-        title: title, tag: track, est: dur, date: date, subs: subs,
+        title: title, tag: track, est: parsed.est || dur, date: date, subs: subs,
+        time: parsed.time || '',
+        remind: /none/i.test(remPick) ? 'none' : /15m/i.test(remPick) ? '15m'
+          : /tonight/i.test(remPick) ? 'tonight21' : (parsed.time ? 'start' : ''),
+        repeat: /daily/i.test(repPick) ? 'daily' : /weekday/i.test(repPick) ? 'weekdays'
+          : /weekly/i.test(repPick) ? 'weekly' : 'never',
         notes: (($('#taskNotes') || {}).value || '').trim(),
         prio: /high/i.test(prioText) ? 'high' : /low/i.test(prioText) ? 'low' : 'medium'
       });
       ['#taskTitle', '#taskSteps', '#taskNotes'].forEach(function (s) { var i = $(s); if (i) i.value = ''; });
+      var th = $('#taskParse'); if (th) { th.textContent = ''; th.classList.remove('on'); }
       closeSheets();
-      toast('التاسك نزلت ' + (date === todayKey() ? 'النهاردة' : fmtDay(date)));
+      toast('التاسك نزلت ' + (parsed.label || (date === todayKey() ? 'النهاردة' : fmtDay(date))));
       return;
     }
     if ((el = e.target.closest('#templateList [data-template]'))) {
@@ -6564,7 +6822,7 @@
       setJobFilter: setJobFilter, refreshJobFilter: applyJobFilter, jobFilter: jobFilter,
       openAppLog: openAppLog,
       openTaskSheet: openTaskSheet, openTaskView: openTaskView, postponeTask: postponeTask,
-      reminderAt: reminderAt, effectiveRemind: effectiveRemind,
+      reminderAt: reminderAt, effectiveRemind: effectiveRemind, parseTaskSentence: parseTaskSentence,
       rollRepeat: rollRepeat, ensureRepeats: ensureRepeats,
       scheduleNotifications: scheduleNotifications, taskOrder: taskOrder,
       setQuietHours: function (f, t) { prefs.quietFrom = f; prefs.quietTo = t; prefs.awakeQuietV1 = true; normalizeAwakeQuiet(); savePrefs(); save(); },
@@ -6737,7 +6995,7 @@
       setJobFilter: setJobFilter, refreshJobFilter: applyJobFilter, jobFilter: jobFilter,
       openAppLog: openAppLog,
       openTaskSheet: openTaskSheet, openTaskView: openTaskView, postponeTask: postponeTask,
-      reminderAt: reminderAt, effectiveRemind: effectiveRemind,
+      reminderAt: reminderAt, effectiveRemind: effectiveRemind, parseTaskSentence: parseTaskSentence,
       rollRepeat: rollRepeat, ensureRepeats: ensureRepeats,
       scheduleNotifications: scheduleNotifications, taskOrder: taskOrder,
       setQuietHours: function (f, t) { prefs.quietFrom = f; prefs.quietTo = t; prefs.awakeQuietV1 = true; normalizeAwakeQuiet(); savePrefs(); save(); },

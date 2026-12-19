@@ -1834,7 +1834,7 @@
       '<div class="pop-head"><span class="pop-ico">+</span>' +
       '<div><h3 id="dPopTitle">New task</h3><div class="pop-sub" id="dPopSub">One clear next step.</div></div>' +
       '<button class="pop-x" data-pop-close title="Close">✕</button></div>' +
-      '<input type="text" id="dPopInput" placeholder="What are we doing?">' +
+      '<input type="text" id="dPopInput" placeholder="What are we doing? — CCNA بكرة 9 works too">' +
       '<div class="pop-grid" id="dPopGrid">' +
       '<div><label>Track</label><div class="seg" id="dTrackRow">' +
       ['Study', 'Career', 'Personal'].map(function (t) {
@@ -1919,14 +1919,17 @@
         note: note || title, cat: draftCat === 'All' ? 'Later' : draftCat,
         at: Date.now(), src: null, link: '', pinned: false, archivedAt: null }));
     } else {
-      S().tasks.push(stamp({ id: uid('t'), title: title, tag: popTrack, date: todayKey(),
+      var parsed = B().parseTaskSentence ? B().parseTaskSentence(title) : { title: title };
+      S().tasks.push(stamp({ id: uid('t'), title: parsed.title || title, tag: popTrack,
+        date: parsed.date || todayKey(), time: parsed.time || '',
+        remind: parsed.time ? 'start' : '',
         notes: note, done: false, doneDate: null,
         subs: (root.querySelector('#dPopSteps').value || '').split('\n')
           .map(function (x) { return x.trim(); }).filter(Boolean)
           .map(function (x) { return { id: uid('s'), title: x, done: false }; }),
         prio: 'medium',
-        est: popEst * sessionMin(),
-        kind: '', link: '', time: '', remind: '', repeat: 'never',
+        est: parsed.est || popEst * sessionMin(),
+        kind: '', link: '', repeat: 'never',
         trackCourseId: '', trackItemId: '', created: Date.now() }));
     }
     save(); render();

@@ -380,6 +380,9 @@
   .field input[type=text],.field input[type=url],.field input[type=number],.field input[type=email],.field textarea{width:100%;background:#fff;border:1.5px solid transparent;border-radius:15px;
     padding:13px 14px;font-size:14.5px;color:var(--ink);outline:0;resize:none;box-shadow:0 4px 16px rgba(27,36,46,.05)}
   .field input::placeholder,.field textarea::placeholder{color:var(--faint)}
+  .parse-hint{display:none;margin-top:8px;font-size:12.5px;font-weight:700;color:var(--pond2);
+    background:var(--pond-soft);border-radius:11px;padding:8px 11px;line-height:1.5}
+  .parse-hint.on{display:block}
   .field input:focus,.field textarea:focus{border-color:var(--amber);box-shadow:0 0 0 4px var(--amber-soft)}
   .rows{background:var(--card);border-radius:var(--r-md);padding:4px 16px;box-shadow:var(--shadow)}
   .row{display:flex;align-items:center;gap:11px;padding:12px 0;width:100%;text-align:left}
@@ -3851,6 +3854,18 @@
     .sub-toggle{min-width:52px;padding:0 6px}
     .task.missed-task .sub-toggle.no-subs{min-width:26px}
   }
+
+  /* ── richer themes, one icon/font system, calmer cards (2026-12-20) ── */
+  .ic{stroke-width:1.9;flex:none}
+  h2,h3,h4{letter-spacing:-.015em}
+  [lang="ar"],[dir="rtl"]{font-family:"Cairo","Manrope",system-ui,sans-serif}
+  .job,.course{border:1px solid var(--line);border-radius:20px;margin-bottom:12px}
+  .job{padding:16px 17px}
+  .job h4{font-size:15px;line-height:1.35}
+  .job p{line-height:1.6}
+  .course .course-top,.course .track-top{padding:16px 17px}
+  [data-screen="applications"] .sec,[data-screen="courses"] .sec{margin-top:22px}
+  .job .pill,.course .pill{font-size:10.5px;letter-spacing:.04em}
 </style>
 </head>
 <body>
@@ -4783,7 +4798,7 @@
       <button type="button" class="btn soft" id="captureTextBtn" style="flex-direction:column;gap:5px;padding:13px 4px"><svg class="ic" aria-hidden="true"><use href="#np-note"/></svg>Text</button>
     </div>
     <div class="field"><label for="captureText">Captured text</label>
-      <textarea id="captureText" rows="2" placeholder="اكتب أو الصق هنا…"></textarea></div>
+      <textarea id="captureText" rows="2" placeholder="اكتب جملة واحدة… زي: CCNA بكرة 9"></textarea><div class="parse-hint" id="captureParse" dir="rtl"></div></div>
     <div class="field"><label>Save as</label>
       <div class="seg" data-seg id="captureSeg">
         <button type="button" class="on">Task</button><button type="button">Draft</button><button type="button">Daily note</button>
@@ -4800,7 +4815,7 @@
     <button type="button" class="iconbtn x" data-close-sheet aria-label="Close"><svg class="ic" aria-hidden="true"><use href="#np-x"/></svg></button>
     <h3>New task</h3>
     <div class="field"><label for="taskTitle">What is it</label>
-      <input type="text" id="taskTitle" placeholder="e.g. CCNA — EIGRP lab"></div>
+      <input type="text" id="taskTitle" placeholder="CCNA بكرة 9 — أو أي جملة بمعادها"><div class="parse-hint" id="taskParse" dir="rtl"></div></div>
     <div class="field"><label>Track</label>
       <div class="chips" data-chipgroup id="trackChips">
         <button type="button" class="chip on-v">General</button><button type="button" class="chip">CCNA</button><button type="button" class="chip">SOC</button>
@@ -6151,10 +6166,10 @@
       '--ink': t.ink, '--ink2': t.light ? '#2f443a' : mix(t.ink, t.bg, 0.18),
       '--muted': t.light ? '#54665a' : mix(t.ink, t.bg, 0.38), '--faint': t.light ? '#5c6f62' : mix(t.ink, t.bg, 0.5),
       '--pond': t.pond, '--pond2': t.pond2, '--pond-soft': t.light ? '#cde9da' : mix(t.bg, t.pond, 0.38),
-      '--herocard': t.two ? 'linear-gradient(135deg,#fdf3dd 0%,#d9f0e2 55%,#bfe6d4 100%)' : t.light ? 'linear-gradient(135deg,#ffe0b8 0%,#c4ecd4 52%,#bfe0f2 100%)' : 'linear-gradient(140deg,' + mix(t.pond, '#ffffff', 0.1) + ',' + mix(t.pond, '#000000', 0.28) + ')',
-      '--nowbg': t.two ? 'linear-gradient(135deg,#fdf3dd 0%,#dcf2e4 55%,#c4e9d7 100%)' : t.light ? 'linear-gradient(135deg,#ffe7c4 0%,#cff0da 55%,#c9e6f5 100%)' : 'linear-gradient(140deg,' + mix(t.pond, '#ffffff', 0.1) + ',' + mix(t.pond, '#000000', 0.28) + ')',
+      '--herocard': t.two ? 'linear-gradient(135deg,#fdf3dd 0%,#d9f0e2 55%,#bfe6d4 100%)' : t.light ? 'linear-gradient(135deg,#ffe0b8 0%,#c4ecd4 52%,#bfe0f2 100%)' : 'linear-gradient(140deg,' + mix(t.pond, '#ffffff', 0.16) + ' 0%,' + t.pond + ' 52%,' + mix(t.pond, t.acc, 0.22) + ' 100%)',
+      '--nowbg': t.two ? 'linear-gradient(135deg,#fdf3dd 0%,#dcf2e4 55%,#c4e9d7 100%)' : t.light ? 'linear-gradient(135deg,#ffe7c4 0%,#cff0da 55%,#c9e6f5 100%)' : 'linear-gradient(140deg,' + mix(t.pond, '#ffffff', 0.16) + ' 0%,' + t.pond + ' 52%,' + mix(t.pond, t.acc, 0.22) + ' 100%)',
       '--focusbg': t.two ? 'linear-gradient(180deg,#fdf3dd 0%,#e2f4e8 55%,#cfeadd 100%)' : t.light ? 'linear-gradient(180deg,#ffedcb 0%,#d8f3e0 55%,#d3ebf7 100%)' : 'linear-gradient(180deg,' + mix(t.pond, '#000000', 0.15) + ',' + mix(t.bg, '#000000', 0.1) + ')',
-      '--bgglow': t.two ? 'radial-gradient(90% 420px at 15% -140px,rgba(23,128,111,.16),transparent 65%),radial-gradient(80% 380px at 90% -100px,rgba(23,128,111,.10),transparent 65%)' : t.light ? 'radial-gradient(90% 420px at 15% -140px,rgba(232,147,12,.20),transparent 65%),radial-gradient(80% 380px at 90% -100px,rgba(10,109,138,.15),transparent 65%)' : 'radial-gradient(90% 420px at 50% -120px,' + rgba(t.pond2, 0.16) + ',transparent 70%)',
+      '--bgglow': t.two ? 'radial-gradient(90% 420px at 15% -140px,rgba(23,128,111,.16),transparent 65%),radial-gradient(80% 380px at 90% -100px,rgba(23,128,111,.10),transparent 65%)' : t.light ? 'radial-gradient(90% 420px at 15% -140px,rgba(232,147,12,.20),transparent 65%),radial-gradient(80% 380px at 90% -100px,rgba(10,109,138,.15),transparent 65%)' : 'radial-gradient(90% 420px at 12% -120px,' + rgba(t.pond2, 0.20) + ',transparent 68%),radial-gradient(70% 340px at 95% -80px,' + rgba(t.acc, 0.10) + ',transparent 65%)',
       '--amber': t.acc, '--amber-deep': t.deep, '--amber-ink': t.accInk,
       '--paper1': mix('#fdf6e7', t.acc, 0.07), '--paper2': mix('#fbeed3', t.acc, 0.12),
       '--paper3': mix('#f7dfae', t.acc, 0.18), '--paper-ink': mix(t.pond, '#000000', 0.32),
