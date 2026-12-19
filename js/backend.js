@@ -1836,7 +1836,7 @@
         '<span class="when">' + draftWhen(d) + '</span></span>' +
         (draftPhoto(d) ? '<img class="draft-photo" data-draft-photo="' + d.id + '" src="' + draftPhoto(d) + '" alt="">' : '') +
         '<h4>' + esc(d.name || d.title || 'Untitled') + '</h4><p>' + esc(d.note || d.link || '') + '</p></button>';
-    }).join('') : '<p class="small-note">Nothing kept here yet — tap + and put the first thing in.</p>';
+    }).join('') : '<p class="small-note">Nothing here yet. Tap +.</p>';
     renderDraftFilterChips();
     /* preview script recounts from its example array; re-assert real counts */
     var assertCounts = function () {
@@ -1876,9 +1876,36 @@
     if (next) next.textContent = open.length ? open[0].title : 'All clear — rest, ya Yousef';
     var st = $('#sbStreak');
     if (st) st.textContent = streak() + '-day streak';
-    var studied = studiedMinOn(todayKey()), goal = goalMin();
+    /* the duck in her real state: mood label follows mood(),
+       her picture follows via [data-duck-img] */
+    var sm = $('#sbMood');
+    if (sm) sm.textContent = MOOD_LABEL[mood()] || 'Steady duck';
+    /* next session: live countdown while running, paused state,
+       otherwise the suggested length and the next task's time */
+    var sess = $('#sbSession');
+    if (sess) {
+      if (store.live) {
+        var left = liveLeftSecs();
+        sess.textContent = (store.live.paused ? 'Paused · ' : 'In session · ') +
+          pad(Math.floor(left / 60)) + ':' + pad(left % 60) + ' left';
+        sess.classList.add('live');
+      } else {
+        var line = 'Next session ' + suggestedMin() + 'm';
+        var nt = open[0];
+        if (nt && nt.time) {
+          var hm = nt.time.split(':'), at = new Date(now);
+          at.setHours(+hm[0], +hm[1] || 0, 0, 0);
+          if (at > now) line += ' · at ' + nt.time;
+        }
+        sess.textContent = line;
+        sess.classList.remove('live');
+      }
+    }
+    var studied = studiedMinOn(todayKey()), goal = effectiveGoalMin();
     var gt = $('#sbGoalText'), gf = $('#sbGoalFill');
-    if (gt) gt.textContent = fmtMin(studied) + ' of ' + fmtMin(goal);
+    if (gt) gt.textContent = studied >= goal
+      ? fmtMin(studied) + ' · goal hit'
+      : fmtMin(studied) + ' of ' + fmtMin(goal) + ' · ' + fmtMin(goal - studied) + ' left';
     if (gf) gf.style.width = Math.min(100, Math.round(studied / goal * 100)) + '%';
   }
   function openStandby() {
@@ -1926,10 +1953,10 @@
     var vt = $('#verdictTitle'), vx = $('#verdictText');
     var studied = studiedMinOn(today);
     if (vt && vx && !moodToday) {
-      if (studied >= goalMin()) { vt.textContent = 'Goal hit. Bonus territory.'; vx.textContent = fmtMin(studied) + ' studied — anything more is extra, not owed.'; }
-      else if (lightDayInfo().rough) { vt.textContent = 'Rough sleep. Small still counts.'; vx.textContent = '15m of review keeps the streak without forcing it.'; }
-      else if (lightDayInfo().light) { vt.textContent = 'Light day.'; vx.textContent = 'A short 25m session fits today — not 90.'; }
-      else { vt.textContent = 'Steady day.'; vx.textContent = 'A normal ' + sessionMin() + 'm session fits today.'; }
+      if (studied >= goalMin()) { vt.textContent = 'Goal hit.'; vx.textContent = fmtMin(studied) + ' studied. Rest is bonus.'; }
+      else if (lightDayInfo().rough) { vt.textContent = 'Rough sleep.'; vx.textContent = '15m keeps the streak.'; }
+      else if (lightDayInfo().light) { vt.textContent = 'Light day.'; vx.textContent = '25m fits today.'; }
+      else { vt.textContent = 'Steady day.'; vx.textContent = sessionMin() + 'm fits today.'; }
     }
     if (moodToday) {
       $$('#moodRow button').forEach(function (b) { b.classList.toggle('on', b.textContent.trim() === moodToday); });
@@ -1961,7 +1988,7 @@
       if (rc) rc.textContent = (recallIdx + 1) + ' OF ' + due.length;
     } else {
       if (qaTag) qaTag.textContent = 'Recall';
-      if (qaQ) qaQ.textContent = 'No notes due — add one and it comes back on schedule.';
+      if (qaQ) qaQ.textContent = 'Nothing due.';
       if (qaA) qaA.textContent = '';
       if (rc) rc.textContent = '0 OF 0';
     }
@@ -1979,7 +2006,7 @@
       rotList.innerHTML = rotTasks.length ? rotTasks.map(function (t) {
         return '<div class="row"><button type="button" class="check sm" data-toggle-task="' + t.id + '" aria-label="Toggle"><svg class="ic" aria-hidden="true"><use href="#np-check"/></svg></button>' +
           '<span class="grow"><h4' + (t.done ? ' style="text-decoration:line-through;opacity:.6"' : '') + '>' + esc(t.title) + '</h4><p>' + esc(t.tag || 'Daily') + '</p></span></div>';
-      }).join('') : '<p class="small-note">Mark a course below and one lesson lands here every day.</p>';
+      }).join('') : '<p class="small-note">Mark a course to start.</p>';
     }
     var onList = $('#rotOnList');
     if (onList) {

@@ -157,12 +157,12 @@
   .missed-add-row{display:flex;align-items:center;gap:10px;margin:14px 2px 8px;position:relative;z-index:30}
   .missed-add-row .zone-btn{flex:1;width:auto;margin:0;min-height:50px}
   .add-fab-wrap{position:relative;flex:0 0 auto}
-  .add-fab{width:50px;height:50px;border-radius:17px;background:var(--amber);color:var(--amber-ink);display:grid;place-items:center;box-shadow:0 10px 22px rgba(239,165,31,.35);transition:transform .3s cubic-bezier(.2,1.4,.3,1)}
-  .add-fab .ic{width:22px;height:22px;transition:transform .32s cubic-bezier(.2,1.4,.3,1)}
+  .add-fab{width:50px;height:50px;border-radius:17px;background:var(--amber);color:var(--amber-ink);display:grid;place-items:center;box-shadow:0 10px 22px rgba(239,165,31,.35);transition:transform .3s var(--ease)}
+  .add-fab .ic{width:22px;height:22px;transition:transform .32s var(--ease)}
   .add-fab-wrap.open .add-fab{transform:scale(.94)}
   .add-fab-wrap.open .add-fab .ic{transform:rotate(135deg)}
   .add-options{position:absolute;right:0;bottom:calc(100% + 10px);display:flex;flex-direction:column;align-items:flex-end;gap:8px;pointer-events:none}
-  .add-opt{display:flex;align-items:center;gap:9px;min-height:46px;padding:0 16px 0 8px;border-radius:99px;background:var(--card);color:var(--ink);box-shadow:0 14px 30px rgba(0,0,0,.28),var(--shadow);font-size:13.5px;font-weight:800;white-space:nowrap;opacity:0;transform:translateY(16px) scale(.65);transform-origin:bottom right;transition:opacity .18s ease,transform .34s cubic-bezier(.2,1.45,.3,1)}
+  .add-opt{display:flex;align-items:center;gap:9px;min-height:46px;padding:0 16px 0 8px;border-radius:99px;background:var(--card);color:var(--ink);box-shadow:0 14px 30px rgba(0,0,0,.28),var(--shadow);font-size:13.5px;font-weight:800;white-space:nowrap;opacity:0;transform:translateY(10px) scale(.85);transform-origin:bottom right;transition:opacity .18s ease,transform .34s var(--ease)}
   .add-opt .ao-ic{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:var(--amber);color:var(--amber-ink);flex:0 0 auto}
   .add-opt .ao-ic .ic{width:17px;height:17px}
   .add-opt small{display:block;font-size:10px;color:var(--faint);font-weight:700;text-align:left}
@@ -1084,7 +1084,7 @@
     padding:6px 11px;border-radius:99px;box-shadow:0 10px 22px var(--amber-glow);
     animation:mgBob 3.2s ease-in-out infinite;white-space:nowrap}
   .mg-chip .ic{width:13px;height:13px}
-  @keyframes mgBob{0%,100%{transform:translateY(0) rotate(-2deg)}50%{transform:translateY(-4px) rotate(-2deg)}}
+  @keyframes mgBob{0%,100%{transform:translateY(0) rotate(-2deg)}50%{transform:translateY(-2px) rotate(-2deg)}}
   .mg-energy{position:relative;z-index:1;display:flex;align-items:center;gap:12px;
     margin:0 14px 14px;padding:12px 14px;border-radius:18px;
     background:rgba(0,0,0,.22);border:1px solid rgba(255,255,255,.13)}
@@ -1402,7 +1402,7 @@
     box-shadow:var(--shadow-lg);
     animation:ccIn .55s cubic-bezier(.32,.9,.3,1) both;
     transition:background-color .3s ease,color .3s ease,border-color .3s ease}
-  @keyframes ccIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+  @keyframes ccIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
   .cc-duck{grid-area:duck;position:relative;overflow:hidden;min-height:198px;
     border-radius:70px 70px 18px 18px;
     box-shadow:inset 0 0 0 1px rgba(255,255,255,.22),0 14px 28px rgba(0,0,0,.4)}
@@ -1671,9 +1671,9 @@
   .room-duck img{width:100%;aspect-ratio:1;object-fit:cover;object-position:50% 28%;display:block;
     border-radius:999px 999px 26px 26px;border:3px solid color-mix(in srgb,var(--card) 75%,transparent);
     box-shadow:var(--shadow-lg);animation:roomBob 3.4s ease-in-out infinite}
-  @keyframes roomBob{0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)}}
+  @keyframes roomBob{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
   .room-duck.bounce img{animation:roomBounce .55s var(--spring)}
-  @keyframes roomBounce{0%{transform:scale(1)}35%{transform:scale(1.06) rotate(-2deg)}70%{transform:scale(.97) rotate(1.5deg)}100%{transform:scale(1)}}
+  @keyframes roomBounce{0%{transform:scale(1)}35%{transform:scale(1.03) rotate(-1deg)}70%{transform:scale(.99) rotate(.6deg)}100%{transform:scale(1)}}
   .room-rug{width:72%;height:20px;margin:-12px auto 0;border-radius:50%;
     background:radial-gradient(ellipse,color-mix(in srgb,var(--pond2) 42%,transparent),transparent 70%)}
   .room-heart{position:absolute;z-index:3;color:var(--amber-deep);font-size:19px;pointer-events:none;
@@ -1850,7 +1850,7 @@
      scrollbar, no double-tap zoom, no image dragging. */
   :root{
     --ease:cubic-bezier(.22,1,.36,1);
-    --spring:cubic-bezier(.34,1.25,.64,1);
+    --spring:cubic-bezier(.3,1.08,.5,1);
     --dur-1:120ms; --dur-2:220ms; --dur-3:320ms;
     --font:"Manrope",system-ui,-apple-system,"Segoe UI",sans-serif;
     --font-ar:"Cairo",system-ui,sans-serif;
@@ -1900,17 +1900,17 @@
   /* page motion: direction-aware, same curve everywhere */
   .screen.enter-fwd{animation:enterFwd var(--dur-3) var(--ease) both}
   .screen.enter-back{animation:enterBack var(--dur-3) var(--ease) both}
-  @keyframes enterFwd{from{opacity:0;transform:translateX(16px)}to{opacity:1;transform:none}}
-  @keyframes enterBack{from{opacity:0;transform:translateX(-16px)}to{opacity:1;transform:none}}
+  @keyframes enterFwd{from{opacity:0;transform:translateX(8px)}to{opacity:1;transform:none}}
+  @keyframes enterBack{from{opacity:0;transform:translateX(-8px)}to{opacity:1;transform:none}}
   .focus-screen.on{animation:focusIn var(--dur-3) var(--ease) both}
-  @keyframes focusIn{from{opacity:0;transform:scale(1.03)}to{opacity:1;transform:none}}
+  @keyframes focusIn{from{opacity:0;transform:scale(1.015)}to{opacity:1;transform:none}}
   .celebrate.on{background:rgba(0,0,0,.55);animation:fadeIn var(--dur-2) var(--ease) both}
   .celebrate .card{animation:popIn 380ms var(--spring) both}
   @keyframes fadeIn{from{opacity:0}to{opacity:1}}
-  @keyframes popIn{from{opacity:0;transform:scale(.9) translateY(14px)}to{opacity:1;transform:none}}
+  @keyframes popIn{from{opacity:0;transform:scale(.96) translateY(8px)}to{opacity:1;transform:none}}
   .splash{transition:opacity 380ms var(--ease)}
   .splash .in{animation:splashIn 520ms var(--spring) both}
-  @keyframes splashIn{from{opacity:0;transform:scale(.94) translateY(10px)}to{opacity:1;transform:none}}
+  @keyframes splashIn{from{opacity:0;transform:scale(.97) translateY(6px)}to{opacity:1;transform:none}}
   .collapse.open,.course.open .cbody,.qa.open .a{animation:unfold var(--dur-2) var(--ease) both}
   @keyframes unfold{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
   .toast{transition:opacity var(--dur-2) var(--ease),transform var(--dur-3) var(--spring)}
@@ -3689,10 +3689,10 @@
   }
 
   /* ══ Standby: landscape clock screen, readable from far ══ */
-  .standby{position:fixed;inset:0;z-index:130;display:none;
+  .standby{position:fixed;inset:0;z-index:130;display:block;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .35s var(--ease),visibility 0s .35s;
     background:linear-gradient(135deg,var(--bg),var(--pond-soft));
     color:var(--ink);padding:max(20px,var(--safe-top)) 28px max(20px,var(--safe-bottom))}
-  .standby.open{display:block}
+  .standby.open{opacity:1;visibility:visible;pointer-events:auto;transition:opacity .35s var(--ease)}
   .standby .sb-grid{height:100%;max-width:1100px;margin:0 auto;display:grid;
     grid-template-columns:1.25fr 1fr;gap:36px;align-items:center}
   .sb-date{font-size:clamp(15px,2.4vw,22px);font-weight:800;color:var(--pond2);
@@ -3713,6 +3713,11 @@
   .sb-next small{display:block;font-size:13px;font-weight:800;letter-spacing:.08em;
     text-transform:uppercase;color:var(--pond2);margin-bottom:5px}
   .sb-next b{font-size:clamp(19px,2.8vw,28px);font-weight:800;line-height:1.25}
+  .sb-session{display:inline-flex;align-items:center;gap:8px;padding:9px 16px;margin:0 0 16px;
+    border-radius:999px;background:var(--card);border:1px solid var(--line);box-shadow:var(--shadow);
+    font-size:clamp(15px,2.2vw,20px);font-weight:800;color:var(--ink)}
+  .sb-session.live{background:var(--pond);color:#fff;border-color:transparent}
+  .sb-mood{font-size:15px;font-weight:800;color:var(--muted);letter-spacing:.02em;margin-top:-6px}
   .sb-streak{display:inline-flex;align-items:center;gap:8px;padding:9px 16px;
     border-radius:999px;background:var(--amber-soft);color:var(--amber-deep);
     font-size:17px;font-weight:800}
@@ -3817,6 +3822,7 @@
     <div>
       <div class="sb-date" id="sbDate">—</div>
       <div class="sb-clock" id="sbClock">--:--</div>
+      <div class="sb-session" id="sbSession">Next session —</div>
       <div class="sb-goal">
         <div class="sb-goal-top"><span>Today's goal</span><span id="sbGoalText">0m of 0m</span></div>
         <div class="sb-bar"><i id="sbGoalFill" style="width:0%"></i></div>
@@ -3824,6 +3830,7 @@
     </div>
     <div class="sb-side">
       <div class="sb-duck"><img data-duck-img src="assets/duck/img-7c036e93c6.webp" alt=""></div>
+      <div class="sb-mood" id="sbMood">Steady duck</div>
       <div class="sb-next"><small>Next up</small><b id="sbNext">—</b></div>
       <span class="sb-streak"><svg class="ic" aria-hidden="true"><use href="#np-flame"/></svg><span id="sbStreak">0-day streak</span></span>
     </div>
@@ -3982,7 +3989,7 @@
     <!-- templates: one line -->
     <button type="button" class="oneline" data-open-sheet="templates">
       <span class="ri"><svg class="ic" aria-hidden="true"><use href="#np-list"/></svg></span>
-      <span class="grow"><h4>Day templates</h4><p>Deep · Light · SOC · Review — one tap lays out today</p></span>
+      <span class="grow"><h4>Day templates</h4><p>One tap lays out today</p></span>
       <svg class="ic chev" aria-hidden="true"><use href="#np-chev"/></svg>
     </button>
     <button type="button" class="oneline" data-open-sheet="widget">
@@ -3997,7 +4004,7 @@
       <div class="grow">
         <div class="eyebrow">Job hunt</div>
         <h2>Applications</h2>
-        <div class="sub">Follow-ups, so nothing goes quiet.</div>
+        <div class="sub">Nothing goes quiet.</div>
       </div>
       <span class="head-actions"><button type="button" class="avatarbtn" data-go="profile" aria-label="Profile and settings"><img src="assets/duck/img-03d9fc9e9a.webp" alt="" aria-hidden="true"></button></span>
     </div>
@@ -4059,7 +4066,7 @@
       <div class="grow">
         <div class="eyebrow">Your tracks</div>
         <h2>Courses</h2>
-        <div class="sub" id="coursesSub">Five tracks. Open one to see where you stand and resume.</div>
+        <div class="sub" id="coursesSub">Pick up where you left off.</div>
       </div>
       <span class="head-actions"><button type="button" class="avatarbtn" data-go="profile" aria-label="Profile and settings"><img src="assets/duck/img-03d9fc9e9a.webp" alt="" aria-hidden="true"></button></span>
     </div>
@@ -4162,7 +4169,7 @@
       <div class="grow">
         <div class="eyebrow">Your vault</div>
         <h2>Drafts</h2>
-        <div class="sub">Study, to buy, for later, ideas — anything worth keeping, each in its category.</div>
+        <div class="sub">Everything worth keeping.</div>
       </div>
       <span class="head-actions"><button type="button" class="avatarbtn" data-go="profile" aria-label="Profile and settings"><img src="assets/duck/img-03d9fc9e9a.webp" alt="" aria-hidden="true"></button></span>
     </div>
@@ -4205,7 +4212,7 @@
     <div class="sec"><h3>Archive</h3><span id="archiveCount">2 ITEMS</span></div>
     <div class="rows">
       <button class="row" data-np-toast="Archive — finished items"><span class="ri hot"><svg class="ic"><use href="#np-archive"/></svg></span>
-        <span class="grow"><h4>Archived drafts</h4><p>Finished drafts and tasks, one place — out of the way</p></span>
+        <span class="grow"><h4>Archived drafts</h4><p>Finished, out of the way</p></span>
         <svg class="ic chev"><use href="#np-chev"/></svg></button>
     </div>
 </section>
@@ -4215,7 +4222,7 @@
       <div class="grow">
         <div class="eyebrow">Thu 17 Dec</div>
         <h2>Daily</h2>
-        <div class="sub">Your day in order: plan, review, lessons, close.</div>
+        <div class="sub">Plan · review · lessons · close.</div>
       <div class="daily-steps" id="dailySteps" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
       </div>
       <span class="head-actions"><button type="button" class="avatarbtn" data-go="profile" aria-label="Profile and settings"><img src="assets/duck/img-03d9fc9e9a.webp" alt="" aria-hidden="true"></button></span>
@@ -4249,7 +4256,7 @@
     </div>
 
     <!-- zone 2 · recall: the card, its actions, its piles -->
-    <div class="sec"><h3>2 · Review due cards</h3><span id="recallCount">1 OF 4</span><p class="sec-sub">Flip the card, grade honestly — weak cards come back sooner, strong ones stretch out.</p></div>
+    <div class="sec"><h3>2 · Review due cards</h3><span id="recallCount">1 OF 4</span><p class="sec-sub">Flip it. Grade honestly.</p></div>
     <div class="daily-card daily-recall">
     <div class="qa" id="qaCard">
       <span class="pill pond" id="qaTag">CCNA · from your notes</span>
@@ -4267,7 +4274,7 @@
     </div>
 
     <!-- zone 3 · rotation: up today, then the courses feeding it -->
-    <div class="sec rot-sec daily-fold" data-daily-fold="dailyLessonsBody" role="button" tabindex="0" aria-expanded="false"><h3>3 · Today's lessons</h3><span id="rotCount">3 SOURCES ON</span><p class="sec-sub">One lesson a day from each course you marked — tick it here or in Tasks, same thing.</p></div>
+    <div class="sec rot-sec daily-fold" data-daily-fold="dailyLessonsBody" role="button" tabindex="0" aria-expanded="false"><h3>3 · Today's lessons</h3><span id="rotCount">3 SOURCES ON</span><p class="sec-sub">One lesson per marked course.</p></div>
     <div class="daily-card daily-rotation daily-fold-body" id="dailyLessonsBody">
       <div class="dr-label"><svg class="ic" aria-hidden="true"><use href="#np-sun"/></svg>Do these today</div>
       <div class="rows" id="rotationList"></div>
@@ -4291,7 +4298,7 @@
     </div>
 
     <!-- zone 4 · close the day: one line, then history -->
-    <div class="sec daily-fold" data-daily-fold="dailyCloseBody" role="button" tabindex="0" aria-expanded="false"><h3>4 · Close the day</h3><span>SAVED WITH TODAY'S DATE</span><p class="sec-sub">One honest line about today — it becomes your history.</p></div>
+    <div class="sec daily-fold" data-daily-fold="dailyCloseBody" role="button" tabindex="0" aria-expanded="false"><h3>4 · Close the day</h3><span>SAVED WITH TODAY'S DATE</span><p class="sec-sub">One line about today.</p></div>
     <div class="daily-card daily-close daily-fold-body" id="dailyCloseBody">
       <div class="journal">
         <textarea id="journalText" rows="2" placeholder="اكتب سطر واحد عن النهاردة…"></textarea>
@@ -4312,7 +4319,7 @@
       <div class="grow">
         <div class="eyebrow">Your pond</div>
         <h2>Profile</h2>
-        <div class="sub">Study, streak and sleep — all in one place.</div>
+        <div class="sub">Study · streak · sleep.</div>
       </div>
       <span class="head-actions">
       <button type="button" class="iconbtn" data-go="settings" aria-label="Settings"><svg class="ic" aria-hidden="true"><use href="#np-gear"/></svg></button></span>
@@ -4409,7 +4416,7 @@
       <div class="grow">
         <div class="eyebrow">Preferences</div>
         <h2>Settings</h2>
-        <div class="sub">Study, alerts, look, watch and data — grouped, so nothing hides.</div>
+        <div class="sub">Everything, grouped.</div>
       </div>
       <span class="head-actions"><button type="button" class="avatarbtn" data-go="profile" aria-label="Profile and settings"><img src="assets/duck/img-03d9fc9e9a.webp" alt="" aria-hidden="true"></button></span>
     </div>
@@ -4622,7 +4629,7 @@
     <div class="grab"></div>
     <button type="button" class="iconbtn x" data-close-sheet aria-label="Close"><svg class="ic" aria-hidden="true"><use href="#np-x"/></svg></button>
     <h3>Start a session</h3>
-    <p class="sub">Pick the task and how long. The duck takes it from there.</p>
+    <p class="sub">Task + time. Go.</p>
     <div class="energy-note" id="pickerEnergy"><b>Energy: low</b> — slept 3h 37m, so 25m fits today better than 90.</div>
     <div class="field"><label>Task</label><div id="pickTasks">
       <button type="button" class="pick-task on"><span class="radio"></span><span class="grow"><h4>CCNA — OSPF neighbours + lab</h4><p>Lesson 14 · resume at 18:24 · High</p></span><span class="pill">45M</span></button>
@@ -4646,7 +4653,7 @@
     <div class="grab"></div>
     <button type="button" class="iconbtn x" data-close-sheet aria-label="Close"><svg class="ic" aria-hidden="true"><use href="#np-x"/></svg></button>
     <h3>Goal &amp; session</h3>
-    <p class="sub">The one place these live. A day counts Done if you studied — even if tasks are left.</p>
+    <p class="sub">Studied = day counts.</p>
     <div class="field"><label>Daily goal</label>
       <div class="chips" data-chipgroup id="goalChips">
         <button type="button" class="chip" data-min="60">1h</button><button type="button" class="chip" data-min="90">1.5h</button>
@@ -4668,7 +4675,7 @@
     <div class="grab"></div>
     <button type="button" class="iconbtn x" data-close-sheet aria-label="Close"><svg class="ic" aria-hidden="true"><use href="#np-x"/></svg></button>
     <h3>Quick capture</h3>
-    <p class="sub">Say it in Arabic, or pick a screenshot. Text and links are pulled out, then you choose where it goes.</p>
+    <p class="sub">Voice or screenshot — you pick where it goes.</p>
     <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:14px">
       <button type="button" class="btn soft" data-capture-voice style="flex-direction:column;gap:5px;padding:13px 4px"><svg class="ic" aria-hidden="true"><use href="#np-mic"/></svg>Speak</button>
       <button type="button" class="btn soft" data-capture-shot style="flex-direction:column;gap:5px;padding:13px 4px"><svg class="ic" aria-hidden="true"><use href="#np-img"/></svg>Screenshot</button>
@@ -4754,7 +4761,7 @@
     <div class="grab"></div>
     <button type="button" class="iconbtn x" data-close-sheet aria-label="Close"><svg class="ic" aria-hidden="true"><use href="#np-x"/></svg></button>
     <h3>Log an application</h3>
-    <p class="sub">Logged once, so you never apply twice. Follow-up lands in 4 days.</p>
+    <p class="sub">Logged once. Follow-up in 4 days.</p>
     <div class="field"><label for="appRole">Role</label>
       <input type="text" id="appRole" placeholder="e.g. SOC Analyst Tier 1"></div>
     <div class="field"><label>CV used</label>
@@ -4780,7 +4787,7 @@
   <div class="sheet" hidden id="sheet-calendar" role="dialog" aria-label="Calendar">
     <div class="grab"></div>
     <h3>December 2026</h3>
-    <p class="sub">Dots are studied days — a day counts Done if you studied.</p>
+    <p class="sub">Dots = studied days.</p>
     <div class="cal-dows" aria-hidden="true"><span>Sat</span><span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span></div>
     <div class="cal-grid" id="calGrid"></div>
     <div class="cal-info"><svg class="ic" aria-hidden="true"><use href="#np-cal"/></svg><span id="calInfo">Thu 17 Dec — today · 1h 22m studied so far</span></div>
@@ -4793,7 +4800,7 @@
     <div class="grab"></div>
     <button type="button" class="iconbtn x" data-close-sheet aria-label="Close"><svg class="ic" aria-hidden="true"><use href="#np-x"/></svg></button>
     <h3>Home-screen widget</h3>
-    <p class="sub">Four widgets for your home screen — pick one, pick its size, add it. Every widget resizes on the home screen and follows your phone's colours.</p>
+    <p class="sub">Pick one, pick a size, add it.</p>
     <div class="field"><label>Widget · 4 to pick from</label>
       <div class="wkind-grid" id="widgetKind" role="group" aria-label="Widget">
         <button type="button" class="wkind on" data-wkind="today" aria-pressed="true"><i aria-hidden="true"></i><span class="grow"><b>Today</b><span>The top 3 things for today</span></span></button>
@@ -7752,7 +7759,7 @@
       stars += '<i class="room-star" style="left:' + (4 + (i * 67) % 90) + '%;top:' + (5 + (i * 37) % 42) +
         '%;animation-delay:' + (i * 0.23).toFixed(2) + 's"></i>';
     }
-    var body = makeSheet('duckroom', "The duck's room", 'Her state sets itself from your sleep, study and session. Tap her — she answers.');
+    var body = makeSheet('duckroom', "The duck's room", 'Tap her — she answers.');
     body.innerHTML =
       '<div class="room-scene" id="roomScene" data-mood="' + realMood + '">' +
         '<div class="room-window" aria-hidden="true"></div>' + stars +
@@ -9887,7 +9894,7 @@
           '<button type="button" class="mini" data-s-try="' + d[0] + '"' + (S.shortcuts[d[0]] ? '' : ' disabled style="opacity:.4"') + '>Try</button>' +
           '<button type="button" class="toggle' + (S.shortcuts[d[0]] ? ' on' : '') + '" data-s-toggle="sc:' + d[0] +
           '" aria-pressed="' + !!S.shortcuts[d[0]] + '" aria-label="Toggle ' + d[0] + ' shortcut"></button></div>';
-      }).join('') + '</div><p class="small-note">Long-press the app icon on your home screen — only the ones left on show up. Try runs the shortcut right here.</p>';
+      }).join('') + '</div><p class="small-note">Long-press the app icon. Try runs it here.</p>';
     }
     var el = openCustom('shortcuts', 'App icon shortcuts', 'What a long-press on the icon offers.', html(), function (e) {
       var t = e.target.closest('[data-s-toggle]');
