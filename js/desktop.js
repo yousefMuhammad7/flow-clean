@@ -25,6 +25,15 @@
     if (fc) focusCols = { left: fc.left !== false, right: fc.right !== false }; } catch (e) {}
   function saveFocusCols() { try {
     localStorage.setItem('wia.dfocus.cols', JSON.stringify(focusCols)); } catch (e) {} }
+  /* Desktop colours: cream + green (default) or charcoal dark
+     (فحمي, same palette as the phone theme). Choice persists. */
+  var dtheme = 'cream';
+  try { if (localStorage.getItem('wia.desktop.theme') === 'charcoal')
+    dtheme = 'charcoal'; } catch (e) {}
+  function applyDtheme() {
+    document.documentElement.dataset.dtheme = dtheme; }
+  function saveDtheme() { try {
+    localStorage.setItem('wia.desktop.theme', dtheme); } catch (e) {} }
 
   function B() { return window.__wiaBackend; }
   function S() { return B().store(); }
@@ -1191,21 +1200,150 @@
     '#wiaDesktop .d-taskspage .d-task{padding:5px 6px;min-height:0}',
     '#wiaDesktop .d-taskspage .d-sec{margin:10px 2px 2px}',
     '#wiaDesktop .d-taskspage .d-week div{padding:4px 0}',
-    '#wiaDesktop .d-focus{transition:grid-template-columns .38s cubic-bezier(.22,1,.36,1)}',
-    '#wiaDesktop .d-focus.lclosed{grid-template-columns:46px minmax(0,1.35fr) minmax(0,1.08fr)}',
-    '#wiaDesktop .d-focus.rclosed{grid-template-columns:minmax(0,1.18fr) minmax(0,1.35fr) 46px}',
-    '#wiaDesktop .d-focus.lclosed.rclosed{grid-template-columns:46px minmax(0,1fr) 46px}',
+    /* Timer card keeps its exact place and size whether the side
+       columns are open or closed: fixed centre track, equal side
+       tracks, collapsed rails hug the outer edges. */
+    '#wiaDesktop .d-focus{grid-template-columns:minmax(0,1fr) clamp(460px,37.2%,540px) minmax(0,1fr)}',
     '#wiaDesktop .d-sidewrap{position:relative;min-width:0}',
-    '#wiaDesktop .d-coltoggle{position:absolute;top:10px;z-index:3;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-size:15px;line-height:1;background:rgba(255,255,255,.9);border:1px solid rgba(23,53,44,.12);color:#0f6b58;box-shadow:0 2px 8px rgba(23,53,44,.10);transition:transform .18s,background .18s}',
+    '#wiaDesktop .d-headactions{margin-left:auto;display:flex;align-items:center;gap:8px}',
+    '#wiaDesktop .d-headactions .d-plus{margin-left:0;flex:none}',
+    '#wiaDesktop .d-sidehead{display:flex;align-items:center;margin-bottom:8px}',
+    '#wiaDesktop .d-coltoggle{flex:none;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-size:15px;line-height:1;background:rgba(255,255,255,.9);border:1px solid rgba(23,53,44,.12);color:#0f6b58;box-shadow:0 2px 8px rgba(23,53,44,.10);transition:transform .18s,background .18s}',
     '#wiaDesktop .d-coltoggle:hover{background:#e4f0e2;transform:scale(1.08)}',
-    '#wiaDesktop .d-sidewrap.left .d-coltoggle{right:12px;top:48px}',
-    '#wiaDesktop .d-sidewrap.right .d-coltoggle{left:10px}',
-    '#wiaDesktop .d-sidewrap.right .d-card{padding-left:44px}',
-    '#wiaDesktop .d-rail{width:100%;height:100%;min-height:280px;border-radius:18px;background:rgba(255,255,255,.75);border:1px solid rgba(23,53,44,.10);box-shadow:var(--shadow);display:flex;flex-direction:column;align-items:center;gap:12px;padding:14px 0;color:#0f6b58;transition:background .18s}',
+    '#wiaDesktop .d-rail{width:46px;height:100%;min-height:280px;border-radius:18px;background:rgba(255,255,255,.75);border:1px solid rgba(23,53,44,.10);box-shadow:var(--shadow);display:flex;flex-direction:column;align-items:center;gap:12px;padding:14px 0;color:#0f6b58;transition:background .18s}',
+    '#wiaDesktop .d-focus .d-rail.left{justify-self:start}',
+    '#wiaDesktop .d-focus .d-rail.right{justify-self:end}',
     '#wiaDesktop .d-rail:hover{background:#eef6e9}',
     '#wiaDesktop .d-rail .chev{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:#e4f0e2;font-size:15px;line-height:1}',
     '#wiaDesktop .d-rail .lbl{writing-mode:vertical-rl;font-size:11.5px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}',
     '@media (prefers-reduced-motion:reduce){#wiaDesktop .d-focus{transition:none}}',
+    /* ── charcoal dark (فحمي): same palette as the phone theme ── */
+    'html.wia-desktop[data-dtheme="charcoal"] body{background:' +
+    'radial-gradient(900px 480px at 92% -10%,rgba(245,197,24,.10),transparent 60%),' +
+    'radial-gradient(760px 460px at -8% 108%,rgba(255,255,255,.05),transparent 55%),' +
+    'linear-gradient(165deg,#131316 0%,#101012 52%,#0d0d0f 100%)!important;color:#f2f2f4}',
+    'html.wia-desktop[data-dtheme="charcoal"] body[data-mode="short"],' +
+    'html.wia-desktop[data-dtheme="charcoal"] body[data-mode="long"]{background:' +
+    'radial-gradient(900px 480px at 92% -10%,rgba(245,197,24,.12),transparent 60%),' +
+    'linear-gradient(165deg,#141417,#0f0f11)!important}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop{' +
+    '--ink:#f2f2f4;--muted:#b8b8c0;--faint:#8e8e98;' +
+    '--amber:#f5c518;--amber-deep:#ffd94d;--amber-ink:#221a00;' +
+    '--amber-soft:rgba(245,197,24,.14);--amber-glow:rgba(245,197,24,.40);' +
+    '--pond2:#f5c518;--pond:#ffd94d;--pond-soft:rgba(245,197,24,.12);' +
+    '--card:rgba(27,27,31,.92);--soft:rgba(255,255,255,.05);--soft2:rgba(255,255,255,.09);' +
+    '--line:rgba(255,255,255,.10);--sheet:#1b1b1f;--checkline:rgba(255,255,255,.32);' +
+    '--onpond-soft:#b8b8c0;--onpond-strong:#f2f2f4;' +
+    '--shadow:0 1px 2px rgba(0,0,0,.35),0 10px 28px rgba(0,0,0,.35);' +
+    '--shadow-lg:0 2px 4px rgba(0,0,0,.4),0 22px 48px rgba(0,0,0,.45);color:var(--ink)}',
+    'html.wia-desktop[data-dtheme="charcoal"]{scrollbar-color:rgba(255,255,255,.25) transparent}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-top{' +
+    'background:rgba(16,16,18,.78);border-bottom:1px solid rgba(255,255,255,.08)}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-brand img{box-shadow:0 0 0 3px rgba(245,197,24,.35)}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-nav button:hover{background:rgba(255,255,255,.08)}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-nav button.on,' +
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-nav button.on:hover{' +
+    'background:#f5c518;color:#221a00;box-shadow:0 4px 12px rgba(245,197,24,.30)}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-topright .d-ic{' +
+    'background:rgba(245,197,24,.12);border:1px solid rgba(245,197,24,.22);color:#ffd94d}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-topright .d-icbtn{' +
+    'background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);color:var(--ink)}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-topright .d-icbtn:hover{background:rgba(255,255,255,.14)}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-topright .d-icbtn .dot{background:#f5c518}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-plus{' +
+    'background:#f5c518;color:#221a00;box-shadow:0 5px 13px rgba(245,197,24,.30)}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-hero{' +
+    'background:linear-gradient(160deg,#1e1e22 0%,#1b1b1f 55%,#17171a 100%);' +
+    'border:1px solid rgba(245,197,24,.22)}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-clock{color:#f2f2f4}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-modes{background:rgba(255,255,255,.07)}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-modes button.on{' +
+    'background:#f5c518;color:#221a00;box-shadow:0 4px 11px rgba(245,197,24,.28)}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-start{' +
+    'background:linear-gradient(180deg,#ffd94d,#f5c518);color:#221a00;' +
+    'box-shadow:0 8px 20px rgba(245,197,24,.30)}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-icon{' +
+    'background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);color:var(--muted)}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-chips button{' +
+    'background:rgba(255,255,255,.06);color:var(--muted)}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-chips button.on{' +
+    'background:#f5c518;color:#221a00;border-color:#f5c518}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-custom{background:rgba(255,255,255,.06)}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-dots i{background:rgba(255,255,255,.20)}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-dots i.done{background:#f5c518}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-tl .track{background:rgba(255,255,255,.10)}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-tl .seg{background:#f5c518}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-tl .now{background:#ffd94d}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-check{background:transparent}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-task.done .d-check,' +
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-task.done .tick{' +
+    'background:#f5c518;border-color:#f5c518;color:#221a00}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-task .tick{background:transparent}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-task .tick:hover{border-color:#f5c518;color:#f5c518}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-task.active,' +
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-task.done{' +
+    'background:rgba(245,197,24,.08);border-color:rgba(245,197,24,.22)}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-stepsbtn{' +
+    'background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.10)}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-week .today{background:#f5c518;color:#221a00}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-week .done i{background:#ffd94d}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-week .today i{background:#221a00}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-est,' +
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-course,' +
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-search,' +
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-daystat{' +
+    'background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08)}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-dayprog i,' +
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-goalbar i,' +
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-course .bar i,' +
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-hbar .track i{' +
+    'background:linear-gradient(90deg,#ffd94d,#f5c518)}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-sec .n,' +
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-duck .mood,' +
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-recallrow .due{' +
+    'background:rgba(245,197,24,.14);color:#ffd94d;border:1px solid rgba(245,197,24,.22)}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-more:hover{color:#ffd94d;background:rgba(245,197,24,.12)}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-duck img{box-shadow:0 0 0 3px rgba(245,197,24,.35)}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-course .pct,' +
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-hbar.best,' +
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-pagehead .counts b{color:#ffd94d}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-pagehead .counts span{' +
+    'background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.10)}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-pager button{' +
+    'background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12)}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-pager button.on{' +
+    'background:#f5c518;color:#221a00;border-color:#f5c518}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-recallrow .due.weak{' +
+    'background:rgba(255,255,255,.06);color:var(--muted)}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-hbar .track{background:rgba(255,255,255,.10)}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-ring .hole{background:#1b1b1f}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-heat i,' +
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-heatlegend i{background:rgba(255,255,255,.10)}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-heat i.l1,' +
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-heatlegend i.l1{background:rgba(245,197,24,.35)}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-heat i.l2,' +
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-heatlegend i.l2{background:rgba(245,197,24,.65)}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-heat i.l3,' +
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-heatlegend i.l3{background:#f5c518}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-popup{' +
+    'background:#1b1b1f;border:1px solid rgba(255,255,255,.12);color:var(--ink)}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-popup input,' +
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-popup textarea{' +
+    'background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);color:var(--ink)}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-popup .seg{background:rgba(255,255,255,.07)}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-popup .seg button.on{' +
+    'background:rgba(255,255,255,.14);color:var(--ink);box-shadow:none}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-popup .save,' +
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .sync-save{background:#f5c518;color:#221a00}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-toast{background:#f2f2f4;color:#17171a}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-coltoggle{' +
+    'background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);color:#ffd94d;' +
+    'box-shadow:0 2px 8px rgba(0,0,0,.35)}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-coltoggle:hover{background:rgba(245,197,24,.16)}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-rail{' +
+    'background:rgba(27,27,31,.85);border:1px solid rgba(255,255,255,.10);color:#ffd94d}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-rail:hover{background:rgba(245,197,24,.10)}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-rail .chev{background:rgba(245,197,24,.16)}',
   ].join('\n');
 
   /* ── pieces ── */
@@ -1370,8 +1508,9 @@
       return '<button data-dur="' + m + '" class="' + (curDur === m ? 'on' : '') + '">' + m + 'm</button>';
     }).join('');
     var leftCard = '<div class="d-sidewrap left">' +
+      '<div class="d-card"><h2>Tasks<span class="d-headactions">' +
       '<button class="d-coltoggle" data-coltoggle="left" title="Hide tasks column" aria-label="Hide tasks column">‹</button>' +
-      '<div class="d-card"><h2>Tasks<button class="d-plus" data-add-task title="Add task">+</button></h2>' +
+      '<button class="d-plus" data-add-task title="Add task">+</button></span></h2>' +
         (tasks.length ? tasks.slice(0, 4).map(function (t) {
             return taskRow(t, t.id === activeId); }).join('') +
             (tasks.length > 4 ? '<button class="d-more" data-page="tasks">+' +
@@ -1405,8 +1544,9 @@
           '<button data-custom>Set</button></span></div>' +
         timeline() + '</div>';
     var rightCard = '<div class="d-sidewrap right">' +
-      '<button class="d-coltoggle" data-coltoggle="right" title="Hide duck and courses column" aria-label="Hide duck and courses column">›</button>' +
-      '<div class="d-card"><div class="d-duck"><img src="assets/duck/img-8475a96100.png" alt="">' +
+      '<div class="d-card"><div class="d-sidehead">' +
+      '<button class="d-coltoggle" data-coltoggle="right" title="Hide duck and courses column" aria-label="Hide duck and courses column">›</button></div>' +
+      '<div class="d-duck"><img src="assets/duck/img-8475a96100.png" alt="">' +
         '<div><div class="ar">' + (studied >= goal ? 'خلصت هدف النهاردة'
           : 'يلا بينا، سيشن واحدة وتقرب من هدفك') + '</div>' +
         '<span class="mood">' + (live && !live.paused ? 'Focused duck'
@@ -1416,7 +1556,7 @@
         '<span>' + Math.round(studied / goal * 100) + '%</span></div>' +
         coursesMini() + '</div></div>' + '</div>';
     function rail(side, label, chev) {
-      return '<button class="d-rail" data-coltoggle="' + side + '" title="Show ' + label +
+      return '<button class="d-rail ' + side + '" data-coltoggle="' + side + '" title="Show ' + label +
         ' column" aria-label="Show ' + label + ' column"><span class="chev">' + chev +
         '</span><span class="lbl">' + label + '</span></button>'; }
     return greeting() + '<div class="d-focus' +
@@ -2043,6 +2183,14 @@
       '<span class="d-ic streak" title="' + streak() + '-day streak · ' +
       (Number(S().freezes) || 0) + ' freezes"><span class="ic">🔥</span>' +
       streak() + '</span>' +
+      '<button class="d-icbtn" data-dtheme-toggle aria-pressed="' +
+      (dtheme === 'charcoal') + '" title="' +
+      (dtheme === 'charcoal' ? 'Cream + green' : 'Charcoal dark — فحمي') +
+      '" aria-label="Toggle charcoal dark mode"><span class="ic">' +
+      (dtheme === 'charcoal'
+        ? '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>'
+        : '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>') +
+      '</span></button>' +
       '<button class="d-icbtn d-notify' +
       (('Notification' in window && Notification.permission === 'granted') ? '' : ' off') +
       '" data-notify title="Laptop notifications: ' +
@@ -2264,6 +2412,10 @@
     root.querySelectorAll('[data-coltoggle]').forEach(function (b) {
       b.onclick = function () { var side = b.dataset.coltoggle;
         focusCols[side] = !focusCols[side]; saveFocusCols(); render(); }; });
+    var themeBtn = root.querySelector('[data-dtheme-toggle]');
+    if (themeBtn) themeBtn.onclick = function () {
+      dtheme = dtheme === 'charcoal' ? 'cream' : 'charcoal';
+      saveDtheme(); applyDtheme(); render(); };
     root.querySelectorAll('[data-add-task]').forEach(function (b) {
       b.onclick = function () { openPop('task'); }; });
     root.querySelectorAll('[data-add-draft]').forEach(function (b) {
@@ -2596,6 +2748,7 @@
     root = document.createElement('div'); root.id = 'wiaDesktop';
     document.body.appendChild(root);
     document.documentElement.classList.add('wia-desktop');
+    applyDtheme();
     render();
     tickTimer = setInterval(tick, 1000);
     /* pull the phone's latest state on open and whenever the tab
@@ -2609,6 +2762,7 @@
     var style = document.getElementById('wiaDesktopCss');
     if (style) style.remove();
     document.documentElement.classList.remove('wia-desktop');
+    delete document.documentElement.dataset.dtheme;
     delete document.body.dataset.mode;
     if (B()) B().renderAll();
   }
