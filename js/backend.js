@@ -2886,7 +2886,8 @@
     var nativeItems = [];
     function push(id, title, body, when, extra) {
       if (when.getTime() <= now() + 30000) return;
-      nativeItems.push({ id: id, title: title, body: body, at: when.getTime() });
+      nativeItems.push({ id: id, title: title, body: body, at: when.getTime(),
+        notifyId: (extra && extra.notifyId) || id });
       list.push(Object.assign({
         id: id, title: title, body: body,
         schedule: { at: when, allowWhileIdle: true },
@@ -3019,7 +3020,7 @@
        ping was off, so the app looked silent all day. This one always
        fires (quiet hours permitting), 7 days armed like the daily. */
     if (masterOn && prefs['toggle:Daily reminder'] !== false) {
-      var morningAt = prefs.morningAt || '09:30';
+      var morningAt = (prefs.morningAt && prefs.morningAt !== '09:30') ? prefs.morningAt : '16:00';
       for (var m = 0; m < 7; m++) {
         var mKey = addDays(today, m);
         if (m === 0 && studiedMinOn(today) > 0) continue;
@@ -3034,7 +3035,7 @@
         } else {
           mBody = 'يوم جديد — البطه مرتّبة خطتك، افتح وشوف أول حاجة';
         }
-        push(7180 + m, 'صباح الخير من البطه', mBody, mWhen);
+        push(7180 + m, 'صحيت يا بطل', mBody, mWhen, { notifyId: 7180 });
       }
     }
     /* hourly reminder: he asked for a ping every hour, and for it to
@@ -3072,23 +3073,35 @@
           return 'الستريك ' + hStreak + ' يوم قرب يقع — سيشن ' + hSug + ' دقيقة دلوقتي تحفظه' +
             (hNext ? '، ابدأ بـ' + hNext.title : '');
         }
-        if (hFollow && (hh === 10 || hh === 16)) {
+        if (hFollow && hh === 16) {
           return 'متابعة شغل مستنية: ' + hFollow.title + ' — رسالة قصيرة وتخلص';
         }
         if (hTired && hStudied === 0) {
-          return 'نومك كان قليل، فالنهاردة خفيف: سيشن ' + Math.min(hSug, 15) + ' دقيقة بس' +
-            (hNext ? ' على ' + hNext.title : '') + ' ومن غير ذنب';
+          /* rotate: the same tired line every hour read as spam in his
+             shade (7 identical pings while he was asleep) */
+          var tiredLines = [
+            'نومك كان قليل، فالنهاردة خفيف: سيشن ' + Math.min(hSug, 15) + ' دقيقة بس' +
+              (hNext ? ' على ' + hNext.title : '') + ' ومن غير ذنب',
+            'يوم خفيف يا بطل — ' + Math.min(hSug, 15) + ' دقيقة' +
+              (hNext ? ' على ' + hNext.title : '') + ' وتتحسب، مش لازم أكتر',
+            'على قد طاقتك النهاردة: أصغر خطوة' +
+              (hNext ? ' في ' + hNext.title : '') + ' وخلاص، الباقي بكرة',
+            'لسه اليوم مفتوح — سيشن صغيرة ' + Math.min(hSug, 15) + ' دقيقة' +
+              (hNext ? ' على ' + hNext.title : '') + ' تحفظ الستريك من غير ضغط'
+          ];
+          return tiredLines[hh % tiredLines.length];
         }
-        if (hMissed > 0 && (hh === 12 || hh === 19)) {
+        if (hMissed > 0 && hh === 19) {
           return 'عندك ' + hMissed + (hMissed === 1 ? ' تاسك فايت' : ' تاسكات فايتة') +
             ' — اختار أصغر واحد واقفله في سيشن ' + hSug + ' دقيقة';
         }
-        if (hWeak && hh === 14) {
+        if (hWeak && hh === 17) {
           return 'مراجعة سريعة: أضعف نوت عندك «' + (hWeak.title || 'مراجعة') + '» — جاوب من دماغك الأول';
         }
         if (hNext) {
-          var phase = hh < 12 ? 'ابدأ يومك بـ' : hh < 18 ? 'اللي عليك دلوقتي: ' : 'قبل ما اليوم يقفل: ';
-          return phase + hNext.title + ' — فاضل ' + hLeft + ' دقيقة على هدف النهاردة، سيشن ' + hSug + ' دقيقة تقرّبك';
+          var phases = ['اللي عليك دلوقتي: ', 'خطوتك الجاية: ', 'قبل ما اليوم يقفل: ', 'ركّز على دي: '];
+          return phases[hh % phases.length] + hNext.title + ' — فاضل ' + hLeft +
+            ' دقيقة على هدف النهاردة، سيشن ' + hSug + ' دقيقة تقرّبك';
         }
         if (hStudied > 0) {
           return 'ذاكرت ' + hStudied + ' من ' + hGoal + ' دقيقة — فاضل ' + hLeft + '، سيشن ' + hSug + ' دقيقة وتقرب';
@@ -3096,16 +3109,24 @@
         return hOpen[hh % hOpen.length] + ': سيشن ' + hSug + ' دقيقة النهاردة تبدأ بيها الستريك' +
           (hh % 4 === 0 ? ' — «' + hadith + '»' : '');
       }
+      /* he wakes 15:00-16:00 and sleeps through the morning/midday:
+         hourly pings before 16:00 landed while he was asleep and
+         stacked up identical in the shade. Start at 16:00 (after his
+         wake / first afternoon open — push() already drops past
+         times, so opening at 16:38 arms 17:00 next). */
       for (var hd = 0; hd < 3; hd++) {
         var hKey = addDays(today, hd);
-        for (var hh = 0; hh < 24; hh++) {
+        for (var hh = 16; hh < 23; hh++) {
           var hWhen = atTime(hKey, pad(hh) + ':00');
           if (inQuiet(hWhen)) continue;
           /* a reactive ping landing near this hour says it better */
           if (reactiveTimes.some(function (t) { return Math.abs(t - hWhen.getTime()) < 12 * 60000; })) continue;
           /* a live session already has its timer notification */
           if (store.live && !store.live.paused && hWhen.getTime() - now() < 70 * 60000) continue;
-          push(7500 + hd * 24 + hh, 'البطه بتفكرك', hourlyBody(hd, hh), hWhen);
+          /* one notifyId for every hour: the new ping replaces the old
+             in the shade instead of stacking up */
+          push(7500 + hd * 24 + hh, hOpen[hh % hOpen.length], hourlyBody(hd, hh), hWhen,
+            { notifyId: 7500 });
         }
       }
     }
@@ -3141,11 +3162,11 @@
           /* stable slot (10:00, then 18:00): recomputing the list on
              every save/open must never postpone a due follow-up */
           var when;
-          if (a.followUpDate > today) when = atTime(a.followUpDate, '10:00');
+          if (a.followUpDate > today) when = atTime(a.followUpDate, '16:00');
           else {
-            when = atTime(today, '10:00');
+            when = atTime(today, '16:00');
             if (when.getTime() <= now() + 30000) when = atTime(today, '18:00');
-            if (when.getTime() <= now() + 30000) when = atTime(addDays(today, 1), '10:00');
+            if (when.getTime() <= now() + 30000) when = atTime(addDays(today, 1), '16:00');
           }
           push(7401 + idx, 'متابعة شغل مستنية', a.title + ' — متابعة قصيرة تخليك باين', when);
         });
@@ -3154,9 +3175,9 @@
     if (masterOn && prefs['toggle:Daily weakest note'] !== false) {
       var weak = weakestNote();
       if (weak) {
-        var mw = atTime(today, '09:00');
-        if (mw.getTime() <= now() + 30000) mw = atTime(addDays(today, 1), '09:00');
-        push(7420, 'سؤال الصبح من البطه', 'أضعف نوت: ' + (weak.title || 'مراجعة') + ' — جاوب من دماغك الأول', mw);
+        var mw = atTime(today, '16:30');
+        if (mw.getTime() <= now() + 30000) mw = atTime(addDays(today, 1), '16:30');
+        push(7420, 'سؤال البطه', 'أضعف نوت: ' + (weak.title || 'مراجعة') + ' — جاوب من دماغك الأول', mw);
       }
     }
     /* early warnings: streak at risk and follow-ups get a heads-up
@@ -3183,7 +3204,7 @@
     /* session nudge at his learned real focus hour */
     if (masterOn && studiedMinOn(today) === 0) {
       var bh3 = bestFocusHour();
-      if (bh3 !== null) {
+      if (bh3 !== null && bh3 >= 16) {
         var bw = atTime(today, bh3 + ':00');
         if (!inQuiet(bw)) push(7460, 'ده وقت تركيزك',
           'عادة بتذاكر حوالين دلوقتي — سيشن ' + suggestedMin() + ' دقيقة على قدك', bw);
@@ -4992,7 +5013,7 @@
           var qf = $('#qFrom'), qt = $('#qTo'), td = $('#tDaily'), tw = $('#tWeekly'), tm = $('#tMorning');
           if (qf) qf.value = prefs.quietFrom || '23:00';
           if (qt) qt.value = prefs.quietTo || '07:00';
-          if (tm) tm.value = prefs.morningAt || '09:30';
+          if (tm) tm.value = (prefs.morningAt && prefs.morningAt !== '09:30') ? prefs.morningAt : '16:00';
           if (td) td.value = prefs.dailyReminderAt || '21:00';
           if (tw) tw.value = prefs.weeklyAt || '21:45';
         }, 60);
