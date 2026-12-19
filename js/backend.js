@@ -1882,7 +1882,7 @@
     if (gf) gf.style.width = Math.min(100, Math.round(studied / goal * 100)) + '%';
   }
   function openStandby() {
-    var ov = $('#standby'); if (!ov) return;
+    var ov = $('#standby'); if (!ov || ov.classList.contains('open')) return;
     paintStandby();
     ov.classList.add('open'); ov.setAttribute('aria-hidden', 'false');
     clearInterval(standbyTimer);
@@ -1890,20 +1890,26 @@
     if (navigator.wakeLock && navigator.wakeLock.request) {
       navigator.wakeLock.request('screen').then(function (w) { standbyWake = w; }).catch(function () {});
     }
-    if (document.documentElement.requestFullscreen) {
-      document.documentElement.requestFullscreen().catch(function () {});
-    }
   }
   function closeStandby() {
-    var ov = $('#standby'); if (!ov) return;
+    var ov = $('#standby'); if (!ov || !ov.classList.contains('open')) return;
     ov.classList.remove('open'); ov.setAttribute('aria-hidden', 'true');
     clearInterval(standbyTimer); standbyTimer = null;
     if (standbyWake) { try { standbyWake.release(); } catch (e) {} standbyWake = null; }
-    if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(function () {});
   }
-  document.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape') closeStandby();
-  });
+  /* Standby is the landscape face of the phone app: it appears on
+     its own when the phone turns sideways and hands the app back
+     when it returns to portrait. No button, no tap-to-close.
+     Desktop widths keep the desktop shape, so they never trigger. */
+  var standbyMq = window.matchMedia('(orientation: landscape) and (max-width: 1099px) and (max-height: 600px)');
+  function syncStandbyOrientation() {
+    if (standbyMq.matches) openStandby(); else closeStandby();
+  }
+  if (standbyMq.addEventListener) standbyMq.addEventListener('change', syncStandbyOrientation);
+  else if (standbyMq.addListener) standbyMq.addListener(syncStandbyOrientation);
+  window.addEventListener('orientationchange', function () { setTimeout(syncStandbyOrientation, 60); });
+  window.addEventListener('resize', syncStandbyOrientation);
+  syncStandbyOrientation();
   function renderDaily() {
     var today = todayKey();
     var head = $('[data-screen="daily"] .eyebrow');
@@ -4852,9 +4858,6 @@
       stop(); openDraftSheet(findDraft(el.dataset.draftId));
       return;
     }
-    /* standby clock screen */
-    if ((el = e.target.closest('[data-standby-open]'))) { stop(); openStandby(); return; }
-    if (e.target.closest('#standby')) { closeStandby(); return; }
     /* daily folds: mood, quiz/piles, lessons, close */
     if ((el = e.target.closest('[data-mood-toggle]'))) {
       stop();

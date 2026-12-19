@@ -1535,11 +1535,6 @@
   .tasks-head .eyebrow .day{color:var(--faint)}
   .tasks-head h2{margin-top:4px;font-size:clamp(20px,5.6vw,23px);white-space:nowrap}
   .tasks-head .head-actions{gap:8px;align-items:center}
-  .standby-open-btn{display:inline-flex;align-items:center;gap:7px;height:46px;padding:0 14px;
-    border-radius:16px;background:var(--pond);color:#fff;font-size:13px;font-weight:800;
-    box-shadow:var(--shadow);flex:none}
-  .standby-open-btn .ic{width:18px;height:18px}
-  @media (max-width:430px){.standby-open-btn{padding:0 11px}.standby-open-btn span{display:none}}
   .head-stats{display:flex;align-items:stretch;height:46px;border-radius:16px;overflow:hidden;
     background:var(--card);border:1px solid var(--line);box-shadow:var(--shadow)}
   .head-stats .statseg{display:flex;align-items:center;justify-content:center;gap:5px;
@@ -3670,9 +3665,6 @@
     border-radius:999px;background:var(--amber-soft);color:var(--amber-deep);
     font-size:17px;font-weight:800}
   .sb-streak .ic{width:19px;height:19px}
-  .sb-close{position:absolute;top:max(16px,var(--safe-top));right:18px;width:46px;height:46px;
-    border-radius:50%;display:grid;place-items:center;background:var(--card);
-    color:var(--muted);box-shadow:var(--shadow)}
   .sb-hint{position:absolute;bottom:max(14px,var(--safe-bottom));left:0;right:0;
     text-align:center;font-size:12.5px;font-weight:700;color:var(--faint)}
   @media (orientation:portrait){
@@ -3769,7 +3761,6 @@
 </div></div>
 
 <div class="standby" id="standby" role="dialog" aria-label="Standby clock" aria-hidden="true">
-  <button type="button" class="sb-close" data-standby-close aria-label="Close standby"><svg class="ic" aria-hidden="true"><use href="#np-x"/></svg></button>
   <div class="sb-grid">
     <div>
       <div class="sb-date" id="sbDate">—</div>
@@ -3785,7 +3776,7 @@
       <span class="sb-streak"><svg class="ic" aria-hidden="true"><use href="#np-flame"/></svg><span id="sbStreak">0-day streak</span></span>
     </div>
   </div>
-  <div class="sb-hint">Tap anywhere to close</div>
+  <div class="sb-hint">Rotate back to return</div>
 </div>
 
 <div class="app">
@@ -3797,7 +3788,6 @@
         <h2>Morning, Yousef</h2>
       </div>
       <div class="head-actions">
-        <button type="button" class="standby-open-btn" data-standby-open aria-label="Open Standby clock"><svg class="ic" aria-hidden="true"><use href="#np-clock"/></svg><span>Standby</span></button>
         <div class="head-stats" role="group" aria-label="Streak, freezes and notifications">
           <button type="button" class="statseg streak-seg" id="streakPill" aria-label="12-day streak — tap for details">
             <svg class="ic" aria-hidden="true"><use href="#np-flame"/></svg><b>12</b>
