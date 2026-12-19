@@ -3574,6 +3574,67 @@
       inset 0 1px 0 rgba(255,255,255,.92)}
   html[data-theme^="light"] .nav-ind{
     box-shadow:inset 0 1px 0 rgba(255,255,255,.2),0 7px 16px rgba(11,107,94,.24)}
+
+  /* ══ v2.3.115 · no timeline time beside tasks; Applications as
+     previewed; Daily one step at a time ══ */
+  .trow{grid-template-columns:10px 1fr;gap:6px}
+  .trow .time{display:none}
+  @media (max-width:374px){.trow{grid-template-columns:10px 1fr}}
+  /* Applications: lighter cards, needs-you first glance */
+  [data-screen="jobs"] .job{padding:13px 15px;margin-bottom:9px;border-radius:16px;
+    box-shadow:0 2px 8px rgba(0,0,0,.14)}
+  html[data-theme^="light"] [data-screen="jobs"] .job{box-shadow:0 2px 8px rgba(84,66,36,.05)}
+  [data-screen="jobs"] .job h4{font-size:15.5px;line-height:1.3}
+  [data-screen="jobs"] .job p.job-line{font-size:12.5px;margin-top:3px}
+  [data-screen="jobs"] .job .pill{font-weight:800}
+  #needsList .job{border-left:4px solid var(--pond2);
+    background:linear-gradient(135deg,var(--amber-soft),var(--pond-soft))}
+  #needsList .job .pill.hot{background:var(--amber);color:var(--amber-ink)}
+  .job-follow{display:inline-block;margin-top:6px;font-size:12px;font-weight:800;
+    color:var(--pond2);background:var(--pond-soft);padding:3px 9px;border-radius:999px}
+  html[data-theme^="light"] .job-follow{color:var(--deep,#0f6b58);background:rgba(23,128,111,.12)}
+  #waitList .job{opacity:.94}
+  #waitList .job .pill{opacity:.85}
+  /* Daily: one step at a time */
+  .daily-steps{display:flex;gap:6px;margin:2px 2px 14px}
+  .daily-steps i{flex:1;height:5px;border-radius:99px;background:var(--soft2)}
+  .daily-steps i.on{background:var(--pond2)}
+  .daily-hero{padding:14px 16px}
+  .dv-duck{width:64px;height:72px;border-radius:32px 32px 14px 14px}
+  .daily-hero .verdict h3{font-size:18px}
+  .daily-mood{display:none}
+  .daily-hero.mood-open .daily-mood{display:block}
+  .mood-toggle{display:flex;align-items:center;gap:8px;width:100%;margin-top:10px;
+    padding:8px 2px 0;border-top:1px solid var(--line);font-size:12.5px;font-weight:800;
+    color:var(--onpond-soft,var(--muted));text-align:left;min-height:36px}
+  .mood-toggle .ic{width:14px;height:14px;margin-left:auto;transition:transform .25s}
+  .daily-hero.mood-open .mood-toggle .ic{transform:rotate(90deg)}
+  .daily-recall{border:1.5px solid var(--pond2);
+    box-shadow:0 12px 30px rgba(0,0,0,.22)}
+  html[data-theme^="light"] .daily-recall{box-shadow:0 12px 30px rgba(15,107,88,.16)}
+  .daily-more-btn{display:flex;align-items:center;gap:8px;width:100%;margin-top:11px;
+    padding:9px 12px;border-radius:13px;background:var(--soft);color:var(--muted);
+    font-size:12.5px;font-weight:800;min-height:40px;text-align:left}
+  .daily-more-btn .ic{width:14px;height:14px;margin-left:auto;transition:transform .25s}
+  .daily-recall.more-open .daily-more-btn .ic{transform:rotate(90deg)}
+  .daily-recall:not(.more-open) .x-actions,
+  .daily-recall:not(.more-open) > div:not(.qa):not(.daily-more-wrap){display:none}
+  .daily-fold{cursor:pointer}
+  .daily-fold .fold-chev{width:15px;height:15px;color:var(--faint);
+    transition:transform .25s;flex:none}
+  .daily-fold.open .fold-chev{transform:rotate(90deg)}
+  .daily-fold-body{display:none}
+  .daily-fold-body.open{display:block;animation:unfold var(--dur-2) var(--ease) both}
+
+  /* landscape phones: use the width, bar spans with the content */
+  @media (orientation:landscape) and (max-height:540px){
+    .np-scroll{max-width:780px;padding-left:24px;padding-right:24px;
+      padding-bottom:calc(76px + var(--safe-bottom))}
+    .bottomnav{max-width:732px;left:24px;right:24px}
+    .head{padding-top:10px;padding-bottom:8px}
+    .daycard,.daily-hero{padding:14px 18px}
+    .sheet{max-width:640px}
+  }
 </style>
 </head>
 <body>
@@ -3704,7 +3765,7 @@
     </div>
     <div class="collapse" id="missedWrap">
       <div id="missedList">
-        <div class="trow is-missed"><span class="time">Yest</span><span class="rail"><i></i></span>
+        <div class="trow is-missed"><span class="rail"><i></i></span>
           <div class="task missed-task">
             <button type="button" class="check" aria-label="Toggle task"><svg class="ic" aria-hidden="true"><use href="#np-check"/></svg></button>
             <div class="grow"><h4>Splunk — failed logon query drill</h4>
@@ -3718,21 +3779,21 @@
     <div class="zone"><h3>Today's tasks</h3><span id="todayCount">2 OF 5 DONE</span></div>
     <div class="today-bar" aria-hidden="true"><i id="todayBar"></i></div>
     <div id="taskList" class="task-list">
-      <div class="trow is-now"><span class="time">Now</span><span class="rail"><i></i></span>
+      <div class="trow is-now"><span class="rail"><i></i></span>
         <div class="task now">
           <button type="button" class="check" data-open-sheet="startpicker" data-nocheck="1" aria-label="Start focus"><svg class="ic" aria-hidden="true"><use href="#np-play"/></svg></button>
           <div class="grow"><h4>CCNA — OSPF neighbours + lab</h4>
           <div class="meta"><span class="pill solid">Next up</span><span class="pill hot">High</span><span>45M · RESUME 18:24</span></div></div>
         </div>
       </div>
-      <div class="trow"><span class="time">18:00</span><span class="rail"><i></i></span>
+      <div class="trow"><span class="rail"><i></i></span>
         <div class="task">
           <button type="button" class="check" aria-label="Toggle task"><svg class="ic" aria-hidden="true"><use href="#np-check"/></svg></button>
           <div class="grow"><h4>MCSA — AD users &amp; groups</h4>
           <div class="meta"><span class="pill">MCSA</span><span>1H</span></div></div>
         </div>
       </div>
-      <div class="trow"><span class="time">21:30</span><span class="rail"><i></i></span>
+      <div class="trow"><span class="rail"><i></i></span>
         <div class="task">
           <button type="button" class="check" aria-label="Toggle task"><svg class="ic" aria-hidden="true"><use href="#np-check"/></svg></button>
           <div class="grow"><h4>Book — Threat Investigation, ch. 3</h4>
@@ -3748,14 +3809,14 @@
     </button>
     <div class="collapse" id="doneWrap">
       <div id="doneList">
-        <div class="trow is-done"><span class="time">09:10</span><span class="rail"><i></i></span>
+        <div class="trow is-done"><span class="rail"><i></i></span>
           <div class="task done">
             <button type="button" class="check" aria-label="Toggle task"><svg class="ic" aria-hidden="true"><use href="#np-check"/></svg></button>
             <div class="grow"><h4>Review yesterday's OSPF notes</h4>
             <div class="meta"><span class="pill">CCNA</span><span>25M</span></div></div>
           </div>
         </div>
-        <div class="trow is-done"><span class="time">10:05</span><span class="rail"><i></i></span>
+        <div class="trow is-done"><span class="rail"><i></i></span>
           <div class="task done">
             <button type="button" class="check" aria-label="Toggle task"><svg class="ic" aria-hidden="true"><use href="#np-check"/></svg></button>
             <div class="grow"><h4>English — 20 new words</h4>
@@ -3772,14 +3833,14 @@
     </button>
     <div class="collapse" id="tomWrap">
       <div id="tomList">
-        <div class="trow"><span class="time">Fri</span><span class="rail"><i></i></span>
+        <div class="trow"><span class="rail"><i></i></span>
           <div class="task future">
             <button type="button" class="check" aria-label="Toggle task"><svg class="ic" aria-hidden="true"><use href="#np-check"/></svg></button>
             <div class="grow"><h4>SOC — Splunk search practice</h4>
             <div class="meta"><span class="pill">SOC</span><span>45M</span></div></div>
           </div>
         </div>
-        <div class="trow"><span class="time">Fri</span><span class="rail"><i></i></span>
+        <div class="trow"><span class="rail"><i></i></span>
           <div class="task future">
             <button type="button" class="check" aria-label="Toggle task"><svg class="ic" aria-hidden="true"><use href="#np-check"/></svg></button>
             <div class="grow"><h4>CCNA — EIGRP basics</h4>
@@ -4026,6 +4087,7 @@
         <div class="eyebrow">Thu 17 Dec</div>
         <h2>Daily</h2>
         <div class="sub">Your day in order: plan, review, lessons, close.</div>
+      <div class="daily-steps" id="dailySteps" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
       </div>
       <span class="head-actions"><button type="button" class="avatarbtn" data-go="profile" aria-label="Profile and settings"><img src="assets/duck/img-03d9fc9e9a.webp" alt="" aria-hidden="true"></button></span>
     </div>
@@ -4045,6 +4107,7 @@
           <div class="dv-duck"><img data-duck-img src="assets/duck/img-7c036e93c6.webp" alt="Sleepy duck with her books" width="1180" height="1080"></div>
         </div>
       </div>
+      <button type="button" class="mood-toggle" data-mood-toggle aria-expanded="false">How do you feel?<svg class="ic" aria-hidden="true"><use href="#np-chev"/></svg></button>
       <div class="daily-mood">
         <div class="dm-label"><b>How do you feel?</b><span>optional — tunes the plan</span></div>
         <div class="mood" id="moodRow">
@@ -4071,11 +4134,12 @@
       </div>
       <span class="qa-progress" aria-hidden="true"><i id="qaProgress" style="width:25%"></i></span>
     </div>
+    <div class="daily-more-wrap"><button type="button" class="daily-more-btn" data-daily-more aria-expanded="false">Quiz, piles and edit<svg class="ic" aria-hidden="true"><use href="#np-chev"/></svg></button></div>
     </div>
 
     <!-- zone 3 · rotation: up today, then the courses feeding it -->
-    <div class="sec rot-sec"><h3>3 · Today's lessons</h3><span id="rotCount">3 SOURCES ON</span><p class="sec-sub">One lesson a day from each course you marked — tick it here or in Tasks, same thing.</p></div>
-    <div class="daily-card daily-rotation">
+    <div class="sec rot-sec daily-fold" data-daily-fold="dailyLessonsBody" role="button" tabindex="0" aria-expanded="false"><h3>3 · Today's lessons</h3><span id="rotCount">3 SOURCES ON</span><p class="sec-sub">One lesson a day from each course you marked — tick it here or in Tasks, same thing.</p></div>
+    <div class="daily-card daily-rotation daily-fold-body" id="dailyLessonsBody">
       <div class="dr-label"><svg class="ic" aria-hidden="true"><use href="#np-sun"/></svg>Do these today</div>
       <div class="rows" id="rotationList"></div>
 
@@ -4098,8 +4162,8 @@
     </div>
 
     <!-- zone 4 · close the day: one line, then history -->
-    <div class="sec"><h3>4 · Close the day</h3><span>SAVED WITH TODAY'S DATE</span><p class="sec-sub">One honest line about today — it becomes your history.</p></div>
-    <div class="daily-card daily-close">
+    <div class="sec daily-fold" data-daily-fold="dailyCloseBody" role="button" tabindex="0" aria-expanded="false"><h3>4 · Close the day</h3><span>SAVED WITH TODAY'S DATE</span><p class="sec-sub">One honest line about today — it becomes your history.</p></div>
+    <div class="daily-card daily-close daily-fold-body" id="dailyCloseBody">
       <div class="journal">
         <textarea id="journalText" rows="2" placeholder="اكتب سطر واحد عن النهاردة…"></textarea>
         <button class="btn pond wide" id="journalSave" style="margin-top:10px">Save line</button>
@@ -5187,7 +5251,7 @@
     var pill = task.querySelector('.pill.hot');
     if (pill) { pill.textContent = 'Carried over'; pill.className = 'pill'; }
     row.classList.remove('is-missed');
-    row.querySelector('.time').textContent = 'Today';
+    var _tm=row.querySelector('.time'); if(_tm)_tm.textContent='Today';
     $('#taskList').appendChild(row);
     makeSwipe(task); bindChecks(row); updateCount();
     toast('Moved into today');
@@ -5206,7 +5270,7 @@
   /* capture / new task / templates */
   function addRow(listSel, time, title, pill, meta, future) {
     var row = document.createElement('div'); row.className = 'trow';
-    row.innerHTML = '<span class="time">' + time + '</span><span class="rail"><i></i></span>' +
+    row.innerHTML = '<span class="rail"><i></i></span>' +
       '<div class="task' + (future ? ' future' : '') + '"><button type="button" class="check" aria-label="Toggle task">' +
       '<svg class="ic" aria-hidden="true"><use href="#np-check"/></svg></button>' +
       '<div class="grow"><h4></h4><div class="meta"><span class="pill">' + esc(pill) + '</span><span>' + esc(meta) + '</span></div></div></div>';
@@ -5919,7 +5983,7 @@
     widgetState = open.slice(0, 5).map(function (task) {
       var row = task.closest('.trow');
       return {t: task.querySelector('h4').textContent,
-              when: row ? row.querySelector('.time').textContent : '', done: false};
+              when: row && row.querySelector('.time') ? row.querySelector('.time').textContent : '', done: false};
     });
     renderWidget();
   }
@@ -6377,7 +6441,7 @@
         var task = row.querySelector('.task');
         if (b.dataset.bulk === 'clear') { row.remove(); return; }
         task.classList.remove('missed-task'); row.classList.remove('is-missed');
-        row.querySelector('.time').textContent = b.dataset.bulk === 'today' ? 'Today' : 'Fri';
+        var _tm=row.querySelector('.time'); if(_tm)_tm.textContent = b.dataset.bulk === 'today' ? 'Today' : 'Fri';
         $(b.dataset.bulk === 'today' ? '#taskList' : '#tomList').appendChild(row);
         if (b.dataset.bulk === 'today') { makeSwipe(task); bindChecks(row); }
       });
@@ -6408,7 +6472,7 @@
         empty.querySelector('[data-empty-pull]').addEventListener('click', function () {
           var row = $('#tomList .trow');
           if (!row) { toast('Tomorrow is empty too — enjoy it'); return; }
-          row.querySelector('.time').textContent = 'Today';
+          var _tm=row.querySelector('.time'); if(_tm)_tm.textContent='Today';
           $('#taskList').appendChild(row);
           makeSwipe(row.querySelector('.task')); bindChecks(row); updateCount(); syncEmpty();
           toast('Pulled into today');
@@ -9780,7 +9844,7 @@
         task.querySelector('h4').textContent = t.title;
         var sub = task.querySelector('.sub-panel'); if (sub) sub.remove();
         var subT = task.querySelector('.sub-toggle'); if (subT) subT.remove();
-        row.querySelector('.time').textContent = t.list === 'tomorrow' ? 'Fri' : 'Today';
+        var _tm=row.querySelector('.time'); if(_tm)_tm.textContent = t.list === 'tomorrow' ? 'Fri' : 'Today';
         $(t.done || t.list === 'done' ? '#doneList' : t.list === 'tomorrow' ? '#tomList' : '#taskList').appendChild(row);
         addedTasks++;
       });
@@ -9925,7 +9989,7 @@
       return '<button type="button" class="widget-task" data-wtask="' + i + '" aria-pressed="false">' +
         '<span class="check"><svg class="ic" aria-hidden="true"><use href="#np-check"/></svg></span>' +
         '<h5>' + esc(task.querySelector('h4').textContent) + '</h5>' +
-        '<span class="when">' + esc(row ? row.querySelector('.time').textContent : '') + '</span></button>';
+        '<span class="when">' + esc(row && row.querySelector('.time') ? row.querySelector('.time').textContent : '') + '</span></button>';
     }).join('') : '<p class="small-note" style="margin:4px 2px 0">No open tasks — the duck is resting.</p>';
   }
 

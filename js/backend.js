@@ -1038,7 +1038,7 @@
       '<button type="button" role="menuitem" data-task-act="done" data-task-id="' + t.id + '">' +
         (t.done ? 'Reopen' : 'Mark done') + '</button>' +
       '<button type="button" role="menuitem" class="danger" data-task-act="delete" data-task-id="' + t.id + '">Delete</button></div>';
-    return '<div class="' + rowCls + '" data-task-row="' + t.id + '"><span class="time">' + esc(timeLabel) + '</span><span class="rail"><i></i></span>' +
+    return '<div class="' + rowCls + '" data-task-row="' + t.id + '"><span class="rail"><i></i></span>' +
       '<div class="' + taskCls + '">' + checkBtn +
       '<div class="grow" data-open-task="' + t.id + '"><h4>' + esc(t.title) + '</h4>' +
       /* no Missed pill: the section header, the amber card and the
@@ -1049,7 +1049,7 @@
       subToggle + missedBtn + menuBtn + menu + subPanel + '</div></div>';
   }
   function emptyRow(text) {
-    return '<div class="trow"><span class="time">—</span><span class="rail"><i></i></span>' +
+    return '<div class="trow"><span class="rail"><i></i></span>' +
       '<div class="task future"><div class="grow"><h4>' + esc(text) + '</h4>' +
       '<div class="meta"><span>Nothing here yet</span></div></div></div></div>';
   }
@@ -1358,8 +1358,19 @@
     var bits = [];
     if (a.sub) bits.push(a.sub);
     /* the tracker's own sub line often already carries the date; never print it twice */
-    if (applied && !/20\d\d/.test(String(a.sub || ''))) bits.push(fmtDay(applied).slice(4).trim());
+    if (applied && !/20\d\d/.test(String(a.sub || '')) && String(a.sub || '').indexOf(fmtDay(applied).slice(4).trim()) < 0) bits.push(fmtDay(applied).slice(4).trim());
     var cur = appChip(a);
+    /* follow-up state at a glance, from real dates */
+    var followLabel = '';
+    if (st === 'interview') followLabel = 'Interview — prep next';
+    else if (a.followUpDate && st !== 'rejected') {
+      var fd = Math.round((new Date(a.followUpDate + 'T12:00:00') - new Date(todayKey() + 'T12:00:00')) / 86400000);
+      followLabel = fd < 0 ? 'Follow up — ' + (-fd) + (fd === -1 ? ' day' : ' days') + ' overdue'
+        : fd === 0 ? 'Follow up today'
+        : fd === 1 ? 'Follow up tomorrow'
+        : 'Follow up in ' + fd + ' days';
+    }
+    var followPill = followLabel ? '<span class="job-follow">' + esc(followLabel) + '</span>' : '';
     var menu = '<div class="app-menu" data-app-menu-panel="' + a.id + '" role="menu" hidden>' +
       '<div class="app-menu-main">' +
       '<button type="button" role="menuitem" data-app-act="edit" data-app-id="' + a.id + '">Edit</button>' +
@@ -1376,7 +1387,7 @@
     return '<div class="job" data-app-id="' + a.id + '" data-app-status="' + st + '" data-app-type="' + appType(a) +
       '" data-app-method="' + esc(a.method || '') + '">' +
       '<div class="top"><div class="grow" style="flex:1;min-width:0" data-app-open="' + a.id + '">' +
-      '<h4>' + esc(a.title) + '</h4><p class="job-line">' + esc(bits.join(' · ') || 'Not recorded') + '</p></div>' + pill +
+      '<h4>' + esc(a.title) + '</h4><p class="job-line">' + esc(bits.join(' · ') || 'Not recorded') + '</p>' + followPill + '</div>' + pill +
       '<button type="button" class="app-dots" data-app-menu="' + a.id + '" aria-haspopup="menu" aria-expanded="false" aria-label="Application options">' +
       '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="12" cy="19" r="1.7"/></svg></button></div>' + menu + '</div>';
   }
@@ -1943,6 +1954,13 @@
           '<button type="button" class="toggle' + (c.dailyTrack != null ? ' on' : '') +
           '" data-course-daily-real="' + c.id + '" aria-label="Toggle ' + esc(c.title) + ' in rotation"></button></div>';
       }).join('') : '<p class="small-note">Add a course and mark it here — rotation follows however many you mark.</p>';
+    }
+    /* one step at a time: 4-step progress from real state */
+    var stepsEl = $('#dailySteps');
+    if (stepsEl) {
+      var rotDone = rotTasks.length && rotTasks.every(function (t) { return t.done; });
+      var doneSteps = [true, !due.length, !!rotDone, !!(settings().dayCloses || {})[today]];
+      $$('i', stepsEl).forEach(function (seg, i) { seg.classList.toggle('on', !!doneSteps[i]); });
     }
     /* journal */
     var closes = settings().dayCloses || {};
@@ -4783,6 +4801,29 @@
     }
     if ((el = e.target.closest('[data-draft-id]'))) {
       stop(); openDraftSheet(findDraft(el.dataset.draftId));
+      return;
+    }
+    /* daily folds: mood, quiz/piles, lessons, close */
+    if ((el = e.target.closest('[data-mood-toggle]'))) {
+      stop();
+      var hero = el.closest('.daily-hero');
+      if (hero) { hero.classList.toggle('mood-open'); el.setAttribute('aria-expanded', hero.classList.contains('mood-open')); }
+      return;
+    }
+    if ((el = e.target.closest('[data-daily-more]'))) {
+      stop();
+      var rec = el.closest('.daily-recall');
+      if (rec) { rec.classList.toggle('more-open'); el.setAttribute('aria-expanded', rec.classList.contains('more-open')); }
+      return;
+    }
+    if ((el = e.target.closest('[data-daily-fold]'))) {
+      stop();
+      var body = document.getElementById(el.dataset.dailyFold);
+      if (body) {
+        body.classList.toggle('open');
+        el.classList.toggle('open', body.classList.contains('open'));
+        el.setAttribute('aria-expanded', body.classList.contains('open'));
+      }
       return;
     }
     /* daily grade */
