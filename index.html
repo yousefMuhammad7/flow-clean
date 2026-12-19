@@ -1538,35 +1538,37 @@
   .tasks-head .eyebrow .day{color:var(--faint)}
   .tasks-head h2{margin-top:4px;font-size:clamp(20px,5.6vw,23px);white-space:nowrap}
   .tasks-head .head-actions{gap:8px;align-items:center}
-  .head-stats{display:flex;align-items:stretch;height:46px;border-radius:16px;overflow:hidden;
-    background:var(--card);border:1px solid var(--line);box-shadow:var(--shadow)}
-  .head-stats .statseg{display:flex;align-items:center;justify-content:center;gap:5px;
-    min-width:54px;min-height:0;padding:0 10px;border-radius:0;position:relative}
-  .head-stats .statseg+.statseg{border-left:1px solid var(--line)}
-  .head-stats .statseg b{font-size:15.5px;font-weight:800;color:var(--ink);
+  /* streak / freezes / bell: no box, quiet icon chips on the header ground */
+  .head-stats{display:flex;align-items:center;gap:14px;height:auto;background:transparent;
+    border:0;box-shadow:none;overflow:visible;border-radius:0}
+  .head-stats .statseg{display:flex;align-items:center;justify-content:center;gap:6px;
+    min-width:0;min-height:0;padding:0;border:0;background:transparent;box-shadow:none;
+    border-radius:0;position:relative}
+  .head-stats .statseg+.statseg{border-left:0}
+  .head-stats .statseg b{font-size:15px;font-weight:800;color:var(--ink);
     font-variant-numeric:tabular-nums;line-height:1}
-  .head-stats .statseg .ic{width:17px;height:17px}
-  .head-stats .statseg.streak-seg .ic{color:var(--amber-deep)}
+  .head-stats .statseg .ic{width:16px;height:16px;padding:7px;border-radius:50%;
+    background:var(--pond-soft);box-sizing:content-box}
+  .head-stats .statseg.streak-seg .ic{color:var(--amber-deep);background:var(--amber-soft)}
   .head-stats .statseg.freeze-seg .ic{color:var(--pond2)}
-  .head-stats .statseg:active{background:var(--soft)}
-  .head-stats .statseg.bell-seg{min-width:48px;width:auto;height:auto;padding:0;
-    background:transparent;box-shadow:none;border:0;border-left:1px solid var(--line);color:var(--ink)}
-  .head-stats .bell-seg .ic{width:20px;height:20px}
-  .head-stats .bell-seg .badge{top:5px;right:5px;min-width:17px;height:17px;
-    font-size:10px;line-height:13px;border-color:var(--card)}
+  .head-stats .statseg:active{background:transparent}
+  .head-stats .statseg.bell-seg{min-width:0;width:auto;height:auto;padding:0;
+    background:transparent;box-shadow:none;border:0;color:var(--ink)}
+  .head-stats .bell-seg .ic{width:16px;height:16px;color:var(--ink);background:var(--soft)}
+  .head-stats .bell-seg .badge{top:-3px;right:-5px;min-width:17px;height:17px;
+    font-size:10px;line-height:13px;border-color:var(--bg)}
   @media (max-width:374px){
     .tasks-head{gap:10px;padding:14px 2px 12px}
     .tasks-head h2{font-size:21px}
     .tasks-head .eyebrow{font-size:9.5px;letter-spacing:.06em}
-    .head-stats{height:44px;border-radius:15px}
-    .head-stats .statseg{min-width:50px;padding:0 9px}
-    .head-stats .statseg.bell-seg{min-width:46px;padding:0}
+    .head-stats{gap:10px}
+    .head-stats .statseg .ic{padding:6px}
   }
   @media (max-width:340px){
     .tasks-head h2{font-size:19px}
-    .head-stats .statseg{min-width:44px;padding:0 7px}
-    .head-stats .statseg.bell-seg{min-width:42px;padding:0}
-    .head-stats{height:42px}
+    .head-stats{gap:8px}
+    .head-stats .statseg{gap:4px}
+    .head-stats .statseg .ic{width:15px;height:15px;padding:5px}
   }
   /* week card header now names the month */
   .weekcard .whead .monthline{display:flex;align-items:baseline;gap:7px;min-width:0}
@@ -3429,14 +3431,13 @@
   html[data-theme^="light"] .daily-mood .mood .pt{border-color:#9db8a9}
   html[data-theme^="light"] .daily-mood .mood button.on{background:var(--pond);
     border-color:var(--pond);color:#fff;box-shadow:0 6px 14px rgba(11,107,94,.28)}
-  /* Tasks head strip: one clean segmented bar, badge inside it */
-  html[data-theme^="light"] .head-stats{height:48px;border-radius:18px;
-    border:1px solid rgba(84,66,36,.18);background:rgba(255,255,255,.92);
-    box-shadow:0 8px 20px rgba(84,66,36,.12),0 2px 6px rgba(84,66,36,.07),
-      inset 0 1px 0 rgba(255,255,255,.95)}
+  /* Tasks head: quiet icon chips, no segmented bar (approved preview) */
+  html[data-theme^="light"] .head-stats{height:auto;background:transparent;border:0;box-shadow:none}
+  html[data-theme^="light"] .head-stats .statseg{box-shadow:none}
   html[data-theme^="light"] .head-stats .statseg+.statseg,
-  html[data-theme^="light"] .head-stats .statseg.bell-seg{border-left:1px solid rgba(84,66,36,.14)}
-  html[data-theme^="light"] .head-stats .bell-seg .badge{top:4px;right:4px;
+  html[data-theme^="light"] .head-stats .statseg.bell-seg{border-left:0}
+  html[data-theme^="light"] .head-stats .bell-seg .ic{background:rgba(255,255,255,.75)}
+  html[data-theme^="light"] .head-stats .bell-seg .badge{top:-3px;right:-5px;
     border:2px solid #fff;box-shadow:0 2px 6px rgba(232,147,12,.45)}
   /* duck card: softer frame, whole duck, breathing room over Start */
   html[data-theme^="light"] .cleancard{gap:16px;padding:16px;border-radius:26px}
@@ -3462,8 +3463,9 @@
   html[data-theme="lighttwo"] .cc-start .play{background:#fdf3dd;color:#0f6b58}
   html[data-theme="lighttwo"] .btn{box-shadow:0 6px 16px rgba(23,128,111,.30)}
   html[data-theme="lighttwo"] .add-fab{box-shadow:0 8px 20px rgba(23,128,111,.38)}
-  html[data-theme="lighttwo"] .head-stats .statseg.streak-seg .ic,
-  html[data-theme="lighttwo"] .head-stats .statseg.freeze-seg .ic{color:#17806f}
+  html[data-theme="lighttwo"] .head-stats .statseg.streak-seg .ic{background:#d9ecdc;color:#17806f}
+  html[data-theme="lighttwo"] .head-stats .statseg.freeze-seg .ic{background:#d9ecdc;color:#17806f}
+  html[data-theme="lighttwo"] .head-stats .bell-seg .ic{background:rgba(255,255,255,.8)}
   html[data-theme="lighttwo"] .head-stats .bell-seg .badge{background:#17806f;color:#fff;
     box-shadow:0 2px 6px rgba(23,128,111,.45)}
   html[data-theme="lighttwo"] .chip.on,html[data-theme="lighttwo"] .chip.on-v{
@@ -3570,7 +3572,7 @@
     .weekcard,.goalstrip{padding:15px}
     .cal-grid button,.weekline button{border-radius:13px}
     .today-bar,.bar,.sub-bar{height:5px}
-    .head-stats{border:1px solid var(--line);box-shadow:var(--shadow)}
+    .head-stats{border:0;box-shadow:none;background:transparent}
     .cc-start{min-height:54px;border-radius:17px;letter-spacing:-.01em;
       box-shadow:0 9px 22px var(--amber-glow),inset 0 1px 0 rgba(255,255,255,.3)}
     .cc-duck{border-radius:22px}
@@ -3634,7 +3636,7 @@
     .tasks-head{gap:8px}
     .tasks-head h2{font-size:24px;white-space:nowrap}
     .head-stats{flex:none}
-    .head-stats .bell-seg .badge{top:3px;right:3px}
+    .head-stats .bell-seg .badge{top:-3px;right:-5px}
     .daily-hero .eyebrow,.daily-hero .dv-top .eyebrow{
       text-transform:none;letter-spacing:-.01em}
     @media (max-width:380px){
