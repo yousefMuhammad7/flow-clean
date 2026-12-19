@@ -180,7 +180,10 @@
   window.addEventListener('pagehide', flushSave);
   document.addEventListener('visibilitychange', function () {
     if (document.hidden) flushSave();
-    else guard('syncVisible', syncNow); /* laptop may have started a session */
+    else {
+      guard('syncVisible', syncNow); /* laptop may have started a session */
+      guard('healthVisible', function () { refreshHealth(true); });
+    }
   });
   function stamp(x) { x.u = now(); return x; }
   function tomb(map, id) { if (!store[map]) store[map] = {}; store[map][id] = now(); }
@@ -306,10 +309,66 @@
   }
   var health = null;
   try { health = JSON.parse(localStorage.getItem('wia.health') || 'null'); } catch (_) {}
-  function refreshHealth() {
+  var healthRefresh = { inFlight: null, lastAt: 0, retryTimer: 0, retries: 0, retryDay: '' };
+  function sleepSyncOn() { return prefs['toggle:Sleep and focus sync'] !== false; }
+  /* Which wake-day a sleep belongs to. Yousef wakes around 15:00-16:00,
+     so the sleep that ends this afternoon is TODAY's sleep, even though
+     most of it happened earlier in the calendar day. After midnight he
+     is still in that same wake period until the next afternoon sleep,
+     so yesterday-afternoon sleep still counts before 14:00. From 14:00
+     on, only a sleep that ended today counts: if Health Connect has not
+     landed the new sleep yet, yesterday's must not decide today. */
+  function sleepIsCurrent(endMs, atMs) {
+    if (!endMs) return false;
+    var at = new Date(atMs || now()), end = new Date(endMs);
+    var age = at.getTime() - endMs;
+    if (age < -15 * 60000 || age > 30 * 3600000) return false;
+    if (dayKeyOf(end) === dayKeyOf(at)) return true;
+    return at.getHours() < 14 && age < 24 * 3600000 && end.getHours() >= 12;
+  }
+  function sleepMin() {
+    if (!sleepSyncOn() || !health || !health.sleepMin) return null;
+    return sleepIsCurrent(Number(health.sleepEnd) || 0, now())
+      ? Number(health.sleepMin) : null;
+  }
+  function healthSig(h) {
+    if (!h) return '';
+    return [h.sleepMin || 0, h.sleepEnd || 0, h.sleepEfficiency || 0,
+      h.deepRemMin || 0, h.energyScore || 0, h.steps || 0].join('|');
+  }
+  function scheduleHealthRetry() {
+    clearTimeout(healthRefresh.retryTimer);
+    if (!isNative() || !sleepSyncOn() || document.hidden) return;
+    var d = new Date(), hour = d.getHours();
+    /* Wake window: he gets up 15:00-16:00 and Samsung may land the
+       sleep in Health Connect a little after he opens the app. Keep
+       re-checking quietly for a while instead of deciding the day
+       from yesterday's sleep or from nothing. */
+    if (sleepMin() !== null || hour < 14 || hour >= 21) {
+      healthRefresh.retries = 0; return;
+    }
+    var day = dayKeyOf(d);
+    if (healthRefresh.retryDay !== day) {
+      healthRefresh.retryDay = day; healthRefresh.retries = 0;
+    }
+    if (healthRefresh.retries >= 15) return;
+    healthRefresh.retryTimer = setTimeout(function () {
+      healthRefresh.retries++;
+      refreshHealth(true);
+    }, 2 * 60000);
+  }
+  function refreshHealth(force) {
     var p = capPlugin('HealthState');
-    if (!p) return Promise.resolve(health);
-    return p.getState().then(function (s) {
+    if (!p || !sleepSyncOn()) return Promise.resolve(health);
+    if (healthRefresh.inFlight) return healthRefresh.inFlight;
+    var hour = new Date().getHours();
+    var throttle = sleepMin() !== null ? 30 * 60000
+      : (hour >= 14 && hour < 21 ? 2 * 60000 : 10 * 60000);
+    if (!force && healthRefresh.lastAt && now() - healthRefresh.lastAt < throttle)
+      return Promise.resolve(health);
+    healthRefresh.lastAt = now();
+    var before = healthSig(health) + '|' + sleepMin();
+    healthRefresh.inFlight = p.getState().then(function (s) {
       // A granted read replaces the cache wholesale, so a corrected sleep
       // total (or a night that aged out) never leaves a stale number behind.
       if (s && s.available && (s.granted || s.sleepMin || s.steps)) {
@@ -317,9 +376,20 @@
         try { localStorage.setItem('wia.health', JSON.stringify(health)); } catch (_) {}
       }
       return health;
-    }).catch(function () { return health; });
+    }).catch(function () { return health; }).then(function (h) {
+      healthRefresh.inFlight = null;
+      scheduleHealthRetry();
+      if (before !== healthSig(health) + '|' + sleepMin()) {
+        suggestCache.at = 0;
+        guard('healthRender', renderAll);
+        guard('healthNotifs', scheduleNotifications);
+        guard('healthWidget', writeWidgetSummary);
+        guard('healthBubble', pushBubblePlan);
+      }
+      return h;
+    });
+    return healthRefresh.inFlight;
   }
-  function sleepMin() { return health && health.sleepMin ? Number(health.sleepMin) : null; }
   function mood() {
     var studied = studiedMinOn(todayKey());
     if (studied >= goalMin()) return 'goal';
@@ -336,7 +406,8 @@
      flags it computed; this mirrors the formula for cached/older data. */
   function energyScore() {
     if (!health) return null;
-    if (health.energyScore) return Math.round(Number(health.energyScore));
+    if (health.energyScore && sleepMin() !== null)
+      return Math.round(Number(health.energyScore));
     var sl = sleepMin(), w = 0, sum = 0;
     if (sl !== null && sl > 0) {
       sum += 0.55 * (sl <= 480 ? sl / 480 : Math.max(0.75, 1 - (sl - 480) / 960)); w += 0.55;
@@ -462,19 +533,37 @@
     suggestCache = { at: now(), key: key, val: val };
     return val;
   }
-  /* bad day: rough sleep or low energy lightens the whole plan
-     by itself — small still counts, no guilt */
-  function badDay() {
-    if (prefs.energyCheck === false) return false;
-    var sl = sleepMin(), es = energyScore();
-    return (sl !== null && sl < 330) || (es !== null && es < 40) ||
-      analyzeSuggestion().readiness < 45;
+  /* Light day, decided from the sleep he just woke from (he wakes
+     15:00-16:00, so this is read in the afternoon, not the morning):
+     rough = under 5h, or energy/readiness on the floor — session
+     capped at 15m and the day at 45m. Light = under 6h, or a longer
+     sleep with poor quality (fragmented / little deep+REM), or low
+     energy/readiness — session capped at 25m, day at 60m. Enough
+     sleep with decent quality leaves the day normal. Small still
+     counts either way, no guilt, and the raw sleep number never
+     shows on the duck card. */
+  function lightDayInfo() {
+    var none = { light: false, rough: false };
+    if (prefs.energyCheck === false) return none;
+    var sl = sleepMin();
+    if (sl === null) return none;
+    var es = energyScore(), readiness = analyzeSuggestion().readiness;
+    var eff = health && health.sleepEfficiency ? Number(health.sleepEfficiency) : null;
+    var deepShare = health && health.deepRemMin ? Number(health.deepRemMin) / sl : null;
+    var poorQuality = (eff !== null && eff < 0.78) ||
+      (deepShare !== null && deepShare < 0.12);
+    var rough = sl < 300 || (es !== null && es < 40) || readiness < 40;
+    var light = rough || sl < 360 || (poorQuality && sl < 450) ||
+      (es !== null && es < 45) || readiness < 50;
+    return { light: light, rough: rough };
   }
+  function badDay() { return lightDayInfo().light; }
   function suggestedMin() {
     /* always the analysis (sleep + energy in the background);
        no manual setting changes this number */
-    var m = analyzeSuggestion().mins;
-    return badDay() ? Math.min(m, 15) : m;
+    var m = analyzeSuggestion().mins, info = lightDayInfo();
+    if (info.rough) return Math.min(m, 15);
+    return info.light ? Math.min(m, 25) : m;
   }
   /* How much to study TODAY in total: his manual day goal scaled by
      readiness (sleep, energy score, sleep quality, time of day,
@@ -493,7 +582,9 @@
       .filter(function (m) { return m >= 10; }));
     if (typical) mins = mins * 0.75 + Math.min(240, typical) * 0.25;
     mins = Math.max(20, Math.min(240, Math.round(mins / 5) * 5));
-    return badDay() ? Math.min(mins, 45) : mins;
+    var info = lightDayInfo();
+    if (info.rough) return Math.min(mins, 45);
+    return info.light ? Math.min(mins, 60) : mins;
   }
   function fmtArMin(m) {
     m = Math.max(0, Math.round(m));
@@ -612,7 +703,7 @@
     if (reasons) {
       var rs = [];
       var sug = analyzeSuggestion();
-      rs.push('اقتراحي النهاردة تذاكر ' + fmtArMin(suggestedDayMin()) + '، وسيشن ' + sug.mins + ' دقيقة دلوقتي: ' +
+      rs.push('اقتراحي النهاردة تذاكر ' + fmtArMin(suggestedDayMin()) + '، وسيشن ' + suggestedMin() + ' دقيقة دلوقتي: ' +
         sug.reasons.slice(0, 3).join('، ') + '.');
       rs.push('ذاكرت ' + fmtMin(studied) + ' النهاردة — فاضل ' + fmtMin(Math.max(0, goal - studied)) + ' على هدف ' + fmtMin(goal) + '.');
       if (missed) rs.push('في ' + missed + ' مهمة فاتتك ومستنية تحت، ما نسينهاش.');
@@ -1679,8 +1770,8 @@
     var studied = studiedMinOn(today);
     if (vt && vx && !moodToday) {
       if (studied >= goalMin()) { vt.textContent = 'Goal hit. Bonus territory.'; vx.textContent = fmtMin(studied) + ' studied — anything more is extra, not owed.'; }
-      else if (sl !== null && sl < 300) { vt.textContent = 'Rough night. Small still counts.'; vx.textContent = '15m of review keeps the streak without forcing it.'; }
-      else if (sl !== null && sl < 390) { vt.textContent = 'Light day.'; vx.textContent = 'A short 25m session fits today — not 90.'; }
+      else if (lightDayInfo().rough) { vt.textContent = 'Rough sleep. Small still counts.'; vx.textContent = '15m of review keeps the streak without forcing it.'; }
+      else if (lightDayInfo().light) { vt.textContent = 'Light day.'; vx.textContent = 'A short 25m session fits today — not 90.'; }
       else { vt.textContent = 'Steady day.'; vx.textContent = 'A normal ' + sessionMin() + 'm session fits today.'; }
     }
     if (moodToday) {
@@ -1959,7 +2050,7 @@
       else if (t === '2 freezes') el.textContent = freezesLeft() + ' freezes';
       else if (/^Slept 3h 37m/.test(t)) {
         var sl = sleepMin();
-        el.textContent = sl !== null ? 'Slept ' + fmtMin(sl) + (sl < 360 ? ' — light day' : ' — good day') : 'Sleep not synced yet';
+        el.textContent = sl !== null ? 'Slept ' + fmtMin(sl) + (badDay() ? ' — light day' : ' — good day') : 'Sleep not synced yet';
       } else if (/^Watch synced/.test(t)) {
         el.textContent = health && health.at
           ? 'Watch synced ' + pad(new Date(health.at).getHours()) + ':' + pad(new Date(health.at).getMinutes())
@@ -1969,7 +2060,7 @@
       else if (/WHERE I'M AT · V/.test(t)) el.textContent = 'WHERE I\'M AT · V' + ((window.FLOW_VERSION || {}).app || '');
       else if (/^3h 37m last night/.test(t)) {
         var sl2 = sleepMin();
-        el.textContent = sl2 !== null ? fmtMin(sl2) + ' last night' + (sl2 < 360 ? ' — light day, in Daily' : ' — good day, in Daily') : 'Sleep syncs from your watch, in Daily';
+        el.textContent = sl2 !== null ? fmtMin(sl2) + ' last night' + (badDay() ? ' — light day, in Daily' : ' — good day, in Daily') : 'Sleep syncs from your watch, in Daily';
       } else if (/^This month .* vs last/.test(t)) {
         var mk = todayKey().slice(0, 7);
         var lastD = new Date(); lastD.setMonth(lastD.getMonth() - 1);
@@ -4768,10 +4859,10 @@
         stop();
         var hp = capPlugin('HealthState');
         if (hp && hp.requestHealthPermissions) {
-          hp.requestHealthPermissions().then(function () { return refreshHealth(); })
+          hp.requestHealthPermissions().then(function () { return refreshHealth(true); })
             .then(function () { renderAll(); toast(sleepMin() ? 'اتزامنت — نمت ' + fmtMin(sleepMin()) : 'لسه مفيش بيانات نوم'); })
             .catch(function () { toast('اسمح لـ Health Connect الأول'); });
-        } else { refreshHealth().then(function () { renderAll(); }); toast('المزامنة من الساعة على الموبايل'); }
+        } else { refreshHealth(true).then(function () { renderAll(); }); toast('المزامنة من الساعة على الموبايل'); }
         return;
       }
       if (act === 'update') {
@@ -4827,7 +4918,7 @@
       if (label === 'Phone report' || label === 'Phone & distraction report') { stop(); openPhoneSheet(); return; }
       if (label === 'Samsung Watch') {
         stop();
-        refreshHealth().then(function () {
+        refreshHealth(true).then(function () {
           renderAll();
           var at = watchSyncLabel();
           toast(at ? 'الساعة متزامنة ' + at : 'لسه مفيش مزامنة من الساعة — اسمح لـ Health Connect');
@@ -4958,7 +5049,7 @@
       var sl = sleepMin();
       var sug2 = analyzeSuggestion();
       energy.setAttribute('dir', 'rtl'); energy.setAttribute('lang', 'ar');
-      energy.textContent = 'اقتراحي: سيشن ' + fmtArMin(sug2.mins) + '، والنهاردة كله ' +
+      energy.textContent = 'اقتراحي: سيشن ' + fmtArMin(suggestedMin()) + '، والنهاردة كله ' +
         fmtArMin(suggestedDayMin()) + ' على قد طاقتك.';
     }
     $$('#pickDur button, #pickDur .chip').forEach(function (b) {
@@ -5777,7 +5868,7 @@
       var hp = capPlugin('HealthState');
       if (hp && hp.requestHealthPermissions) hp.requestHealthPermissions().then(function (r) {
         done(!!(r && r.granted), r && r.granted ? 'Health Connect مسموح' : 'اسمح من Health Connect');
-        refreshHealth().then(renderAll);
+        refreshHealth(true).then(renderAll);
       }).catch(function () { done(false, 'اسمح من Health Connect'); });
       else done(false, 'Health Connect على الموبايل');
     } else if (name === 'Display over apps') {
@@ -5907,6 +5998,13 @@
       reminderAt: reminderAt, effectiveRemind: effectiveRemind,
       rollRepeat: rollRepeat, ensureRepeats: ensureRepeats,
       scheduleNotifications: scheduleNotifications, taskOrder: taskOrder,
+      refreshHealth: refreshHealth,
+      sleepState: function () {
+        var info = lightDayInfo();
+        return { sleepMin: sleepMin(), light: info.light, rough: info.rough,
+          suggestedMin: suggestedMin(), suggestedDayMin: suggestedDayMin(),
+          mood: mood() };
+      },
       version: (window.FLOW_VERSION || {}).app || ''
     };
     guard('rotation', ensureRotation);
@@ -5955,7 +6053,7 @@
         }).catch(function () {});
       }
     });
-    refreshHealth().then(function () { renderAll(); });
+    refreshHealth(true).then(function () { renderAll(); });
     scheduleNotifications();
     syncShield();
     if (wipedNow) {
@@ -5976,7 +6074,10 @@
     if (app && app.addListener) {
       guard('appState', function () {
         app.addListener('appStateChange', function (st) {
-          if (st && st.isActive) guard('syncResume', syncNow);
+          if (st && st.isActive) {
+            guard('syncResume', syncNow);
+            guard('healthResume', function () { refreshHealth(true); });
+          }
         });
       });
       guard('appListeners', function () {
@@ -6002,7 +6103,7 @@
           }).catch(function () {});
           consumeWidgetPending(); consumeBubbleQueue(); consumeNativeFocusAction();
           ensureTomorrowPlan();
-          refreshHealth().then(renderAll);
+          refreshHealth(true).then(renderAll);
           renderAll();
           scheduleNotifications();
         });
@@ -6044,6 +6145,9 @@
     var lastDay = todayKey(), syncTicks = 0;
     setInterval(function () {
       if (++syncTicks % 2 === 0 && !document.hidden) guard('syncTick', syncNow);
+      /* app left open across his afternoon wake-up: pull the new
+         sleep when it lands (throttled inside refreshHealth) */
+      if (!document.hidden) guard('healthTick', function () { refreshHealth(false); });
       if (todayKey() !== lastDay) {
         lastDay = todayKey();
         ensureRotation(); ensureRepeats(); ensureTomorrowPlan(); renderAll(); scheduleNotifications();
@@ -6062,6 +6166,13 @@
       reminderAt: reminderAt, effectiveRemind: effectiveRemind,
       rollRepeat: rollRepeat, ensureRepeats: ensureRepeats,
       scheduleNotifications: scheduleNotifications, taskOrder: taskOrder,
+      refreshHealth: refreshHealth,
+      sleepState: function () {
+        var info = lightDayInfo();
+        return { sleepMin: sleepMin(), light: info.light, rough: info.rough,
+          suggestedMin: suggestedMin(), suggestedDayMin: suggestedDayMin(),
+          mood: mood() };
+      },
       version: (window.FLOW_VERSION || {}).app || ''
     };
   }
