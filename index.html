@@ -3382,6 +3382,33 @@
     background:#fff;color:var(--ink);border:1px solid var(--line)}
   html[data-theme^="light"] .at-seg button.on{background:var(--pond-soft);color:var(--ink)}
   html[data-theme^="light"] .addtrack{color:var(--onpond-strong)}
+  /* add-a-track composer: no dark wells left in light */
+  html[data-theme^="light"] .at-seg{background:rgba(255,255,255,.66);
+    border:1px solid rgba(84,66,36,.16);box-shadow:inset 0 1px 0 rgba(255,255,255,.8)}
+  html[data-theme^="light"] .at-seg button{color:var(--muted)}
+  html[data-theme^="light"] .at-seg button.on{background:#fff;color:var(--ink);
+    box-shadow:0 3px 10px rgba(84,66,36,.14),inset 0 0 0 1px rgba(23,128,111,.28)}
+  html[data-theme^="light"] .at-seg button.on .ic{color:var(--pond)}
+  html[data-theme^="light"] .at-well,html[data-theme^="light"] .at-stepper,
+  html[data-theme^="light"] .at-forecast{background:#fff;color:var(--ink);
+    border:1px solid var(--line);box-shadow:0 2px 8px rgba(84,66,36,.06)}
+  html[data-theme^="light"] .at-well input{color:var(--ink)}
+  html[data-theme^="light"] .at-well input::placeholder,
+  html[data-theme^="light"] .at-field input::placeholder,
+  html[data-theme^="light"] .at-field textarea::placeholder{color:var(--faint);opacity:1}
+  html[data-theme^="light"] .at-paste{background:var(--pond-soft);color:var(--pond)}
+  html[data-theme^="light"] .at-clear{background:var(--soft);color:var(--muted)}
+  html[data-theme^="light"] .at-stepper button{background:var(--soft);color:var(--ink)}
+  html[data-theme^="light"] .at-preview .pill{background:var(--soft);color:var(--ink2)}
+  html[data-theme^="light"] .at-pace .chip{background:rgba(255,255,255,.75);
+    color:var(--muted);border:1px solid var(--line)}
+  html[data-theme^="light"] .at-opt .ri{background:rgba(255,255,255,.75);color:var(--pond)}
+  html[data-theme^="light"] .at-opts{border-top-color:rgba(84,66,36,.16)}
+  html[data-theme^="light"] .at-opt+.at-opt{border-top-color:rgba(84,66,36,.10)}
+  html[data-theme^="light"] .at-tile,html[data-theme^="light"] .at-chev{
+    background:rgba(255,255,255,.72);border-color:rgba(84,66,36,.14);color:var(--pond)}
+  html[data-theme^="light"] .addtrack.open .at-chev{background:#fff}
+  html[data-theme^="light"] .cca-reasons{background:rgba(255,255,255,.6)}
   html[data-theme^="light"] .toast{background:#0b6b5e;color:#fff;box-shadow:0 10px 26px rgba(11,107,94,.35)}
   html[data-theme^="light"] .swatch i{box-shadow:inset 0 0 0 2px rgba(255,255,255,.7),0 3px 9px rgba(84,66,36,.25)}
   html[data-theme^="light"] .check{border-color:#8aa894}
