@@ -3774,6 +3774,56 @@
   .missed-add-row{margin-top:18px}
   .missed-add-row .zone-btn{margin:0}
   .missed-add-row .zone-btn span{background:var(--soft)}
+
+  /* smaller task cards on ONE uniform grid (approved preview):
+     same padding, radius, check, title block, meta row and right
+     controls on every card in Missed / Today / Done / Tomorrow;
+     Next differs by colour only, never by geometry. */
+  .trow{grid-template-columns:14px 1fr;gap:4px}
+  .trow .rail i{top:27px;width:7px;height:7px;border-width:2px}
+  .trow:first-of-type .rail::before{top:30px}
+  .task,.task.now{gap:8px;padding:9px 10px;border-radius:14px;margin-bottom:6px;
+    min-height:62px;align-items:center;box-shadow:0 1px 3px rgba(20,40,32,.06)}
+  html[data-theme^="light"] .task.now{border-radius:14px}
+  .task > .check,.task.now > .check{width:22px;height:22px;min-height:22px;
+    border-width:2px;flex:none;box-shadow:none}
+  .task.now > .check svg{width:11px;height:11px}
+  .task .grow{min-width:0}
+  .task h4,.task.now h4{font-size:13px;line-height:1.42;font-weight:700;letter-spacing:-.01em;
+    min-height:37px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;
+    overflow:hidden;align-content:center;padding-top:2px}
+  .task .meta{margin-top:3px;gap:5px;font-size:9.5px;height:18px;align-items:center;flex-wrap:nowrap}
+  .task .meta .pill{height:18px;padding:0 7px;font-size:9.5px;display:inline-flex;align-items:center}
+  .task-play{width:26px;height:26px;min-height:26px;flex:none}
+  .task-play .ic{width:11px;height:11px}
+  .task.now .task-play{background:rgba(255,255,255,.16);color:var(--onpond,#fff)}
+  .sub-toggle{min-width:60px;height:26px;min-height:26px;padding:0 8px;font-size:10px;
+    justify-content:center;flex:none}
+  .sub-toggle .ic{width:11px;height:11px}
+  .task-menu-btn{width:18px;height:26px;min-height:26px;gap:2.5px;padding:0;flex:none}
+  .task-menu-btn i{width:3.5px;height:3.5px}
+  .task.missed-task .mini{height:26px;min-height:26px;padding:0 9px;font-size:11px}
+  /* missed cards show the arrow alone (no Steps word): keep it a
+     slim 26px control instead of an empty wide pill */
+  .task.missed-task .sub-toggle.no-subs{min-width:26px;padding:0 4px}
+  /* Done + Tomorrow: identical gutter, card geometry and right-hand
+     control column. Tomorrow keeps no visible timeline rail/dot,
+     but keeps the same 14px gutter so its cards line up exactly.
+     Done cards reserve the play slot (invisible) for the same reason. */
+  #doneWrap .trow,#tomWrap .trow{grid-template-columns:14px 1fr;gap:4px}
+  #tomWrap .rail{display:block;visibility:hidden}
+  .swipe-wrap{margin-bottom:6px}
+  .swipe-wrap .task{margin-bottom:0}
+  .task-play-spacer{width:26px;height:26px;flex:none;visibility:hidden}
+  #tomWrap .planline{margin-left:18px;padding:9px 10px;border-radius:14px;
+    min-height:62px;box-shadow:0 1px 3px rgba(20,40,32,.06)}
+  #tomWrap .planline h4{font-size:13px;line-height:1.3}
+  #tomWrap .planline p{font-size:10.5px}
+  @media (max-width:380px){
+    .task,.task.now{gap:6px;padding:9px 8px}
+    .sub-toggle{min-width:52px;padding:0 6px}
+    .task.missed-task .sub-toggle.no-subs{min-width:26px}
+  }
 </style>
 </head>
 <body>

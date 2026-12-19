@@ -1040,10 +1040,14 @@
       '</div></div>';
     var missedBtn = opts.missed
       ? '<button type="button" class="mini" data-carry-task="' + t.id + '">Today</button>' : '';
-    /* one tap to start any open task, no need to open the card */
-    var playBtn = (!opts.now && !t.done)
+    /* one tap to start any open task, no need to open the card;
+       Next gets the same play button so the right-hand controls
+       line up in one column on every card. Done cards reserve the
+       same slot invisibly so their geometry matches Today. */
+    var playBtn = !t.done
       ? '<button type="button" class="task-play" data-start-task="' + t.id +
-        '" aria-label="Start focus"><svg class="ic" aria-hidden="true"><use href="#np-play"/></svg></button>' : '';
+        '" aria-label="Start focus"><svg class="ic" aria-hidden="true"><use href="#np-play"/></svg></button>'
+      : '<span class="task-play-spacer" aria-hidden="true"></span>';
     /* ⋮ menu: Edit lives here; tapping the card itself only views */
     var menuBtn = '<button type="button" class="task-menu-btn" data-task-menu="' + t.id +
       '" aria-haspopup="menu" aria-expanded="false" aria-label="Task options">' +
