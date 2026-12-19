@@ -1864,6 +1864,46 @@
     if (d.en) return [d.en.def, (d.en.points || []).join(' · '), d.en.example].filter(Boolean).join(' — ');
     return d.body || d.sub || '';
   }
+  /* ── Standby: big clock, duck, next task, streak, goal ── */
+  var standbyTimer = null, standbyWake = null;
+  function paintStandby() {
+    var now = new Date();
+    var clock = $('#sbClock'), date = $('#sbDate');
+    if (clock) clock.textContent = pad(now.getHours()) + ':' + pad(now.getMinutes());
+    if (date) date.textContent = fmtDay(todayKey());
+    var open = openTasksOn(todayKey()).sort(taskOrder);
+    var next = $('#sbNext');
+    if (next) next.textContent = open.length ? open[0].title : 'All clear — rest, ya Yousef';
+    var st = $('#sbStreak');
+    if (st) st.textContent = streak() + '-day streak';
+    var studied = studiedMinOn(todayKey()), goal = goalMin();
+    var gt = $('#sbGoalText'), gf = $('#sbGoalFill');
+    if (gt) gt.textContent = fmtMin(studied) + ' of ' + fmtMin(goal);
+    if (gf) gf.style.width = Math.min(100, Math.round(studied / goal * 100)) + '%';
+  }
+  function openStandby() {
+    var ov = $('#standby'); if (!ov) return;
+    paintStandby();
+    ov.classList.add('open'); ov.setAttribute('aria-hidden', 'false');
+    clearInterval(standbyTimer);
+    standbyTimer = setInterval(paintStandby, 1000);
+    if (navigator.wakeLock && navigator.wakeLock.request) {
+      navigator.wakeLock.request('screen').then(function (w) { standbyWake = w; }).catch(function () {});
+    }
+    if (document.documentElement.requestFullscreen) {
+      document.documentElement.requestFullscreen().catch(function () {});
+    }
+  }
+  function closeStandby() {
+    var ov = $('#standby'); if (!ov) return;
+    ov.classList.remove('open'); ov.setAttribute('aria-hidden', 'true');
+    clearInterval(standbyTimer); standbyTimer = null;
+    if (standbyWake) { try { standbyWake.release(); } catch (e) {} standbyWake = null; }
+    if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(function () {});
+  }
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') closeStandby();
+  });
   function renderDaily() {
     var today = todayKey();
     var head = $('[data-screen="daily"] .eyebrow');
@@ -4803,6 +4843,9 @@
       stop(); openDraftSheet(findDraft(el.dataset.draftId));
       return;
     }
+    /* standby clock screen */
+    if ((el = e.target.closest('[data-standby-open]'))) { stop(); openStandby(); return; }
+    if (e.target.closest('#standby')) { closeStandby(); return; }
     /* daily folds: mood, quiz/piles, lessons, close */
     if ((el = e.target.closest('[data-mood-toggle]'))) {
       stop();

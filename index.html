@@ -3635,6 +3635,46 @@
     .daycard,.daily-hero{padding:14px 18px}
     .sheet{max-width:640px}
   }
+
+  /* ══ Standby: landscape clock screen, readable from far ══ */
+  .standby{position:fixed;inset:0;z-index:130;display:none;
+    background:linear-gradient(135deg,var(--bg),var(--pond-soft));
+    color:var(--ink);padding:max(20px,var(--safe-top)) 28px max(20px,var(--safe-bottom))}
+  .standby.open{display:block}
+  .standby .sb-grid{height:100%;max-width:1100px;margin:0 auto;display:grid;
+    grid-template-columns:1.25fr 1fr;gap:36px;align-items:center}
+  .sb-date{font-size:clamp(15px,2.4vw,22px);font-weight:800;color:var(--pond2);
+    letter-spacing:.06em;text-transform:uppercase}
+  .sb-clock{font-size:clamp(84px,17vw,190px);font-weight:800;line-height:.95;
+    letter-spacing:-.04em;font-variant-numeric:tabular-nums;margin:6px 0 18px}
+  .sb-goal{max-width:520px}
+  .sb-goal .sb-goal-top{display:flex;justify-content:space-between;gap:12px;
+    font-size:clamp(14px,2vw,19px);font-weight:800;color:var(--muted);margin-bottom:8px}
+  .sb-goal .sb-bar{height:12px;border-radius:99px;background:var(--soft2);overflow:hidden}
+  .sb-goal .sb-bar i{display:block;height:100%;border-radius:99px;
+    background:linear-gradient(90deg,var(--pond2),var(--amber));transition:width .6s var(--ease)}
+  .sb-side{display:flex;flex-direction:column;align-items:center;gap:16px;text-align:center}
+  .sb-duck{width:min(34vh,240px);aspect-ratio:1;border-radius:32px;overflow:hidden;
+    box-shadow:var(--shadow-lg);background:#faf0e6}
+  .sb-duck img{width:100%;height:100%;object-fit:cover;display:block}
+  .sb-next{max-width:420px}
+  .sb-next small{display:block;font-size:13px;font-weight:800;letter-spacing:.08em;
+    text-transform:uppercase;color:var(--pond2);margin-bottom:5px}
+  .sb-next b{font-size:clamp(19px,2.8vw,28px);font-weight:800;line-height:1.25}
+  .sb-streak{display:inline-flex;align-items:center;gap:8px;padding:9px 16px;
+    border-radius:999px;background:var(--amber-soft);color:var(--amber-deep);
+    font-size:17px;font-weight:800}
+  .sb-streak .ic{width:19px;height:19px}
+  .sb-close{position:absolute;top:max(16px,var(--safe-top));right:18px;width:46px;height:46px;
+    border-radius:50%;display:grid;place-items:center;background:var(--card);
+    color:var(--muted);box-shadow:var(--shadow)}
+  .sb-hint{position:absolute;bottom:max(14px,var(--safe-bottom));left:0;right:0;
+    text-align:center;font-size:12.5px;font-weight:700;color:var(--faint)}
+  @media (orientation:portrait){
+    .standby .sb-grid{grid-template-columns:1fr;gap:20px;align-content:center;text-align:center}
+    .sb-goal{margin:0 auto;width:100%}
+    .sb-duck{width:min(26vh,190px)}
+  }
 </style>
 </head>
 <body>
@@ -3702,6 +3742,26 @@
   <button type="button" class="btn wide" data-cel-close style="margin-top:16px">كمّل يا بطل</button>
 </div></div>
 
+<div class="standby" id="standby" role="dialog" aria-label="Standby clock" aria-hidden="true">
+  <button type="button" class="sb-close" data-standby-close aria-label="Close standby"><svg class="ic" aria-hidden="true"><use href="#np-x"/></svg></button>
+  <div class="sb-grid">
+    <div>
+      <div class="sb-date" id="sbDate">—</div>
+      <div class="sb-clock" id="sbClock">--:--</div>
+      <div class="sb-goal">
+        <div class="sb-goal-top"><span>Today's goal</span><span id="sbGoalText">0m of 0m</span></div>
+        <div class="sb-bar"><i id="sbGoalFill" style="width:0%"></i></div>
+      </div>
+    </div>
+    <div class="sb-side">
+      <div class="sb-duck"><img data-duck-img src="assets/duck/img-7c036e93c6.webp" alt=""></div>
+      <div class="sb-next"><small>Next up</small><b id="sbNext">—</b></div>
+      <span class="sb-streak"><svg class="ic" aria-hidden="true"><use href="#np-flame"/></svg><span id="sbStreak">0-day streak</span></span>
+    </div>
+  </div>
+  <div class="sb-hint">Tap anywhere to close</div>
+</div>
+
 <div class="app">
   <div class="np-scroll">
     <section class="screen on" data-screen="tasks">
@@ -3711,6 +3771,7 @@
         <h2>Morning, Yousef</h2>
       </div>
       <div class="head-actions">
+        <button type="button" class="iconbtn" data-standby-open aria-label="Standby clock"><svg class="ic" aria-hidden="true"><use href="#np-clock"/></svg></button>
         <div class="head-stats" role="group" aria-label="Streak, freezes and notifications">
           <button type="button" class="statseg streak-seg" id="streakPill" aria-label="12-day streak — tap for details">
             <svg class="ic" aria-hidden="true"><use href="#np-flame"/></svg><b>12</b>
