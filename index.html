@@ -747,7 +747,7 @@
   .field input[type=text],.field input[type=url],.field input[type=number],.field input[type=email],.field textarea,.pick-task,.custom-min input,
   .comp-add input{background:var(--card)}
   .daycard .pill.pond{background:rgba(255,255,255,.72);color:var(--pond)}
-  .swatches{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:6px 0 14px 51px}
+  .swatches{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;padding:6px 0 14px 51px}
   .swatch{width:auto;height:auto;min-height:60px;border-radius:14px;background:var(--soft);
     border:1px solid var(--line);box-shadow:none;display:flex;flex-direction:column;
     align-items:center;justify-content:center;gap:6px;padding:8px 2px}
@@ -775,7 +775,7 @@
   .cp-count{font-size:11px;font-weight:800;color:var(--amber-deep);
     background:var(--amber-soft);padding:3px 9px;border-radius:99px}
   .cp-sub{margin:5px 0 0;font-size:12.5px;line-height:1.7;color:var(--muted)}
-  .cp-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:11px}
+  .cp-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-top:11px}
   .cp-opt{background:var(--card);border-radius:16px;padding:7px 6px 8px;min-height:76px;
     box-shadow:var(--shadow);display:flex;flex-direction:column;align-items:stretch;gap:6px;
     position:relative;text-align:center}
@@ -3241,6 +3241,32 @@
     border-radius:14px;font-size:11px;font-weight:800;min-height:38px}
   #sheet-draftdetail .dd-del{display:block;margin:5px auto 0;padding:6px 12px;
     background:none;border:0;color:#ff8a7a;font-size:10px;font-weight:800;min-height:28px}
+
+  /* ══ light colours theme: same app, bright surfaces ══ */
+  html[data-theme="light"] .scrim{background:rgba(60,48,24,.38)}
+  html[data-theme="light"] .sheet,html[data-theme="light"] .notif-panel{box-shadow:0 -18px 52px rgba(80,64,32,.22)}
+  html[data-theme="light"] .bottomnav{box-shadow:0 18px 42px rgba(80,64,32,.20)}
+  html[data-theme="light"] .chip{box-shadow:0 6px 16px rgba(80,64,32,.12)}
+  html[data-theme="light"] .task.now,html[data-theme="light"] .verdict{color:var(--onpond-strong);border-color:rgba(28,43,38,.10)}
+  html[data-theme="light"] .task.now .pill,html[data-theme="light"] .daycard .pill,html[data-theme="light"] .daycard .pill.pond,
+  html[data-theme="light"] .mg-pills .pill,html[data-theme="light"] .v-pill{background:rgba(255,255,255,.55);color:var(--onpond)}
+  html[data-theme="light"] .task.now .sub-toggle,html[data-theme="light"] .task.now .sub-add input{background:rgba(255,255,255,.55);color:var(--onpond);border-color:rgba(28,43,38,.14)}
+  html[data-theme="light"] .focus-top .iconbtn,html[data-theme="light"] .durs button,html[data-theme="light"] .focus-ctl .side-b,
+  html[data-theme="light"] .rate button,html[data-theme="light"] .focus-extra button,html[data-theme="light"] .focus-share{
+    background:rgba(255,255,255,.55);color:var(--onpond-2);border-color:rgba(28,43,38,.10)}
+  html[data-theme="light"] .focus-sec,html[data-theme="light"] .focus-queue,html[data-theme="light"] .focus-fold,
+  html[data-theme="light"] .notif-preview{background:rgba(255,255,255,.45);border-color:rgba(28,43,38,.10)}
+  html[data-theme="light"] .np-card,html[data-theme="light"] .nowbar{background:rgba(255,255,255,.65)}
+  html[data-theme="light"] .at-field input,html[data-theme="light"] .at-field textarea,html[data-theme="light"] .at-body .seg,
+  html[data-theme="light"] .addtrack .at-preview{background:#fff;color:var(--ink);border-color:var(--line)}
+  html[data-theme="light"] .at-seg button.on{background:var(--pond-soft);color:var(--ink)}
+  html[data-theme="light"] .addtrack{color:var(--onpond-strong)}
+  html[data-theme="light"] .field input,html[data-theme="light"] .field textarea,html[data-theme="light"] .field select{background:#fff;color:var(--ink)}
+  html[data-theme="light"] .seg{background:rgba(255,255,255,.55);border-color:rgba(28,43,38,.10)}
+  html[data-theme="light"] .seg button{color:var(--muted)}
+  html[data-theme="light"] .seg button.on{background:var(--pond);color:#fff}
+  html[data-theme="light"] .toast{background:#0f766e;color:#fff}
+  html[data-theme="light"] .swatch i{box-shadow:inset 0 0 0 2px rgba(255,255,255,.7),0 3px 9px rgba(80,64,32,.25)}
 </style>
 </head>
 <body>
@@ -3958,7 +3984,7 @@
     <div class="sec"><h3>Appearance</h3></div>
     <div class="rows">
       <div class="row" style="padding-bottom:2px"><span class="ri pond"><svg class="ic" aria-hidden="true"><use href="#np-palette"/></svg></span>
-        <span class="grow"><h4>Theme colour</h4><p id="themeName">Deep pond · أخضر ليلي — one of your four, tap to switch</p></span></div>
+        <span class="grow"><h4>Theme colour</h4><p id="themeName">Deep pond · أخضر ليلي — tap to switch</p></span></div>
       <div class="swatches" id="themeSwatches"></div>
       <div class="row"><span class="ri"><svg class="ic" aria-hidden="true"><use href="#np-sun"/></svg></span>
         <span class="grow"><h4>Deep mode</h4><p>Always deep, even in daylight</p></span>
@@ -5465,7 +5491,8 @@
     {key:'slate',      ar:'أردوازي غامق', name:'Deep slate',   bg:'#0e151c', card:'#18222c', pond:'#2e4a5e', pond2:'#7fb0c9', acc:'#eaa93e', deep:'#f7c65c', accInk:'#241a02', ink:'#ecf2f6'},
     {key:'petrol',     ar:'بترولي',       name:'Petrol',       bg:'#08181d', card:'#10242b', pond:'#0d5468', pond2:'#3fb6cf', acc:'#f0a832', deep:'#f7c65c', accInk:'#241a02', ink:'#e9f4f6'},
     {key:'charcoal',   ar:'فحمي',         name:'Charcoal',     bg:'#101012', card:'#1b1b1f', pond:'#2c2c31', pond2:'#c9c9d1', acc:'#f5c518', deep:'#ffd94d', accInk:'#221a00', ink:'#f2f2f4'},
-    {key:'pond',       ar:'أخضر ليلي',    name:'Deep pond',    bg:'#0c1714', card:'#16241f', pond:'#0f4a3e', pond2:'#4cc2a0', acc:'#f2a93b', deep:'#f7c65c', accInk:'#241a02', ink:'#eef5f0'}
+    {key:'pond',       ar:'أخضر ليلي',    name:'Deep pond',    bg:'#0c1714', card:'#16241f', pond:'#0f4a3e', pond2:'#4cc2a0', acc:'#f2a93b', deep:'#f7c65c', accInk:'#241a02', ink:'#eef5f0'},
+    {key:'light',      ar:'نهاري ملون',   name:'Light colours',bg:'#f7f1e5', card:'#ffffff', pond:'#0f766e', pond2:'#0e7490', acc:'#f59e0b', deep:'#b45309', accInk:'#2a1802', ink:'#1c2b26', light:true}
   ];
   function hexRgb(h) { return [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]; }
   function mix(a, b, t) {
@@ -5507,37 +5534,39 @@
     themes.forEach(function (x) { if (x.key === key) t = x; });
     if (!t) return;
     var card = t.card;
-    var soft = mix(mix(t.card, '#ffffff', 0.05), t.pond, 0.18);
-    var soft2 = mix(mix(t.card, '#ffffff', 0.12), t.pond, 0.25);
+    var soft = t.light ? '#eef4ee' : mix(mix(t.card, '#ffffff', 0.05), t.pond, 0.18);
+    var soft2 = t.light ? '#ddebe4' : mix(mix(t.card, '#ffffff', 0.12), t.pond, 0.25);
     var vars = {
       '--bg': t.bg, '--card': card,
       '--soft': soft, '--soft2': soft2,
       '--ink': t.ink, '--ink2': mix(t.ink, t.bg, 0.18),
       '--muted': mix(t.ink, t.bg, 0.38), '--faint': mix(t.ink, t.bg, 0.5),
-      '--pond': t.pond, '--pond2': t.pond2, '--pond-soft': mix(t.bg, t.pond, 0.38),
-      '--herocard': 'linear-gradient(140deg,' + mix(t.pond, '#ffffff', 0.1) + ',' + mix(t.pond, '#000000', 0.28) + ')',
-      '--nowbg': 'linear-gradient(140deg,' + mix(t.pond, '#ffffff', 0.1) + ',' + mix(t.pond, '#000000', 0.28) + ')',
-      '--focusbg': 'linear-gradient(180deg,' + mix(t.pond, '#000000', 0.15) + ',' + mix(t.bg, '#000000', 0.1) + ')',
-      '--bgglow': 'radial-gradient(90% 420px at 50% -120px,' + rgba(t.pond2, 0.16) + ',transparent 70%)',
+      '--pond': t.pond, '--pond2': t.pond2, '--pond-soft': t.light ? '#d7eee5' : mix(t.bg, t.pond, 0.38),
+      '--herocard': t.light ? 'linear-gradient(135deg,#ffd9a8 0%,#bfe8d2 52%,#b9def2 100%)' : 'linear-gradient(140deg,' + mix(t.pond, '#ffffff', 0.1) + ',' + mix(t.pond, '#000000', 0.28) + ')',
+      '--nowbg': t.light ? 'linear-gradient(135deg,#ffe1b8 0%,#c9eed9 55%,#c4e4f5 100%)' : 'linear-gradient(140deg,' + mix(t.pond, '#ffffff', 0.1) + ',' + mix(t.pond, '#000000', 0.28) + ')',
+      '--focusbg': t.light ? 'linear-gradient(180deg,#ffe7c4 0%,#d9f2e2 55%,#d7ecf8 100%)' : 'linear-gradient(180deg,' + mix(t.pond, '#000000', 0.15) + ',' + mix(t.bg, '#000000', 0.1) + ')',
+      '--bgglow': t.light ? 'radial-gradient(90% 420px at 15% -120px,rgba(245,158,11,.28),transparent 65%),radial-gradient(80% 380px at 90% -80px,rgba(14,116,144,.20),transparent 65%)' : 'radial-gradient(90% 420px at 50% -120px,' + rgba(t.pond2, 0.16) + ',transparent 70%)',
       '--amber': t.acc, '--amber-deep': t.deep, '--amber-ink': t.accInk,
       '--paper1': mix('#fdf6e7', t.acc, 0.07), '--paper2': mix('#fbeed3', t.acc, 0.12),
       '--paper3': mix('#f7dfae', t.acc, 0.18), '--paper-ink': mix(t.pond, '#000000', 0.32),
       '--amber-soft': rgba(t.acc, 0.18), '--amber-glow': rgba(t.acc, 0.35),
-      '--sel': mix(t.card, t.acc, 0.2), '--sheet': mix(t.card, '#ffffff', 0.04),
-      '--checkline': mix(t.bg, '#ffffff', 0.38), '--grab': mix(t.bg, '#ffffff', 0.28),
+      '--sel': t.light ? '#ffedd5' : mix(t.card, t.acc, 0.2), '--sheet': t.light ? '#fffdf8' : mix(t.card, '#ffffff', 0.04),
+      '--checkline': t.light ? '#9db8ab' : mix(t.bg, '#ffffff', 0.38), '--grab': t.light ? '#c9d8cf' : mix(t.bg, '#ffffff', 0.28),
       '--ringtrack': soft2,
-      '--onpond': mix('#ffffff', t.pond2, 0.18),
-      '--onpond-soft': mix('#ffffff', t.pond2, 0.42),
-      '--onpond-2': mix('#ffffff', t.pond2, 0.3),
-      '--onpond-strong': mix('#ffffff', t.pond2, 0.06),
-      '--navbg': rgba(card, 0.9), '--line': 'rgba(255,255,255,.09)',
-      '--shadow': 'inset 0 1px 0 rgba(255,255,255,.05),0 12px 28px rgba(0,0,0,.38)',
-      '--shadow-lg': 'inset 0 1px 0 rgba(255,255,255,.08),0 20px 44px rgba(0,0,0,.5)'
+      '--onpond': t.light ? '#17352c' : mix('#ffffff', t.pond2, 0.18),
+      '--onpond-soft': t.light ? '#47665a' : mix('#ffffff', t.pond2, 0.42),
+      '--onpond-2': t.light ? '#2c4f43' : mix('#ffffff', t.pond2, 0.3),
+      '--onpond-strong': t.light ? '#122a22' : mix('#ffffff', t.pond2, 0.06),
+      '--navbg': t.light ? 'rgba(255,253,248,.94)' : rgba(card, 0.9), '--line': t.light ? 'rgba(28,43,38,.12)' : 'rgba(255,255,255,.09)',
+      '--shadow': t.light ? '0 10px 26px rgba(80,64,32,.13),0 2px 8px rgba(28,43,38,.07)' : 'inset 0 1px 0 rgba(255,255,255,.05),0 12px 28px rgba(0,0,0,.38)',
+      '--shadow-lg': t.light ? '0 20px 44px rgba(80,64,32,.18),0 4px 14px rgba(28,43,38,.08)' : 'inset 0 1px 0 rgba(255,255,255,.08),0 20px 44px rgba(0,0,0,.5)'
     };
     var r = document.documentElement.style;
     Object.keys(vars).forEach(function (k) { r.setProperty(k, vars[k]); });
+    document.querySelector('meta[name="color-scheme"]').setAttribute('content', t.light ? 'light' : 'dark');
+    document.querySelector('meta[name="theme-color"]').setAttribute('content', t.bg);
     document.querySelectorAll('[data-bubble-pose]').forEach(function (img) {
-      img.setAttribute('href', 'assets/duck/bubble/' + t.key + '-' +
+      img.setAttribute('href', 'assets/duck/bubble/' + (t.light ? 'pond' : t.key) + '-' +
         img.getAttribute('data-bubble-pose') + '.png');
     });
     document.documentElement.dataset.theme = t.key;
@@ -5552,7 +5581,7 @@
       x.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
     var cpSel = document.querySelector('#cpSelected'); if (cpSel) cpSel.textContent = t.ar;
-    $('#themeName').textContent = t.name + ' · ' + t.ar + ' — one of your four, tap to switch';
+    $('#themeName').textContent = t.name + ' · ' + t.ar + ' — tap to switch';
     if (announce) toast('تمام، دا لون «' + t.ar + '»');
   }
   applyTheme('pond', false);
