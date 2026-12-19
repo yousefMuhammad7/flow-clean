@@ -2243,6 +2243,9 @@
   .daily-hero .verdict{background:none;border:0;box-shadow:none;padding:0;border-radius:14px}
   .daily-hero .verdict:focus-visible{outline:2px solid var(--amber);outline-offset:3px}
   .dv-top{display:flex;align-items:center;justify-content:space-between;gap:10px}
+  /* zone-1 title reads like every other section title (2 ·, 3 ·, 4 ·) */
+  .daily-hero .dv-top .eyebrow{font-size:15px;font-weight:800;letter-spacing:-.01em;
+    color:var(--onpond-strong);white-space:nowrap}
   .dv-watch{display:inline-flex;align-items:center;gap:5px;flex:none;padding:5px 10px;
     border-radius:99px;background:rgba(255,255,255,.12);color:var(--onpond);
     font-size:10.5px;font-weight:800;white-space:nowrap}
@@ -3327,6 +3330,45 @@
   html[data-theme="light"] .swatch i{box-shadow:inset 0 0 0 2px rgba(255,255,255,.7),0 3px 9px rgba(84,66,36,.25)}
   html[data-theme="light"] .check{border-color:#8aa894}
   html[data-theme="light"] .oneline .chev{color:var(--faint)}
+  /* Daily zone 1: no stray inner frame around the verdict; the
+     mood tray is a light surface, buttons one radius step inside */
+  html[data-theme="light"] .daily-hero .verdict{border:0;background:none;box-shadow:none}
+  html[data-theme="light"] .daily-mood{border-top:1px solid rgba(84,66,36,.16)}
+  html[data-theme="light"] .daily-mood .mood{gap:5px;padding:5px;
+    background:rgba(255,255,255,.42);border:1px solid rgba(84,66,36,.16);
+    border-radius:18px;box-shadow:inset 0 1px 0 rgba(255,255,255,.65)}
+  html[data-theme="light"] .daily-mood .mood button{background:rgba(255,255,255,.82);
+    border:1px solid rgba(84,66,36,.14);border-radius:13px;min-height:54px;
+    color:var(--onpond-2);box-shadow:0 2px 6px rgba(84,66,36,.07)}
+  html[data-theme="light"] .daily-mood .mood .pt{border-color:#9db8a9}
+  html[data-theme="light"] .daily-mood .mood button.on{background:var(--pond);
+    border-color:var(--pond);color:#fff;box-shadow:0 6px 14px rgba(11,107,94,.28)}
+  /* Tasks head strip: one clean segmented bar, badge inside it */
+  html[data-theme="light"] .head-stats{height:48px;border-radius:18px;
+    border:1px solid rgba(84,66,36,.18);background:rgba(255,255,255,.92);
+    box-shadow:0 8px 20px rgba(84,66,36,.12),0 2px 6px rgba(84,66,36,.07),
+      inset 0 1px 0 rgba(255,255,255,.95)}
+  html[data-theme="light"] .head-stats .statseg+.statseg,
+  html[data-theme="light"] .head-stats .statseg.bell-seg{border-left:1px solid rgba(84,66,36,.14)}
+  html[data-theme="light"] .head-stats .bell-seg .badge{top:4px;right:4px;
+    border:2px solid #fff;box-shadow:0 2px 6px rgba(232,147,12,.45)}
+  /* duck card: softer frame, whole duck, breathing room over Start */
+  html[data-theme="light"] .cleancard{gap:16px;padding:16px;border-radius:26px}
+  html[data-theme="light"] .cc-duck{border:1px solid rgba(84,66,36,.16);
+    box-shadow:0 10px 24px rgba(84,66,36,.16),inset 0 1px 0 rgba(255,255,255,.7)}
+  html[data-theme="light"] .cc-duck img{object-position:50% 42%}
+  html[data-theme="light"] .cc-duck::after{box-shadow:none;
+    background:linear-gradient(180deg,transparent 72%,rgba(11,107,94,.10))}
+  html[data-theme="light"] .cc-badge{white-space:nowrap}
+  html[data-theme="light"] .cc-start{margin-top:2px;border-radius:16px;
+    background:linear-gradient(135deg,#ffc46b,#ffb84d);color:#3a2403;
+    box-shadow:0 10px 24px rgba(242,176,74,.35),inset 0 1px 0 rgba(255,255,255,.65)}
+  html[data-theme="light"] .cc-start .play{background:#17806f;color:#ffe7c4}
+  html[data-theme="light"] .btn{box-shadow:0 6px 16px rgba(242,176,74,.30)}
+  html[data-theme="light"] .head-stats .statseg.streak-seg .ic{color:#c07f1e}
+  html[data-theme="light"] .head-stats .statseg.freeze-seg .ic{color:#3d8fa8}
+  html[data-theme="light"] .head-stats .statseg.bell-seg{color:var(--ink2)}
+  html[data-theme="light"] .head-stats .bell-seg .badge{background:#f2b04a;color:#3a2403}
 </style>
 </head>
 <body>
@@ -5552,7 +5594,7 @@
     {key:'petrol',     ar:'بترولي',       name:'Petrol',       bg:'#08181d', card:'#10242b', pond:'#0d5468', pond2:'#3fb6cf', acc:'#f0a832', deep:'#f7c65c', accInk:'#241a02', ink:'#e9f4f6'},
     {key:'charcoal',   ar:'فحمي',         name:'Charcoal',     bg:'#101012', card:'#1b1b1f', pond:'#2c2c31', pond2:'#c9c9d1', acc:'#f5c518', deep:'#ffd94d', accInk:'#221a00', ink:'#f2f2f4'},
     {key:'pond',       ar:'أخضر ليلي',    name:'Deep pond',    bg:'#0c1714', card:'#16241f', pond:'#0f4a3e', pond2:'#4cc2a0', acc:'#f2a93b', deep:'#f7c65c', accInk:'#241a02', ink:'#eef5f0'},
-    {key:'light',      ar:'نهاري ملون',   name:'Light colours',bg:'#f3ecdc', card:'#fffefa', pond:'#0b6b5e', pond2:'#0a6d8a', acc:'#e8930c', deep:'#96590a', accInk:'#2a1802', ink:'#16241e', light:true}
+    {key:'light',      ar:'نهاري ملون',   name:'Light colours',bg:'#f7f2e7', card:'#fffefa', pond:'#17806f', pond2:'#3d8fa8', acc:'#f2b04a', deep:'#b87718', accInk:'#2a1802', ink:'#16241e', light:true}
   ];
   function hexRgb(h) { return [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]; }
   function mix(a, b, t) {
@@ -5602,9 +5644,9 @@
       '--ink': t.ink, '--ink2': t.light ? '#2f443a' : mix(t.ink, t.bg, 0.18),
       '--muted': t.light ? '#54665a' : mix(t.ink, t.bg, 0.38), '--faint': t.light ? '#748478' : mix(t.ink, t.bg, 0.5),
       '--pond': t.pond, '--pond2': t.pond2, '--pond-soft': t.light ? '#cde9da' : mix(t.bg, t.pond, 0.38),
-      '--herocard': t.light ? 'linear-gradient(135deg,#ffc98f 0%,#a5dec0 52%,#9fd0ea 100%)' : 'linear-gradient(140deg,' + mix(t.pond, '#ffffff', 0.1) + ',' + mix(t.pond, '#000000', 0.28) + ')',
-      '--nowbg': t.light ? 'linear-gradient(135deg,#ffd3a1 0%,#b2e3c8 55%,#aad7ee 100%)' : 'linear-gradient(140deg,' + mix(t.pond, '#ffffff', 0.1) + ',' + mix(t.pond, '#000000', 0.28) + ')',
-      '--focusbg': t.light ? 'linear-gradient(180deg,#ffdfae 0%,#c8ecd4 55%,#c2e2f2 100%)' : 'linear-gradient(180deg,' + mix(t.pond, '#000000', 0.15) + ',' + mix(t.bg, '#000000', 0.1) + ')',
+      '--herocard': t.light ? 'linear-gradient(135deg,#ffe0b8 0%,#c4ecd4 52%,#bfe0f2 100%)' : 'linear-gradient(140deg,' + mix(t.pond, '#ffffff', 0.1) + ',' + mix(t.pond, '#000000', 0.28) + ')',
+      '--nowbg': t.light ? 'linear-gradient(135deg,#ffe7c4 0%,#cff0da 55%,#c9e6f5 100%)' : 'linear-gradient(140deg,' + mix(t.pond, '#ffffff', 0.1) + ',' + mix(t.pond, '#000000', 0.28) + ')',
+      '--focusbg': t.light ? 'linear-gradient(180deg,#ffedcb 0%,#d8f3e0 55%,#d3ebf7 100%)' : 'linear-gradient(180deg,' + mix(t.pond, '#000000', 0.15) + ',' + mix(t.bg, '#000000', 0.1) + ')',
       '--bgglow': t.light ? 'radial-gradient(90% 420px at 15% -140px,rgba(232,147,12,.20),transparent 65%),radial-gradient(80% 380px at 90% -100px,rgba(10,109,138,.15),transparent 65%)' : 'radial-gradient(90% 420px at 50% -120px,' + rgba(t.pond2, 0.16) + ',transparent 70%)',
       '--amber': t.acc, '--amber-deep': t.deep, '--amber-ink': t.accInk,
       '--paper1': mix('#fdf6e7', t.acc, 0.07), '--paper2': mix('#fbeed3', t.acc, 0.12),
