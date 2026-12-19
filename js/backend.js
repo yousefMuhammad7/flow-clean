@@ -940,30 +940,46 @@
   function closeCalendarPage() { calPageOpen = false; renderCalendarPage(); }
 
   /* ════════════════ RENDER: tasks ════════════════ */
-  function taskMeta(t, timeLabel) {
+  function taskMeta(t, timeLabel, opts) {
+    opts = opts || {};
     var bits = [];
     /* One clean meta line, nothing repeated: the default General tag
        says nothing, course tasks already start with the course name,
        the rail already shows the time, and a reminder at the task's
        own start time is implied by that time — showing all of them
-       crowded the line until pills were clipped (Nex / Gen). */
-    if (t.tag && t.tag !== 'General' &&
+       crowded the line until pills were clipped (Nex / Gen / Stu).
+       Each card shape also drops what it already says: the Next card
+       has no room for the tag beside its Next pill, and a missed
+       task's old time and repeat pattern no longer matter. */
+    if (!opts.now && t.tag && t.tag !== 'General' &&
         String(t.title || '').toLowerCase().indexOf(String(t.tag).toLowerCase()) !== 0) {
       bits.push('<span class="pill tag">' + esc(t.tag) + '</span>');
     }
-    if (t.prio === 'high') bits.push('<span class="pill hot">High</span>');
-    else if (t.prio === 'low') bits.push('<span class="pill">Low</span>');
+    if (t.prio === 'high') {
+      bits.push('<span class="meta-prio" title="High priority" aria-label="High priority">' +
+        '<svg class="ic" aria-hidden="true"><use href="#np-flame"/></svg></span>');
+    } else if (t.prio === 'low') bits.push('<span class="pill">Low</span>');
     var meta = [];
     if (t.est) meta.push(fmtMin(t.est).toUpperCase());
-    if (t.time && t.time !== timeLabel) meta.push(t.time);
+    if (!opts.now && !opts.missed && t.time && t.time !== timeLabel) meta.push(t.time);
     var rem = effectiveRemind(t);
-    if (rem !== 'none' && rem !== 'start' && !t.done) {
-      meta.push(rem === 'tonight21' ? 'REMIND 21:00' : rem === '15m' ? 'REMIND -15M' : rem === '1h' ? 'REMIND -1H' : 'REMIND');
+    /* a missed task's reminder is in the past — it only matters
+       again once the task is carried to today */
+    if (!opts.missed && rem !== 'none' && rem !== 'start' && !t.done) {
+      /* a bell says "reminder" in a third of the width of the word
+         REMIND, which was getting clipped to REMIN / RE on the
+         narrower Missed cards */
+      var remLabel = rem === 'tonight21' ? '21:00' : rem === '15m' ? '-15M' : rem === '1h' ? '-1H' : '';
+      meta.push({ html: '<span class="meta-rem" title="Reminder" aria-label="Reminder ' +
+        esc(remLabel) + '"><svg class="ic" aria-hidden="true"><use href="#np-bell"/></svg>' +
+        esc(remLabel) + '</span>' });
     }
-    if (t.repeat && t.repeat !== 'never') {
+    if (!opts.missed && t.repeat && t.repeat !== 'never') {
       meta.push({ daily: 'DAILY', weekdays: 'WEEKDAYS', weekly: 'WEEKLY', every3: 'EVERY 3D' }[t.repeat] || 'REPEATS');
     }
-    if (meta.length) bits.push('<span class="meta-facts">' + esc(meta.join(' · ')) + '</span>');
+    if (meta.length) bits.push('<span class="meta-facts">' + meta.map(function (m) {
+      return typeof m === 'string' ? esc(m) : m.html;
+    }).join(' · ') + '</span>');
     return bits.join('');
   }
   /* expanded step panels survive re-renders (tick/add re-render the list) */
@@ -984,6 +1000,7 @@
        no need to open the task sheet */
     var subToggle = '<button type="button" class="sub-toggle' +
       (subs.length && subsDone === subs.length ? ' all-done' : '') +
+      (subs.length ? '' : ' no-subs') +
       '" data-sub-toggle="' + t.id + '" aria-expanded="' + subOpen +
       '" aria-label="Steps ' + subsDone + ' of ' + subs.length + '">' +
       '<span>' + (subs.length ? subsDone + '/' + subs.length : 'Steps') + '</span>' +
@@ -1018,8 +1035,11 @@
     return '<div class="' + rowCls + '" data-task-row="' + t.id + '"><span class="time">' + esc(timeLabel) + '</span><span class="rail"><i></i></span>' +
       '<div class="' + taskCls + '">' + checkBtn +
       '<div class="grow" data-open-task="' + t.id + '"><h4>' + esc(t.title) + '</h4>' +
+      /* no Missed pill: the section header, the amber card and the
+         day on the rail already say it, and the pill was crowding
+         the meta line until the tag and facts were clipped */
       '<div class="meta">' + (opts.now ? '<span class="pill solid">Next</span>' : '') +
-      (opts.missed ? '<span class="pill hot">Missed</span>' : '') + taskMeta(t, timeLabel) + '</div></div>' +
+      taskMeta(t, timeLabel, opts) + '</div></div>' +
       subToggle + missedBtn + menuBtn + menu + subPanel + '</div></div>';
   }
   function emptyRow(text) {

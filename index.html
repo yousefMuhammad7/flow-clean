@@ -234,9 +234,31 @@
   .task .meta{margin-top:2px;gap:5px;font-size:9.5px;letter-spacing:.04em;
     flex-wrap:nowrap;white-space:nowrap;overflow:hidden;min-width:0}
   .task .meta .pill{padding:2px 7px;font-size:9.5px;flex:none}
-  .task .meta .pill.tag{flex:0 1 auto;min-width:0;max-width:100%;
+  .task .meta .pill.tag{flex:0 1 auto;min-width:0;max-width:60%;
     overflow:hidden;text-overflow:ellipsis}
-  .task .meta .meta-facts{flex:none;white-space:nowrap}
+  .task .meta .meta-facts{flex:none;white-space:nowrap;
+    display:inline-flex;align-items:center;gap:4px}
+  .task .meta .meta-rem{display:inline-flex;align-items:center;gap:2px}
+  .task .meta .meta-rem .ic{width:11px;height:11px}
+  .task .meta .meta-prio{display:inline-flex;align-items:center;color:var(--amber)}
+  .task .meta .meta-prio .ic{width:12px;height:12px}
+  /* Missed cards carry an extra Today button, so their controls run
+     slimmer to leave the title + meta line room to breathe */
+  .task.missed-task .mini{padding:6px 9px;min-height:32px;font-size:12px}
+  .task.missed-task .sub-toggle{padding:4px 6px 4px 8px}
+  /* with no steps yet the arrow alone is enough on a Missed card —
+     the word Steps was stealing the width the meta line needs */
+  .task.missed-task .sub-toggle.no-subs span{display:none}
+  .task.missed-task .sub-toggle.no-subs{padding:4px 5px}
+  /* narrow phones: tighten the meta line and card controls a touch
+     so nothing clips at 360px either */
+  @media (max-width:380px){
+    .task{gap:5px;padding:8px 9px}
+    .task .meta{gap:4px}
+    .task .meta .pill{padding:2px 6px}
+    .task .sub-toggle{padding:4px 6px 4px 8px}
+    .task.now > .check{width:28px;height:28px;min-height:28px}
+  }
   /* subtasks on the card itself: a small arrow + count on the right
      expands the steps inline — no need to open the task */
   .sub-toggle{display:inline-flex;align-items:center;gap:3px;flex:none;align-self:center;
@@ -3327,7 +3349,7 @@
           <div class="task missed-task">
             <button type="button" class="check" aria-label="Toggle task"><svg class="ic" aria-hidden="true"><use href="#np-check"/></svg></button>
             <div class="grow"><h4>Splunk — failed logon query drill</h4>
-            <div class="meta"><span class="pill hot">Missed</span><span>SOC · 25M</span></div></div>
+            <div class="meta"><span class="pill tag">SOC</span><span class="meta-facts">25M</span></div></div>
             <button type="button" class="mini" id="missedToday">Today</button>
           </div>
         </div>
