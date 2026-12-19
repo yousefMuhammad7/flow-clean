@@ -3675,6 +3675,15 @@
     .sb-goal{margin:0 auto;width:100%}
     .sb-duck{width:min(26vh,190px)}
   }
+
+  /* Tomorrow: no timeline rail, cards line up with the rest */
+  #tomWrap .trow{grid-template-columns:1fr;gap:0}
+  #tomWrap .rail{display:none}
+  #tomWrap .planline{display:flex;align-items:center;gap:10px;padding:12px 14px;
+    background:var(--card);border:1px solid var(--line);border-radius:14px;
+    box-shadow:var(--shadow);margin-bottom:6px}
+  #tomWrap .planline h4{margin:0;font-size:13.5px;font-weight:800}
+  #tomWrap .planline p{margin:2px 0 0;font-size:11.5px;color:var(--muted);font-weight:600}
 </style>
 </head>
 <body>
