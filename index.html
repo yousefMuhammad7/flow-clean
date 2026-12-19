@@ -1646,6 +1646,58 @@
   .ach-item .bar{height:6px;margin-top:8px}
   .ach-item .pill{margin-top:1px}
   .ach-item.locked{opacity:.55}
+
+  /* Duck's room: a living little scene, not a settings list */
+  .room-scene{position:relative;overflow:hidden;border-radius:26px;padding:18px 16px 16px;
+    background:linear-gradient(165deg,var(--pond-soft),var(--card) 72%);
+    border:1px solid var(--line);box-shadow:var(--shadow)}
+  .room-scene[data-mood="sleepy"],.room-scene[data-mood="tired"]{background:linear-gradient(165deg,#26355e,#141d33 75%);color:#eef2ff}
+  .room-scene[data-mood="focused"]{background:linear-gradient(165deg,var(--pond-soft),var(--amber-soft) 130%)}
+  .room-scene[data-mood="goal"]{background:linear-gradient(165deg,var(--amber-soft),var(--pond-soft) 125%)}
+  .room-window{position:absolute;top:14px;right:14px;width:74px;height:74px;border-radius:50%;
+    background:radial-gradient(circle at 38% 34%,#fff8dd,#ffd97a 62%,#f2a93b);
+    box-shadow:0 0 34px 8px rgba(242,169,59,.35);opacity:.95}
+  .room-scene[data-mood="sleepy"] .room-window,.room-scene[data-mood="tired"] .room-window{
+    background:radial-gradient(circle at 38% 34%,#ffffff,#dbe4ff 58%,#93a7d8);
+    box-shadow:0 0 30px 6px rgba(170,190,255,.35)}
+  .room-star{position:absolute;width:5px;height:5px;border-radius:50%;background:#fff;opacity:0;
+    animation:roomTwinkle 2.6s ease-in-out infinite}
+  .room-scene[data-mood="sleepy"] .room-star,.room-scene[data-mood="tired"] .room-star{opacity:.85}
+  @keyframes roomTwinkle{0%,100%{transform:scale(.6);opacity:.25}50%{transform:scale(1.25);opacity:.95}}
+  .room-bubble{position:relative;z-index:2;max-width:78%;background:var(--card);color:var(--ink);
+    border-radius:18px 18px 18px 6px;padding:11px 14px;box-shadow:var(--shadow);
+    font-family:"Cairo",sans-serif;font-size:16px;font-weight:800;line-height:1.55;text-align:right}
+  .room-duck{display:block;margin:14px auto 0;width:min(64%,230px);padding:0;background:none;position:relative;z-index:2}
+  .room-duck img{width:100%;aspect-ratio:1;object-fit:cover;object-position:50% 28%;display:block;
+    border-radius:999px 999px 26px 26px;border:3px solid color-mix(in srgb,var(--card) 75%,transparent);
+    box-shadow:var(--shadow-lg);animation:roomBob 3.4s ease-in-out infinite}
+  @keyframes roomBob{0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)}}
+  .room-duck.bounce img{animation:roomBounce .55s var(--spring)}
+  @keyframes roomBounce{0%{transform:scale(1)}35%{transform:scale(1.06) rotate(-2deg)}70%{transform:scale(.97) rotate(1.5deg)}100%{transform:scale(1)}}
+  .room-rug{width:72%;height:20px;margin:-12px auto 0;border-radius:50%;
+    background:radial-gradient(ellipse,color-mix(in srgb,var(--pond2) 42%,transparent),transparent 70%)}
+  .room-heart{position:absolute;z-index:3;color:var(--amber-deep);font-size:19px;pointer-events:none;
+    animation:roomFloat 1.15s ease-out forwards}
+  @keyframes roomFloat{to{transform:translate(var(--dx),-86px) rotate(var(--rot));opacity:0}}
+  .room-goal{position:relative;z-index:2;margin-top:14px;background:color-mix(in srgb,var(--card) 82%,transparent);
+    border-radius:16px;padding:11px 13px;backdrop-filter:blur(6px)}
+  .room-goal-top{display:flex;justify-content:space-between;gap:10px;font-size:12.5px;font-weight:800}
+  .room-goal .bar{height:8px;margin-top:8px}
+  .room-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
+  .room-stat{background:var(--soft);border-radius:16px;padding:11px 8px;text-align:center}
+  .room-stat b{display:block;font-size:16px;font-weight:800}
+  .room-stat span{font-size:10.5px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+  .room-ach{display:block;width:100%;text-align:left;margin-top:10px;background:var(--card);
+    border:1px solid var(--line);border-radius:18px;padding:13px 14px;box-shadow:var(--shadow)}
+  .room-ach h4{margin:0;font-size:14px;font-weight:800}
+  .room-ach p{margin:3px 0 0;font-size:11.5px;color:var(--muted);font-weight:700}
+  .room-ach .bar{height:7px;margin-top:9px}
+  .room-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+  .room-actions button{min-height:48px;border-radius:15px;font-weight:800;font-size:13.5px;
+    background:var(--pond);color:#fff;display:flex;align-items:center;justify-content:center;gap:7px}
+  .room-actions button.alt{background:var(--soft);color:var(--ink)}
+  .room-actions .ic{width:17px;height:17px}
+  @media (prefers-reduced-motion: reduce){.room-duck img,.room-star,.room-heart{animation:none!important}}
   .duckroom-img{width:100%;max-height:230px;object-fit:cover;object-position:50% 30%;border-radius:20px;display:block}
   .moodpick{display:grid;grid-template-columns:repeat(5,1fr);gap:7px;margin-top:12px}
   .moodpick button{display:flex;flex-direction:column;align-items:center;gap:5px;font-size:10.5px;font-weight:800;color:var(--muted);padding:9px 2px;border-radius:15px;background:var(--soft);min-height:64px}
@@ -7685,49 +7737,132 @@
     openSheet('achievements');
   }
   function openDuckRoom() {
-    /* her state is automatic (sleep, study, session) — the room only
-       previews the states; tapping one never changes the card */
+    /* her state is automatic (sleep, study, session) — the room is
+       her living corner: tap her and she answers, preview a state
+       and the whole room changes light, but the card never lies. */
     var realMood = ($('#duckHero') || {}).dataset ? $('#duckHero').dataset.mood : currentMood;
     if (!moods[realMood]) realMood = currentMood;
-    var body = makeSheet('duckroom', "The duck's room", 'Her state sets itself from your sleep, study and session — you do not pick it. Tap a state to preview it here only.');
-    var moodDefs2 = [['sleepy', 'Sleepy'], ['steady', 'Steady'], ['focused', 'Focused'], ['goal', 'Goal hit'], ['tired', 'Tired']];
-    body.innerHTML = '<img class="duckroom-img" id="roomImg" src="' + moods[realMood].img + '" alt="Your duck">' +
-      '<p class="room-say" id="roomSay" dir="rtl" lang="ar">' + currentSay() + '</p>' +
-      '<p dir="rtl" lang="ar" style="margin:2px 0 0;font-size:12px;font-weight:700;color:var(--muted)">حالتها بتتحدد لوحدها من نومك ومذاكرتك والسيشن — اللي تحت دي معاينة بس، مش تحكم.</p>' +
-      '<div class="moodpick" id="roomMoods">' + moodDefs2.map(function (m) {
-        return '<button type="button" data-room-mood="' + m[0] + '" aria-label="Preview ' + m[1] + (m[0] === realMood ? ' — her state right now' : '') + '" class="' + (m[0] === realMood ? 'on' : '') + '">' +
-          '<span class="face"><img src="' + moods[m[0]].img + '" alt="" aria-hidden="true"></span>' + m[1] +
-          (m[0] === realMood ? '<small style="font-size:9px;font-weight:900;color:var(--amber-deep)">NOW</small>' : '') + '</button>';
-      }).join('') + '</div>' +
-      '<p id="roomPreviewNote" style="margin:8px 0 0;font-size:11.5px;font-weight:700;color:var(--muted)">Now: ' + moods[realMood].badge + ' — set automatically.</p>' +
-      '<div class="rows" style="margin-top:14px">' +
-      rowBtn('img', 'Photo of the day', 'Sleepy duck with her books — Thu 17 Dec', '', 'pond') +
-      rowBtn('flame', 'Celebrate the goal', '38m left to today\'s 2h — she is ready', '', 'hot') +
-      rowBtn('user', 'About me', 'Copy the short version for applications', '') +
-      rowBtn('palette', 'Shades to unlock', 'New theme shades open with achievements', '2 locked') + '</div>';
+    var st = (window.__wiaBackend && window.__wiaBackend.duckRoomState)
+      ? window.__wiaBackend.duckRoomState()
+      : { studied: 0, goal: 120, streak: 0, freezes: 0, sleepMin: null, sessions: 0, next: '', earned: 0, totalAch: 6, nearest: null };
+    var goalPct = Math.min(100, Math.round(st.studied / Math.max(1, st.goal) * 100));
+    var fmtM = function (m) { return m >= 60 ? Math.floor(m / 60) + 'h' + (m % 60 ? ' ' + (m % 60) + 'm' : '') : m + 'm'; };
+    var stars = '';
+    for (var i = 0; i < 14; i++) {
+      stars += '<i class="room-star" style="left:' + (4 + (i * 67) % 90) + '%;top:' + (5 + (i * 37) % 42) +
+        '%;animation-delay:' + (i * 0.23).toFixed(2) + 's"></i>';
+    }
+    var body = makeSheet('duckroom', "The duck's room", 'Her state sets itself from your sleep, study and session. Tap her — she answers.');
+    body.innerHTML =
+      '<div class="room-scene" id="roomScene" data-mood="' + realMood + '">' +
+        '<div class="room-window" aria-hidden="true"></div>' + stars +
+        '<div class="room-bubble" id="roomSay" dir="rtl" lang="ar">' + currentSay() + '</div>' +
+        '<button type="button" class="room-duck" id="roomDuck" aria-label="Tap the duck">' +
+          '<img id="roomImg" src="' + moods[realMood].img + '" alt="Your duck"></button>' +
+        '<div class="room-rug" aria-hidden="true"></div>' +
+        '<div class="room-goal"><div class="room-goal-top"><span>Today\'s goal</span><span>' +
+          fmtM(st.studied) + ' of ' + fmtM(st.goal) + ' · ' + goalPct + '%</span></div>' +
+          '<span class="bar" style="display:block"><i style="width:' + goalPct + '%"></i></span>' +
+          (st.next ? '<p style="margin:8px 0 0;font-size:11.5px;font-weight:700;opacity:.75">Next up: ' + esc(st.next) + '</p>' : '') +
+        '</div></div>' +
+      '<div class="room-stats">' +
+        '<div class="room-stat"><b>' + st.streak + '</b><span>day streak</span></div>' +
+        '<div class="room-stat"><b>' + (st.sleepMin !== null && st.sleepMin !== undefined ? fmtM(st.sleepMin) : '—') + '</b><span>sleep</span></div>' +
+        '<div class="room-stat"><b>' + st.sessions + '</b><span>sessions</span></div></div>' +
+      (st.nearest ? '<button type="button" class="room-ach" id="roomAch"><h4>Nearest: ' + esc(st.nearest.name) +
+        ' <span class="pill hot" style="float:right">' + esc(st.nearest.tier) + '</span></h4>' +
+        '<p>' + st.nearest.cur + ' of ' + st.nearest.target + ' ' + esc(st.nearest.unit) + ' · ' + st.nearest.pct +
+        '% · ' + st.earned + ' of ' + st.totalAch + ' earned</p>' +
+        '<span class="bar" style="display:block"><i style="width:' + st.nearest.pct + '%"></i></span></button>' : '') +
+      '<div class="moodpick" id="roomMoods">' +
+        [['sleepy','Sleepy'],['steady','Steady'],['focused','Focused'],['goal','Goal hit'],['tired','Tired']].map(function (m) {
+          return '<button type="button" data-room-mood="' + m[0] + '" class="' + (m[0] === realMood ? 'on' : '') +
+            '"><span class="face"><img src="' + moods[m[0]].img + '" alt="" aria-hidden="true"></span>' + m[1] +
+            (m[0] === realMood ? '<small style="font-size:9px;font-weight:900;color:var(--amber-deep)">NOW</small>' : '') + '</button>';
+        }).join('') + '</div>' +
+      '<p id="roomPreviewNote" style="margin:8px 0 0;font-size:11.5px;font-weight:700;color:var(--muted)">Now: ' +
+        moods[realMood].badge + ' — set automatically. States above are a preview only.</p>' +
+      '<div class="room-actions">' +
+        '<button type="button" id="roomPhoto"><svg class="ic" aria-hidden="true"><use href="#np-img"/></svg>Photo of the day</button>' +
+        '<button type="button" class="alt" id="roomAllAch"><svg class="ic" aria-hidden="true"><use href="#np-award"/></svg>Achievements</button></div>';
+    var previewMood = realMood, sayAt = 0;
+    $('#roomDuck').addEventListener('click', function () {
+      var btn = this, scene = $('#roomScene');
+      btn.classList.remove('bounce'); void btn.offsetWidth; btn.classList.add('bounce');
+      if (navigator.vibrate) navigator.vibrate(14);
+      var lines = moods[previewMood].says;
+      sayAt = (sayAt + 1) % lines.length;
+      $('#roomSay').textContent = lines[sayAt];
+      for (var h = 0; h < 7; h++) {
+        var heart = document.createElement('span');
+        heart.className = 'room-heart'; heart.textContent = h % 2 ? '♥' : '✦';
+        heart.style.left = (38 + Math.random() * 24) + '%';
+        heart.style.top = '46%';
+        heart.style.setProperty('--dx', (Math.random() * 90 - 45) + 'px');
+        heart.style.setProperty('--rot', (Math.random() * 50 - 25) + 'deg');
+        scene.appendChild(heart);
+        setTimeout(function (el) { el.remove(); }, 1200, heart);
+      }
+    });
     $('#roomMoods').addEventListener('click', function (e) {
       var b = e.target.closest('[data-room-mood]'); if (!b) return;
-      /* preview inside the room only — the card keeps her real state */
+      previewMood = b.dataset.roomMood; sayAt = 0;
       $$('#roomMoods button').forEach(function (x) { x.classList.toggle('on', x === b); });
-      $('#roomImg').src = moods[b.dataset.roomMood].img;
-      var note = $('#roomPreviewNote');
-      if (note) note.textContent = b.dataset.roomMood === realMood
-        ? 'Now: ' + moods[realMood].badge + ' — set automatically.'
-        : 'Previewing ' + moods[b.dataset.roomMood].badge + ' — her real state stays ' + moods[realMood].badge + ', set automatically.';
+      $('#roomImg').src = moods[previewMood].img;
+      $('#roomScene').dataset.mood = previewMood;
+      $('#roomSay').textContent = moods[previewMood].says[0];
+      $('#roomPreviewNote').textContent = previewMood === realMood
+        ? 'Now: ' + moods[realMood].badge + ' — set automatically. States above are a preview only.'
+        : 'Previewing ' + moods[previewMood].badge + ' — her real state stays ' + moods[realMood].badge + '.';
     });
-    body.addEventListener('click', function (e) {
-      var r = e.target.closest('[data-xrow]'); if (!r) return;
-      if (r.dataset.xrow === 'Photo of the day') toast('Photo of the day saved to your gallery');
-      if (r.dataset.xrow === 'Celebrate the goal') { closeSheets(); celebrate('Goal hit!', 'خلصنا! النهاردة اتحسب خلاص.', '12-day streak safe · 2 freezes in the bank.'); }
-      if (r.dataset.xrow === 'About me') {
-        var text = 'Yousef Muhammad — SOC Analyst Tier 1 candidate. Studying CCNA, MCSA and Effective Threat Investigation. 12-day study streak and counting.';
-        if (navigator.clipboard) navigator.clipboard.writeText(text);
-        toast('About-me copied — paste it anywhere');
-      }
-      if (r.dataset.xrow === 'Shades to unlock') { closeSheets(); go('settings'); toast('Locked shades live under Appearance'); }
+    var openAch = function () {
+      if (window.__wiaBackend && window.__wiaBackend.openAchievements) window.__wiaBackend.openAchievements();
+      else toast('Achievements live in your profile');
+    };
+    var achBtn = $('#roomAch'); if (achBtn) achBtn.addEventListener('click', openAch);
+    $('#roomAllAch').addEventListener('click', openAch);
+    $('#roomPhoto').addEventListener('click', function () {
+      var img = new Image();
+      img.onload = function () {
+        var c = document.createElement('canvas'); c.width = 1080; c.height = 1350;
+        var x = c.getContext('2d');
+        var g = x.createLinearGradient(0, 0, 1080, 1350);
+        g.addColorStop(0, '#fdf3e3'); g.addColorStop(1, '#cfe8d8');
+        x.fillStyle = g; x.fillRect(0, 0, 1080, 1350);
+        x.save();
+        x.beginPath();
+        if (x.roundRect) x.roundRect(90, 90, 900, 760, 48); else x.rect(90, 90, 900, 760);
+        x.clip();
+        var scale = Math.max(900 / img.width, 760 / img.height);
+        x.drawImage(img, 540 - img.width * scale / 2, 90, img.width * scale, img.height * scale);
+        x.restore();
+        x.fillStyle = '#17352b'; x.textAlign = 'center';
+        x.font = '800 54px Manrope, sans-serif';
+        x.fillText("where i'm at", 540, 960);
+        x.font = '700 40px Cairo, sans-serif';
+        x.fillText($('#roomSay').textContent, 540, 1035);
+        x.font = '800 38px Manrope, sans-serif'; x.fillStyle = '#2c6e57';
+        x.fillText(st.streak + '-day streak · ' + fmtM(st.studied) + ' of ' + fmtM(st.goal) + ' today', 540, 1125);
+        x.font = '700 32px Manrope, sans-serif'; x.fillStyle = '#6b7f74';
+        x.fillText(new Date().toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }), 540, 1195);
+        c.toBlob(function (blob) {
+          if (!blob) { toast('Could not make the photo'); return; }
+          var file = new File([blob], 'duck-of-the-day.png', { type: 'image/png' });
+          if (navigator.canShare && navigator.canShare({ files: [file] })) {
+            navigator.share({ files: [file], title: 'Duck of the day' }).catch(function () {});
+          } else {
+            var a = document.createElement('a');
+            a.href = URL.createObjectURL(blob); a.download = 'duck-of-the-day.png'; a.click();
+            setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
+            toast('Photo of the day saved');
+          }
+        }, 'image/png');
+      };
+      img.src = moods[previewMood].img;
     });
     openSheet('duckroom');
   }
+  if (location.hash === '#duckroom') setTimeout(openDuckRoom, 700);
   (function () {
     var profile = $('[data-screen="profile"]');
     profile.querySelector('.day-duck').addEventListener('click', openDuckRoom);

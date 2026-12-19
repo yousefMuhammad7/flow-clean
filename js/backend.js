@@ -6433,6 +6433,23 @@
     }
   }
 
+
+  function duckRoomState() {
+    var ach = achievements().slice().sort(function (a, b) { return (b.cur / b.target) - (a.cur / a.target); });
+    var nearest = ach.filter(function (a) { return a.cur < a.target; })[0] || ach[0] || null;
+    var nt = nextTask();
+    return {
+      studied: studiedMinOn(todayKey()), goal: effectiveGoalMin(),
+      streak: streak(), freezes: freezesLeft(), sleepMin: sleepMin(),
+      sessions: store.sessions.length, next: nt ? nt.title : '',
+      earned: ach.filter(function (a) { return a.cur >= a.target; }).length,
+      totalAch: ach.length,
+      nearest: nearest ? { name: nearest.name, cur: Math.min(nearest.cur, nearest.target),
+        target: nearest.target, unit: nearest.unit, tier: nearest.tier,
+        pct: Math.min(100, Math.round(nearest.cur / nearest.target * 100)) } : null
+    };
+  }
+
   /* ════════════════ init ════════════════ */
   function init() {
     installTimePicker();
@@ -6449,6 +6466,7 @@
       scheduleNotifications: scheduleNotifications, taskOrder: taskOrder,
       setQuietHours: function (f, t) { prefs.quietFrom = f; prefs.quietTo = t; prefs.awakeQuietV1 = true; normalizeAwakeQuiet(); savePrefs(); save(); },
       refreshHealth: refreshHealth,
+      duckRoomState: duckRoomState, openAchievements: openAchievementsSheet,
       sleepState: function () {
         var info = lightDayInfo();
         return { sleepMin: sleepMin(), light: info.light, rough: info.rough,
@@ -6621,6 +6639,7 @@
       scheduleNotifications: scheduleNotifications, taskOrder: taskOrder,
       setQuietHours: function (f, t) { prefs.quietFrom = f; prefs.quietTo = t; prefs.awakeQuietV1 = true; normalizeAwakeQuiet(); savePrefs(); save(); },
       refreshHealth: refreshHealth,
+      duckRoomState: duckRoomState, openAchievements: openAchievementsSheet,
       sleepState: function () {
         var info = lightDayInfo();
         return { sleepMin: sleepMin(), light: info.light, rough: info.rough,
