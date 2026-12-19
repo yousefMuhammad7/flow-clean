@@ -2858,7 +2858,7 @@
     toast('خد بريك ' + mins + ' دقايق — البطه هتناديك');
     if (prefs['toggle:Break reminder'] !== false) {
       guard('breakNotif', function () {
-        scheduleOneNative(7301, 'البريك خلص', 'ارجع نكمّل على مهلنا', now() + mins * 60000);
+        scheduleOneNative(7301, 'البريك خلص يا صاحبي', 'يلا ارجع نكمّل على مهلنا، أنا مستنياك', now() + mins * 60000, 7310);
       });
     }
   }
@@ -2867,12 +2867,12 @@
   /* Native delivery (DuckReminders): persisted list + exact
      AlarmManager alarms, re-armed on boot — reminders land with the
      app closed. Capacitor LocalNotifications is only a fallback. */
-  function scheduleOneNative(id, title, body, atMs) {
+  function scheduleOneNative(id, title, body, atMs, notifyId) {
     var dr = capPlugin('DuckReminders');
-    if (dr && dr.scheduleOne) { dr.scheduleOne({ id: id, title: title, body: body, at: atMs }); return true; }
+    if (dr && dr.scheduleOne) { dr.scheduleOne({ id: id, title: title, body: body, at: atMs, notifyId: notifyId || id }); return true; }
     var ln = capPlugin('LocalNotifications');
     if (ln) ln.schedule({ notifications: [{
-      id: id, title: title, body: body,
+      id: notifyId || id, title: title, body: body,
       schedule: { at: new Date(atMs), allowWhileIdle: true },
       smallIcon: 'ic_stat_duck', channelId: 'wia-reminders-headsup'
     }] }).catch(function () {});
@@ -2942,7 +2942,7 @@
       function rAdd(id, title, body, atMs) {
         if (atMs <= now() + 30000) return;
         if (inQuiet(new Date(atMs))) return;
-        reactive.push({ id: id, title: title, body: body, at: atMs });
+        reactive.push({ id: id, title: title, body: body, at: atMs, notifyId: 7310 });
       }
       if (store.live && store.live.paused && store.live.pausedAt) {
         /* paused and forgotten: 10 minutes, then 30. Resuming (app,
@@ -2951,14 +2951,14 @@
            from the notification with the app closed. */
         var pausedFor = Math.round((now() - store.live.pausedAt) / 60000);
         var pTitle = store.live.title || 'السيشن';
-        rAdd(7310, 'السيشن واقفة', '«' + pTitle + '» واقفة بقالها ١٠ دقايق — نكمّل ولا نقفلها على كده؟',
+        rAdd(7310, 'واقفين ليه يا صاحبي؟', '«' + pTitle + '» واقفة بقالها ١٠ دقايق — نكمّلها ولا نقفلها على كده؟',
           store.live.pausedAt + 10 * 60000);
-        rAdd(7311, 'لسه واقفة', 'نص ساعة بوز على «' + pTitle + '» — ارجع كمّلها أو اقفلها واحسب اللي عملته',
+        rAdd(7311, 'لسه واقفة يا يوسف', 'نص ساعة بوز على «' + pTitle + '» — تعالى كمّلها، أو اقفلها واحسب اللي عملته وخلاص',
           store.live.pausedAt + 30 * 60000);
         if (pausedFor >= 30 && !reactive.length) {
           /* found long-paused on open: one ping shortly after he
              leaves again, not silence */
-          rAdd(7310, 'السيشن واقفة', '«' + pTitle + '» واقفة بقالها ' + pausedFor + ' دقيقة — نكمّل؟',
+          rAdd(7310, 'واقفين ليه يا صاحبي؟', '«' + pTitle + '» واقفة بقالها ' + pausedFor + ' دقيقة — نكمّلها؟',
             now() + 3 * 60000);
         }
       } else if (!store.live && rLeft > 0) {
@@ -2983,37 +2983,37 @@
           }).length;
           if (le.secs < 300 && !le.natural) {
             /* aborted almost immediately: smaller step, sooner */
-            rAdd(7315, 'وقفت بدري', 'السيشن وقفت بعد ' + leMins + ' دقايق — صعبة؟ جرّب ٥ دقايق بس على أصغر خطوة' +
+            rAdd(7315, 'وقفت بدري ليه؟', 'السيشن وقفت بعد ' + leMins + ' دقايق — صعبة عليك؟ جرّب ٥ دقايق بس على أصغر خطوة' +
               (rNext ? ' في ' + rNext.title : '') + ' — «' + hadith + '»', le.at + 5 * 60000);
           } else if (stoppedEarly) {
             /* his case: short session, closed, goal still open.
                A long session earns a longer rest before the ping. */
             var delay = le.secs >= 2700 ? 25 : 10;
             var close = rLeft <= 15;
-            rAdd(7312, 'تعالى نكمل',
+            rAdd(7312, 'تعالى نكمّل يا صاحبي',
               close
-                ? 'فاضل ' + rLeft + ' دقيقة بس على هدف النهاردة — سيشن صغيرة وتقفل اليوم'
+                ? 'فاضل ' + rLeft + ' دقيقة بس على هدف النهاردة — سيشن صغيرة كده وتقفل اليوم وانت مرتاح'
                 : abortsToday >= 2
-                  ? 'تاني سيشن قصيرة النهاردة — مش لازم كبيرة، ' + Math.min(suggestedMin(), 15) +
+                  ? 'دي تاني سيشن قصيرة النهاردة — عادي يا صاحبي، مش لازم كبيرة، ' + Math.min(suggestedMin(), 15) +
                     ' دقيقة على ' + (rNext ? rNext.title : 'أصغر حاجة عندك') + ' وتتحسب'
-                  : 'عملت ' + leMins + ' دقيقة ووقفت، وفاضل ' + rLeft + ' على هدفك — تعالى نكمل' +
+                  : 'عملت ' + leMins + ' دقيقة ووقفت، وفاضل ' + rLeft + ' على هدفك — تعالى نكمّل سوا' +
                     (rNext ? ' على ' + rNext.title : '') + ' — «' + hadith + '»',
               le.at + delay * 60000);
             var secondAt = le.at + (delay + 35) * 60000;
             var secondHour = new Date(secondAt).getHours();
             if (secondHour >= 16 || secondHour <= 5) {
-              rAdd(7313, 'لسه مستنياك',
+              rAdd(7313, 'لسه مستنياك يا يوسف',
                 'لسه ما كمّلتش من ساعة ما وقفت — سيشن ' + suggestedMin() +
-                ' دقيقة دلوقتي وتقرّب من هدفك (فاضل ' + rLeft + ')', secondAt);
+                ' دقيقة دلوقتي وتقرّب من هدفك، فاضل ' + rLeft + ' بس', secondAt);
             }
           } else if (le.natural) {
             /* finished properly but goal still open: the break ping
                (7301) fires at break end; this one only if he still
                has not come back well after it */
             var breakMin = Number(settings().shortBreakMin) || 5;
-            rAdd(7314, 'البريك خلص من بدري',
-              'خدت بريكك وزيادة — فاضل ' + rLeft + ' دقيقة على هدف النهاردة، سيشن ' +
-              suggestedMin() + ' دقيقة ونقرّب', le.at + (breakMin + 15) * 60000);
+            rAdd(7314, 'البريك طول يا صاحبي',
+              'خدت بريكك وزيادة حبتين — فاضل ' + rLeft + ' دقيقة على هدف النهاردة، سيشن ' +
+              suggestedMin() + ' دقيقة ونقرّب سوا', le.at + (breakMin + 15) * 60000);
           }
         }
         /* evening last chance: studied something, goal still open —
@@ -3021,9 +3021,9 @@
         if (rStudied > 0) {
           var eveAt = atTime(today, '20:30').getTime();
           var clash = reactive.some(function (r) { return Math.abs(r.at - eveAt) < 15 * 60000; });
-          if (!clash) rAdd(7316, 'آخر فرصة النهاردة',
+          if (!clash) rAdd(7316, 'آخر فرصة النهاردة يا بطل',
             'ذاكرت ' + rStudied + ' من ' + rGoal + ' دقيقة — سيشن أخيرة ' +
-            Math.min(rLeft, suggestedMin()) + ' دقيقة وتقفل اليوم على هدفك', eveAt);
+            Math.min(rLeft, suggestedMin()) + ' دقيقة وتقفل اليوم وانت عامل اللي عليك', eveAt);
         }
       }
       /* never two reactive pings on top of each other */
@@ -3051,12 +3051,12 @@
         if (m === 0) {
           var mNext = nextTask();
           mBody = mNext
-            ? 'أول حاجة النهاردة: ' + mNext.title + ' — سيشن ' + suggestedMin() + ' دقيقة تبدأ بيها'
-            : 'يوم جديد — ضيف تاسك أو ابدأ سيشن ' + suggestedMin() + ' دقيقة على قدك';
+            ? 'صحيت يا يوسف؟ أول حاجة النهاردة: ' + mNext.title + ' — سيشن ' + suggestedMin() + ' دقيقة نبدأ بيها على مهلنا'
+            : 'يوم جديد يا صاحبي — ضيف تاسك أو ابدأ سيشن ' + suggestedMin() + ' دقيقة على قدك';
         } else {
-          mBody = 'يوم جديد — البطه مرتّبة خطتك، افتح وشوف أول حاجة';
+          mBody = 'يوم جديد يا يوسف — البطه مرتّبالك يومك، افتح وشوف أول حاجة';
         }
-        push(7180 + m, 'صحيت يا بطل', mBody, mWhen, { notifyId: 7180 });
+        push(7180 + m, 'صحيت يا يوسف؟', mBody, mWhen, { notifyId: 7180 });
       }
     }
     /* hourly reminder: he asked for a ping every hour, and for it to
@@ -3078,39 +3078,39 @@
       })[0];
       var hWeak = weakestNote();
       var hSug = suggestedMin();
-      var hOpen = ['البطه بتفكرك', 'لسه معاك', 'خطوة صغيرة', 'وقتنا', 'يلا بينا', 'على قدك'];
+      var hOpen = ['البطه بتفكرك يا صاحبي', 'لسه معاك', 'خطوة صغيرة وتعدي', 'وقتنا يا يوسف', 'يلا بينا', 'على قدك يا بطل'];
       function hourlyBody(hd, hh) {
         if (hd > 0) {
           /* future wake periods are armed days ahead: rotate these
              too, or an unopened app repeats one line all night */
           var futureLines = hStreak > 0 ? [
-            'يوم جديد والستريك ' + hStreak + ' يوم — سيشن ' + hSug + ' دقيقة تحافظ عليه',
-            'لسه الستريك عايش — خطوة صغيرة ' + hSug + ' دقيقة وتكمل',
+            'يوم جديد والستريك ' + hStreak + ' يوم — سيشن ' + hSug + ' دقيقة تحافظ عليه يا بطل',
+            'لسه الستريك عايش — خطوة صغيرة ' + hSug + ' دقيقة وتكمّل، أنا معاك',
             'على قدك النهاردة: سيشن ' + hSug + ' دقيقة تحفظ الستريك من غير ضغط',
-            'افتح وشوف أول حاجة — سيشن ' + hSug + ' دقيقة تبدأ بيها اليوم',
+            'افتح وشوف أول حاجة — سيشن ' + hSug + ' دقيقة نبدأ بيها اليوم سوا',
             'مش لازم يوم كبير، سيشن ' + hSug + ' دقيقة وتتحسب',
-            'البطه مستنياك — ' + hSug + ' دقيقة تركيز ونقرّب من الهدف'
+            'البطه مستنياك يا يوسف — ' + hSug + ' دقيقة تركيز ونقرّب من الهدف'
           ] : [
-            'يوم جديد — أول سيشن ' + hSug + ' دقيقة تبدأ بيها الستريك',
+            'يوم جديد يا صاحبي — أول سيشن ' + hSug + ' دقيقة تبدأ بيها الستريك',
             'ابدأ صغير: ' + hSug + ' دقيقة تركيز وتتحسب بداية',
             'لسه اليوم مفتوح — سيشن ' + hSug + ' دقيقة على قدك',
             'خطوة واحدة النهاردة: ' + hSug + ' دقيقة وتبقى بدأت',
-            'افتح وشوف أول حاجة — ' + hSug + ' دقيقة تكفي للبداية',
-            'البطه معاك — سيشن ' + hSug + ' دقيقة ونبني الستريك من أوله'
+            'افتح وشوف أول حاجة — ' + hSug + ' دقيقة تكفي نبدأ بيها',
+            'البطه معاك يا يوسف — سيشن ' + hSug + ' دقيقة ونبني الستريك من أوله سوا'
           ];
           return futureLines[hh % futureLines.length];
         }
         if (hStudied >= hGoal) {
           return (hh >= 20 || hh <= 5)
-            ? 'خلصت هدف النهاردة (' + hStudied + ' دقيقة) — ارتاح، بكرة نكمل'
-            : 'هدف النهاردة خلص بدري — أي زيادة دلوقتي بونص، أو ارتاح';
+            ? 'خلصت هدف النهاردة (' + hStudied + ' دقيقة) — ارتاح يا بطل، بكرة نكمّل'
+            : 'هدف النهاردة خلص بدري — أي زيادة دلوقتي بونص، أو ارتاح براحتك';
         }
         if (hh >= 18 && hStudied === 0 && hStreak > 0) {
-          return 'الستريك ' + hStreak + ' يوم قرب يقع — سيشن ' + hSug + ' دقيقة دلوقتي تحفظه' +
+          return 'الستريك ' + hStreak + ' يوم قرب يقع يا يوسف — سيشن ' + hSug + ' دقيقة دلوقتي تحفظه' +
             (hNext ? '، ابدأ بـ' + hNext.title : '');
         }
         if (hFollow && hh === 16) {
-          return 'متابعة شغل مستنية: ' + hFollow.title + ' — رسالة قصيرة وتخلص';
+          return 'في متابعة شغل مستنياك: ' + hFollow.title + ' — رسالة صغيرة كده وتخلص منها';
         }
         if (hTired && hStudied === 0) {
           /* rotate: the same tired line every hour read as spam in his
@@ -3129,20 +3129,20 @@
         }
         if (hMissed > 0 && hh === 19) {
           return 'عندك ' + hMissed + (hMissed === 1 ? ' تاسك فايت' : ' تاسكات فايتة') +
-            ' — اختار أصغر واحد واقفله في سيشن ' + hSug + ' دقيقة';
+            ' — اختار أصغر واحد واقفله في سيشن ' + hSug + ' دقيقة وخلاص';
         }
         if (hWeak && hh === 17) {
-          return 'مراجعة سريعة: أضعف نوت عندك «' + (hWeak.title || 'مراجعة') + '» — جاوب من دماغك الأول';
+          return 'مراجعة سريعة كده: أضعف نوت عندك «' + (hWeak.title || 'مراجعة') + '» — جاوب من دماغك الأول يا بطل';
         }
         if (hNext) {
-          var phases = ['اللي عليك دلوقتي: ', 'خطوتك الجاية: ', 'قبل ما اليوم يقفل: ', 'ركّز على دي: '];
+          var phases = ['اللي عليك دلوقتي يا صاحبي: ', 'خطوتك الجاية: ', 'قبل ما اليوم يقفل: ', 'ركّز على دي كده: '];
           return phases[hh % phases.length] + hNext.title + ' — فاضل ' + hLeft +
             ' دقيقة على هدف النهاردة، سيشن ' + hSug + ' دقيقة تقرّبك';
         }
         if (hStudied > 0) {
-          return 'ذاكرت ' + hStudied + ' من ' + hGoal + ' دقيقة — فاضل ' + hLeft + '، سيشن ' + hSug + ' دقيقة وتقرب';
+          return 'ذاكرت ' + hStudied + ' من ' + hGoal + ' دقيقة — فاضل ' + hLeft + '، سيشن ' + hSug + ' دقيقة وتقرّب يا بطل';
         }
-        return hOpen[hh % hOpen.length] + ': سيشن ' + hSug + ' دقيقة النهاردة تبدأ بيها الستريك' +
+        return 'سيشن ' + hSug + ' دقيقة النهاردة تبدأ بيها الستريك يا يوسف' +
           (hh % 4 === 0 ? ' — «' + hadith + '»' : '');
       }
       /* His awake window is 16:00-05:00: he wakes mid-afternoon,
@@ -3179,8 +3179,8 @@
         var key = addDays(today, i);
         if (i === 0 && studiedMinOn(today) >= goalMin()) continue;
         var when = atTime(key, dailyAt);
-        if (!inQuiet(when)) push(7200 + i, 'البطه بتسأل عليك',
-          'لسه اليوم مفتوح — سيشن صغيرة وتتحسب، والستريك ' + streak() + ' يوم في أمان', when);
+        if (!inQuiet(when)) push(7200 + i, 'البطه بتسأل عليك يا يوسف',
+          'لسه اليوم مفتوح — سيشن صغيرة كده وتتحسب، والستريك ' + streak() + ' يوم يبقى في أمان', when, { notifyId: 7200 });
       }
     }
     /* Friday weekly summary */
@@ -3191,8 +3191,8 @@
         var p2 = k2.split('-');
         if (new Date(+p2[0], +p2[1] - 1, +p2[2]).getDay() === 5) {
           var w2 = atTime(k2, weeklyAt);
-          if (!inQuiet(w2)) push(7210, 'ملخص الأسبوع عند البطه',
-            'الستريك ' + streak() + ' يوم — افتح شوف أحسن سيشن في الأسبوع', w2);
+          if (!inQuiet(w2)) push(7210, 'أسبوعك عند البطه',
+            'الستريك ' + streak() + ' يوم يا بطل — افتح شوف أحسن سيشن عملتها الأسبوع ده', w2);
           break;
         }
       }
@@ -3210,7 +3210,7 @@
             if (when.getTime() <= now() + 30000) when = atTime(today, '18:00');
             if (when.getTime() <= now() + 30000) when = atTime(addDays(today, 1), '16:00');
           }
-          push(7401 + idx, 'متابعة شغل مستنية', a.title + ' — متابعة قصيرة تخليك باين', when);
+          push(7401 + idx, 'متابعة شغل مستنياك', a.title + ' — رسالة صغيرة كده تخليك باين قدامهم', when, { notifyId: 7401 });
         });
     }
     /* weakest note morning */
@@ -3219,28 +3219,20 @@
       if (weak) {
         var mw = atTime(today, '16:30');
         if (mw.getTime() <= now() + 30000) mw = atTime(addDays(today, 1), '16:30');
-        push(7420, 'سؤال البطه', 'أضعف نوت: ' + (weak.title || 'مراجعة') + ' — جاوب من دماغك الأول', mw);
+        push(7420, 'سؤال البطه ليك', 'أضعف نوت عندك: ' + (weak.title || 'مراجعة') + ' — جاوب من دماغك الأول يا بطل', mw);
       }
     }
-    /* early warnings: streak at risk and follow-ups get a heads-up
-       with time to act, not after they fall */
-    /* fires even at streak 0 (fresh start) — wording just changes */
-    if (masterOn && prefs['toggle:Daily reminder'] !== false && studiedMinOn(today) === 0) {
-      [18, 20].forEach(function (h, i) {
-        var w = atTime(today, h + ':' + (h === 20 ? '30' : '00'));
-        if (!inQuiet(w)) push(7445 + i,
-          streak() > 0 ? 'الستريك قرب يقع' : 'لسه ما بدأتش النهاردة',
-          'لسه ما ذاكرتش النهاردة — سيشن ' + suggestedMin() + ' دقيقة ' +
-            (streak() > 0 ? 'تحفظ الستريك ' + streak() + ' يوم' : 'تبدأ بيها الستريك'), w);
-      });
-    }
+    /* no separate 18:00/20:30 streak warning: the hourly ping at
+       18:00/20:00 already carries that exact line, and arming both
+       put two same-meaning notifications in his shade in the same
+       minute (2026-12-19 18:00). One voice per moment. */
     if (masterOn && prefs['toggle:Follow-up reminders'] !== false) {
       apps().filter(function (a) {
         return !appStatusIs(a, 'rejected') && a.followUpDate === addDays(today, 1);
       }).slice(0, 5).forEach(function (a, idx) {
         var w = atTime(today, '18:00');
-        if (!inQuiet(w)) push(7450 + idx, 'متابعة بكرة',
-          a.title + ' — جهّز رسالتك من النهاردة عشان ما تفوتش', w);
+        if (!inQuiet(w)) push(7450 + idx, 'متابعة بكرة يا صاحبي',
+          a.title + ' — جهّز رسالتك من النهاردة على مهلك عشان ما تفوتكش', w, { notifyId: 7401 });
       });
     }
     /* session nudge at his learned real focus hour */
@@ -3249,15 +3241,15 @@
       if (bh3 !== null && (bh3 >= 16 || bh3 <= 5)) {
         var bw = atTime(bh3 <= 5 && new Date(now()).getHours() >= 16 ? addDays(today, 1) : today,
           pad(bh3) + ':00');
-        if (!inQuiet(bw)) push(7460, 'ده وقت تركيزك',
-          'عادة بتذاكر حوالين دلوقتي — سيشن ' + suggestedMin() + ' دقيقة على قدك', bw);
+        if (!inQuiet(bw)) push(7460, 'ده وقت تركيزك يا يوسف',
+          'عادة بتذاكر حوالين دلوقتي — سيشن ' + suggestedMin() + ' دقيقة على قدك ونخلص', bw);
       }
     }
     /* tomorrow's plan ready at day's end */
     if (masterOn) {
       var planItems = tomorrowPlanItems();
       var pw = atTime(today, '21:30');
-      if (planItems.length && !inQuiet(pw)) push(7458, 'خطة بكرة جاهزة',
+      if (planItems.length && !inQuiet(pw)) push(7458, 'خطة بكرة جاهزة يا بطل',
         planItems.slice(0, 3).join(' · ') + (planItems.length > 3 ? ' وغيرها' : ''), pw);
     }
     /* task reminders: the sheet's reminder choice decides when the duck pings.
@@ -3268,13 +3260,54 @@
         .sort(function (a, b) { return a.at - b.at; })
         .slice(0, 12).forEach(function (x, idx) {
           var mode = effectiveRemind(x.t);
-          var body = mode === '15m' ? 'كمان ربع ساعة — البطه مجهزالك السيشن'
-            : mode === '1h' ? 'كمان ساعة — البطه مجهزالك السيشن'
-            : mode === 'tonight21' ? 'لسه عليك النهاردة — سيشن صغيرة وتتقفل'
-            : 'وقتها دلوقتي — البطه مجهزالك السيشن';
-          push(7430 + idx, 'عليك: ' + x.t.title, body, x.at);
+          var body = mode === '15m' ? 'كمان ربع ساعة يا صاحبي — البطه مجهزالك السيشن'
+            : mode === '1h' ? 'كمان ساعة يا يوسف — البطه مجهزالك السيشن'
+            : mode === 'tonight21' ? 'لسه عليك النهاردة — سيشن صغيرة كده وتتقفل'
+            : 'وقتها دلوقتي يا بطل — البطه مجهزالك السيشن';
+          push(7430 + idx, 'عليك: ' + x.t.title, body, x.at, { notifyId: 7430 + idx });
         });
     }
+    /* one voice per moment: anything landing within 12 minutes of
+       a more specific ping steps aside — the hourly ping yields to
+       a follow-up / daily / task reminder at the same minute, and
+       same-slot pings (follow-ups) collapse to one. Reactive pings
+       already made the hourly step aside above; this covers the
+       rest of the list against itself and against reactive times. */
+    function pingPriority(id) {
+      if (id >= 7430 && id < 7445) return 100;          /* task reminder he set */
+      if (id >= 7401 && id < 7420) return 80;           /* follow-up due */
+      if (id === 7420) return 70;                       /* weakest note */
+      if (id >= 7180 && id < 7200) return 60;           /* wake ping */
+      if (id === 7458 || id === 7210) return 60;        /* tomorrow plan / weekly */
+      if (id >= 7450 && id < 7458) return 55;           /* follow-up prep */
+      if (id === 7460) return 50;                       /* learned focus hour */
+      if (id >= 7200 && id < 7210) return 40;           /* daily reminder */
+      return 10;                                        /* hourly */
+    }
+    nativeItems.sort(function (a, b) {
+      return a.at - b.at || pingPriority(b.id) - pingPriority(a.id);
+    });
+    var keptItems = [];
+    nativeItems.forEach(function (it) {
+      /* a more specific ping evicts a generic one already kept
+         just before it (task reminder 18:05 beats hourly 18:00) */
+      keptItems = keptItems.filter(function (k) {
+        return !(Math.abs(k.at - it.at) < 12 * 60000 &&
+          pingPriority(it.id) > pingPriority(k.id));
+      });
+      var clash = keptItems.some(function (k) {
+        return Math.abs(k.at - it.at) < 12 * 60000 &&
+          (k.notifyId === it.notifyId || pingPriority(it.id) <= pingPriority(k.id));
+      });
+      var reactiveClash = pingPriority(it.id) < 100 && reactiveTimes.some(function (t) {
+        return Math.abs(t - it.at) < 12 * 60000;
+      });
+      if (!clash && !reactiveClash) keptItems.push(it);
+    });
+    nativeItems = keptItems;
+    list = list.filter(function (n) {
+      return nativeItems.some(function (k) { return k.id === n.id; });
+    });
     /* show the next armed reminder in Settings so "when will it ping?"
        has a visible answer instead of silence */
     guard('nextNotifLine', function () {
@@ -3330,7 +3363,7 @@
       reactiveIds.forEach(function (id) {
         var item = null;
         reactive.forEach(function (r) { if (r.id === id) item = r; });
-        if (item) scheduleOneNative(item.id, item.title, item.body, item.at);
+        if (item) scheduleOneNative(item.id, item.title, item.body, item.at, item.notifyId);
         else cancelOneNative(id);
       });
     });
@@ -3370,7 +3403,7 @@
     }
     ensureNotifPermission(true);
     guard('testNotif', function () {
-      scheduleOneNative(7299, '🔔 تذكير تجريبي', 'البطه وصلت — كده الإشعارات شغالة', now() + 3000);
+      scheduleOneNative(7299, 'البطه وصلت يا يوسف', 'كده الإشعارات شغالة وتمام، ما تقلقش', now() + 3000);
       toast('هيوصلك تنبيه تجريبي كمان ٣ ثواني — اقفل التطبيق وشوفه');
     });
   }
