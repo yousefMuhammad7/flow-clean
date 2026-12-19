@@ -1028,6 +1028,10 @@
       '</div></div>';
     var missedBtn = opts.missed
       ? '<button type="button" class="mini" data-carry-task="' + t.id + '">Today</button>' : '';
+    /* one tap to start any open task, no need to open the card */
+    var playBtn = (!opts.now && !t.done)
+      ? '<button type="button" class="task-play" data-start-task="' + t.id +
+        '" aria-label="Start focus"><svg class="ic" aria-hidden="true"><use href="#np-play"/></svg></button>' : '';
     /* ⋮ menu: Edit lives here; tapping the card itself only views */
     var menuBtn = '<button type="button" class="task-menu-btn" data-task-menu="' + t.id +
       '" aria-haspopup="menu" aria-expanded="false" aria-label="Task options">' +
@@ -1038,15 +1042,21 @@
       '<button type="button" role="menuitem" data-task-act="done" data-task-id="' + t.id + '">' +
         (t.done ? 'Reopen' : 'Mark done') + '</button>' +
       '<button type="button" role="menuitem" class="danger" data-task-act="delete" data-task-id="' + t.id + '">Delete</button></div>';
-    return '<div class="' + rowCls + '" data-task-row="' + t.id + '"><span class="rail"><i></i></span>' +
-      '<div class="' + taskCls + '">' + checkBtn +
+    var swipe = !t.done && !opts.future;
+    var card = '<div class="' + taskCls + '">' + checkBtn +
       '<div class="grow" data-open-task="' + t.id + '"><h4>' + esc(t.title) + '</h4>' +
       /* no Missed pill: the section header, the amber card and the
          day on the rail already say it, and the pill was crowding
          the meta line until the tag and facts were clipped */
       '<div class="meta">' + (opts.now ? '<span class="pill solid">Next</span>' : '') +
       taskMeta(t, timeLabel, opts) + '</div></div>' +
-      subToggle + missedBtn + menuBtn + menu + subPanel + '</div></div>';
+      playBtn + subToggle + missedBtn + menuBtn + menu + subPanel + '</div>';
+    if (swipe) {
+      card = '<div class="swipe-wrap" data-swipe-task="' + t.id + '">' +
+        '<div class="swipe-bg"><span class="done-l">Done →</span>' +
+        '<span class="tom-l">← Tomorrow</span></div>' + card + '</div>';
+    }
+    return '<div class="' + rowCls + '" data-task-row="' + t.id + '"><span class="rail"><i></i></span>' + card + '</div>';
   }
   function emptyRow(text) {
     return '<div class="trow"><span class="rail"><i></i></span>' +
@@ -4547,6 +4557,57 @@
     if (input && e.key === 'Enter') {
       e.preventDefault(); e.stopPropagation();
       addInlineStep(input.dataset.subAddInput);
+    }
+  }, true);
+
+  /* one-tap swipe: right = done, left = tomorrow. Delegated so it
+     survives re-renders; vertical scroll stays untouched. */
+  var swipeState = null, swipeSuppressClickAt = 0;
+  document.addEventListener('pointerdown', function (e) {
+    var wrap = e.target.closest && e.target.closest('[data-swipe-task]');
+    if (!wrap || e.target.closest('button,input,textarea,select,a,.sub-panel,.task-menu')) return;
+    var card = wrap.querySelector('.task');
+    if (!card) return;
+    swipeState = { wrap: wrap, card: card, id: wrap.dataset.swipeTask,
+      x: e.clientX, y: e.clientY, dx: 0, active: false, pointerId: e.pointerId };
+  });
+  document.addEventListener('pointermove', function (e) {
+    if (!swipeState || e.pointerId !== swipeState.pointerId) return;
+    var dx = e.clientX - swipeState.x, dy = e.clientY - swipeState.y;
+    if (!swipeState.active) {
+      if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) { swipeState = null; return; }
+      if (Math.abs(dx) < 10 || Math.abs(dx) < Math.abs(dy)) return;
+      swipeState.active = true;
+      swipeState.wrap.classList.add('swiping');
+      try { swipeState.card.setPointerCapture(e.pointerId); } catch (err) {}
+    }
+    swipeState.dx = Math.max(-120, Math.min(120, dx));
+    swipeState.card.style.transform = 'translateX(' + swipeState.dx + 'px)';
+    swipeState.wrap.classList.toggle('swipe-done', swipeState.dx > 24);
+    swipeState.wrap.classList.toggle('swipe-tom', swipeState.dx < -24);
+  });
+  function endSwipe(e, cancelled) {
+    if (!swipeState || (e && e.pointerId !== swipeState.pointerId)) return;
+    var st = swipeState; swipeState = null;
+    st.wrap.classList.remove('swiping', 'swipe-done', 'swipe-tom');
+    st.card.style.transform = '';
+    if (!st.active || cancelled) return;
+    swipeSuppressClickAt = Date.now();
+    var t = findTask(st.id);
+    if (!t || t.done) return;
+    if (st.dx > 72) { buzz('MEDIUM'); setTaskDone(t, true); }
+    else if (st.dx < -72) {
+      buzz('LIGHT');
+      postponeTask(t, 'tomorrow');
+      save(); renderAll();
+      toast('اتأجلت لبكرة');
+    }
+  }
+  document.addEventListener('pointerup', function (e) { endSwipe(e, false); });
+  document.addEventListener('pointercancel', function (e) { endSwipe(e, true); });
+  document.addEventListener('click', function (e) {
+    if (Date.now() - swipeSuppressClickAt < 350 && e.target.closest('[data-swipe-task]')) {
+      e.preventDefault(); e.stopPropagation();
     }
   }, true);
 

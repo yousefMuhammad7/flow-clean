@@ -3730,6 +3730,22 @@
     .sb-duck{width:min(26vh,190px)}
   }
 
+  /* one-tap: swipe right done / left tomorrow + play on every task */
+  .swipe-wrap{border-radius:var(--r-sm);margin-bottom:8px}
+  .swipe-wrap .task{margin-bottom:0;transition:transform .18s var(--ease)}
+  .swipe-wrap.swiping .task{transition:none}
+  .swipe-bg{background:var(--soft);font-size:12px}
+  .swipe-wrap.swipe-done .swipe-bg{background:var(--pond-soft)}
+  .swipe-wrap.swipe-tom .swipe-bg{background:var(--amber-soft)}
+  .swipe-wrap.swipe-done .tom-l,.swipe-wrap.swipe-tom .done-l{opacity:.25}
+  .task-play{display:grid;place-items:center;flex:none;align-self:center;
+    width:30px;height:30px;min-height:30px;border-radius:50%;
+    background:var(--pond-soft);color:var(--pond2);
+    transition:transform var(--dur-1) var(--ease),background var(--dur-1) var(--ease)}
+  .task-play .ic{width:14px;height:14px}
+  .task-play:active{transform:scale(.92);background:var(--pond);color:#fff}
+  @media (max-width:380px){.task-play{width:27px;height:27px;min-height:27px}}
+
   /* Tomorrow: no timeline rail, cards line up with the rest */
   #tomWrap .trow{grid-template-columns:1fr;gap:0}
   #tomWrap .rail{display:none}
