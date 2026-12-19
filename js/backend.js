@@ -6201,8 +6201,8 @@
       guard('widgetTheme', writeWidgetSummary);
       var sb = capPlugin('SystemBars');
       if (sb) guard('systemBars', function () {
-        var bg = { pond: '#0c1714', slate: '#0e151c', petrol: '#08181d', charcoal: '#101012', light: '#f3ecdc' }[theme] || '#0c1714';
-        sb.setBars({ statusColor: bg, navColor: bg, lightIcons: theme === 'light' });
+        var bg = { pond: '#0c1714', slate: '#0e151c', petrol: '#08181d', charcoal: '#101012', light: '#f7f2e7', lighttwo: '#f7f2e7' }[theme] || '#0c1714';
+        sb.setBars({ statusColor: bg, navColor: bg, lightIcons: theme.indexOf('light') === 0 });
       });
     }
   }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
