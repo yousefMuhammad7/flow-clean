@@ -4592,6 +4592,15 @@
       closeTaskMenus();
       if (panel && !wasOpen) {
         panel.hidden = false;
+        /* fixed to the viewport so it floats above every card,
+           never slides under the next one */
+        var r = el.getBoundingClientRect();
+        var pw = panel.offsetWidth, ph = panel.offsetHeight;
+        var left = Math.max(12, Math.min(r.right - pw, window.innerWidth - pw - 12));
+        var top = r.bottom + 6;
+        if (top + ph > window.innerHeight - 12) top = Math.max(12, r.top - ph - 6);
+        panel.style.left = left + 'px';
+        panel.style.top = top + 'px';
         el.setAttribute('aria-expanded', 'true');
       }
       return;

@@ -277,7 +277,7 @@
   .task-menu-btn i{width:4px;height:4px;border-radius:50%;background:var(--muted);display:block}
   .task-menu-btn:active{transform:scale(.92);background:var(--soft)}
   .task.now .task-menu-btn i{background:var(--onpond)}
-  .task-menu{position:absolute;right:10px;top:calc(100% - 6px);z-index:40;min-width:168px;
+  .task-menu{position:fixed;z-index:95;min-width:176px;max-height:calc(100dvh - 24px);overflow:auto;
     background:var(--card);border:1px solid var(--line);border-radius:16px;padding:6px;
     box-shadow:var(--shadow-lg);animation:subIn var(--dur-2) var(--ease)}
   .task-menu[hidden]{display:none}
