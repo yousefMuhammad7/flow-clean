@@ -959,6 +959,26 @@
     '.d-jobcard .meta{font-size:10.5px;margin-top:2px}',
     '.d-jobcard .chips{margin-top:5px;padding-top:5px}',
     '.d-jobcard .chip{font-size:9.5px;padding:1px 8px}',
+    /* 2026-12-19 top-right cluster: one pill shape for timer, streak,
+       notifications and sync — same height, border and spacing, so
+       the right side reads as one tidy group, not pills + bare text */
+    '.d-topright{gap:7px}',
+    '.d-topright .d-pill,.d-topright .d-topbtn{height:32px;padding:0 13px;border-radius:99px;',
+    ' display:inline-flex;flex-direction:row;flex-wrap:nowrap;align-items:center;gap:7px;',
+    ' font-size:12.5px;font-weight:800;',
+    ' line-height:1.25;border:1px solid var(--line);background:rgba(255,255,255,.07);white-space:nowrap}',
+    '.d-topright .d-topbtn{color:var(--ink);transition:background .18s,transform .18s}',
+    '.d-topright .d-topbtn:hover{background:rgba(255,255,255,.14)}',
+    '.d-topright .d-topbtn:active{transform:scale(.97)}',
+    '.d-topright .d-topbtn.needkey{background:rgba(242,169,59,.16);color:var(--amber);',
+    ' border-color:rgba(242,169,59,.5);box-shadow:none}',
+    '.d-topright .d-pill>span{font-size:12.5px}',
+    '.d-topright .ic{font-size:13px;line-height:1;display:inline-flex;align-items:center}',
+    '.d-notify .dot{width:7px;height:7px;border-radius:50%;background:#57b8a2;',
+    ' box-shadow:0 0 0 3px rgba(87,184,162,.18);flex:none}',
+    '.d-notify.off{color:var(--muted)}',
+    '.d-notify.off .dot{background:rgba(255,255,255,.35);box-shadow:none}',
+    '@media (max-width:1500px){.d-brand span{display:none}.d-nav button{padding:7px 10px}}',
   ].join('\n');
 
   /* ── pieces ── */
@@ -1782,14 +1802,18 @@
           (page === p[0] ? ' aria-current="page"' : '') + '>' +
           p[1] + '</button>'; }).join('') + '</nav>' +
       '<div class="d-topright">' +
-      '<span class="d-pill timer' + (running ? ' running' : '') + '">⏱ ' + fmtClock(clock) + '</span>' +
-      '<span class="d-pill streak">🔥 ' + streak() + '-day streak · ' +
-      (Number(S().freezes) || 0) + ' freezes</span>' +
-      '<button class="d-topbtn" data-notify title="Laptop notifications">🔔 ' +
+      '<span class="d-pill timer' + (running ? ' running' : '') +
+      '"><span class="ic">⏱</span>' + fmtClock(clock) + '</span>' +
+      '<span class="d-pill streak"><span class="ic">🔥</span><span>' + streak() +
+      '-day streak · ' + (Number(S().freezes) || 0) + ' freezes</span></span>' +
+      '<button class="d-topbtn d-notify' +
+      (('Notification' in window && Notification.permission === 'granted') ? '' : ' off') +
+      '" data-notify title="Laptop notifications"><span class="ic">🔔</span>Notifications' +
+      '<span class="dot"></span>' +
       (('Notification' in window && Notification.permission === 'granted')
-        ? 'On' : 'Notify') + '</button>' +
+        ? 'On' : 'Off') + '</button>' +
       '<button class="d-topbtn' + (syncKey() ? '' : ' needkey') + '" data-sync>' +
-      '↻ Sync' + '</button></div></header>' +
+      '<span class="ic">↻</span>Sync' + '</button></div></header>' +
       '<main class="d-main">' +
       '<section class="d-page">' + RENDER[page]() + '</section></main>' +
       '<div class="d-overlay" id="dOverlay"><div class="d-popup" role="dialog" aria-label="Add task">' +
