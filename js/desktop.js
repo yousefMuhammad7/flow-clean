@@ -981,7 +981,21 @@
     ' border-radius:50%;background:#57b8a2;box-shadow:0 0 0 2px rgba(87,184,162,.25)}',
     '.d-notify.off{color:var(--muted)}',
     '.d-notify.off .dot{background:rgba(255,255,255,.35);box-shadow:none}',
-    '@media (max-width:1500px){.d-brand span{display:none}.d-nav button{padding:7px 10px}}',
+    /* 2026-12-19 nav pass: lighter and smaller, in step with the
+       small top-right icons. No big white pill for the current page —
+       quiet white text, a soft wash, and a small amber dot. */
+    '.d-nav{gap:2px}',
+    '#wiaDesktop .d-nav button{position:relative;padding:5px 10px 7px;',
+    ' border-radius:8px;font-size:12px;font-weight:700;line-height:1.25;',
+    ' color:var(--muted);background:none;box-shadow:none;',
+    ' transition:color .18s,background .18s}',
+    '#wiaDesktop .d-nav button:hover{color:var(--ink);background:rgba(255,255,255,.07)}',
+    '#wiaDesktop .d-nav button.on,#wiaDesktop .d-nav button.on:hover{',
+    ' color:#fff;background:rgba(255,255,255,.09);box-shadow:none}',
+    '#wiaDesktop .d-nav button.on::after{content:"";position:absolute;',
+    ' left:50%;bottom:2px;width:4px;height:4px;border-radius:50%;',
+    ' background:var(--amber);transform:translateX(-50%)}',
+    '@media (max-width:1500px){.d-brand span{display:none}.d-nav button{padding:5px 8px 7px}}',
   ].join('\n');
 
   /* ── pieces ── */
