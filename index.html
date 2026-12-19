@@ -233,8 +233,10 @@
   .task.now > .check{width:30px;height:30px;min-height:30px}
   .task .meta{margin-top:2px;gap:5px;font-size:9.5px;letter-spacing:.04em;
     flex-wrap:nowrap;white-space:nowrap;overflow:hidden;min-width:0}
-  .task .meta .pill{padding:2px 7px;font-size:9.5px;flex:0 1 auto;min-width:0;
-    max-width:100%;overflow:hidden;text-overflow:ellipsis}
+  .task .meta .pill{padding:2px 7px;font-size:9.5px;flex:none}
+  .task .meta .pill.tag{flex:0 1 auto;min-width:0;max-width:100%;
+    overflow:hidden;text-overflow:ellipsis}
+  .task .meta .meta-facts{flex:none;white-space:nowrap}
   /* subtasks on the card itself: a small arrow + count on the right
      expands the steps inline — no need to open the task */
   .sub-toggle{display:inline-flex;align-items:center;gap:3px;flex:none;align-self:center;
@@ -430,8 +432,10 @@
   .notif-head .face{width:20px;height:20px;border-width:1px}
   .notif-head h3{font-size:11.5px}
   .notif-head .sub{font-size:8.5px;margin-top:0}
-  .notif-head .markall{font-size:9px;min-height:24px;padding:3px 1px}
-  .notif-head .x{width:22px;height:22px;border-radius:7px}
+  .notif-head .grow{overflow:hidden}
+  .notif-head h3,.notif-head .sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .notif-head .markall{font-size:9px;min-height:24px;padding:3px 1px;flex:none}
+  .notif-head .x{width:22px;height:22px;min-height:22px;border-radius:7px;flex:none}
   .notif-head .x .ic{width:12px;height:12px}
   .notif-group{display:none}
   .notif{gap:0;background:transparent;box-shadow:none;border-radius:8px;padding:6px 5px;margin:0;border-bottom:1px solid var(--line)}
@@ -2168,6 +2172,9 @@
   [data-screen="daily"].on>*:nth-child(5),[data-screen="jobs"].on>*:nth-child(5){animation-delay:160ms}
   [data-screen="daily"].on>*:nth-child(n+6),[data-screen="jobs"].on>*:nth-child(n+6){animation-delay:200ms}
   [data-screen="daily"] .sec,[data-screen="jobs"] .sec{margin:22px 2px 10px}
+  [data-screen="daily"] .sec{flex-wrap:wrap}
+  [data-screen="daily"] .sec-sub{flex:1 1 100%;order:4;margin:-3px 0 0;font-size:11.5px;
+    line-height:1.45;color:var(--muted);font-weight:600}
   [data-screen="daily"] .sec>span,[data-screen="jobs"] .sec>span{
     background:var(--soft);color:var(--muted);padding:4px 10px;border-radius:99px;
     font-size:10px;letter-spacing:.04em}
@@ -2312,6 +2319,19 @@
   .app-dots{flex:none;width:22px;height:22px;margin-left:2px;padding:0;border:0;background:transparent;color:var(--faint);display:flex;align-items:center;justify-content:center;border-radius:8px}
   .app-dots:active{background:rgba(255,255,255,.08)}
   .app-dots svg{width:13px;height:13px}
+  /* ⋮ popup on an application card: Edit / Change state / Delete */
+  [data-screen="jobs"] .job{position:relative}
+  .app-menu{position:fixed;z-index:95;min-width:178px;max-height:calc(100dvh - 24px);overflow:auto;
+    background:var(--sheet);border:1px solid var(--line);border-radius:16px;padding:6px;
+    box-shadow:0 18px 44px rgba(0,0,0,.5)}
+  .app-menu[hidden]{display:none}
+  .app-menu button{display:flex;width:100%;align-items:center;justify-content:space-between;gap:12px;
+    text-align:left;padding:10px 12px;min-height:40px;border-radius:11px;
+    font-size:13px;font-weight:700;color:var(--ink)}
+  .app-menu button:active{background:var(--soft)}
+  .app-menu button.danger{color:#e88a76}
+  .app-menu button.back{color:var(--muted);justify-content:flex-start}
+  .app-menu .tick{color:var(--amber-deep);font-weight:900}
   .ad-status{display:flex;align-items:center;gap:8px;margin-bottom:10px}
   .ad-cv{font-size:10.5px;font-weight:800;letter-spacing:.06em;color:var(--faint);text-transform:uppercase}
   .ad-rows{display:flex;flex-direction:column;gap:7px;margin-bottom:12px}
@@ -3153,11 +3173,19 @@
     white-space:nowrap;background:var(--soft);color:var(--ink);
     border:1px solid var(--line);border-radius:11px;padding:8px 2px;
     font-size:9px;font-weight:800;min-height:31px}
-  .draft .draft-photo{display:block;width:100%;height:150px;object-fit:cover;
+  .draft .draft-photo{display:block;width:100%;height:auto;max-height:260px;object-fit:contain;
     border-radius:14px;margin:2px 0 9px;background:var(--soft)}
   #sheet-draftdetail .dd-photo{margin-top:11px}
-  #sheet-draftdetail .dd-photo-img{display:block;width:100%;max-height:240px;
-    object-fit:cover;border-radius:16px;background:var(--soft)}
+  #sheet-draftdetail .dd-photo-img{display:block;width:100%;height:auto;max-height:340px;
+    object-fit:contain;border-radius:16px;background:var(--soft)}
+  /* full-screen photo: the whole picture, tap anywhere to close */
+  .photo-viewer{position:fixed;inset:0;z-index:120;background:rgba(4,8,10,.96);
+    display:grid;place-items:center;padding:calc(14px + var(--safe-top)) 12px calc(14px + var(--safe-bottom))}
+  .photo-viewer img{max-width:100%;max-height:100%;object-fit:contain;border-radius:12px}
+  .photo-viewer-x{position:absolute;top:calc(12px + var(--safe-top));right:12px;
+    width:38px;height:38px;min-height:38px;border-radius:50%;display:grid;place-items:center;
+    background:rgba(255,255,255,.12);color:#fff}
+  .photo-viewer-x .ic{width:17px;height:17px}
   #sheet-draftdetail .dd-photo-acts{display:grid;grid-template-columns:1fr 1fr;
     gap:6px;margin-top:6px}
   #sheet-draftdetail .dd-photo-add{display:block;width:100%;padding:11px;
@@ -3616,7 +3644,7 @@
       <div class="grow">
         <div class="eyebrow">Thu 17 Dec</div>
         <h2>Daily</h2>
-        <div class="sub">Review, recall, one honest line.</div>
+        <div class="sub">Your day in order: plan, review, lessons, close.</div>
       </div>
       <span class="head-actions"><button type="button" class="avatarbtn" data-go="profile" aria-label="Profile and settings"><img src="assets/duck/img-03d9fc9e9a.webp" alt="" aria-hidden="true"></button></span>
     </div>
@@ -3625,7 +3653,7 @@
     <div class="daily-hero">
       <div class="verdict">
         <div class="dv-top">
-          <span class="eyebrow">Today's verdict</span>
+          <span class="eyebrow">1 · Today's plan</span>
           <span class="dv-watch"><svg class="ic" aria-hidden="true"><use href="#np-moon"/></svg>Slept 3h 37m · watch 7:30</span>
         </div>
         <div class="dv-main">
@@ -3637,7 +3665,7 @@
         </div>
       </div>
       <div class="daily-mood">
-        <div class="dm-label"><b>How's today?</b><span>mood sets the verdict</span></div>
+        <div class="dm-label"><b>How do you feel?</b><span>optional — tunes the plan</span></div>
         <div class="mood" id="moodRow">
           <button type="button"><span class="pt"></span>Rough</button>
           <button type="button"><span class="pt"></span>Low</button>
@@ -3648,7 +3676,7 @@
     </div>
 
     <!-- zone 2 · recall: the card, its actions, its piles -->
-    <div class="sec"><h3>Recall card</h3><span id="recallCount">1 OF 4</span></div>
+    <div class="sec"><h3>2 · Review due cards</h3><span id="recallCount">1 OF 4</span><p class="sec-sub">Flip the card, grade honestly — weak cards come back sooner, strong ones stretch out.</p></div>
     <div class="daily-card daily-recall">
     <div class="qa" id="qaCard">
       <span class="pill pond" id="qaTag">CCNA · from your notes</span>
@@ -3665,24 +3693,14 @@
     </div>
 
     <!-- zone 3 · rotation: up today, then the courses feeding it -->
-    <div class="sec rot-sec"><h3>Today's rotation</h3><span id="rotCount">3 SOURCES ON</span></div>
+    <div class="sec rot-sec"><h3>3 · Today's lessons</h3><span id="rotCount">3 SOURCES ON</span><p class="sec-sub">One lesson a day from each course you marked — tick it here or in Tasks, same thing.</p></div>
     <div class="daily-card daily-rotation">
-      <div class="dr-label"><svg class="ic" aria-hidden="true"><use href="#np-sun"/></svg>Up today</div>
-      <div class="rows">
-        <button class="row" data-open-draft="0"><span class="ri pond"><svg class="ic"><use href="#np-note"/></svg></span>
-          <span class="grow"><h4>OSPF — things I keep forgetting</h4><p>Draft · weakest note this week</p></span>
-          <svg class="ic chev"><use href="#np-chev"/></svg></button>
-        <button class="row" data-open-draft="1"><span class="ri pond"><svg class="ic"><use href="#np-note"/></svg></span>
-          <span class="grow"><h4>Splunk queries worth keeping</h4><p>Draft · due for review</p></span>
-          <svg class="ic chev"><use href="#np-chev"/></svg></button>
-        <button class="row" data-go="courses"><span class="ri pond"><svg class="ic"><use href="#np-book"/></svg></span>
-          <span class="grow"><h4>Book — chapter 3 tonight</h4><p>30 min · 8 pages left in chapter</p></span>
-          <svg class="ic chev"><use href="#np-chev"/></svg></button>
-      </div>
+      <div class="dr-label"><svg class="ic" aria-hidden="true"><use href="#np-sun"/></svg>Do these today</div>
+      <div class="rows" id="rotationList"></div>
 
       <div class="rot-sources" id="rotSources">
       <button type="button" class="rot-sources-head" id="rotSourcesToggle" aria-expanded="false" aria-controls="rotSourcesBody">
-        <span class="grow"><b>Rotation — your courses</b><small id="rotSourcesSummary">Tap Edit to choose</small></span>
+        <span class="grow"><b>Courses in rotation</b><small id="rotSourcesSummary">Tap Edit to choose</small></span>
         <span class="rot-edit">Edit<svg class="ic chev" aria-hidden="true"><use href="#np-chev"/></svg></span>
       </button>
       <div class="rows rot-on-list" id="rotOnList"></div>
@@ -3699,14 +3717,14 @@
     </div>
 
     <!-- zone 4 · close the day: one line, then history -->
-    <div class="sec"><h3>One line for today</h3><span>SAVED WITH TODAY'S DATE</span></div>
+    <div class="sec"><h3>4 · Close the day</h3><span>SAVED WITH TODAY'S DATE</span><p class="sec-sub">One honest line about today — it becomes your history.</p></div>
     <div class="daily-card daily-close">
       <div class="journal">
         <textarea id="journalText" rows="2" placeholder="اكتب سطر واحد عن النهاردة…"></textarea>
         <button class="btn pond wide" id="journalSave" style="margin-top:10px">Save line</button>
       </div>
 
-      <div class="sec"><h3>History</h3><span>NO DAYS YET</span></div>
+      <div class="sec"><h3>Past days</h3><span>NO DAYS YET</span><p class="sec-sub">Your saved lines, study and mood — browse them or edit a day.</p></div>
       <div class="yesterday">
         <p class="ar">لسه مفيش أيام محفوظة — سطر النهاردة هيبقى أول يوم في الهيستوري.</p>
         <div class="meta"><span class="pill pond">Studied 0m</span><span class="pill">0 tasks done</span></div>
@@ -6956,7 +6974,7 @@
       openSheet('watchdetail');
     });
     /* recall header: add/edit + weakest quiz */
-    var recallSec = $$('[data-screen="daily"] .sec').filter(function (s) { return s.querySelector('h3').textContent === 'Recall card'; })[0];
+    var recallSec = $$('[data-screen="daily"] .sec').filter(function (s) { return s.querySelector('h3').textContent.indexOf('Review due cards') >= 0; })[0];
     var addCard = document.createElement('button');
     addCard.type = 'button'; addCard.textContent = '+ Card'; addCard.style.color = 'var(--amber-deep)';
     recallSec.appendChild(addCard);
@@ -7072,8 +7090,8 @@
       {label: '—', line: 'لسه مفيش أيام محفوظة — سطر النهاردة هيبقى أول يوم في الهيستوري.', meta: ['Studied 0m', '0 tasks done']}
     ]; /* backend replaces this with his real past days */
     var dayIdx = 0;
-    var ySec = $$('[data-screen="daily"] .sec').filter(function (s) { return s.querySelector('h3').textContent === 'Yesterday'; })[0];
-    ySec.querySelector('h3').textContent = 'History';
+    var ySec = $$('[data-screen="daily"] .sec').filter(function (s) { return s.querySelector('h3').textContent === 'Past days'; })[0];
+    ySec.querySelector('h3').textContent = 'Past days';
     var yBox = $('.yesterday');
     var nav = document.createElement('div'); nav.className = 'hist-nav';
     nav.innerHTML = '<button type="button" class="mini" id="histOlder">← Older</button><span class="grow" id="histLabel">WED 16 DEC</span>' +

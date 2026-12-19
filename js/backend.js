@@ -923,26 +923,30 @@
   function closeCalendarPage() { calPageOpen = false; renderCalendarPage(); }
 
   /* ════════════════ RENDER: tasks ════════════════ */
-  function taskMeta(t) {
+  function taskMeta(t, timeLabel) {
     var bits = [];
-    /* course tasks already start with the course name — repeating it
-       as a pill only wastes the one meta line and gets cut off */
-    if (t.tag && String(t.title || '').toLowerCase().indexOf(String(t.tag).toLowerCase()) !== 0) {
-      bits.push('<span class="pill">' + esc(t.tag) + '</span>');
+    /* One clean meta line, nothing repeated: the default General tag
+       says nothing, course tasks already start with the course name,
+       the rail already shows the time, and a reminder at the task's
+       own start time is implied by that time — showing all of them
+       crowded the line until pills were clipped (Nex / Gen). */
+    if (t.tag && t.tag !== 'General' &&
+        String(t.title || '').toLowerCase().indexOf(String(t.tag).toLowerCase()) !== 0) {
+      bits.push('<span class="pill tag">' + esc(t.tag) + '</span>');
     }
     if (t.prio === 'high') bits.push('<span class="pill hot">High</span>');
     else if (t.prio === 'low') bits.push('<span class="pill">Low</span>');
     var meta = [];
     if (t.est) meta.push(fmtMin(t.est).toUpperCase());
-    if (t.time) meta.push(t.time);
+    if (t.time && t.time !== timeLabel) meta.push(t.time);
     var rem = effectiveRemind(t);
-    if (rem !== 'none' && !t.done) {
+    if (rem !== 'none' && rem !== 'start' && !t.done) {
       meta.push(rem === 'tonight21' ? 'REMIND 21:00' : rem === '15m' ? 'REMIND -15M' : rem === '1h' ? 'REMIND -1H' : 'REMIND');
     }
     if (t.repeat && t.repeat !== 'never') {
       meta.push({ daily: 'DAILY', weekdays: 'WEEKDAYS', weekly: 'WEEKLY', every3: 'EVERY 3D' }[t.repeat] || 'REPEATS');
     }
-    if (meta.length) bits.push('<span>' + esc(meta.join(' · ')) + '</span>');
+    if (meta.length) bits.push('<span class="meta-facts">' + esc(meta.join(' · ')) + '</span>');
     return bits.join('');
   }
   /* expanded step panels survive re-renders (tick/add re-render the list) */
@@ -997,8 +1001,8 @@
     return '<div class="' + rowCls + '" data-task-row="' + t.id + '"><span class="time">' + esc(timeLabel) + '</span><span class="rail"><i></i></span>' +
       '<div class="' + taskCls + '">' + checkBtn +
       '<div class="grow" data-open-task="' + t.id + '"><h4>' + esc(t.title) + '</h4>' +
-      '<div class="meta">' + (opts.now ? '<span class="pill solid">Next up</span>' : '') +
-      (opts.missed ? '<span class="pill hot">Missed</span>' : '') + taskMeta(t) + '</div></div>' +
+      '<div class="meta">' + (opts.now ? '<span class="pill solid">Next</span>' : '') +
+      (opts.missed ? '<span class="pill hot">Missed</span>' : '') + taskMeta(t, timeLabel) + '</div></div>' +
       subToggle + missedBtn + menuBtn + menu + subPanel + '</div></div>';
   }
   function emptyRow(text) {
@@ -1260,7 +1264,17 @@
         var have = (store.items.apps || []).some(function (a) { return a && a.src === 'tracker'; });
         if (rev && rev === (Number(store.appsRev) || 0) && have) return 0;
         var mine = (store.items.apps || []).filter(function (a) { return a && a.src !== 'tracker'; });
-        store.items.apps = mine.concat(rows.map(trackerRow));
+        /* a row he edited / re-stated / deleted here stays his: the
+           tracker pull must not undo the ⋮ popup's save */
+        var localById = {};
+        (store.items.apps || []).forEach(function (a) { if (a && a.id) localById[a.id] = a; });
+        var pulled = rows.map(trackerRow).filter(function (r) {
+          return !(store.adel && store.adel[r.id]);
+        }).map(function (r) {
+          var local = localById[r.id];
+          return local && local.localEdit ? local : r;
+        });
+        store.items.apps = mine.concat(pulled);
         store.appsRev = rev;
         store.appsAt = Date.now();
         save();
@@ -1302,12 +1316,40 @@
     if (a.sub) bits.push(a.sub);
     /* the tracker's own sub line often already carries the date; never print it twice */
     if (applied && !/20\d\d/.test(String(a.sub || ''))) bits.push(fmtDay(applied).slice(4).trim());
+    var cur = appChip(a);
+    var menu = '<div class="app-menu" data-app-menu-panel="' + a.id + '" role="menu" hidden>' +
+      '<div class="app-menu-main">' +
+      '<button type="button" role="menuitem" data-app-act="edit" data-app-id="' + a.id + '">Edit</button>' +
+      '<button type="button" role="menuitem" data-app-act="state" data-app-id="' + a.id + '">Change state<span aria-hidden="true">›</span></button>' +
+      '<button type="button" role="menuitem" class="danger" data-app-act="delete" data-app-id="' + a.id + '">Delete</button></div>' +
+      '<div class="app-menu-states" hidden>' +
+      '<button type="button" class="back" data-app-act="back" data-app-id="' + a.id + '">‹ Change state</button>' +
+      ['applied', 'waiting', 'interview', 'rejected'].map(function (s) {
+        return '<button type="button" role="menuitemradio" aria-checked="' + (cur === s) +
+          '" data-app-state="' + s + '" data-app-id="' + a.id + '">' +
+          s.charAt(0).toUpperCase() + s.slice(1) +
+          (cur === s ? '<span class="tick" aria-hidden="true">✓</span>' : '') + '</button>';
+      }).join('') + '</div></div>';
     return '<div class="job" data-app-id="' + a.id + '" data-app-status="' + st + '" data-app-type="' + appType(a) +
       '" data-app-method="' + esc(a.method || '') + '">' +
       '<div class="top"><div class="grow" style="flex:1;min-width:0" data-app-open="' + a.id + '">' +
       '<h4>' + esc(a.title) + '</h4><p class="job-line">' + esc(bits.join(' · ') || 'Not recorded') + '</p></div>' + pill +
-      '<button type="button" class="app-dots" data-app-edit="' + a.id + '" aria-label="Edit this application">' +
-      '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="12" cy="19" r="1.7"/></svg></button></div></div>';
+      '<button type="button" class="app-dots" data-app-menu="' + a.id + '" aria-haspopup="menu" aria-expanded="false" aria-label="Application options">' +
+      '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="12" cy="19" r="1.7"/></svg></button></div>' + menu + '</div>';
+  }
+  function deleteApp(a) {
+    if (!a) return;
+    store.items.apps = apps().filter(function (x) { return x.id !== a.id; });
+    tomb('adel', a.id); save(); renderAll(); toast('اتمسحت');
+  }
+  function setAppState(a, status) {
+    if (!a || ['applied', 'waiting', 'interview', 'rejected'].indexOf(status) < 0) return;
+    a.status = status;
+    a.localEdit = true;
+    a.log = a.log || [];
+    a.log.push({ at: now(), text: 'Status set to ' + status });
+    stamp(a); save(); renderAll();
+    toast('بقت ' + status);
   }
 
   function renderJobs() {
@@ -1663,6 +1705,22 @@
     var v = d && (d.photo || d.src);
     return (typeof v === 'string' && /^data:image\//.test(v)) ? v : '';
   }
+  /* tap a draft photo: the whole picture, full screen, nothing cropped */
+  function openPhotoViewer(src) {
+    if (!src) return;
+    var old = document.getElementById('photoViewer');
+    if (old) old.remove();
+    var v = document.createElement('div');
+    v.id = 'photoViewer';
+    v.className = 'photo-viewer';
+    v.setAttribute('role', 'dialog');
+    v.setAttribute('aria-label', 'Photo');
+    v.innerHTML = '<img src="' + src + '" alt="">' +
+      '<button type="button" class="photo-viewer-x" aria-label="Close photo">' +
+      '<svg class="ic" aria-hidden="true"><use href="#np-x"/></svg></button>';
+    v.addEventListener('click', function () { v.remove(); });
+    document.body.appendChild(v);
+  }
   /* pick a normal photo, shrink it so localStorage can hold it,
      hand back a data URL that lives on the draft itself */
   function pickDraftPhoto(cb) {
@@ -1722,7 +1780,7 @@
         (d.pinned ? '<svg class="ic sm pin-ic" aria-hidden="true"><use href="#np-pin"/></svg>' : '') +
         '<span class="pill cat-' + esc(cat.toLowerCase()) + '"><svg class="ic" aria-hidden="true"><use href="#' + (CAT_ICONS[cat] || 'np-note') + '"/></svg>' + esc(cat) + '</span>' +
         '<span class="when">' + draftWhen(d) + '</span></span>' +
-        (draftPhoto(d) ? '<img class="draft-photo" src="' + draftPhoto(d) + '" alt="">' : '') +
+        (draftPhoto(d) ? '<img class="draft-photo" data-draft-photo="' + d.id + '" src="' + draftPhoto(d) + '" alt="">' : '') +
         '<h4>' + esc(d.name || d.title || 'Untitled') + '</h4><p>' + esc(d.note || d.link || '') + '</p></button>';
     }).join('') : '<p class="small-note">Nothing kept here yet — tap + and put the first thing in.</p>';
     renderDraftFilterChips();
@@ -1758,13 +1816,12 @@
     if (head) head.textContent = fmtDay(today);
     var sl = sleepMin();
     var verdictSub = $$('[data-screen="daily"] .verdict p, [data-screen="daily"] .verdict-sub')[0];
-    var sleepEls = $$('[data-screen="daily"] *').filter(function (el) {
-      return el.children.length === 0 && /Slept 3h 37m/.test(el.textContent);
-    });
-    sleepEls.forEach(function (el) {
-      el.textContent = sl !== null ? 'Slept ' + fmtMin(sl) + (health && health.at ? ' · watch ' + pad(new Date(health.at).getHours()) + ':' + pad(new Date(health.at).getMinutes()) : '')
-        : 'Sleep not synced yet — verdict from your mood';
-    });
+    var watchPill = $('[data-screen="daily"] .dv-watch');
+    if (watchPill) {
+      watchPill.innerHTML = '<svg class="ic" aria-hidden="true"><use href="#np-moon"/></svg>' +
+        (sl !== null ? 'Slept ' + fmtMin(sl) + (health && health.at ? ' · watch ' + pad(new Date(health.at).getHours()) + ':' + pad(new Date(health.at).getMinutes()) : '')
+          : 'Sleep not synced yet');
+    }
     var moodToday = (settings().moodByDay || {})[today];
     var vt = $('#verdictTitle'), vx = $('#verdictText');
     var studied = studiedMinOn(today);
@@ -1867,7 +1924,7 @@
     if (!histKey || days.indexOf(histKey) < 0) histKey = days[0] || addDays(todayKey(), -1);
     var label = fmtDay(histKey).toUpperCase();
     var ySec = $$('[data-screen="daily"] .sec').filter(function (x) {
-      var h = x.querySelector('h3'); return h && h.textContent === 'History';
+      var h = x.querySelector('h3'); return h && h.textContent === 'Past days';
     })[0];
     if (ySec) { var sp = ySec.querySelector('span'); if (sp) sp.textContent = days.length ? label : 'NO DAYS YET'; }
     var hl = $('#histLabel'); if (hl) hl.textContent = days.length ? label : '—';
@@ -4264,6 +4321,18 @@
     $$('.task-menu').forEach(function (m) { m.hidden = true; });
     $$('[data-task-menu]').forEach(function (b) { b.setAttribute('aria-expanded', 'false'); });
   }
+  function closeAppMenus() {
+    $$('.app-menu').forEach(function (m) {
+      m.hidden = true;
+      var main = m.querySelector('.app-menu-main'), states = m.querySelector('.app-menu-states');
+      if (main) main.hidden = false;
+      if (states) states.hidden = true;
+      var del = m.querySelector('[data-app-act="delete"]');
+      if (del) { del.textContent = 'Delete'; delete del.dataset.confirm; }
+      if (m.parentElement === document.body) m.remove();
+    });
+    $$('[data-app-menu]').forEach(function (b) { b.setAttribute('aria-expanded', 'false'); });
+  }
   document.addEventListener('click', function (e) {
     var el;
     function stop() { e.preventDefault(); e.stopPropagation(); }
@@ -4338,6 +4407,51 @@
       return;
     }
     if (!e.target.closest('.task-menu')) closeTaskMenus();
+    /* application card ⋮ popup: Edit / Change state / Delete */
+    if ((el = e.target.closest('[data-app-menu]'))) {
+      stop();
+      var apanel = $('[data-app-menu-panel="' + el.dataset.appMenu + '"]');
+      var awasOpen = apanel && !apanel.hidden;
+      closeAppMenus();
+      if (apanel && !awasOpen) {
+        document.body.appendChild(apanel);
+        apanel.hidden = false;
+        el.setAttribute('aria-expanded', 'true');
+        var r = el.getBoundingClientRect(), mh = apanel.offsetHeight;
+        apanel.style.right = Math.max(10, window.innerWidth - r.right) + 'px';
+        apanel.style.top = (r.bottom + 6 + mh <= window.innerHeight - 10
+          ? r.bottom + 6 : Math.max(10, r.top - mh - 6)) + 'px';
+      }
+      return;
+    }
+    if ((el = e.target.closest('[data-app-state]'))) {
+      stop(); closeAppMenus();
+      setAppState(findApp(el.dataset.appId), el.dataset.appState);
+      return;
+    }
+    if ((el = e.target.closest('[data-app-act]'))) {
+      stop();
+      var act = el.dataset.appAct, app = findApp(el.dataset.appId);
+      var menu = el.closest('.app-menu');
+      if (act === 'state' && menu) {
+        menu.querySelector('.app-menu-main').hidden = true;
+        menu.querySelector('.app-menu-states').hidden = false;
+      } else if (act === 'back' && menu) {
+        menu.querySelector('.app-menu-main').hidden = false;
+        menu.querySelector('.app-menu-states').hidden = true;
+      } else if (act === 'edit') {
+        closeAppMenus(); openAppEdit(app);
+      } else if (act === 'delete') {
+        if (!el.dataset.confirm) {
+          el.dataset.confirm = '1';
+          el.textContent = 'Tap again to delete';
+        } else {
+          closeAppMenus(); deleteApp(app);
+        }
+      }
+      return;
+    }
+    if (!e.target.closest('.app-menu')) closeAppMenus();
     if ((el = e.target.closest('[data-open-task]'))) {
       stop(); openTaskView(findTask(el.dataset.openTask));
       return;
@@ -4517,6 +4631,10 @@
       return;
     }
     /* drafts */
+    if ((el = e.target.closest('[data-draft-photo]'))) {
+      stop(); openPhotoViewer(draftPhoto(findDraft(el.dataset.draftPhoto)));
+      return;
+    }
     if ((el = e.target.closest('[data-draft-filter]'))) {
       stop(); draftFilter = el.dataset.draftFilter; renderDrafts();
       return;
@@ -5521,8 +5639,7 @@
       else toast('انسخه يدوي');
     };
     $('#aeDelete').onclick = function () {
-      store.items.apps = apps().filter(function (x) { return x.id !== a.id; });
-      tomb('adel', a.id); save(); renderAll(); closeSheets(); toast('اتمسحت');
+      closeSheets(); deleteApp(a);
     };
     $('#aeSave').onclick = function () {
       var wasStatus = appStatus(a);
@@ -5540,6 +5657,7 @@
       a.email = $('#aeEmail').value.trim();
       a.emailFrom = $('#aeFrom').value.trim();
       a.notes = $('#aeNotes').value.trim();
+      a.localEdit = true;
       a.log = a.log || [];
       if (appStatus(a) !== wasStatus) a.log.push({ at: now(), text: 'Status set to ' + a.status });
       else a.log.push({ at: now(), text: 'Details edited' });
@@ -5600,6 +5718,8 @@
           '<button type="button" class="dd-act" id="ddPhotoRemove">Remove</button></div>'
         : '<button type="button" class="dd-photo-add" id="ddPhotoAdd">+ Add photo — ضيف صورة</button>';
       var add = $('#ddPhotoAdd'), ch = $('#ddPhotoChange'), rm = $('#ddPhotoRemove');
+      var big = box.querySelector('.dd-photo-img');
+      if (big) big.onclick = function () { openPhotoViewer(ph); };
       var pick = function () {
         pickDraftPhoto(function (dataUrl) {
           d.photo = dataUrl; d.src = null;
