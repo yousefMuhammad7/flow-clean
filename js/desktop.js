@@ -67,9 +67,16 @@
   function missedTasks() { var t = todayKey();
     return S().tasks.filter(function (x) { return x.date && x.date < t && !x.done && !x.parked; }); }
   function coursePct(c) { var items = (c.items || []).filter(function (i) { return i && (i.title || i.name); });
+    var next = items.filter(function (i) { return !i.done; })[0] || null;
+    /* books progress by pages read, not by lesson ticks: 231/279 pages
+       is 83% in progress, never 0% not started */
+    if (c.type === 'book' && Number(c.pagesTotal) > 0) {
+      var pd = Math.min(Number(c.pagesDone) || 0, Number(c.pagesTotal));
+      return { pct: Math.round(pd / Number(c.pagesTotal) * 100), done: pd,
+        total: Number(c.pagesTotal),
+        next: pd < Number(c.pagesTotal) ? 'page ' + (pd + 1) : null, nextItem: next }; }
     if (!items.length) return { pct: 0, done: 0, total: 0, next: null };
     var done = items.filter(function (i) { return i.done; }).length;
-    var next = items.filter(function (i) { return !i.done; })[0] || null;
     return { pct: Math.round(done / items.length * 100), done: done, total: items.length,
       next: next ? (next.title || next.name) : null, nextItem: next }; }
   function appStatus(a) { var st = String(a.status || '').trim().toLowerCase();
@@ -811,6 +818,94 @@
     '.d-sidetasks .d-empty{padding:8px 4px;font-size:12px}',
     '.d-sidetasks .d-task{padding:7px 4px;min-height:0}',
     '.d-sidetasks .d-task .t{flex:1}',
+    /* ── 2026-12-19 laptop-photo pass: one top bar, compact pages ──
+       His Acer Nitro 5 is 1920x1080 at 125% scaling, so the CSS
+       viewport is ~1536 wide and ~760-826 tall with Chrome + taskbar.
+       Pages must fit that, not the raw resolution. */
+    '.d-top{gap:14px;padding:8px 18px}',
+    '.d-brand img{width:36px;height:36px}',
+    '.d-brand b{font-size:14.5px}.d-brand span{font-size:10.5px}',
+    '.d-nav{flex:1;justify-content:center;padding:0;gap:2px;flex-wrap:nowrap}',
+    '.d-nav button{padding:7px 13px;font-size:12.5px;white-space:nowrap}',
+    '.d-topright{display:flex;align-items:center;gap:8px;flex:none;margin-left:auto}',
+    '.d-pill{padding:6px 12px;font-size:12px}',
+    '.d-topbtn{padding:7px 11px;font-size:12.5px}',
+    '@media (max-width:1400px){.d-brand span{display:none}.d-nav button{padding:7px 9px;font-size:12px}.d-pill.streak{display:none}}',
+    '.d-main{padding-top:16px;padding-bottom:18px}',
+    /* greeting is one quiet line now (plan line removed at his say-so) */
+    '.d-greet{margin:0 4px 12px}.d-greet b{font-size:17px}',
+    /* focus: wider tasks column so titles wrap less, compact cards */
+    '.d-focus{grid-template-columns:minmax(0,1.18fr) minmax(0,1.5fr) minmax(0,1fr)}',
+    '.d-focus .d-card{padding:15px 16px}',
+    '.d-focus .d-task{padding:7px 4px;row-gap:5px}',
+    '.d-focus .d-task .t{font-size:12.5px;line-height:1.45}',
+    '.d-task .t .meta{display:block;margin-top:2px;font-size:11px;color:var(--faint);font-weight:700}',
+    '.d-taskspage .d-task .t .meta{display:inline;margin:0 0 0 7px}',
+    '.d-clock{font-size:clamp(60px,24cqw,100px)}',
+    '.d-hero{padding:18px 22px 16px}',
+    '.d-plan{gap:8px;margin-top:11px}.d-plan .d-course{padding:10px 12px}',
+    '.d-plan .d-course .bar{margin-top:7px}',
+    '.d-duck img{width:52px;height:52px}',
+    '.d-keys{margin-top:10px}',
+    /* steps panel: compact, not a heavy box around empty content */
+    '.d-subpanel{margin:2px 0 8px 30px;padding:8px 10px;border-radius:11px}',
+    '.d-subempty{font-size:11.5px;padding:1px 2px 5px}',
+    '.d-subadd{margin-top:5px;gap:6px}',
+    '.d-subadd input{padding:6px 10px;font-size:12px;border-radius:9px}',
+    '.d-subadd button{padding:6px 13px;font-size:12px;border-radius:9px}',
+    '.d-subitem{padding:4px 2px}.d-subitem .st{font-size:12px}',
+    '.d-stepsbtn{padding:3px 9px;font-size:10.5px}',
+    /* courses: natural-height compact cards, pager on screen */
+    '.d-coursegrid{align-items:start}',
+    '.d-coursecard{height:auto;padding:12px 14px}',
+    '.d-coursecard h3{font-size:13.5px;margin:7px 0 5px;line-height:1.35}',
+    '.d-coursecard .bar{margin-top:7px}',
+    '.d-coursecard .next{margin-top:7px;font-size:11.5px;white-space:normal;',
+    ' display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.45}',
+    '.d-coursecard .meta{margin-top:9px}',
+    '.d-fbar{margin-bottom:12px}',
+    /* statistics: whole page fits the real laptop viewport */
+    '.d-pagehead{margin-bottom:10px}.d-pagehead h1{font-size:21px}',
+    '.d-pagehead .sub{margin-top:2px;font-size:12.5px}',
+    '.d-kpis .d-stat{padding:9px 14px}.d-kpis .d-stat b{font-size:18px}',
+    '.d-statgrid,.d-statgrid2{margin-top:10px;gap:10px}',
+    '.d-chartcard{padding:11px 14px}',
+    '.d-chartcard .why{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+    '.d-chartcard .d-chart{height:66px;margin-top:7px}',
+    '.d-hbars{gap:4px;margin-top:8px}',
+    '.d-hbar{font-size:11px}',
+    '.d-ring{width:70px;height:70px}.d-ring .hole{width:52px;height:52px}',
+    '.d-ringwrap{margin-top:9px}.d-minis{gap:5px;font-size:11.5px}',
+    '.d-heatflex{display:flex;gap:22px;align-items:center;margin-top:11px}',
+    '.d-heat{grid-template-rows:repeat(7,15px);grid-auto-columns:15px;gap:4px}',
+    '.d-heat i{width:15px;height:15px;border-radius:4px}',
+    '.d-heatlegend{margin-top:8px}',
+    '.d-heatsum{display:grid;gap:10px;margin-left:auto;padding-right:6px}',
+    '.d-heatsum div{display:flex;flex-direction:column}',
+    '.d-heatsum b{font-size:17px;line-height:1.15}',
+    '.d-heatsum span{font-size:10.5px;color:var(--faint);font-weight:800;text-transform:uppercase;letter-spacing:.05em}',
+    '@media (max-height:790px){',
+    ' .d-main{padding-top:12px}.d-pagehead{margin-bottom:8px}.d-pagehead h1{font-size:19px}',
+    ' .d-kpis .d-stat{padding:7px 13px}.d-kpis .d-stat b{font-size:16.5px}',
+    ' .d-chartcard{padding:10px 13px}.d-chartcard .d-chart{height:52px}',
+    ' .d-hbars{gap:3px;margin-top:7px}.d-ring{width:62px;height:62px}.d-ring .hole{width:46px;height:46px}',
+    ' .d-heat{grid-template-rows:repeat(7,13px);grid-auto-columns:13px;gap:3px}',
+    ' .d-heat i{width:13px;height:13px}.d-heatflex{margin-top:9px}',
+    ' .d-clock{font-size:clamp(54px,21cqw,88px)}.d-hero{padding:14px 20px 12px}',
+    ' .d-greet{margin-bottom:9px}.d-coursecard{padding:11px 13px}.d-keys{display:none}}',
+    /* wider + lighter: use the whole 1920 screen, smaller elements,
+       more on screen at once (his 2026-12-19 direction) */
+    '.d-main{max-width:min(1580px,97vw);padding-left:18px;padding-right:18px}',
+    '.d-card{padding:15px 16px;border-radius:17px}',
+    '.d-card h2{font-size:13.5px}',
+    '.d-pagehead h1{font-size:20px}',
+    '.d-notes{grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}',
+    '.d-jobs{gap:10px}.d-jobcard{padding:11px 13px}',
+    '.d-coursegrid{gap:10px}',
+    '.d-clock{font-size:clamp(56px,21cqw,92px)}',
+    '.d-start{padding:12px 46px;font-size:16px}',
+    '.d-heatflex{gap:34px}',
+    '.d-heatsum{margin-left:0}',
   ].join('\n');
 
   /* ── pieces ── */
@@ -901,8 +996,9 @@
       '<button class="tick" data-tick="' + t.id + '" aria-label="' +
         (t.done ? 'Reopen task' : 'Mark done') + '" title="' +
         (t.done ? 'Done — tap to reopen' : 'Mark done') + '">✓</button>' +
-      '<span class="t" data-details="' + t.id + '" title="Task details">' + esc(t.title) +
-        (meta.length ? '<span class="meta">' + esc(meta.join(' · ')) + '</span>' : '') +
+      '<span class="t" data-details="' + t.id + '" title="Task details"><bdi>' + esc(t.title) + '</bdi>' +
+        (meta.length ? '<span class="meta">' + meta.map(function (m) {
+          return '<bdi>' + esc(m) + '</bdi>'; }).join(' · ') + '</span>' : '') +
       '</span>' +
       '<button class="d-stepsbtn' + (subs.length && subsDone === subs.length ? ' all' : '') +
         (subOpen ? ' open' : '') + '" data-steps-toggle="' + t.id +
@@ -928,13 +1024,7 @@
   function greeting() {
     var h = new Date().getHours();
     var title = h < 12 ? 'صباح الخير يا يوسف' : h < 18 ? 'نهارك سعيد يا يوسف' : 'مساء الخير يا يوسف';
-    var open = todayTasks().filter(function (t) { return !t.done; });
-    var txt = open.length
-      ? 'البطه مرتّبة يومك: <bdi>' + esc(open[0].title) + '</bdi> الأول' +
-        (open[1] ? '، وبعده <bdi>' + esc(open[1].title) + '</bdi>' : '')
-      : 'مفيش تاسكات مفتوحة النهاردة — ضيف واحدة ونبدأ';
-    return '<div class="d-greet" dir="rtl"><b>' + title + '</b><span class="sep"></span>' +
-      '<span class="txt">' + txt + '</span><span class="ready">الخطة جاهزة</span></div>';
+    return '<div class="d-greet" dir="rtl"><b>' + title + '</b></div>';
   }
   function timeline() {
     var today = todayKey(), segs = '';
@@ -952,7 +1042,7 @@
     var cs = S().items.courses;
     if (!cs.length) return '<div class="d-plan"><div class="d-empty">' +
       'No courses yet — add one on the phone or Courses page</div></div>';
-    return '<div class="d-plan">' + cs.slice(0, 3).map(function (c) {
+    return '<div class="d-plan">' + cs.slice(0, 4).map(function (c) {
       var p = coursePct(c);
       return '<div class="d-course"><div class="row"><span class="nm" title="' + esc(c.title) + '">' + esc(c.title) +
         '</span><span class="pct">' + p.pct + '%</span></div>' +
@@ -996,8 +1086,8 @@
           }).join('') + '</div>' +
         '<div class="d-clock" id="dClock">' + fmtClock(clock) + '</div>' +
         '<p class="d-now">' + (mode === 'focus'
-          ? (live ? 'Time to focus — <b>' + esc(live.title) + '</b>'
-                  : open[0] ? 'Time to focus — <b>' + esc(open[0].title) + '</b>' : 'Time to focus')
+          ? (live ? 'Time to focus — <b><bdi>' + esc(live.title) + '</bdi></b>'
+                  : open[0] ? 'Time to focus — <b><bdi>' + esc(open[0].title) + '</bdi></b>' : 'Time to focus')
           : mode === 'short' ? 'Short break — breathe, water, look away'
                              : 'Long break — you earned it') + '</p>' +
         '<div class="d-startrow"><button class="d-icon" data-reset title="Reset">↺</button>' +
@@ -1108,7 +1198,7 @@
         return ra - rb || coursePct(b).pct - coursePct(a).pct ||
           String(a.title).localeCompare(String(b.title)); });
     var states = ['All', 'In rotation', 'In progress', 'Not started', 'Finished'];
-    var per = 8, pages = Math.max(1, Math.ceil(list.length / per));
+    var per = 12, pages = Math.max(1, Math.ceil(list.length / per));
     if (coursePage > pages) coursePage = pages;
     var slice = list.slice((coursePage - 1) * per, coursePage * per);
     var filtering = courseF.state !== 'All' || q;
@@ -1129,17 +1219,17 @@
       (slice.length ? '<div class="d-notes d-coursegrid">' + slice.map(function (c) { var p = coursePct(c);
         var isBook = c.type === 'book';
         var counts = isBook ? (c.pagesDone || 0) + ' / ' + (c.pagesTotal || '?') + ' pages'
-          : p.done + ' / ' + p.total + ' lessons';
+          : p.total ? p.done + ' / ' + p.total + ' lessons' : 'No lessons yet';
         var next = isBook ? (p.pct >= 100 ? ''
             : 'Next: page ' + ((c.pagesDone || 0) + 1))
-          : (p.next ? 'Next: ' + p.next : (p.total ? '' : 'No lessons yet'));
+          : (p.next ? 'Next: ' + p.next : (p.total ? '' : 'Add lessons in the app to start'));
         return '<div class="d-note d-coursecard"><span class="cat">' +
           esc(c.tag || (isBook ? 'Book' : 'Course')) + '</span>' +
           '<h3>' + esc(c.title) + '</h3>' +
           '<div class="d-course" style="margin-top:4px"><div class="row"><span class="nm">' +
           counts + '</span><span class="pct">' + p.pct + '%</span></div>' +
           '<div class="bar"><i style="width:' + p.pct + '%"></i></div>' +
-          (next ? '<div class="next">' + esc(next) + '</div>' : '') + '</div>' +
+          (next ? '<div class="next" title="' + esc(next) + '"><bdi>' + esc(next) + '</bdi></div>' : '') + '</div>' +
           '<div class="meta"><span>' + stateOf(c) + '</span>' +
           (p.next ? '<button data-course-today="' + c.id + '">+ Add next to today</button>' : '') +
           '</div></div>'; }).join('') + '</div>'
@@ -1216,7 +1306,7 @@
     var vias = {};
     all.forEach(function (a) { vias[appViaOf(a)] = (vias[appViaOf(a)] || 0) + 1; });
     var viaList = Object.keys(vias).sort(function (a, b) { return vias[b] - vias[a]; });
-    var per = 6, pages = Math.max(1, Math.ceil(list.length / per));
+    var per = 9, pages = Math.max(1, Math.ceil(list.length / per));
     if (appPage > pages) appPage = pages;
     var slice = list.slice((appPage - 1) * per, appPage * per);
     var filtering = appF.status !== 'All' || appF.type !== 'All' || appF.via !== 'All' || q;
@@ -1378,7 +1468,10 @@
     var sess = S().sessions.filter(function (s) { return Number(s.secs) > 0; });
     var avgSess = sess.length ? sess.reduce(function (a, s) { return a + Number(s.secs); }, 0) / sess.length / 60 : 0;
     var longest = sess.length ? Math.max.apply(null, sess.map(function (s) { return Number(s.secs) / 60; })) : 0;
-    /* consistency heatmap */
+    /* consistency heatmap + summary so the card is not mostly void */
+    var heatActive = 0, heatMins = 0, heatBest = 0;
+    for (var h3 = 83; h3 >= 0; h3--) { var hm = (byDay[addDays(todayKey(), -h3)] || 0) / 60;
+      if (hm > 0) { heatActive++; heatMins += hm; if (hm > heatBest) heatBest = hm; } }
     var heat = '';
     for (var h2 = 83; h2 >= 0; h2--) { var hk = addDays(todayKey(), -h2);
       var mins = (byDay[hk] || 0) / 60;
@@ -1393,9 +1486,9 @@
     return '<div class="d-pagehead"><div><h1>Statistics</h1>' +
       '<div class="sub">Your focus, explained chart by chart</div></div></div>' +
       '<div class="d-kpis">' +
-      '<div class="d-stat"><b>' + days.length + ' days</b><span>days you showed up</span></div>' +
+      '<div class="d-stat"><b>' + days.length + (days.length === 1 ? ' day' : ' days') + '</b><span>days you showed up</span></div>' +
       '<div class="d-stat"><b>' + (totalSecs / 3600).toFixed(1) + ' h</b><span>total focus hours</span></div>' +
-      '<div class="d-stat"><b>' + streak() + ' days</b><span>current streak</span></div>' +
+      '<div class="d-stat"><b>' + streak() + (streak() === 1 ? ' day' : ' days') + '</b><span>current streak</span></div>' +
       '<div class="d-stat"><b>' + (days.length ? fmtMin(totalSecs / 60 / days.length) : '0m') +
       '</b><span>average per active day</span></div></div>' +
       '<div class="d-statgrid">' +
@@ -1403,7 +1496,7 @@
       '<span class="d-seg">' + ['week', 'month', 'year'].map(function (r) {
         return '<button data-range="' + r + '" class="' + (statsRange === r ? 'on' : '') + '">' +
           r[0].toUpperCase() + r.slice(1) + '</button>'; }).join('') + '</span></h2>' +
-      '<div class="why">How much you studied each day — hover a bar for the exact amount.</div>' +
+      '<div class="why">Minutes each day — hover a bar for the exact amount.</div>' +
       '<div class="d-chart">' + vals.map(function (v, i) {
         var today = i === vals.length - 1 && statsRange !== 'year';
         return '<div class="d-bar' + (v === 0 ? ' zero' : '') + (today ? ' today' : '') + '">' +
@@ -1412,7 +1505,7 @@
           '<i style="height:' + Math.max(2, v / max * 82) + '%"></i><small>' + labels[i] + '</small></div>';
       }).join('') + '</div></div>' +
       '<div class="d-chartcard"><h2>Strongest weekday</h2>' +
-      '<div class="why">Total focus per weekday over the last 12 weeks' +
+      '<div class="why">Last 12 weeks' +
       (wd[bestWd] > 0 ? ' — <b>' + wdNames[bestWd] + '</b> is your strongest day.' : '.') + '</div>' +
       hbars(wdNames.map(function (n, i) { return [n, Math.round(wd[i]),
         wdDays[i] ? wdDays[i] + (wdDays[i] === 1 ? ' day' : ' days') : '']; }), wdMax, bestWd) + '</div>' +
@@ -1421,19 +1514,24 @@
       '<div class="d-ringwrap"><div class="d-ring" style="background:conic-gradient(var(--amber) ' +
       goalPct + '%,rgba(255,255,255,.08) 0)"><div class="hole"><div><b>' + goalPct +
       '%</b><span>of days</span></div></div></div>' +
-      '<div class="d-minis"><span><b>' + goalDays + '</b> goal days of ' + days.length + '</span>' +
+      '<div class="d-minis"><span><b>' + goalDays + '</b> goal ' + (goalDays === 1 ? 'day' : 'days') + ' of ' + days.length + '</span>' +
       '<span><b>' + sess.length + '</b> sessions total</span>' +
       '<span><b>' + fmtMin(avgSess) + '</b> average session</span>' +
       '<span><b>' + fmtMin(longest) + '</b> longest session</span></div></div></div>' +
       '</div>' +
       '<div class="d-statgrid2">' +
       '<div class="d-chartcard"><h2>Consistency — last 12 weeks</h2>' +
-      '<div class="why">Every square is a day. Darker means more focus; gaps are days off.</div>' +
-      '<div class="d-heatwrap"><div class="d-heat" style="margin-top:0">' + heat + '</div></div>' +
+      '<div class="why">Every square is a day — darker means more focus.</div>' +
+      '<div class="d-heatflex"><div><div class="d-heat" style="margin-top:0">' + heat + '</div>' +
       '<div class="d-heatlegend">Less <i></i><i class="l1"></i><i class="l2"></i><i class="l3"></i> More</div></div>' +
+      '<div class="d-heatsum">' +
+      '<div><b>' + heatActive + '</b><span>active days</span></div>' +
+      '<div><b>' + fmtMin(heatMins) + '</b><span>focus in 12 weeks</span></div>' +
+      '<div><b>' + fmtMin(heatBest) + '</b><span>best single day</span></div>' +
+      '</div></div></div>' +
       '<div class="d-chartcard"><h2>When you focus best</h2>' +
-      '<div class="why">Your focus by time of day' +
-      (bestB[1] > 0 ? ' — you do your best work in the <b>' + bestB[0].toLowerCase() + '</b>.' : '.') + '</div>' +
+      '<div class="why">By time of day' +
+      (bestB[1] > 0 ? ' — best in the <b>' + bestB[0].toLowerCase() + '</b>.' : '.') + '</div>' +
       hbars(buckets.map(function (b) { return [b[0], Math.round(b[1])]; }), bMax,
         buckets.indexOf(bestB)) + '</div>' +
       '</div>';
@@ -1612,18 +1710,19 @@
       '<div><b>Where I\'m At</b><span>' + (syncKey()
         ? 'desktop · synced with your phone' : 'desktop · لسه مش مربوط بالموبايل') +
       '</span></div></div>' +
-      '<span class="d-pill timer' + (running ? ' running' : '') + '">⏱ ' + fmtClock(clock) + '</span>' +
-      '<span class="d-pill streak">🔥 ' + streak() + '-day streak · ' +
-      (Number(S().freezes) || 0) + ' freezes</span>' +
-      '<button class="d-topbtn" data-notify>🔔 ' +
-      (('Notification' in window && Notification.permission === 'granted')
-        ? 'Notifications on' : 'Notifications') + '</button>' +
-      '<button class="d-topbtn' + (syncKey() ? '' : ' needkey') + '" data-sync>' +
-      '↻ Sync' + '</button></header>' +
       '<nav class="d-nav">' + PAGES.map(function (p) {
         return '<button data-page="' + p[0] + '" class="' + (page === p[0] ? 'on' : '') + '"' +
           (page === p[0] ? ' aria-current="page"' : '') + '>' +
           p[1] + '</button>'; }).join('') + '</nav>' +
+      '<div class="d-topright">' +
+      '<span class="d-pill timer' + (running ? ' running' : '') + '">⏱ ' + fmtClock(clock) + '</span>' +
+      '<span class="d-pill streak">🔥 ' + streak() + '-day streak · ' +
+      (Number(S().freezes) || 0) + ' freezes</span>' +
+      '<button class="d-topbtn" data-notify title="Laptop notifications">🔔 ' +
+      (('Notification' in window && Notification.permission === 'granted')
+        ? 'On' : 'Notify') + '</button>' +
+      '<button class="d-topbtn' + (syncKey() ? '' : ' needkey') + '" data-sync>' +
+      '↻ Sync' + '</button></div></header>' +
       '<main class="d-main">' +
       '<section class="d-page">' + RENDER[page]() + '</section></main>' +
       '<div class="d-overlay" id="dOverlay"><div class="d-popup" role="dialog" aria-label="Add task">' +
