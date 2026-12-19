@@ -987,12 +987,14 @@
     '.d-topright .d-ic.streak{color:#ffb25e}',
     '.d-topright .d-icbtn{position:relative;width:30px;height:30px;border-radius:50%;',
     ' display:inline-flex;align-items:center;justify-content:center;background:none;',
-    ' border:none;color:var(--ink);font-size:16px;line-height:1;cursor:pointer;',
-    ' transition:background .18s,transform .18s}',
+    ' border:none;color:var(--ink);font-size:16px;line-height:1;cursor:pointer;padding:0;',
+    ' box-sizing:border-box;transition:background .18s,transform .18s}',
     '.d-topright .d-icbtn:hover{background:rgba(255,255,255,.1)}',
     '.d-topright .d-icbtn:active{transform:scale(.94)}',
     '#wiaDesktop .d-topright .d-icbtn.needkey{color:var(--amber)}',
-    '.d-topright .ic{font-size:15px;line-height:1;display:inline-flex;align-items:center}',
+    '.d-topright .ic{width:16px;height:16px;flex:0 0 16px;font-size:15px;line-height:1;',
+    ' display:inline-flex;align-items:center;justify-content:center;text-align:center}',
+    '.d-topright .ic svg{display:block;width:16px;height:16px;flex:0 0 16px;margin:auto}',
     '.d-notify .dot{position:absolute;top:3px;right:3px;width:7px;height:7px;',
     ' border-radius:50%;background:#57b8a2;box-shadow:0 0 0 2px rgba(87,184,162,.25)}',
     '.d-notify.off{color:var(--muted)}',
@@ -1344,6 +1346,58 @@
     'background:rgba(27,27,31,.85);border:1px solid rgba(255,255,255,.10);color:#ffd94d}',
     'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-rail:hover{background:rgba(245,197,24,.10)}',
     'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-rail .chev{background:rgba(245,197,24,.16)}',
+    /* charcoal breaks keep their own colours: short = teal, long = indigo */
+    'html.wia-desktop[data-dtheme="charcoal"] body[data-mode="short"]{background:' +
+    'radial-gradient(900px 480px at 92% -10%,rgba(87,184,162,.28),transparent 60%),' +
+    'radial-gradient(760px 460px at -8% 108%,rgba(87,184,162,.12),transparent 55%),' +
+    'linear-gradient(165deg,#12211e 0%,#0f1a18 52%,#0c1413 100%)!important}',
+    'html.wia-desktop[data-dtheme="charcoal"] body[data-mode="long"]{background:' +
+    'radial-gradient(900px 480px at 92% -10%,rgba(122,140,220,.30),transparent 60%),' +
+    'radial-gradient(760px 460px at -8% 108%,rgba(122,140,220,.12),transparent 55%),' +
+    'linear-gradient(165deg,#171b2b 0%,#121522 52%,#0e101b 100%)!important}',
+    'html.wia-desktop[data-dtheme="charcoal"] body[data-mode="short"] #wiaDesktop .d-hero{' +
+    'background:linear-gradient(160deg,#1b2b27 0%,#17231f 55%,#121a17 100%);' +
+    'border-color:rgba(87,184,162,.45)}',
+    'html.wia-desktop[data-dtheme="charcoal"] body[data-mode="long"] #wiaDesktop .d-hero{' +
+    'background:linear-gradient(160deg,#20263d 0%,#1a1f33 55%,#141827 100%);' +
+    'border-color:rgba(143,160,224,.48)}',
+    'html.wia-desktop[data-dtheme="charcoal"] body[data-mode="short"] #wiaDesktop .d-modes button.on,' +
+    'html.wia-desktop[data-dtheme="charcoal"] body[data-mode="short"] #wiaDesktop .d-start{' +
+    'background:linear-gradient(180deg,#63c9b2,#3fae96);color:#06231c;' +
+    'box-shadow:0 5px 14px rgba(87,184,162,.32)}',
+    'html.wia-desktop[data-dtheme="charcoal"] body[data-mode="long"] #wiaDesktop .d-modes button.on,' +
+    'html.wia-desktop[data-dtheme="charcoal"] body[data-mode="long"] #wiaDesktop .d-start{' +
+    'background:linear-gradient(180deg,#a3b2ea,#7d90d8);color:#10162e;' +
+    'box-shadow:0 5px 14px rgba(122,140,220,.34)}',
+    'html.wia-desktop[data-dtheme="charcoal"] body[data-mode="short"] #wiaDesktop .d-hero .prog{background:#63c9b2}',
+    'html.wia-desktop[data-dtheme="charcoal"] body[data-mode="long"] #wiaDesktop .d-hero .prog{background:#a3b2ea}',
+    'html.wia-desktop[data-dtheme="charcoal"] body[data-mode="short"] #wiaDesktop .d-topright .d-ic.timer{' +
+    'background:rgba(87,184,162,.14);border-color:rgba(87,184,162,.30);color:#8fe0cd}',
+    'html.wia-desktop[data-dtheme="charcoal"] body[data-mode="long"] #wiaDesktop .d-topright .d-ic.timer{' +
+    'background:rgba(122,140,220,.16);border-color:rgba(143,160,224,.34);color:#bcc8f5}',
+    /* charcoal Start: a clearly visible dim + hero glow (the plain
+       dim disappears against the near-black background) */
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop::before{' +
+    'background:radial-gradient(ellipse 58% 56% at 50% 46%,transparent 34%,rgba(0,0,0,.78) 100%)}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop.focusing .d-top,' +
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop.focusing .d-nav{opacity:.30;filter:saturate(.5) blur(.4px)}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop.focusing .d-card,' +
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop.focusing .d-greet,' +
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop.focusing .d-keys,' +
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop.focusing .d-rail{opacity:.26;filter:saturate(.5) blur(.6px)}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop.focusing .d-hero{' +
+    'transform:scale(1.025);border-color:rgba(245,197,24,.65);' +
+    'box-shadow:inset 0 1px 0 rgba(255,255,255,.10),0 34px 80px rgba(0,0,0,.70),0 0 90px rgba(245,197,24,.28)}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop.focusing .d-clock{' +
+    'text-shadow:0 0 42px rgba(245,197,24,.55)}',
+    'html.wia-desktop[data-dtheme="charcoal"] body[data-mode="short"] #wiaDesktop.focusing .d-hero{' +
+    'border-color:rgba(99,201,178,.70);box-shadow:inset 0 1px 0 rgba(255,255,255,.10),0 34px 80px rgba(0,0,0,.70),0 0 90px rgba(87,184,162,.34)}',
+    'html.wia-desktop[data-dtheme="charcoal"] body[data-mode="short"] #wiaDesktop.focusing .d-clock{' +
+    'text-shadow:0 0 42px rgba(87,184,162,.60)}',
+    'html.wia-desktop[data-dtheme="charcoal"] body[data-mode="long"] #wiaDesktop.focusing .d-hero{' +
+    'border-color:rgba(163,178,234,.72);box-shadow:inset 0 1px 0 rgba(255,255,255,.10),0 34px 80px rgba(0,0,0,.70),0 0 90px rgba(122,140,220,.36)}',
+    'html.wia-desktop[data-dtheme="charcoal"] body[data-mode="long"] #wiaDesktop.focusing .d-clock{' +
+    'text-shadow:0 0 42px rgba(143,160,224,.62)}',
   ].join('\n');
 
   /* ── pieces ── */
@@ -2179,27 +2233,27 @@
           p[1] + '</button>'; }).join('') + '</nav>' +
       '<div class="d-topright">' +
       '<span class="d-ic timer' + (running ? ' running' : '') +
-      '" title="Session timer"><span class="ic">⏱</span>' + fmtClock(clock) + '</span>' +
+      '" title="Session timer"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 2h4M12 6v4l3 2"/><circle cx="12" cy="14" r="8"/></svg></span>' + fmtClock(clock) + '</span>' +
       '<span class="d-ic streak" title="' + streak() + '-day streak · ' +
-      (Number(S().freezes) || 0) + ' freezes"><span class="ic">🔥</span>' +
+      (Number(S().freezes) || 0) + ' freezes"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22c4.4 0 7-2.8 7-6.5 0-3-1.8-5.2-3.4-7C14 6.6 12.8 4.7 12.7 2c-3 1.8-4.7 4.3-4.7 7.2 0 1 .2 2 .7 2.9C7.7 11.3 7 10.2 6.8 8.8 5.6 10.4 5 12.2 5 14.2 5 18.6 8 22 12 22z"/></svg></span>' +
       streak() + '</span>' +
       '<button class="d-icbtn" data-dtheme-toggle aria-pressed="' +
       (dtheme === 'charcoal') + '" title="' +
       (dtheme === 'charcoal' ? 'Cream + green' : 'Charcoal dark — فحمي') +
       '" aria-label="Toggle charcoal dark mode"><span class="ic">' +
       (dtheme === 'charcoal'
-        ? '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>'
-        : '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>') +
+        ? '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>'
+        : '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>') +
       '</span></button>' +
       '<button class="d-icbtn d-notify' +
       (('Notification' in window && Notification.permission === 'granted') ? '' : ' off') +
       '" data-notify title="Laptop notifications: ' +
       (('Notification' in window && Notification.permission === 'granted')
         ? 'on' : 'off') + '" aria-label="Laptop notifications">' +
-      '<span class="ic">🔔</span><span class="dot"></span></button>' +
+      '<span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 16v-5a6 6 0 1 0-12 0v5l-1.7 3h15.4L18 16z"/><path d="M10 21a2.2 2.2 0 0 0 4 0"/></svg></span><span class="dot"></span></button>' +
       '<button class="d-icbtn' + (syncKey() ? '' : ' needkey') +
       '" data-sync title="Sync with your phone" aria-label="Sync">' +
-      '<span class="ic">↻</span></button></div></header>' +
+      '<span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66L20 8"/><path d="M20 3v5h-5"/></svg></span></button></div></header>' +
       '<main class="d-main">' +
       '<section class="d-page">' + RENDER[page]() + '</section></main>' +
       '<div class="d-overlay" id="dOverlay"><div class="d-popup" role="dialog" aria-label="Add task">' +
@@ -2716,7 +2770,7 @@
       if (left <= 0) { endFocus(true); return; }
       var c = root.querySelector('#dClock'); if (c) c.textContent = fmtClock(left);
       var pill = root.querySelector('.d-ic.timer');
-      if (pill) pill.innerHTML = '<span class="ic">⏱</span>' + fmtClock(left);
+      if (pill) pill.innerHTML = '<span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 2h4M12 6v4l3 2"/><circle cx="12" cy="14" r="8"/></svg></span>' + fmtClock(left);
       document.title = fmtClock(left) + " · Where I'm At";
     } else if (mode !== 'focus' && breakRunning) {
       breakLeft--;
