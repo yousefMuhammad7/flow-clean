@@ -194,7 +194,7 @@
     clearTimeout(saveTimer);
     guard('flushSave', function () { localStorage.setItem(FLOW_KEY, JSON.stringify(store)); });
   }
-  window.addEventListener('pagehide', flushSave);
+  window.addEventListener('pagehide', function(){ flushSave(); guard('notifsHide', scheduleNotifications); });
   document.addEventListener('visibilitychange', function () {
     if (document.hidden) flushSave();
     else {
@@ -340,7 +340,7 @@
     var at = new Date(atMs || now()), end = new Date(endMs);
     var age = at.getTime() - endMs;
     if (age < -15 * 60000 || age > 30 * 3600000) return false;
-    if (dayKeyOf(end) === dayKeyOf(at)) return true;
+    if (dayKeyOf(end) === dayKeyOf(at)) return end.getHours() >= 12;
     return at.getHours() < 14 && age < 24 * 3600000 && end.getHours() >= 12;
   }
   function sleepMin() {
@@ -368,7 +368,6 @@
     if (healthRefresh.retryDay !== day) {
       healthRefresh.retryDay = day; healthRefresh.retries = 0;
     }
-    if (healthRefresh.retries >= 15) return;
     healthRefresh.retryTimer = setTimeout(function () {
       healthRefresh.retries++;
       refreshHealth(true);
@@ -385,7 +384,9 @@
       return Promise.resolve(health);
     healthRefresh.lastAt = now();
     var before = healthSig(health) + '|' + sleepMin();
-    healthRefresh.inFlight = p.getState().then(function (s) {
+    healthRefresh.inFlight = Promise.race([p.getState(),
+      new Promise(function (_, rej) { setTimeout(function(){ rej(new Error('health timeout')); }, 8000); })
+    ]).then(function (s) {
       // A granted read replaces the cache wholesale, so a corrected sleep
       // total (or a night that aged out) never leaves a stale number behind.
       if (s && s.available && (s.granted || s.sleepMin || s.steps)) {
@@ -422,7 +423,7 @@
      the native side computes an equivalent (sleep/activity/resting HR) and
      flags it computed; this mirrors the formula for cached/older data. */
   function energyScore() {
-    if (!health) return null;
+    if (!health || sleepMin() === null) return null;
     if (health.energyScore && sleepMin() !== null)
       return Math.round(Number(health.energyScore));
     var sl = sleepMin(), w = 0, sum = 0;
@@ -466,9 +467,9 @@
     }
     if (sl !== null) add(35, sl / 450,
       sl < 360 ? 'نومك قليل، فخففت الاقتراح' : sl >= 420 ? 'نومك محترم، فالاقتراح أطول' : 'نومك على القد');
-    if (health && health.sleepEfficiency) {
+    if (sl !== null && health && health.sleepEfficiency != null) {
       var eff = Number(health.sleepEfficiency);
-      var deepShare = sl ? (Number(health.deepRemMin) || 0) / sl : 0;
+      var deepShare = health.deepRemMin != null ? Number(health.deepRemMin) / sl : 0;
       add(15, 0.6 * eff + 0.4 * Math.min(1, deepShare / 0.35),
         eff >= 0.9 ? 'جودة نومك حلوة' : eff < 0.8 ? 'نومك كان متقطع شوية' : '');
     }
@@ -565,12 +566,12 @@
     var sl = sleepMin();
     if (sl === null) return none;
     var es = energyScore(), readiness = analyzeSuggestion().readiness;
-    var eff = health && health.sleepEfficiency ? Number(health.sleepEfficiency) : null;
-    var deepShare = health && health.deepRemMin ? Number(health.deepRemMin) / sl : null;
+    var eff = health && health.sleepEfficiency != null ? Number(health.sleepEfficiency) : null;
+    var deepShare = health && health.deepRemMin != null ? Number(health.deepRemMin) / sl : null;
     var poorQuality = (eff !== null && eff < 0.78) ||
       (deepShare !== null && deepShare < 0.12);
     var rough = sl < 300 || (es !== null && es < 40) || readiness < 40;
-    var light = rough || sl < 360 || (poorQuality && sl < 450) ||
+    var light = rough || sl < 360 || poorQuality ||
       (es !== null && es < 45) || readiness < 50;
     return { light: light, rough: rough };
   }
@@ -602,6 +603,11 @@
     var info = lightDayInfo();
     if (info.rough) return Math.min(mins, 45);
     return info.light ? Math.min(mins, 60) : mins;
+  }
+  function effectiveGoalMin() {
+    var info = lightDayInfo();
+    if (info.rough) return Math.min(goalMin(), 45);
+    return info.light ? Math.min(goalMin(), 60) : goalMin();
   }
   function fmtArMin(m) {
     m = Math.max(0, Math.round(m));
@@ -2542,6 +2548,8 @@
     };
     store.liveU = now();
     save(); renderAll();
+    guard('breakCancel', function(){ cancelOneNative(7301); });
+    guard('notifsNow', scheduleNotifications);
     nativeFocusStart(true);
     ensureShieldPerms();
     openFocusUI();
@@ -2550,13 +2558,13 @@
   function pauseFocus() {
     if (!store.live || store.live.paused) return;
     store.live.paused = true; store.live.pausedAt = now(); store.liveU = now();
-    save(); nativeFocusAction('pause'); renderFocusUI(); renderAll(); pushBubblePlan();
+    save(); nativeFocusAction('pause'); renderFocusUI(); renderAll(); pushBubblePlan(); guard('notifsNow', scheduleNotifications);
   }
   function resumeFocus() {
     if (!store.live || !store.live.paused) return;
     store.live.pausedAccum = (store.live.pausedAccum || 0) + (now() - store.live.pausedAt);
     store.live.paused = false; store.live.pausedAt = 0; store.liveU = now();
-    save(); nativeFocusAction('resume'); renderFocusUI(); renderAll(); pushBubblePlan();
+    save(); nativeFocusAction('resume'); renderFocusUI(); renderAll(); pushBubblePlan(); guard('breakCancel', function(){ cancelOneNative(7301); }); guard('notifsNow', scheduleNotifications);
   }
   /* one session state everywhere: app, notification, float and watch
      all drive the same native FocusService pause/resume actions */
@@ -2580,7 +2588,7 @@
     store.live = null; store.liveU = now();
     var fl = capPlugin('FocusLive');
     if (fl) guard('focusStop', function () { fl.stop(); });
-    save(); renderAll();
+    save(); renderAll(); guard('notifsNow', scheduleNotifications);
     if (secs >= 60) showQualitySheet(live, secs, natural);
     else toast(natural ? 'خلصت السيشن — عاش' : 'وقّفنا السيشن');
   }
@@ -2873,10 +2881,17 @@
       }
     };
   }
+  function quietAt(d) {
+    normalizeAwakeQuiet();
+    var qf = prefs.quietFrom || '05:00', qt = prefs.quietTo || '16:00';
+    var hm = pad(d.getHours()) + ':' + pad(d.getMinutes());
+    return qf > qt ? (hm > qf || hm < qt) : (hm > qf && hm < qt);
+  }
   function breakSheet() {
     var mins = Number(settings().shortBreakMin) || 5;
     toast('خد بريك ' + mins + ' دقايق — البطه هتناديك');
-    if (prefs['toggle:Break reminder'] !== false) {
+    if (prefs.smartNotif !== false && prefs['toggle:Break reminder'] !== false &&
+        !quietAt(new Date(now() + mins * 60000))) {
       guard('breakNotif', function () {
         scheduleOneNative(7301, 'البريك خلص يا صاحبي', 'يلا ارجع نكمّل على مهلنا، أنا مستنياك', now() + mins * 60000, 7310);
       });
@@ -2956,7 +2971,7 @@
     var reactiveIds = [7310, 7311, 7312, 7313, 7314, 7315, 7316];
     var reactive = [];
     if (masterOn) {
-      var rStudied = studiedMinOn(today), rGoal = goalMin();
+      var rStudied = studiedMinOn(today), rGoal = effectiveGoalMin();
       var rLeft = Math.max(0, rGoal - rStudied);
       var rNext = nextTask();
       function rAdd(id, title, body, atMs) {
@@ -3050,7 +3065,7 @@
       reactive.sort(function (a, b) { return a.at - b.at; });
       var keptR = [];
       reactive.forEach(function (r) {
-        if (!keptR.length || r.at - keptR[keptR.length - 1].at >= 8 * 60000) keptR.push(r);
+        if (!keptR.length || r.at - keptR[keptR.length - 1].at >= 12 * 60000) keptR.push(r);
       });
       reactive = keptR;
     }
@@ -3088,7 +3103,7 @@
        schedule time and the list recomputes on every save/open, so
        the next hours always carry the freshest picture. */
     if (masterOn) {
-      var hStudied = studiedMinOn(today), hGoal = goalMin();
+      var hStudied = studiedMinOn(today), hGoal = effectiveGoalMin();
       var hLeft = Math.max(0, hGoal - hStudied);
       var hNext = nextTask(), hStreak = streak();
       var hSleep = sleepMin(), hTired = hSleep !== null && hSleep < 360;
@@ -3136,13 +3151,13 @@
           /* rotate: the same tired line every hour read as spam in his
              shade (7 identical pings while he was asleep) */
           var tiredLines = [
-            'نومك كان قليل، فالنهاردة خفيف: سيشن ' + Math.min(hSug, 15) + ' دقيقة بس' +
+            'نومك كان قليل، فالنهاردة خفيف: سيشن ' + hSug + ' دقيقة بس' +
               (hNext ? ' على ' + hNext.title : '') + ' ومن غير ذنب',
-            'يوم خفيف يا بطل — ' + Math.min(hSug, 15) + ' دقيقة' +
+            'يوم خفيف يا بطل — ' + hSug + ' دقيقة' +
               (hNext ? ' على ' + hNext.title : '') + ' وتتحسب، مش لازم أكتر',
             'على قد طاقتك النهاردة: أصغر خطوة' +
               (hNext ? ' في ' + hNext.title : '') + ' وخلاص، الباقي بكرة',
-            'لسه اليوم مفتوح — سيشن صغيرة ' + Math.min(hSug, 15) + ' دقيقة' +
+            'لسه اليوم مفتوح — سيشن صغيرة ' + hSug + ' دقيقة' +
               (hNext ? ' على ' + hNext.title : '') + ' تحفظ الستريك من غير ضغط'
           ];
           return tiredLines[hh % tiredLines.length];
@@ -3230,7 +3245,7 @@
             if (when.getTime() <= now() + 30000) when = atTime(today, '18:00');
             if (when.getTime() <= now() + 30000) when = atTime(addDays(today, 1), '16:00');
           }
-          push(7401 + idx, 'متابعة شغل مستنياك', a.title + ' — رسالة صغيرة كده تخليك باين قدامهم', when, { notifyId: 7401 });
+          if (!inQuiet(when)) push(7401 + idx, 'متابعة شغل مستنياك', a.title + ' — رسالة صغيرة كده تخليك باين قدامهم', when, { notifyId: 7401 });
         });
     }
     /* weakest note morning */
@@ -3239,7 +3254,7 @@
       if (weak) {
         var mw = atTime(today, '16:30');
         if (mw.getTime() <= now() + 30000) mw = atTime(addDays(today, 1), '16:30');
-        push(7420, 'سؤال البطه ليك', 'أضعف نوت عندك: ' + (weak.title || 'مراجعة') + ' — جاوب من دماغك الأول يا بطل', mw);
+        if (!inQuiet(mw)) push(7420, 'سؤال البطه ليك', 'أضعف نوت عندك: ' + (weak.title || 'مراجعة') + ' — جاوب من دماغك الأول يا بطل', mw);
       }
     }
     /* no separate 18:00/20:30 streak warning: the hourly ping at
@@ -3304,25 +3319,27 @@
       if (id >= 7200 && id < 7210) return 40;           /* daily reminder */
       return 10;                                        /* hourly */
     }
+    /* pass 1: reactive clashes drop first, so a ping that will be
+       dropped can never evict a kept one on its way out */
+    nativeItems = nativeItems.filter(function (it) {
+      return pingPriority(it.id) >= 100 || !reactiveTimes.some(function (t) {
+        return Math.abs(t - it.at) <= 12 * 60000;
+      });
+    });
     nativeItems.sort(function (a, b) {
       return a.at - b.at || pingPriority(b.id) - pingPriority(a.id);
     });
     var keptItems = [];
     nativeItems.forEach(function (it) {
-      /* a more specific ping evicts a generic one already kept
-         just before it (task reminder 18:05 beats hourly 18:00) */
       keptItems = keptItems.filter(function (k) {
-        return !(Math.abs(k.at - it.at) < 12 * 60000 &&
+        return !(Math.abs(k.at - it.at) <= 12 * 60000 &&
           pingPriority(it.id) > pingPriority(k.id));
       });
       var clash = keptItems.some(function (k) {
-        return Math.abs(k.at - it.at) < 12 * 60000 &&
+        return Math.abs(k.at - it.at) <= 12 * 60000 &&
           (k.notifyId === it.notifyId || pingPriority(it.id) <= pingPriority(k.id));
       });
-      var reactiveClash = pingPriority(it.id) < 100 && reactiveTimes.some(function (t) {
-        return Math.abs(t - it.at) < 12 * 60000;
-      });
-      if (!clash && !reactiveClash) keptItems.push(it);
+      if (!clash) keptItems.push(it);
     });
     nativeItems = keptItems;
     list = list.filter(function (n) {
@@ -3372,7 +3389,10 @@
         return;
       }
       var ids = [];
-      for (var n = 7150; n < 7600; n++) ids.push({ id: n });
+      for (var n = 7150; n < 7600; n++) {
+        if (n === 7299 || n === 7301 || (n >= 7310 && n <= 7316)) continue;
+        ids.push({ id: n });
+      }
       ln.cancel({ notifications: ids }).catch(function () {}).then(function () {
         if (list.length) ln.schedule({ notifications: list }).catch(function (e) { logErr('notifSchedule', e); });
       });
@@ -3440,7 +3460,7 @@
       queue: open.slice().sort(taskOrder).slice(0, 8).map(function (t) { return { id: t.id, title: t.title, sub: [t.tag, t.time].filter(Boolean).join(' · ') }; }),
       dailyDue: dueNotes().length, at: now(), mood: mood(),
       theme: document.documentElement.dataset.theme || 'pond',
-      studied: studiedMinOn(today), goal: goalMin(), streak: streak(),
+      studied: studiedMinOn(today), goal: effectiveGoalMin(), streak: streak(),
       freezes: freezesLeft(), sleepMin: sleepMin() || 0, sessionMin: sessionMin(),
       week: (function () {
         var tp = today.split('-'), td = new Date(+tp[0], +tp[1] - 1, +tp[2]);
@@ -3456,7 +3476,12 @@
       moodLine: (SAY[mood()] || SAY.steady)[0]
     };
     if (pref) guard('widgetPref', function () {
+      var sig = JSON.stringify(Object.assign({}, summary, { at: 0 }));
+      if (sig === writeWidgetSummary._sig) return;
+      writeWidgetSummary._sig = sig;
+      var seq = (writeWidgetSummary._seq = (writeWidgetSummary._seq || 0) + 1);
       pref.set({ key: 'wia.widget', value: JSON.stringify(summary) }).then(function () {
+        if (seq !== writeWidgetSummary._seq) return;
         var wb = capPlugin('WidgetBridge');
         if (wb) wb.refresh().catch(function () {});
       }).catch(function () {});
@@ -3820,7 +3845,7 @@
         var liveBefore = store.live ? store.live.id + ':' + (store.liveU || 0) : '';
         if (remote && remote.doc) syncMerge(remote.doc);
         else if (remote && remote.kind === 'flow') syncMerge(remote);
-        flushSave(); renderAll();
+        flushSave(); renderAll(); guard('widgetSync', writeWidgetSummary); guard('notifsSync', scheduleNotifications);
         var liveAfter = store.live ? store.live.id + ':' + (store.liveU || 0) : '';
         if (liveAfter !== liveBefore) {
           /* session started/paused/ended on the laptop lands here:
@@ -4345,14 +4370,14 @@
     if (wn) { var nt = nextTask(); wn.textContent = nt ? nt.title : 'All done — today counts'; }
     var wt = $('#widgetTasks');
     if (wt) {
-      wt.innerHTML = open.length ? open.slice(0, 5).map(function (t) {
+      wt.innerHTML = open.length ? open.slice().sort(taskOrder).slice(0, 5).map(function (t) {
         return '<button type="button" class="widget-task" data-toggle-task="' + t.id + '">' +
           '<span class="check"><svg class="ic" aria-hidden="true"><use href="#np-check"/></svg></span>' +
           '<span class="grow"><h5>' + esc(t.title) + '</h5></span></button>';
       }).join('') : '<p class="small-note">All done — today counts</p>';
     }
-    /* the rest of the preview card is real too — the native widget shows
-       exactly this, so nothing here may be example data */
+    /* preview numbers are real and in the native widget's order;
+       the native card is the Glance rendering of the same summary */
     var total = open.length + done.length;
     var arc = $('#widgetArc');
     if (arc) arc.style.strokeDashoffset =
@@ -4363,7 +4388,7 @@
       var mon = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
       wd.textContent = DOW[dd.getDay()] + ' ' + dd.getDate() + ' ' + mon[dd.getMonth()];
     }
-    var studied = studiedMinOn(today), goal = goalMin();
+    var studied = studiedMinOn(today), goal = effectiveGoalMin();
     var wx = $('#widgetExtraTop');
     if (wx) wx.innerHTML = '<span><b>' + fmtMin(studied) + '</b> studied today</span><span>' +
       (studied >= goal ? 'goal hit' : fmtMin(goal - studied) + ' to the ' + fmtMin(goal) + ' goal') + '</span>';
@@ -6326,6 +6351,7 @@
       reminderAt: reminderAt, effectiveRemind: effectiveRemind,
       rollRepeat: rollRepeat, ensureRepeats: ensureRepeats,
       scheduleNotifications: scheduleNotifications, taskOrder: taskOrder,
+      setQuietHours: function (f, t) { prefs.quietFrom = f; prefs.quietTo = t; prefs.awakeQuietV1 = true; normalizeAwakeQuiet(); savePrefs(); save(); },
       refreshHealth: refreshHealth,
       sleepState: function () {
         var info = lightDayInfo();
@@ -6433,6 +6459,7 @@
           }).catch(function () {});
           consumeWidgetPending(); consumeBubbleQueue(); consumeNativeFocusAction();
           ensureTomorrowPlan();
+          guard('widgetResume', writeWidgetSummary);
           refreshHealth(true).then(renderAll);
           renderAll();
           scheduleNotifications();
@@ -6480,9 +6507,9 @@
       if (!document.hidden) guard('healthTick', function () { refreshHealth(false); });
       if (todayKey() !== lastDay) {
         lastDay = todayKey();
-        ensureRotation(); ensureRepeats(); ensureTomorrowPlan(); renderAll(); scheduleNotifications();
+        ensureRotation(); ensureRepeats(); ensureTomorrowPlan(); renderAll(); scheduleNotifications(); guard('widgetMidnight', writeWidgetSummary);
       }
-      if (store.live) renderFocusUI();
+      if (store.live) { renderFocusUI(); if (syncTicks % 2 === 0) guard('widgetLive', writeWidgetSummary); }
       syncShield();
     }, 30000);
     window.__wiaBackend = {
@@ -6496,6 +6523,7 @@
       reminderAt: reminderAt, effectiveRemind: effectiveRemind,
       rollRepeat: rollRepeat, ensureRepeats: ensureRepeats,
       scheduleNotifications: scheduleNotifications, taskOrder: taskOrder,
+      setQuietHours: function (f, t) { prefs.quietFrom = f; prefs.quietTo = t; prefs.awakeQuietV1 = true; normalizeAwakeQuiet(); savePrefs(); save(); },
       refreshHealth: refreshHealth,
       sleepState: function () {
         var info = lightDayInfo();
