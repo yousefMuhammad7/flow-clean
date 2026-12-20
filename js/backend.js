@@ -82,10 +82,20 @@
   }
   function guard(name, fn) { try { return fn(); } catch (e) { logErr(name, e); } }
 
-  /* ── dates (day boundary honours settings.dayStartHour) ── */
+  /* ── dates: his day rolls at 06:00, when he goes to sleep
+     (his words 2026-12-20: «أنا بنام 6 الصبح فينزلي وقتها عشان
+     أصحى ألاقيها»). So the whole wake period — afternoon through
+     05:59 — is one logical day, and the new day's tasks drop at
+     06:00 while he sleeps, ready when he wakes in the afternoon.
+     settings.dayStartHour can still override the hour. ── */
   function pad(n) { return (n < 10 ? '0' : '') + n; }
   function dayKeyOf(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
-  function dayStartHour() { return Number((store.settings || {}).dayStartHour) || 0; }
+  function dayStartHour() {
+    var raw = (store.settings || {}).dayStartHour;
+    if (raw == null || raw === '') return 6;
+    var h = Number(raw);
+    return isNaN(h) ? 6 : Math.max(0, Math.min(23, Math.floor(h)));
+  }
   function todayKey() {
     var d = new Date();
     if (d.getHours() < dayStartHour()) d.setDate(d.getDate() - 1);
@@ -282,7 +292,7 @@
     return {
       tasks: [], sessions: [], drafts: [],
       items: { apps: [], courses: [], daily: [], drafts: [] },
-      settings: { theme: 'dark', focusTheme: 'duck', goalMin: 45, sessionMin: 45, dayGoalMin: 120, shortBreakMin: 5, longBreakMin: 15 },
+      settings: { theme: 'dark', focusTheme: 'duck', goalMin: 45, sessionMin: 45, dayGoalMin: 120, shortBreakMin: 5, longBreakMin: 15, dayStartHour: 6 },
       setU: {}, del: {}, sdel: {}, ddel: {}, adel: {}, cdel: {}, dydel: {},
       live: null, liveU: 0,
       freezes: 0, frozen: [], frzAwarded: 0, frzU: 0, frzRun: 0, frzRunDay: '', frzSettled: '', frzLog: [],
@@ -301,6 +311,16 @@
     ['apps', 'courses', 'daily', 'drafts'].forEach(function (k) { if (!Array.isArray(base.items[k])) base.items[k] = []; });
     ['tasks', 'sessions', 'drafts'].forEach(function (k) { if (!Array.isArray(base[k])) base[k] = []; });
     if (!base.settings || typeof base.settings !== 'object') base.settings = {};
+    /* one-time: move his day boundary from midnight to 06:00, when
+       he sleeps, so new tasks drop then and he wakes to them. The
+       setU stamp makes the 06:00 boundary win sync over a device
+       still on the old build; after this flag his setting is his. */
+    if (!base.dayStart6V1) {
+      base.settings.dayStartHour = 6;
+      base.dayStart6V1 = 1;
+      base.setU = base.setU || {};
+      base.setU.dayStartHour = Math.max(Number(base.setU.dayStartHour) || 0, now());
+    }
     if (!Array.isArray(base.frozen)) base.frozen = base.frozen ? [todayKey()] : [];
     base.items.courses.forEach(function (c) {
       if (!c || typeof c !== 'object') return;
@@ -494,6 +514,10 @@
     if (document.hidden) flushSave();
     else {
       guard('syncVisible', syncNow); /* laptop may have started a session */
+      /* the day may have rolled at 06:00 while the app sat in the
+         background with its timers throttled — drop the new tasks */
+      guard('rotationVisible', ensureRotation);
+      guard('renderVisible', renderAll);
       guard('healthVisible', function () { refreshHealth(true); });
     }
   });
@@ -715,6 +739,9 @@
       scheduleHealthRetry();
       if (before !== healthSig(health) + '|' + sleepMin()) {
         suggestCache.at = 0;
+        /* the 06:00 tasks were sized before tonight's sleep landed;
+           when he wakes and the sleep arrives, resize them to it */
+        guard('rotationHealth', ensureRotation);
         guard('healthRender', renderAll);
         guard('healthNotifs', scheduleNotifications);
         guard('healthWidget', writeWidgetSummary);
@@ -3649,7 +3676,10 @@
      unfinished task simply stays (same task, rolled to today);
      only the source he finished advances to its next item, and
      only tomorrow — finishing one today does not spawn another
-     today. The smart part is the sizing and order against his
+     today. Tomorrow starts at 06:00, when he goes to sleep
+     («تنزل لما أنام» / «أنا بنام 6 الصبح فينزلي وقتها عشان أصحى
+     ألاقيها»), so the new task is already waiting when he wakes.
+     The smart part is the sizing and order against his
      state: the three share the day's analysed minutes by weight,
      light/recovery/gym days shrink every slice and put the
      lightest first, push days give the heavy one room and put it
@@ -4353,7 +4383,12 @@
       while (remaining > 0 && guardN++ <= 4) {
         var key = dayKeyOf(cursor.getHours() < dayStartHour()
           ? new Date(cursor.getTime() - 864e5) : cursor);
-        var boundary = new Date(cursor.getFullYear(), cursor.getMonth(), cursor.getDate() + 1, dayStartHour(), 0, 0);
+        /* before 06:00 the boundary is today at 06:00, after it
+           tomorrow at 06:00 — a session crossing his sleep time
+           splits there, not at midnight */
+        var boundary = new Date(cursor.getFullYear(), cursor.getMonth(),
+          cursor.getDate() + (cursor.getHours() < dayStartHour() ? 0 : 1),
+          dayStartHour(), 0, 0);
         var untilBoundary = Math.floor((boundary.getTime() - cursor.getTime()) / 1000);
         var chunk = Math.min(remaining, Math.max(1, untilBoundary));
         store.sessions.push(stamp({
@@ -8687,6 +8722,9 @@
             }
           }).catch(function () {});
           consumeWidgetPending(); consumeBubbleQueue(); consumeNativeFocusAction();
+          /* waking up: if 06:00 passed while the app was away, the
+             new day's tasks drop now so he finds them ready */
+          guard('rotationResume', ensureRotation);
           ensureTomorrowPlan();
           guard('widgetResume', writeWidgetSummary);
           refreshHealth(true).then(renderAll);
@@ -8736,7 +8774,8 @@
         if (extra && extra.open) handleOpenRoute(extra.open);
       });
     });
-    /* midnight rollover */
+    /* day rollover at 06:00, when he goes to sleep: the new
+       day's tasks drop then, ready for when he wakes */
     var lastDay = todayKey(), syncTicks = 0;
     setInterval(function () {
       if (++syncTicks % 2 === 0 && !document.hidden) guard('syncTick', syncNow);
@@ -8745,7 +8784,7 @@
       if (!document.hidden) guard('healthTick', function () { refreshHealth(false); });
       if (todayKey() !== lastDay) {
         lastDay = todayKey();
-        ensureRotation(); ensureRepeats(); ensureTomorrowPlan(); renderAll(); scheduleNotifications(); guard('widgetMidnight', writeWidgetSummary);
+        ensureRotation(); ensureRepeats(); ensureTomorrowPlan(); renderAll(); scheduleNotifications(); guard('widgetDay', writeWidgetSummary);
       }
       if (store.live) { renderFocusUI(); if (syncTicks % 2 === 0) guard('widgetLive', writeWidgetSummary); }
       syncShield();

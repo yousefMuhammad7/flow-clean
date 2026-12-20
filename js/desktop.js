@@ -45,7 +45,11 @@
   function pad(n) { return (n < 10 ? '0' : '') + n; }
   function dayKeyOf(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
   function todayKey() {
-    var d = new Date(), h = Number((S().settings || {}).dayStartHour) || 0;
+    /* same 06:00 day boundary as the phone: his day rolls when
+       he goes to sleep, so laptop and phone agree on today */
+    var d = new Date(), raw = (S().settings || {}).dayStartHour;
+    var h = raw == null || raw === '' ? 6 : Number(raw);
+    if (isNaN(h)) h = 6;
     if (d.getHours() < h) d.setDate(d.getDate() - 1);
     return dayKeyOf(d);
   }
