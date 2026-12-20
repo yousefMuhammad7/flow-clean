@@ -616,7 +616,7 @@
     '.d-task .tick:hover{border-color:var(--pond2);color:var(--pond2);transform:scale(1.1)}',
     '.d-task.done .tick{background:var(--pond2);border-color:var(--pond2);color:#0d1f1a;',
     ' box-shadow:0 4px 12px rgba(87,184,162,.4)}',
-    '.d-task .t{font-size:13.5px;line-height:1.35}',
+    '.d-task .t{font-size:13.5px;line-height:1.55;unicode-bidi:plaintext}',
     '.d-task .t .meta{display:block;margin-top:2px;color:var(--faint);font-size:10.5px;',
     ' font-weight:700;letter-spacing:.02em}',
     '.d-task.done .t .meta{color:rgba(127,216,195,.75)}',

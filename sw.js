@@ -1,8 +1,8 @@
 /* Shell cache for the new app (preview UI + backend).
    Cache first with background refresh; version.js always network. */
-const CACHE = 'wia-shell-v7';
+const CACHE = 'wia-shell-v8';
 const SHARE_CACHE = 'wia-share-in';
-const ASSETS = ['./', './index.html', './js/version.js', './js/backend.js', './js/desktop.js', './manifest.json',
+const ASSETS = ['./', './index.html', './js/version.js', './js/backend.js', './js/desktop.js', './js/soc-manual.js', './manifest.json',
   './assets/fonts/fonts.css',
   './assets/fonts/manrope-latin.woff2', './assets/fonts/manrope-latin-ext.woff2',
   './assets/fonts/cairo-arabic.woff2', './assets/fonts/cairo-latin.woff2',
@@ -42,7 +42,7 @@ self.addEventListener('fetch', e => {
   if (req.method !== 'GET') return;
   if (reqUrl.origin !== self.location.origin) return;
   if (reqUrl.pathname.endsWith('/js/version.js')) return;
-  if (req.mode === 'navigate' || /\/(index\.html|js\/(backend|desktop)\.js)$/.test(reqUrl.pathname)) { e.respondWith(net.catch(async () => (await caches.open(CACHE)).match('./index.html'))); return; }
+  if (req.mode === 'navigate' || /\/(index\.html|js\/(backend|desktop|soc-manual)\.js)$/.test(reqUrl.pathname)) { e.respondWith(net.catch(async () => (await caches.open(CACHE)).match('./index.html'))); return; }
   const net = fetch(req).then(r => {
     if (r && r.ok) {
       const copy = r.clone();

@@ -1813,6 +1813,7 @@
       '<svg class="ic" aria-hidden="true"><use href="#np-' + (isNext && !item.done ? 'play' : 'check') + '"/></svg></button>' +
       '<span class="grow"><h5>' + esc(itemTitle(item)) + '</h5><p>' +
       (item.done ? 'DONE' : isNext ? 'NEXT UP' + (item.posSec ? ' · RESUME ' + Math.floor(item.posSec / 60) + ':' + pad(item.posSec % 60) : '') : 'LESSON ' + (idx + 1)) +
+      (item.sub ? ' · ' + esc(item.sub) : '') +
       '</p></span>' +
       (item.done ? '' : '<button type="button" class="add-task" data-lesson-task="' + c.id + '|' + item.id + '" aria-label="Add lesson to today\'s tasks"><svg class="ic" aria-hidden="true"><use href="#np-plus"/></svg></button>') +
       '<span class="no">' + (idx + 1) + '</span></div>';
@@ -2138,6 +2139,7 @@
   window.addEventListener('resize', syncStandbyOrientation);
   syncStandbyOrientation();
   function renderDaily() {
+    guard('socManual', ensureSocManual);
     var today = todayKey();
     var head = $('[data-screen="daily"] .eyebrow');
     if (head) head.textContent = fmtDay(today);
@@ -2185,7 +2187,9 @@
     var card = due[recallIdx];
     var qaTag = $('#qaTag'), qaQ = $('#qaQ'), qaA = $('#qaA'), rc = $('#recallCount');
     if (card) {
-      if (qaTag) qaTag.textContent = (card.type || card.src || 'Daily') + ' · from your notes';
+      if (qaTag) qaTag.textContent = card.src === 'soc-manual'
+        ? (card.type || 'SOC Manual')
+        : (card.type || card.src || 'Daily') + ' · from your notes';
       if (qaQ) qaQ.textContent = noteQ(card);
       if (qaA) qaA.textContent = noteA(card) || '—';
       if (rc) rc.textContent = (recallIdx + 1) + ' OF ' + due.length;
@@ -2201,7 +2205,7 @@
     if (qaCard) qaCard.dataset.noteId = card ? card.id : '';
     /* rotation: today's rotation tasks + sources */
     var rotTasks = store.tasks.filter(function (t) { return t.date === today && t.src === 'daily-rotation'; });
-    var rotHead = $$('[data-screen="daily"] .sec span').filter(function (s) { return /SOURCES ON/.test(s.textContent); })[0];
+    var rotHead = $('#rotCount');
     var marked = courses().filter(function (c) { return c.dailyTrack != null; });
     if (rotHead) rotHead.textContent = marked.length + ' SOURCES ON';
     var rotList = $('#rotationList, [data-rotation-list]');
@@ -2421,12 +2425,106 @@
       if (!title) return;
       store.tasks.push(stamp({
         id: uid('t'), title: title, tag: c.title, date: today, notes: '', done: false, doneDate: null,
-        subs: [], prio: 'medium', est: 25, repeat: 'never', src: 'daily-rotation',
+        subs: [], prio: 'medium', est: (item && Number(item.est)) || 25, repeat: 'never', src: 'daily-rotation',
         trackCourseId: c.id, trackItemId: item ? item.id : '', created: now()
       }));
       changed = true;
     });
     if (changed) save();
+  }
+
+  /* ════════════════ SOC Field Manual → Daily ════════════════
+     Yousef sent SOC-L1-Field-Manual.html (2026-12-20) and asked
+     for it in Daily, exploited properly: 49 lessons + 7 books /
+     123 chapters as rotation sources, and its recall / quiz /
+     recap / Event ID / protocol / drill / log-lab / case / cheat
+     content as review notes. The bank lives in js/soc-manual.js
+     (lazy-loaded, ~600KB) and notes materialise progressively —
+     a lesson's notes enter review when he finishes it, plus a
+     3-a-day drip — so the queue never floods. Deterministic IDs
+     + tombstone checks: sync dedupes across phone/laptop, and
+     anything he deletes or unmarks stays deleted/unmarked. */
+  var socManualLoading = false, socManualSig = '';
+  function loadSocManual(cb) {
+    if (window.SOC_MANUAL) { cb(); return; }
+    if (socManualLoading) return;
+    socManualLoading = true;
+    var sc = document.createElement('script');
+    sc.src = 'js/soc-manual.js';
+    sc.onload = function () { socManualLoading = false; cb(); };
+    sc.onerror = function () { socManualLoading = false; };
+    document.head.appendChild(sc);
+  }
+  function ensureSocManual() {
+    var data = window.SOC_MANUAL;
+    if (!data) { loadSocManual(function () {
+      if (ensureSocManual()) { ensureRotation(); renderAll(); } }); return false; }
+    var today = todayKey(), changed = false;
+    /* seed the 8 courses once; manual + ETI start in rotation,
+       the other books wait in Daily's source list to be marked */
+    var maxTrack = Math.max.apply(null, courses().map(function (c) {
+      return c.dailyTrack == null ? -1 : c.dailyTrack; }).concat([-1]));
+    data.courses.forEach(function (def) {
+      if (findCourse(def.id) || (store.cdel || {})[def.id]) return;
+      store.items.courses.push(stamp({
+        id: def.id, title: def.title, sub: def.sub, status: 'active', progress: 0,
+        type: 'manual', link: '', src: 'soc-manual', created: now(),
+        dailyTrack: def.rotation ? ++maxTrack : null,
+        items: def.items.map(function (it) {
+          return { id: it[0], title: it[1], est: it[2] || 25, sub: it[3] || '', done: false, notes: [] };
+        })
+      }));
+      changed = true;
+    });
+    /* signature guard: only rescan when a manual item flips done
+       or the day rolls (drip) */
+    var sig = today + '|' + courses().filter(function (c) { return c.src === 'soc-manual'; })
+      .map(function (c) { return (c.items || []).filter(function (i) { return i.done; }).length; })
+      .join(',');
+    if (sig === socManualSig && !changed) return changed;
+    socManualSig = sig;
+    var have = {};
+    dailyItems().forEach(function (d) { have[d.id] = d; });
+    var tombed = store.dydel || {};
+    function addNote(def, due) {
+      if (!def || have[def[0]] || tombed[def[0]]) return false;
+      var note = stamp({
+        id: def[0], title: def[2].slice(0, 90), sub: '', body: def[2] + '\n' + def[3],
+        status: 'learning', progress: 0, type: def[1], date: today, created: now(),
+        src: 'soc-manual',
+        en: { term: def[2], def: def[3], points: [], example: '' },
+        sr: { due: due, interval: 1, ease: 2.5, reps: 0, lapses: 0, reviews: 0, last: '' }
+      });
+      store.items.daily.push(note); have[def[0]] = note; changed = true;
+      return true;
+    }
+    /* finished lesson/chapter → its recap + recall + quiz notes
+       enter review, staggered 3 a day from tomorrow */
+    var stagger = 0;
+    courses().filter(function (c) { return c.src === 'soc-manual'; }).forEach(function (c) {
+      (c.items || []).filter(function (i) { return i.done; }).forEach(function (i) {
+        (data.notesByItem[i.id] || []).forEach(function (def) {
+          if (addNote(def, addDays(today, 1 + Math.floor(stagger / 3)))) stagger++;
+        });
+      });
+    });
+    /* daily drip: 3 fresh notes a day from the Event ID / protocol
+       / drill / log-lab / case / cheat bank, paused while the due
+       queue is already deep */
+    var dripIds = {};
+    data.drip.forEach(function (def) { dripIds[def[0]] = 1; });
+    var drippedToday = dailyItems().filter(function (d) {
+      return dripIds[d.id] && d.date === today; }).length +
+      Object.keys(tombed).filter(function (id) {
+        return dripIds[id] && dayKeyOf(new Date(tombed[id])) === today; }).length;
+    if (drippedToday < 3 && dueNotes().length <= 12) {
+      var need = 3 - drippedToday;
+      for (var di = 0; di < data.drip.length && need > 0; di++) {
+        if (addNote(data.drip[di], today)) need--;
+      }
+    }
+    if (changed) save();
+    return changed;
   }
 
   /* ════════════════ RENDER: profile + settings values ════════════════ */
@@ -6857,6 +6955,7 @@
       },
       version: (window.FLOW_VERSION || {}).app || ''
     };
+    guard('socManual', ensureSocManual);
     guard('rotation', ensureRotation);
     guard('tomorrowPlan', ensureTomorrowPlan);
     guard('smallSteps', ensureSmallSteps);
