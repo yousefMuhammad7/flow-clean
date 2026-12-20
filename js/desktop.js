@@ -147,7 +147,7 @@
     toast(title + ' — ' + body);
     if ('Notification' in window && Notification.permission === 'granted') {
       try { var n = new Notification(title, { body: body, tag: 'where-im-at-timer', renotify: true });
-        n.onclick = function () { window.focus(); n.close(); }; } catch (e) {} } }
+        n.onclick = function () { window.focus(); page = 'focus'; render(); n.close(); }; } catch (e) {} } }
   var toastTimer = null;
   function toast(msg) { var t = root && root.querySelector('.d-toast'); if (!t) return;
     t.textContent = msg; t.classList.add('on');

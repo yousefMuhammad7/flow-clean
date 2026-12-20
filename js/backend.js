@@ -2536,6 +2536,217 @@
     if (d.en) return [d.en.def, (d.en.points || []).join(' · '), d.en.example].filter(Boolean).join(' — ');
     return d.body || d.sub || '';
   }
+  /* ── Daily card writing ──
+     His screenshot (2026-12-20) showed one dense paragraph where
+     Arabic and English dragged each other around: «طريقة الكتابة
+     والعرض مش بتفهمني». Cards now render as one clear question
+     (options / log lines separated) and a structured answer —
+     small Arabic headings, bullets, field chips, code/log blocks —
+     with every Latin run isolated in its own bidi island so the
+     reading order never flips. Content itself is untouched,
+     except quiz answers: 78 extracted answers name a wrong option
+     before «ليه X؟», so the correct option text is taken from the
+     question's own options under the letter the explanation uses. */
+  function qaDir(t) {
+    var ar = (String(t).match(/[؀-ۿ]/g) || []).length;
+    var en = (String(t).match(/[A-Za-z]/g) || []).length;
+    return (ar >= 8 && ar / Math.max(1, ar + en) > 0.3) || ar >= en ? 'rtl' : 'ltr';
+  }
+  function qaInline(t) {
+    return esc(String(t == null ? '' : t)).replace(
+      /(?:\()?[A-Za-z0-9][A-Za-z0-9 _.\-\/\\:|=+&lt;&gt;#@%$&amp;*()[\]{}'&quot;;,~^!?·]*/g,
+      function (m) {
+        var trail = '';
+        var mm = m.match(/^(.*?)(\s+)$/);
+        if (mm && /[A-Za-z0-9)\]}]$/.test(mm[1])) { m = mm[1]; trail = mm[2]; }
+        if (!/[A-Za-z]/.test(m) && !/^\d{3,}$/.test(m.trim())) return m + trail;
+        return '<bdi class="qa-ltr" dir="ltr">' + m + '</bdi>' + trail;
+      });
+  }
+  function qaSentences(t) {
+    var parts = String(t).match(/[^.؟!]+(?:[.؟!]+|$)/g) || [String(t)];
+    return parts.map(function (p) { return p.trim(); }).filter(Boolean);
+  }
+  function qaListItems(t) {
+    t = String(t).trim();
+    if (!t) return [];
+    var numbered = t.split(/\s(?=\d+\)\s)/).filter(Boolean);
+    if (numbered.length > 1 && /^\d+\)/.test(numbered[0].trim()))
+      return numbered.map(function (p) { return p.replace(/^\d+\)\s*/, '').trim(); });
+    var marked = t.split(/\s*[•□]\s*/).filter(Boolean);
+    if (marked.length > 1) return marked.map(function (p) { return p.trim(); });
+    if (t.length > 170) {
+      var s = qaSentences(t);
+      if (s.length > 1) return s;
+    }
+    return [t];
+  }
+  function qaBodyHtml(t, opts) {
+    opts = opts || {};
+    var items = qaListItems(t);
+    if (items.length === 1 && !opts.forceList)
+      return '<p dir="' + qaDir(items[0]) + '">' + qaInline(items[0]) + '</p>';
+    var tag = opts.ordered ? 'ol' : 'ul';
+    return '<' + tag + '>' + items.map(function (it) {
+      /* «الحساب: شرح» / «Logon Type 3: شرح» — bold the lead-in so
+         each bullet scans in one glance */
+      var m = it.match(/^([^:：]{2,42})[:：]\s+(.+)$/);
+      var inner = qaInline(it);
+      if (m && !/^\d+$/.test(m[1].trim()) && m[1].indexOf('http') !== 0) {
+        var lead = m[1].trim();
+        inner = (qaDir(lead) === 'ltr'
+          ? '<b><bdi class="qa-ltr" dir="ltr">' + esc(lead) + ':</bdi></b> '
+          : '<b>' + qaInline(lead) + ':</b> ') + qaInline(m[2]);
+      }
+      return '<li dir="' + qaDir(it) + '">' + inner + '</li>';
+    }).join('') + '</' + tag + '>';
+  }
+  function qaSection(label, bodyHtml, dirText) {
+    return '<div class="qa-sec" dir="' + qaDir(dirText || label) + '">' +
+      (label ? '<h5>' + esc(label) + '</h5>' : '') + bodyHtml + '</div>';
+  }
+  function qaQuestionHtml(d) {
+    var raw = noteQ(d);
+    var lines = String(raw).split('\n').map(function (l) { return l.trim(); }).filter(Boolean);
+    var options = [], main = [], log = [];
+    lines.forEach(function (l) {
+      var om = l.match(/^([A-D])\)\s*(.+)$/);
+      if (om) { options.push({ letter: om[1], text: om[2] }); return; }
+      /* log-evidence lines (Log Lab): field: value pairs, IPs,
+         timestamps — they belong in a mono LTR block, not prose */
+      var logLike = /^[A-Za-z][A-Za-z0-9_]*\s*:/.test(l) ||
+        /\b\d{1,3}(?:\.\d{1,3}){3}\b/.test(l) && /[:=]/.test(l) ||
+        /\s{2,}\S+\s*:/.test(l);
+      if (logLike && main.length) log.push(l);
+      else main.push(l);
+    });
+    var html = '<span class="qa-label" dir="rtl" lang="ar">السؤال</span>';
+    main.forEach(function (l, i) {
+      html += '<span class="qa-qtext" dir="' + qaDir(l) + '"' +
+        (i ? ' style="font-size:14.5px;font-weight:700;margin-top:6px"' : '') +
+        '>' + qaInline(l) + '</span>';
+    });
+    if (log.length)
+      html += '<div class="qa-log" dir="ltr">' + esc(log.join('\n')) + '</div>';
+    if (options.length)
+      html += '<div class="qa-options">' + options.map(function (o) {
+        return '<div class="qa-option" dir="' + qaDir(o.text) + '">' +
+          '<span class="qa-letter">' + o.letter + '</span>' +
+          '<span class="qa-opt-text">' + qaInline(o.text) + '</span></div>';
+      }).join('') + '</div>';
+    return html;
+  }
+  function qaAnswerHtml(d) {
+    /* materialised SOC notes carry en{term,def} even when the
+       content is Arabic — those must go through the signpost
+       splitting below, not the English-note layout */
+    var enArabic = d.en && d.en.def &&
+      (/SOC Manual/.test(String(d.type || '')) ||
+        (qaDir(d.en.def) === 'rtl' && !(d.en.points || []).length && !d.en.example));
+    if (d.en && !enArabic) {
+      var enHtml = '<span class="qa-label" dir="rtl" lang="ar">الإجابة</span>';
+      if (d.en.def) enHtml += qaSection('المعنى', qaBodyHtml(d.en.def), d.en.def);
+      if ((d.en.points || []).length)
+        enHtml += qaSection('نقط مهمة',
+          '<ul>' + d.en.points.map(function (p) {
+            return '<li dir="' + qaDir(p) + '">' + qaInline(p) + '</li>';
+          }).join('') + '</ul>', d.en.points.join(' '));
+      if (d.en.example) enHtml += qaSection('مثال', qaBodyHtml(d.en.example), d.en.example);
+      return enHtml;
+    }
+    var raw = String((enArabic ? d.en.def : noteA(d)) || '').trim();
+    /* stored bodies repeat the question as their first line */
+    var qLine = String(noteQ(d) || '').trim();
+    if (qLine && raw.indexOf(qLine) === 0) raw = raw.slice(qLine.length).trim();
+    if (!raw) return '<span class="qa-label" dir="rtl" lang="ar">الإجابة</span><p>—</p>';
+    var type = String(d.type || '');
+    var html = '<span class="qa-label" dir="rtl" lang="ar">الإجابة</span>';
+    /* quiz: correct option first (from the question's options under
+       the letter the explanation actually uses), then why */
+    var whyM = raw.match(/ليه\s+([A-D])\s*؟\s*/);
+    var optM = raw.match(/^([A-D])\)\s*/);
+    if (whyM || (optM && /Quiz/.test(type))) {
+      var letter = whyM ? whyM[1] : optM[1];
+      var qOpts = {};
+      String(noteQ(d)).split('\n').forEach(function (l) {
+        var om = l.trim().match(/^([A-D])\)\s*(.+)$/);
+        if (om) qOpts[om[1]] = om[2];
+      });
+      var correct = qOpts[letter] ||
+        raw.replace(/^[A-D]\)\s*/, '').split(/\s*[—-]\s*ليه\s+[A-D]\s*؟/)[0];
+      html += '<div class="qa-sec" dir="' + qaDir(correct) + '">' +
+        '<div class="qa-answer-head"><span class="qa-letter">' + letter + '</span>' +
+        '<p>' + qaInline(correct) + '</p></div></div>';
+      if (whyM) {
+        var why = raw.slice(whyM.index + whyM[0].length).trim();
+        if (why) html += qaSection('ليه دي الإجابة؟', qaBodyHtml(why), why);
+      }
+      return html;
+    }
+    /* drill: the command is code, the rest is the explanation */
+    if (/Drill/.test(type) && /^[A-Za-z][\w-]*\s/.test(raw)) {
+      var dash = raw.indexOf(' — ');
+      var cmd = dash > 0 ? raw.slice(0, dash) : raw;
+      var expl = dash > 0 ? raw.slice(dash + 3) : '';
+      html += qaSection('الأمر', '<div class="qa-code" dir="ltr">' + esc(cmd) + '</div>', cmd);
+      if (expl) html += qaSection('الشرح', qaBodyHtml(expl), expl);
+      return html;
+    }
+    /* split the answer at its own signposts into headed sections */
+    var markers = [
+      [/تشك لما\s*[:：]\s*/, 'إمتى تشك؟'],
+      [/مشبوه\s*[:：]\s*/, 'إيه المشبوه؟'],
+      [/طبيعي لما\s*[:：]\s*/, 'إمتى يبقى طبيعي؟'],
+      [/(?:أهم\s+)?الحقول\s*[:：]\s*/, 'أهم الحقول'],
+      [/الترياج\s*[:：]\s*/, 'تبص على إيه؟'],
+      [/التشفير\s*[:：]\s*/, 'التشفير'],
+      [/تفاصيل أعمق\s*[—-]\s*/, 'تفاصيل أعمق'],
+      [/الخلاصة\s*[:：]\s*/, 'الخلاصة'],
+      [/ملحوظة\s*[:：]\s*/, 'ملحوظة'],
+      [/أمثلة\s*[:：]\s*/, 'أمثلة'],
+      [/مثال\s*[:：]\s*/, 'مثال'],
+      [/خطوات\s*[:：]\s*/, 'الخطوات'],
+      [/القرار\s*[:：]\s*/, 'القرار']
+    ];
+    var hits = [];
+    markers.forEach(function (mk) {
+      var re = new RegExp(mk[0].source, 'g'), m;
+      while ((m = re.exec(raw))) hits.push({ at: m.index, end: m.index + m[0].length, label: mk[1] });
+    });
+    hits.sort(function (a, b) { return a.at - b.at; });
+    var sections = [];
+    var firstEnd = hits.length ? hits[0].at : raw.length;
+    var first = raw.slice(0, firstEnd).trim().replace(/\s*[·—-]\s*$/, '');
+    var firstLabel = /خلاصة/.test(type) ? 'أهم حاجة تفتكرها'
+      : /Event ID|Protocol|Cheat/.test(type) ? 'المعنى'
+      : /Log Lab/.test(type) ? 'اللي يثبتها'
+      : /Case/.test(type) ? 'تعمل إيه؟' : '';
+    if (/خلاصة/.test(type))
+      first = first.replace(/^لو هتفتكر حاجة واحدة\s*[:：]?\s*/, '');
+    if (first) sections.push({ label: firstLabel, text: first });
+    hits.forEach(function (h, i) {
+      var end = i + 1 < hits.length ? hits[i + 1].at : raw.length;
+      var text = raw.slice(h.end, end).trim().replace(/\s*[·—-]\s*$/, '');
+      if (text) sections.push({ label: h.label, text: text });
+    });
+    sections.forEach(function (sec) {
+      var text = sec.text.replace(/\s+\bcopy\b\s*/g, ' ').trim();
+      if (sec.label === 'أهم الحقول') {
+        var fields = text.split(/\s*[،,·;]\s*/).map(function (f) {
+          return f.replace(/\.$/, '').trim();
+        }).filter(Boolean);
+        html += qaSection(sec.label,
+          '<div class="qa-fields">' + fields.map(function (f) {
+            return '<span class="qa-field" dir="ltr">' + esc(f) + '</span>';
+          }).join('') + '</div>', text);
+        return;
+      }
+      var ordered = /^\d+\)/.test(text);
+      html += qaSection(sec.label,
+        qaBodyHtml(text, { ordered: ordered, forceList: ordered }), text);
+    });
+    return html;
+  }
   /* ── Standby: big clock, duck, next task, streak, goal ── */
   var standbyTimer = null, standbyWake = null;
   function paintStandby() {
@@ -2660,13 +2871,14 @@
       if (qaTag) qaTag.textContent = card.src === 'soc-manual'
         ? (card.type || 'SOC Manual')
         : (card.type || card.src || 'Daily') + ' · from your notes';
-      if (qaQ) qaQ.textContent = noteQ(card);
-      if (qaA) qaA.textContent = noteA(card) || '—';
+      if (qaQ) qaQ.innerHTML = qaQuestionHtml(card);
+      if (qaA) qaA.innerHTML = qaAnswerHtml(card);
       if (rc) rc.textContent = (recallIdx + 1) + ' OF ' + due.length;
     } else {
       if (qaTag) qaTag.textContent = 'Recall';
-      if (qaQ) qaQ.textContent = 'Nothing due.';
-      if (qaA) qaA.textContent = '';
+      if (qaQ) qaQ.innerHTML = '<span class="qa-label" dir="rtl" lang="ar">السؤال</span>' +
+        '<span class="qa-qtext" dir="ltr">Nothing due.</span>';
+      if (qaA) qaA.innerHTML = '';
       if (rc) rc.textContent = '0 OF 0';
     }
     var qp = $('#qaProgress');
@@ -3352,18 +3564,18 @@
     var items = [];
     var today = todayKey();
     followUpsDue().forEach(function (a) {
-      items.push({ id: 'fu-' + a.id, title: 'متابعة مستنية', body: a.title + ' — ابعت متابعة قصيرة النهاردة', go: 'jobs' });
+      items.push({ id: 'fu-' + a.id, title: 'متابعة مستنية', body: a.title + ' — ابعت متابعة قصيرة النهاردة', go: 'jobs', open: '#/jobs?app=' + encodeURIComponent(a.id) });
     });
     missedTasks().slice(0, 3).forEach(function (t) {
-      items.push({ id: 'miss-' + t.id, title: 'مهمة فاتت', body: t.title + ' — رجّعها لنهاردة أو اقفلها', go: 'tasks' });
+      items.push({ id: 'miss-' + t.id, title: 'مهمة فاتت', body: t.title + ' — رجّعها لنهاردة أو اقفلها', go: 'tasks', open: '#/tasks?task=' + encodeURIComponent(t.id) });
     });
     var due = dueNotes();
-    if (due.length) items.push({ id: 'due-' + today, title: 'مراجعة النهاردة', body: due.length + ' نوت مستنية في Daily', go: 'daily' });
+    if (due.length) items.push({ id: 'due-' + today, title: 'مراجعة النهاردة', body: due.length + ' نوت مستنية في Daily', go: 'daily', open: '#/daily?section=review' });
     if (studiedMinOn(today) === 0 && new Date().getHours() >= 12) {
-      items.push({ id: 'start-' + today, title: 'لسه ما بدأتش', body: 'سيشن ' + suggestedMin() + ' دقيقة تحفظ الستريك ' + streak() + ' يوم', go: 'tasks' });
+      items.push({ id: 'start-' + today, title: 'لسه ما بدأتش', body: 'سيشن ' + suggestedMin() + ' دقيقة تحفظ الستريك ' + streak() + ' يوم', go: 'tasks', open: '#/focus' });
     }
     if (studiedMinOn(today) >= goalMin()) {
-      items.push({ id: 'goal-' + today, title: 'هدف النهاردة خلص', body: fmtMin(studiedMinOn(today)) + ' مذاكرة — عاش', go: 'profile' });
+      items.push({ id: 'goal-' + today, title: 'هدف النهاردة خلص', body: fmtMin(studiedMinOn(today)) + ' مذاكرة — عاش', go: 'profile', open: '#/profile' });
     }
     return items;
   }
@@ -3379,7 +3591,8 @@
     var list = panel.querySelector('.notif-list, .np-list') || panel;
     var items = notifItems().slice(0, 8), read = readNotifIds();
     var html = items.length ? items.map(function (n) {
-      return '<button type="button" class="notif' + (read[n.id] ? '' : ' unread') + '" data-notif-go="' + n.go + '" data-notif-id="' + n.id + '">' +
+      return '<button type="button" class="notif' + (read[n.id] ? '' : ' unread') + '" data-notif-go="' + n.go +
+        '" data-notif-open="' + esc(n.open || '') + '" data-notif-id="' + n.id + '">' +
         '<span class="grow"><b dir="rtl" lang="ar">' + esc(n.title) + '</b><p dir="rtl" lang="ar">' + esc(n.body) + '</p></span></button>';
     }).join('') : '<p class="small-note" dir="rtl" lang="ar">مفيش تنبيهات دلوقتي — البطه مرتاحة.</p>';
     var holder = panel.querySelector('[data-notif-holder]');
@@ -3765,7 +3978,7 @@
     if (prefs.smartNotif !== false && prefs['toggle:Break reminder'] !== false &&
         !quietAt(new Date(now() + mins * 60000))) {
       guard('breakNotif', function () {
-        scheduleOneNative(7301, 'البريك خلص', 'يلا ارجع نكمّل على مهلنا، أنا مستنياك', now() + mins * 60000, 7310);
+        scheduleOneNative(7301, 'البريك خلص', 'يلا ارجع نكمّل على مهلنا، أنا مستنياك', now() + mins * 60000, 7310, '#/focus');
       });
     }
   }
@@ -3774,14 +3987,15 @@
   /* Native delivery (DuckReminders): persisted list + exact
      AlarmManager alarms, re-armed on boot — reminders land with the
      app closed. Capacitor LocalNotifications is only a fallback. */
-  function scheduleOneNative(id, title, body, atMs, notifyId) {
+  function scheduleOneNative(id, title, body, atMs, notifyId, open) {
     var dr = capPlugin('DuckReminders');
-    if (dr && dr.scheduleOne) { dr.scheduleOne({ id: id, title: title, body: body, at: atMs, notifyId: notifyId || id }); return true; }
+    if (dr && dr.scheduleOne) { dr.scheduleOne({ id: id, title: title, body: body, at: atMs, notifyId: notifyId || id, open: open || '#/tasks' }); return true; }
     var ln = capPlugin('LocalNotifications');
     if (ln) ln.schedule({ notifications: [{
       id: notifyId || id, title: title, body: body,
       schedule: { at: new Date(atMs), allowWhileIdle: true },
-      smallIcon: 'ic_stat_duck', channelId: 'wia-reminders-headsup'
+      smallIcon: 'ic_stat_duck', channelId: 'wia-reminders-headsup',
+      extra: { open: open || '#/tasks' }
     }] }).catch(function () {});
     return false;
   }
@@ -3811,12 +4025,14 @@
     function push(id, title, body, when, extra) {
       if (when.getTime() <= now() + 30000) return;
       nativeItems.push({ id: id, title: title, body: body, at: when.getTime(),
-        notifyId: (extra && extra.notifyId) || id });
-      list.push(Object.assign({
+        notifyId: (extra && extra.notifyId) || id,
+        open: (extra && extra.open) || '#/tasks' });
+      list.push({
         id: id, title: title, body: body,
         schedule: { at: when, allowWhileIdle: true },
-        smallIcon: 'ic_stat_duck', channelId: 'wia-reminders-headsup'
-      }, extra || {}));
+        smallIcon: 'ic_stat_duck', channelId: 'wia-reminders-headsup',
+        extra: { open: (extra && extra.open) || '#/tasks' }
+      });
     }
     normalizeAwakeQuiet();
     var quietFrom = prefs.quietFrom || '05:00', quietTo = prefs.quietTo || '16:00';
@@ -3846,10 +4062,11 @@
       var rStudied = studiedMinOn(today), rGoal = effectiveGoalMin();
       var rLeft = Math.max(0, rGoal - rStudied);
       var rNext = nextTask();
-      function rAdd(id, title, body, atMs) {
+      function rAdd(id, title, body, atMs, open) {
         if (atMs <= now() + 30000) return;
         if (inQuiet(new Date(atMs))) return;
-        reactive.push({ id: id, title: title, body: body, at: atMs, notifyId: 7310 });
+        reactive.push({ id: id, title: title, body: body, at: atMs, notifyId: 7310,
+          open: open || '#/focus' });
       }
       if (store.live && store.live.paused && store.live.pausedAt) {
         /* paused and forgotten: 10 minutes, then 30. Resuming (app,
@@ -3954,16 +4171,17 @@
         if (m === 0 && studiedMinOn(today) > 0) continue;
         var mWhen = atTime(mKey, morningAt);
         if (inQuiet(mWhen)) continue;
-        var mBody;
+        var mBody, mOpen = '#/tasks';
         if (m === 0) {
           var mNext = nextTask();
           mBody = mNext
             ? 'صحيت؟ أول حاجة النهاردة: ' + mNext.title + ' — سيشن ' + suggestedMin() + ' دقيقة نبدأ بيها على مهلنا'
             : 'يوم جديد — ضيف تاسك أو ابدأ سيشن ' + suggestedMin() + ' دقيقة على قدك';
+          if (mNext) mOpen = '#/tasks?task=' + encodeURIComponent(mNext.id);
         } else {
           mBody = 'يوم جديد — البطه مرتّبالك يومك، افتح وشوف أول حاجة';
         }
-        push(7180 + m, 'صحيت؟', mBody, mWhen, { notifyId: 7180 });
+        push(7180 + m, 'صحيت؟', mBody, mWhen, { notifyId: 7180, open: mOpen });
       }
     }
     /* hourly reminder: he asked for a ping every hour, and for it to
@@ -3991,9 +4209,10 @@
         'يلا بينا', 'على قدك', 'لسه اليوم مفتوح', 'البطه جنبك', 'دقيقة تركيز؟',
         'نكمّل على مهلنا'];
       function hourlyBody(hd, hh, slot) {
+        /* every ping carries where it came from: tapping it opens
+           that exact page/card, never just the app (2026-12-20) */
+        function T(body, open) { return { body: body, open: open }; }
         if (hd > 0) {
-          /* future wake periods are armed days ahead: rotate topics
-             too, or an unopened app repeats one line all night */
           var futureLines = hStreak > 0 ? [
             'يوم جديد والستريك ' + hStreak + ' يوم — سيشن ' + hSug + ' دقيقة تحافظ عليه',
             'لسه الستريك عايش — خطوة صغيرة ' + hSug + ' دقيقة وتكمّل، أنا معاك',
@@ -4013,7 +4232,8 @@
             'مراجعة Daily مستنياك — جاوب من دماغك الأول وبعدين شوف الصح',
             'البطه معاك — سيشن ' + hSug + ' دقيقة ونبني الستريك من أوله سوا'
           ];
-          return futureLines[slot % futureLines.length];
+          var fIdx = slot % futureLines.length;
+          return T(futureLines[fIdx], fIdx === 6 ? '#/daily?section=review' : '#/tasks');
         }
         if (hStudied >= hGoal) {
           var doneLines = [
@@ -4022,49 +4242,52 @@
             'اليوم اتقفل صح — ' + hStudied + ' دقيقة والستريك في أمان',
             'عملت اللي عليك النهاردة — لو حابب مراجعة خفيفة في Daily وخلاص'
           ];
-          return doneLines[slot % doneLines.length];
+          var dIdx = slot % doneLines.length;
+          return T(doneLines[dIdx],
+            dIdx === 3 ? '#/daily?section=review' : '#/daily?section=close');
         }
-        /* 2026-12-20: he asked why every ping named the task — the
-           old default branch did exactly that every single hour.
-           Now the hourly ping rotates TOPICS by slot: goal, review,
-           streak, energy, course, hadith, follow-up/missed, time of
-           day, encouragement — and the task name itself only comes
-           up once in the cycle, like one topic among many. */
+        /* topics rotate by slot; the task name is one topic among
+           many, and each topic opens its own place */
         var topics = [];
-        topics.push(hStudied > 0
+        topics.push(T(hStudied > 0
           ? (hh <= 5 ? 'قربت تخلص يومك: ' + hStudied + ' دقيقة اتعملت وفاضل ' + hLeft + ' على الهدف'
                      : 'ذاكرت ' + hStudied + ' من ' + hGoal + ' دقيقة — فاضل ' + hLeft + '، سيشن ' + hSug + ' دقيقة وتقرّب')
-          : 'هدف النهاردة ' + hGoal + ' دقيقة ولسه ما بدأتش — أول سيشن ' + hSug + ' دقيقة تكسر الجليد');
-        if (hDue > 0) topics.push(hh <= 5
+          : 'هدف النهاردة ' + hGoal + ' دقيقة ولسه ما بدأتش — أول سيشن ' + hSug + ' دقيقة تكسر الجليد',
+          '#/tasks'));
+        if (hDue > 0) topics.push(T(hh <= 5
           ? 'قبل ما تنام، مراجعة Daily فيها ' + hDue + ' مستنيينك — جاوب من دماغك الأول'
           : 'عندك ' + hDue + (hDue === 1 ? ' نوت مستنية مراجعة' : ' نوتات مستنية مراجعة') +
-            ' في Daily — خمس دقايق وجاوب من دماغك الأول');
-        else if (hWeak) topics.push('مراجعة سريعة كده: أضعف نوت عندك «' + (hWeak.title || 'مراجعة') + '» — جاوب من دماغك الأول');
-        if (hNext) topics.push('خطوتك الجاية: ' + hNext.title + ' — سيشن ' + hSug + ' دقيقة عليها تقرّبك من هدف النهاردة');
-        topics.push(hStreak > 0
+            ' في Daily — خمس دقايق وجاوب من دماغك الأول', '#/daily?section=review'));
+        else if (hWeak) topics.push(T('مراجعة سريعة كده: أضعف نوت عندك «' + (hWeak.title || 'مراجعة') + '» — جاوب من دماغك الأول',
+          '#/daily?note=' + encodeURIComponent(hWeak.id)));
+        if (hNext) topics.push(T('خطوتك الجاية: ' + hNext.title + ' — سيشن ' + hSug + ' دقيقة عليها تقرّبك من هدف النهاردة',
+          '#/tasks?task=' + encodeURIComponent(hNext.id)));
+        topics.push(T(hStreak > 0
           ? 'الستريك ' + hStreak + ' يوم ولسه عايش — سيشن واحدة النهاردة تحفظه، مش لازم أكتر'
-          : 'لسه الستريك ما بدأش — سيشن ' + hSug + ' دقيقة النهاردة وتبقى بدأته');
-        topics.push(hTired
+          : 'لسه الستريك ما بدأش — سيشن ' + hSug + ' دقيقة النهاردة وتبقى بدأته', '#/profile'));
+        topics.push(T(hTired
           ? 'نومك كان قليل فالنهاردة خفيف: سيشن ' + hSug + ' دقيقة بس ومن غير ذنب، الباقي بكرة'
-          : 'طاقتك تسمح بسيشن ' + hSug + ' دقيقة مركزة — اقفل المشتتات وابدأ على مهلك');
-        if (hCourse) topics.push('«' + hCourse.title + '» وصلت ' + coursePct(hCourse) +
-          '% — درس واحد كمان النهاردة يقرّبك من آخرها');
-        topics.push('«' + hadith + '» — قليل دايم أحسن من كتير بيقطع');
-        if (hFollow) topics.push('في متابعة شغل مستنياك: ' + hFollow.title + ' — رسالة صغيرة كده وتخلص منها');
-        else if (hMissed > 0) topics.push('عندك ' + hMissed + (hMissed === 1 ? ' تاسك فايت' : ' تاسكات فايتة') +
-          ' — اختار أصغر واحد واقفله في سيشن ' + hSug + ' دقيقة وخلاص');
-        topics.push(hh >= 16 && hh <= 19
+          : 'طاقتك تسمح بسيشن ' + hSug + ' دقيقة مركزة — اقفل المشتتات وابدأ على مهلك', '#/focus'));
+        if (hCourse) topics.push(T('«' + hCourse.title + '» وصلت ' + coursePct(hCourse) +
+          '% — درس واحد كمان النهاردة يقرّبك من آخرها',
+          '#/courses?course=' + encodeURIComponent(hCourse.id)));
+        topics.push(T('«' + hadith + '» — قليل دايم أحسن من كتير بيقطع', '#/tasks'));
+        if (hFollow) topics.push(T('في متابعة شغل مستنياك: ' + hFollow.title + ' — رسالة صغيرة كده وتخلص منها',
+          '#/jobs?app=' + encodeURIComponent(hFollow.id)));
+        else if (hMissed > 0) topics.push(T('عندك ' + hMissed + (hMissed === 1 ? ' تاسك فايت' : ' تاسكات فايتة') +
+          ' — اختار أصغر واحد واقفله في سيشن ' + hSug + ' دقيقة وخلاص', '#/tasks?section=missed'));
+        topics.push(T(hh >= 16 && hh <= 19
           ? 'لسه بدري واليوم قدامك — سيشن ' + hSug + ' دقيقة دلوقتي تخلي باقي اليوم أخف'
           : hh >= 20 && hh <= 23
             ? 'الليل لسه في أوله — سيشن ' + hSug + ' دقيقة وبعدها خد بريك براحتك'
-            : 'سهرنا — سيشن أخيرة ' + hSug + ' دقيقة وبعدها نهدى ونقفل اليوم');
+            : 'سهرنا — سيشن أخيرة ' + hSug + ' دقيقة وبعدها نهدى ونقفل اليوم', '#/focus'));
         var cheers = [
           'مش لازم تبقى في المود عشان تبدأ — ابدأ خمس دقايق والمود هييجي وراك',
           'أصغر خطوة النهاردة أحسن من خطة كبيرة لبكرة',
           'البطه شايفاك بتحاول — كمّل على قدك وخلاص',
           'لو السيشن تقيلة، قسّمها: ' + Math.max(5, Math.round(hSug / 2)) + ' دقيقة بس وتتحسب'
         ];
-        topics.push(cheers[slot % cheers.length]);
+        topics.push(T(cheers[slot % cheers.length], '#/focus'));
         return topics[slot % topics.length];
       }
       /* His awake window is 16:00-05:00: he wakes mid-afternoon,
@@ -4089,8 +4312,9 @@
           if (reactiveTimes.some(function (t) { return Math.abs(t - hWhen.getTime()) < 12 * 60000; })) continue;
           /* a live session already has its timer notification */
           if (store.live && !store.live.paused && hWhen.getTime() - now() < 70 * 60000) continue;
+          var hPing = hourlyBody(Math.max(hd, 0), hh, slot);
           push(7500 + (hd + 1) * 24 + slot, hOpen[slot % hOpen.length],
-            hourlyBody(Math.max(hd, 0), hh, slot), hWhen, { notifyId: 7500 });
+            hPing.body, hWhen, { notifyId: 7500, open: hPing.open });
         }
       }
     }
@@ -4108,7 +4332,8 @@
           '«' + hadith + '» — سيشن صغيرة النهاردة أحسن من مفيش'
         ];
         if (!inQuiet(when)) push(7200 + i, 'البطه بتسأل عليك',
-          dailyLines[i % dailyLines.length], when, { notifyId: 7200 });
+          dailyLines[i % dailyLines.length], when,
+          { notifyId: 7200, open: i % dailyLines.length === 2 ? '#/daily?section=review' : '#/tasks' });
       }
     }
     /* wind-down an hour before sleep: close the day gently, and
@@ -4125,7 +4350,7 @@
         push(7470 + wi, 'قربنا ننام',
           (wLeft > 0 ? 'فاضل ' + wLeft + ' دقيقة على هدف النهاردة — سيشن صغيرة وتقفل اليوم على مهلك. '
                      : 'هدف النهاردة خلص — اقفل اليوم على مهلك. ') +
-          'هدف بكرة هيتظبط على نوم الليلة لما تصحى', wWhen, { notifyId: 7470 });
+          'هدف بكرة هيتظبط على نوم الليلة لما تصحى', wWhen, { notifyId: 7470, open: '#/daily?section=close' });
       }
     }
     /* Friday weekly summary */
@@ -4137,7 +4362,8 @@
         if (new Date(+p2[0], +p2[1] - 1, +p2[2]).getDay() === 5) {
           var w2 = atTime(k2, weeklyAt);
           if (!inQuiet(w2)) push(7210, 'أسبوعك عند البطه',
-            'الستريك ' + streak() + ' يوم — افتح شوف أحسن سيشن عملتها الأسبوع ده', w2);
+            'الستريك ' + streak() + ' يوم — افتح شوف أحسن سيشن عملتها الأسبوع ده', w2,
+            { open: '#/profile' });
           break;
         }
       }
@@ -4155,7 +4381,7 @@
             if (when.getTime() <= now() + 30000) when = atTime(today, '18:00');
             if (when.getTime() <= now() + 30000) when = atTime(addDays(today, 1), '16:00');
           }
-          if (!inQuiet(when)) push(7401 + idx, 'متابعة شغل مستنياك', a.title + ' — رسالة صغيرة كده تخليك باين قدامهم', when, { notifyId: 7401 });
+          if (!inQuiet(when)) push(7401 + idx, 'متابعة شغل مستنياك', a.title + ' — رسالة صغيرة كده تخليك باين قدامهم', when, { notifyId: 7401, open: '#/jobs?app=' + encodeURIComponent(a.id) });
         });
     }
     /* weakest note morning */
@@ -4164,7 +4390,8 @@
       if (weak) {
         var mw = atTime(today, '16:30');
         if (mw.getTime() <= now() + 30000) mw = atTime(addDays(today, 1), '16:30');
-        if (!inQuiet(mw)) push(7420, 'سؤال البطه ليك', 'أضعف نوت عندك: ' + (weak.title || 'مراجعة') + ' — جاوب من دماغك الأول', mw);
+        if (!inQuiet(mw)) push(7420, 'سؤال البطه ليك', 'أضعف نوت عندك: ' + (weak.title || 'مراجعة') + ' — جاوب من دماغك الأول', mw,
+          { open: '#/daily?note=' + encodeURIComponent(weak.id) });
       }
     }
     /* no separate 18:00/20:30 streak warning: the hourly ping at
@@ -4177,7 +4404,7 @@
       }).slice(0, 5).forEach(function (a, idx) {
         var w = atTime(today, '18:00');
         if (!inQuiet(w)) push(7450 + idx, 'متابعة بكرة',
-          a.title + ' — جهّز رسالتك من النهاردة على مهلك عشان ما تفوتكش', w, { notifyId: 7401 });
+          a.title + ' — جهّز رسالتك من النهاردة على مهلك عشان ما تفوتكش', w, { notifyId: 7401, open: '#/jobs?app=' + encodeURIComponent(a.id) });
       });
     }
     /* session nudge at his learned real focus hour */
@@ -4187,7 +4414,8 @@
         var bw = atTime(bh3 <= 5 && new Date(now()).getHours() >= 16 ? addDays(today, 1) : today,
           pad(bh3) + ':00');
         if (!inQuiet(bw)) push(7460, 'ده وقت تركيزك',
-          'عادة بتذاكر حوالين دلوقتي — سيشن ' + suggestedMin() + ' دقيقة على قدك ونخلص', bw);
+          'عادة بتذاكر حوالين دلوقتي — سيشن ' + suggestedMin() + ' دقيقة على قدك ونخلص', bw,
+          { open: '#/focus' });
       }
     }
     /* tomorrow's plan ready at day's end */
@@ -4196,7 +4424,7 @@
       var pw = atTime(today, '21:30');
       if (planItems.length && !inQuiet(pw)) push(7458, 'خطة بكرة جاهزة',
         planItems.slice(0, 3).join(' · ') + (planItems.length > 3 ? ' وغيرها' : '') +
-        ' — وهدف بكرة هيتظبط على نوم الليلة', pw);
+        ' — وهدف بكرة هيتظبط على نوم الليلة', pw, { open: '#/tasks?section=tomorrow' });
     }
     /* task reminders: the sheet's reminder choice decides when the duck pings.
        Explicit reminders ignore quiet hours — he asked for that exact time. */
@@ -4210,7 +4438,8 @@
             : mode === '1h' ? 'كمان ساعة — البطه مجهزالك السيشن'
             : mode === 'tonight21' ? 'لسه عليك النهاردة — سيشن صغيرة كده وتتقفل'
             : 'وقتها دلوقتي — البطه مجهزالك السيشن';
-          push(7430 + idx, 'عليك: ' + x.t.title, body, x.at, { notifyId: 7430 + idx });
+          push(7430 + idx, 'عليك: ' + x.t.title, body, x.at,
+            { notifyId: 7430 + idx, open: '#/tasks?task=' + encodeURIComponent(x.t.id) });
         });
     }
     /* one voice per moment: anything landing within 12 minutes of
@@ -4315,7 +4544,7 @@
       reactiveIds.forEach(function (id) {
         var item = null;
         reactive.forEach(function (r) { if (r.id === id) item = r; });
-        if (item) scheduleOneNative(item.id, item.title, item.body, item.at, item.notifyId);
+        if (item) scheduleOneNative(item.id, item.title, item.body, item.at, item.notifyId, item.open);
         else cancelOneNative(id);
       });
     });
@@ -4355,9 +4584,143 @@
     }
     ensureNotifPermission(true);
     guard('testNotif', function () {
-      scheduleOneNative(7299, 'البطه وصلت', 'كده الإشعارات شغالة وتمام، ما تقلقش', now() + 3000);
+      scheduleOneNative(7299, 'البطه وصلت', 'كده الإشعارات شغالة وتمام، ما تقلقش', now() + 3000, 7299, '#/settings?section=notifications');
       toast('هيوصلك تنبيه تجريبي كمان ٣ ثواني — اقفل التطبيق وشوفه');
     });
+  }
+
+  /* ════════════════ notification deep links ════════════════
+     Every notification carries where it came from (2026-12-20:
+     «الإشعار مش مربوط بالمكان اللي جاي منه»). Tapping one opens
+     that exact page and card — the task row, the application
+     sheet, the Daily note itself, the course page, the focus
+     screen — with a brief ring so his eye lands on it. Routes:
+       #/tasks?task=ID · #/tasks?section=missed|tomorrow
+       #/jobs?app=ID · #/daily?note=ID · #/daily?section=review|close|lessons
+       #/courses?course=ID · #/focus · #/profile
+       #/settings?section=notifications · #/new · #/drafts */
+  function routeHit(el) {
+    if (!el) return;
+    var wrap = el.closest ? el.closest('.collapse') : null;
+    if (wrap && !wrap.classList.contains('open')) {
+      wrap.classList.add('open');
+      var btn = $('[data-collapse="' + wrap.id + '"]');
+      if (btn) btn.setAttribute('aria-expanded', 'true');
+    }
+    setTimeout(function () {
+      try { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) {}
+      el.classList.add('route-hit');
+      setTimeout(function () { el.classList.remove('route-hit'); }, 2600);
+    }, 90);
+  }
+  function goScreen(name) {
+    var nav = $('.bottomnav [data-go="' + name + '"]') || $('[data-go="' + name + '"]');
+    if (nav) { nav.click(); return true; }
+    return false;
+  }
+  function handleOpenRoute(url) {
+    var raw = String(url || '');
+    var m = raw.match(/#\/?([A-Za-z]+)(?:\?([^#]*))?/);
+    if (!m) {
+      if (/capture=1/.test(raw) && window.__openSheet) window.__openSheet('capture');
+      return;
+    }
+    var page = m[1].toLowerCase();
+    var q = {};
+    String(m[2] || '').split('&').forEach(function (pair) {
+      var kv = pair.split('=');
+      if (kv[0]) q[decodeURIComponent(kv[0])] = decodeURIComponent(kv.slice(1).join('=') || '');
+    });
+    if (/capture=1/.test(raw) && window.__openSheet) {
+      goScreen('tasks');
+      setTimeout(function () { window.__openSheet('capture'); }, 120);
+      return;
+    }
+    if (page === 'applications') page = 'jobs';
+    if (page === 'statistics' || page === 'stats') page = 'profile';
+    renderAll();
+    if (page === 'focus') { openFocusUI(); return; }
+    if (page === 'new') {
+      goScreen('tasks');
+      if (window.__openSheet) setTimeout(function () { window.__openSheet('newtask'); }, 120);
+      return;
+    }
+    if (page === 'tasks') {
+      goScreen('tasks');
+      if (q.task) {
+        var row = $('[data-task-row="' + q.task + '"]');
+        if (row) { routeHit(row.querySelector('.task') || row); return; }
+        var t = store.tasks.filter(function (x) { return x.id === q.task; })[0];
+        if (t) { setTimeout(function () { openTaskView(t); }, 120); return; }
+      }
+      if (q.section === 'missed') routeHit($('#missedWrap'));
+      else if (q.section === 'tomorrow') routeHit($('#tomWrap'));
+      else if (q.section === 'done') routeHit($('#doneWrap'));
+      return;
+    }
+    if (page === 'jobs') {
+      goScreen('jobs');
+      if (q.app) {
+        var card = $('.job[data-app-id="' + q.app + '"]');
+        if (card) routeHit(card);
+        var a = apps().filter(function (x) { return x.id === q.app; })[0];
+        if (a) setTimeout(function () { openAppSheet(a, true); }, card ? 650 : 120);
+      }
+      return;
+    }
+    if (page === 'daily') {
+      goScreen('daily');
+      if (q.note) {
+        var due = dueNotes();
+        var idx = -1;
+        due.forEach(function (d, i) { if (d.id === q.note) idx = i; });
+        if (idx >= 0) {
+          recallIdx = idx; renderDaily();
+          var qa = $('#qaCard');
+          if (qa) {
+            qa.classList.remove('open');
+            var flip = $('#flipBtn'); if (flip) flip.style.display = '';
+          }
+        }
+        routeHit($('#qaCard'));
+        return;
+      }
+      if (q.section === 'close' || q.section === 'lessons') {
+        var bodyId = q.section === 'close' ? 'dailyCloseBody' : 'dailyLessonsBody';
+        var fold = $('[data-daily-fold="' + bodyId + '"]');
+        var body = document.getElementById(bodyId);
+        if (body && !body.classList.contains('open')) {
+          body.classList.add('open');
+          if (fold) { fold.classList.add('open'); fold.setAttribute('aria-expanded', 'true'); }
+        }
+        routeHit(body || fold);
+        return;
+      }
+      routeHit($('#qaCard'));
+      return;
+    }
+    if (page === 'courses') {
+      goScreen('courses');
+      if (q.course) {
+        var c = findCourse(q.course);
+        if (c) { setTimeout(function () { openCourseDetail(q.course); }, 120); return; }
+        routeHit($('.course[data-course-id="' + q.course + '"]'));
+      }
+      return;
+    }
+    if (page === 'settings') {
+      goScreen('settings');
+      if (q.section === 'notifications') {
+        var secs = $$('[data-screen="settings"] .sec');
+        var target = secs.filter(function (sec) {
+          var h = sec.querySelector('h3');
+          return h && h.textContent.trim() === 'Notifications';
+        })[0];
+        routeHit(target);
+      }
+      return;
+    }
+    goScreen(page);
   }
 
   /* ════════════════ widget + bubble ════════════════ */
@@ -6119,8 +6482,14 @@
       var read = readNotifIds(); read[el.dataset.notifId] = now();
       try { localStorage.setItem('wia.v3.notifRead', JSON.stringify(read)); } catch (_) {}
       renderNotifs();
-      var navBtn = $('.bottomnav [data-go="' + el.dataset.notifGo + '"], [data-go="' + el.dataset.notifGo + '"]');
-      if (navBtn) navBtn.click();
+      var panel = $('#notifPanel');
+      if (panel) { panel.classList.remove('on'); panel.hidden = true; }
+      var nscrim = $('#scrim'); if (nscrim) nscrim.classList.remove('on');
+      if (el.dataset.notifOpen) handleOpenRoute(el.dataset.notifOpen);
+      else {
+        var navBtn = $('.bottomnav [data-go="' + el.dataset.notifGo + '"], [data-go="' + el.dataset.notifGo + '"]');
+        if (navBtn) navBtn.click();
+      }
       return;
     }
     if ((el = e.target.closest('#notifMarkAll'))) {
@@ -6850,7 +7219,9 @@
     }).slice(0, 5);
     var body = makeSheet('prep', 'Interview prep', a ? a.title : '');
     body.innerHTML = weak.length ? weak.map(function (d) {
-      return '<div class="row"><span class="grow"><h4>' + esc(noteQ(d)) + '</h4><p>' + esc(noteA(d)) + '</p></span></div>';
+      return '<div class="qa" style="margin-bottom:10px"><p class="q" style="margin-top:0">' +
+        qaQuestionHtml(d) + '</p><div class="a" style="display:block">' +
+        qaAnswerHtml(d) + '</div></div>';
     }).join('') : '<p class="small-note">No Daily notes yet — prep builds from your weakest notes.</p>';
     if (window.__openSheet) window.__openSheet('prep');
   }
@@ -7414,6 +7785,7 @@
       reminderAt: reminderAt, effectiveRemind: effectiveRemind, parseTaskSentence: parseTaskSentence,
       rollRepeat: rollRepeat, ensureRepeats: ensureRepeats,
       scheduleNotifications: scheduleNotifications, taskOrder: taskOrder,
+      handleOpenRoute: handleOpenRoute, qaQuestionHtml: qaQuestionHtml, qaAnswerHtml: qaAnswerHtml,
       setQuietHours: function (f, t) { prefs.quietFrom = f; prefs.quietTo = t; prefs.awakeQuietV1 = true; normalizeAwakeQuiet(); savePrefs(); save(); },
       refreshHealth: refreshHealth, bodyState: bodyState,
       learnSession: function (secs, suggested) {
@@ -7496,6 +7868,7 @@
     closeFocusUI();
     var tasksNav = $('.bottomnav [data-go="tasks"]');
     if (tasksNav) tasksNav.click();
+    if (/^#\//.test(location.hash)) setTimeout(function () { handleOpenRoute(location.hash); }, 150);
     var app = capPlugin('App');
     if (app && app.addListener) {
       guard('appState', function () {
@@ -7508,15 +7881,17 @@
       });
       guard('appListeners', function () {
         app.addListener('appUrlOpen', function (event) {
-          var url = (event && event.url) || '';
-          var m = url.match(/#\/?(\w+)/);
-          if (m && m[1] === 'focus') openFocusUI();
-          else if (m) {
-            var nav = $('.bottomnav [data-go="' + m[1] + '"]');
-            if (nav) nav.click();
-          }
-          if (/capture=1/.test(url) && window.__openSheet) window.__openSheet('capture');
+          /* notification / widget / shortcut tap: land on the exact
+             page and card it came from, not just inside the app */
+          handleOpenRoute((event && event.url) || '');
           consumeWidgetPending(); consumeBubbleQueue(); consumeNativeFocusAction();
+        });
+        /* cold start from a notification tap: the launch URL is the
+           route, and it wins over the default Tasks landing above */
+        if (app.getLaunchUrl) guard('launchUrl', function () {
+          app.getLaunchUrl().then(function (r) {
+            if (r && r.url && /#\//.test(r.url)) handleOpenRoute(r.url);
+          }).catch(function () {});
         });
         app.addListener('resume', function () {
           var drp = capPlugin('DuckReminders');
@@ -7568,6 +7943,15 @@
     if (fl && fl.addListener) guard('focusListener', function () {
       fl.addListener('action', function () { consumeNativeFocusAction(); });
     });
+    /* fallback delivery (no DuckReminders): the tap still carries
+       its route in extra.open */
+    var lnPlugin = capPlugin('LocalNotifications');
+    if (lnPlugin && lnPlugin.addListener) guard('lnListener', function () {
+      lnPlugin.addListener('localNotificationActionPerformed', function (event) {
+        var extra = event && event.notification && event.notification.extra;
+        if (extra && extra.open) handleOpenRoute(extra.open);
+      });
+    });
     /* midnight rollover */
     var lastDay = todayKey(), syncTicks = 0;
     setInterval(function () {
@@ -7593,6 +7977,7 @@
       reminderAt: reminderAt, effectiveRemind: effectiveRemind, parseTaskSentence: parseTaskSentence,
       rollRepeat: rollRepeat, ensureRepeats: ensureRepeats,
       scheduleNotifications: scheduleNotifications, taskOrder: taskOrder,
+      handleOpenRoute: handleOpenRoute, qaQuestionHtml: qaQuestionHtml, qaAnswerHtml: qaAnswerHtml,
       setQuietHours: function (f, t) { prefs.quietFrom = f; prefs.quietTo = t; prefs.awakeQuietV1 = true; normalizeAwakeQuiet(); savePrefs(); save(); },
       refreshHealth: refreshHealth,
       learnSession: function (secs, suggested) {

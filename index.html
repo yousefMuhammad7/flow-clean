@@ -642,9 +642,57 @@
 .mood button.on{color:var(--ink);background:#fdf7e8;box-shadow:inset 0 0 0 1.5px var(--amber),var(--shadow)}
 .mood button.on .pt{background:var(--amber);border-color:var(--amber)}
 .qa{background:var(--card);border-radius:var(--r-lg);padding:18px;box-shadow:var(--shadow)}
-.qa .q{font-size:17px;font-weight:800;line-height:1.4;margin:12px 0 14px;letter-spacing:-.01em}
-.qa .a{font-size:13.5px;line-height:1.6;color:#3d4a52;background:var(--soft);border-radius:15px;padding:14px;margin-top:12px;display:none}
+.qa .q{font-size:17px;font-weight:800;line-height:1.55;margin:12px 0 14px;letter-spacing:-.01em}
+.qa .a{font-size:14px;line-height:1.75;color:#3d4a52;background:var(--soft);border-radius:15px;padding:14px;margin-top:12px;display:none}
 .qa.open .a{display:block}
+/* Daily cards: one clear question, then a structured answer.
+   Arabic and English terms are isolated so neither direction
+   drags the other across the line. */
+.qa-label{display:block;direction:rtl;text-align:right;font-family:"Cairo",sans-serif;font-size:11px;font-weight:800;
+  letter-spacing:.02em;color:var(--pond);margin:0 0 6px}
+.qa-qtext{display:block}
+.qa-qtext[dir="rtl"],.qa-sec[dir="rtl"]{font-family:"Cairo",sans-serif;text-align:right}
+.qa-qtext[dir="ltr"],.qa-sec[dir="ltr"]{text-align:left}
+.qa-ltr{direction:ltr;unicode-bidi:isolate;font-family:"Manrope","Cairo",sans-serif;
+  font-weight:700;overflow-wrap:anywhere}
+.qa-options{display:grid;gap:7px;margin:12px 0 2px}
+.qa-option{display:flex;align-items:flex-start;gap:9px;padding:9px 11px;border-radius:12px;
+  background:var(--soft);font-size:14px;font-weight:700;line-height:1.55}
+.qa-option .qa-letter{flex:none;width:24px;height:24px;border-radius:8px;display:grid;
+  place-items:center;background:var(--card);color:var(--pond);font-size:12px;font-weight:900;
+  direction:ltr}
+.qa-option .qa-opt-text{flex:1;min-width:0}
+.qa-log{margin:12px 0 2px;padding:11px 12px;border-radius:12px;background:rgba(20,35,30,.06);
+  direction:ltr;text-align:left;font-family:"IBM Plex Mono",monospace;font-size:11.5px;
+  line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink2)}
+.qa-sec+.qa-sec{margin-top:13px;padding-top:12px;border-top:1px solid var(--line)}
+.qa-sec h5{margin:0 0 5px;direction:rtl;text-align:right;font-family:"Cairo",sans-serif;font-size:12.5px;font-weight:900;
+  color:var(--pond);line-height:1.4}
+.qa-sec p{margin:0}
+.qa-sec ul,.qa-sec ol{margin:0;padding:0;list-style:none;display:grid;gap:6px}
+.qa-sec li{position:relative;padding-inline-start:16px}
+.qa-sec li::before{content:"";position:absolute;inset-inline-start:2px;top:.72em;
+  width:6px;height:6px;border-radius:50%;background:var(--pond2)}
+.qa-sec ol{counter-reset:qa-step}
+.qa-sec ol li{counter-increment:qa-step;padding-inline-start:28px}
+.qa-sec ol li::before{content:counter(qa-step);top:.12em;width:20px;height:20px;
+  border-radius:7px;background:var(--pond);color:#fff;display:grid;place-items:center;
+  font-size:11px;font-weight:900;font-family:"Manrope",sans-serif}
+.qa-sec li b{color:var(--ink)}
+.qa-answer-head{display:flex;align-items:flex-start;gap:9px}
+.qa-answer-head .qa-letter{flex:none;width:26px;height:26px;border-radius:9px;display:grid;
+  place-items:center;background:var(--pond);color:#fff;font-size:13px;font-weight:900;direction:ltr}
+.qa-fields{display:flex;flex-wrap:wrap;gap:6px;direction:ltr;justify-content:flex-start}
+.qa-field{padding:5px 9px;border-radius:9px;background:var(--card);border:1px solid var(--line);
+  font-family:"IBM Plex Mono",monospace;font-size:12px;font-weight:700;color:var(--ink2);
+  overflow-wrap:anywhere}
+.qa-code{margin:0;padding:11px 12px;border-radius:12px;background:rgba(20,35,30,.06);
+  direction:ltr;text-align:left;font-family:"IBM Plex Mono",monospace;font-size:12px;
+  line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink2)}
+/* a notification lands on its exact card: brief ring so his eye
+   finds the place it came from */
+.route-hit{outline:2.5px solid var(--pond2)!important;outline-offset:3px;
+  border-radius:var(--r-md);transition:outline-color .4s}
 .grade{display:none;gap:7px;margin-top:10px}
 .qa.open .grade{display:flex}
 .grade button{flex:1;padding:11px;border-radius:14px;background:var(--soft);font-size:13px;font-weight:800;color:#3d4a52;min-height:44px}
@@ -4398,9 +4446,9 @@
     <div class="daily-card daily-recall">
     <div class="qa" id="qaCard">
       <span class="pill pond" id="qaTag">CCNA · from your notes</span>
-      <p class="q" id="qaQ">What must match between two OSPF neighbours before they form an adjacency?</p>
+      <p class="q" id="qaQ"><span class="qa-label" dir="rtl" lang="ar">السؤال</span><span class="qa-qtext" dir="ltr">What must match between two OSPF neighbours before they form an adjacency?</span></p>
       <button class="btn soft wide" id="flipBtn">Flip the card</button>
-      <div class="a" id="qaA">Area ID, hello/dead timers, subnet mask on broadcast, authentication, and the stub-area flag. MTU mismatch can stall it in ExStart.</div>
+      <div class="a" id="qaA"><span class="qa-label" dir="rtl" lang="ar">الإجابة</span><div class="qa-sec" dir="ltr"><h5>المعنى</h5><ul><li>Area ID</li><li>Hello/dead timers</li><li>Subnet mask on broadcast</li><li>Authentication</li><li>Stub-area flag</li><li>MTU mismatch can stall it in ExStart</li></ul></div></div>
       <div class="grade">
         <button data-grade="Again — back tomorrow">Again</button>
         <button data-grade="Hard — sooner next time">Hard</button>
@@ -6063,7 +6111,11 @@
   var cardIdx = 0;
   function renderCard() {
     var c = cards[cardIdx];
-    $('#qaTag').textContent = c.tag; $('#qaQ').textContent = c.q; $('#qaA').textContent = c.a;
+    $('#qaTag').textContent = c.tag;
+    $('#qaQ').innerHTML = '<span class="qa-label" dir="rtl" lang="ar">السؤال</span><span class="qa-qtext" dir="ltr"></span>';
+    $('#qaQ .qa-qtext').textContent = c.q;
+    $('#qaA').innerHTML = '<span class="qa-label" dir="rtl" lang="ar">الإجابة</span><div class="qa-sec" dir="ltr"><p></p></div>';
+    $('#qaA p').textContent = c.a;
     $('#recallCount').textContent = (cardIdx + 1) + ' OF ' + cards.length;
     var qp = $('#qaProgress'); if (qp) qp.style.width = ((cardIdx + 1) / cards.length * 100) + '%';
     $('#qaCard').classList.remove('open'); $('#flipBtn').style.display = '';
