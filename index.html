@@ -4373,7 +4373,7 @@
       <div class="verdict">
         <div class="dv-top">
           <span class="eyebrow">1 · Today's plan</span>
-          <span class="dv-watch"><svg class="ic" aria-hidden="true"><use href="#np-moon"/></svg>Slept 3h 37m · watch 7:30</span>
+          <span class="dv-watch"><svg class="ic" aria-hidden="true"><use href="#np-moon"/></svg>Body analysis on · in the background</span>
         </div>
         <div class="dv-main">
           <div class="grow">
@@ -4770,7 +4770,7 @@
     <button type="button" class="iconbtn x" data-close-sheet aria-label="Close"><svg class="ic" aria-hidden="true"><use href="#np-x"/></svg></button>
     <h3>Start a session</h3>
     <p class="sub">Task + time. Go.</p>
-    <div class="energy-note" id="pickerEnergy"><b>Energy: low</b> — slept 3h 37m, so 25m fits today better than 90.</div>
+    <div class="energy-note" id="pickerEnergy"><b>Energy: low</b> — sleep was short, so 25m fits today better than 90.</div>
     <div class="field"><label>Task</label><div id="pickTasks">
       <button type="button" class="pick-task on"><span class="radio"></span><span class="grow"><h4>CCNA — OSPF neighbours + lab</h4><p>Lesson 14 · resume at 18:24 · High</p></span><span class="pill">45M</span></button>
       <button type="button" class="pick-task"><span class="radio"></span><span class="grow"><h4>MCSA — AD users &amp; groups</h4><p>Today 18:00</p></span><span class="pill">1H</span></button>
@@ -5218,7 +5218,7 @@
     <div class="notif read" data-notif>
       <span class="ri duck"><img src="assets/duck/img-7c036e93c6.webp" alt="" aria-hidden="true"></span>
       <span class="grow">
-        <span class="top"><h5>Slept 3h 37m — light day</h5><time>7:30</time></span>
+        <span class="top"><h5>Sleep analysed — light day</h5><time>7:30</time></span>
         <p class="ar" dir="rtl" lang="ar">نومك قليل النهاردة، ٢٥ دقيقة تركيز تكفي ومش لازم ٩٠.</p>
         <span class="acts"><button type="button" class="mini" data-notif-act data-open-sheet="startpicker">Start 25m</button></span>
       </span>
@@ -5686,7 +5686,7 @@
 
   /* duck moods: same duck, every state */
   var moods = {
-    sleepy:  {img:'assets/duck/img-7c036e93c6.webp',  alt:'Sleepy duck with her books',        badge:'Sleepy duck',  icon:'moon', say:'واحدة واحدة، النهاردة يعدّي.', says:['واحدة واحدة، النهاردة يعدّي.','نوم قليل؟ خفيفة النهاردة وتتحسب.','٢٥ دقيقة بس، وبعدين نام بدري.'], title:'Low-sleep day. Keep it light.',      energy:'Energy says 25m today — not 90',        min:25, fill:28, pct:68, cap:"Today: 1h 22m · energy says 25m", note:'<b>Energy: low</b> — slept 3h 37m, so 25m fits today better than 90.'},
+    sleepy:  {img:'assets/duck/img-7c036e93c6.webp',  alt:'Sleepy duck with her books',        badge:'Sleepy duck',  icon:'moon', say:'واحدة واحدة، النهاردة يعدّي.', says:['واحدة واحدة، النهاردة يعدّي.','نوم قليل؟ خفيفة النهاردة وتتحسب.','٢٥ دقيقة بس، وبعدين نام بدري.'], title:'Low-sleep day. Keep it light.',      energy:'Energy says 25m today — not 90',        min:25, fill:28, pct:68, cap:"Today: 1h 22m · energy says 25m", note:'<b>Energy: low</b> — sleep was short, so 25m fits today better than 90.'},
     steady:  {img:'assets/duck/img-03d9fc9e9a.webp',  alt:'Steady duck reading',        badge:'Steady duck',  icon:'sun', say:'ماشيين حلو، كمّل كده.', says:['ماشيين حلو، كمّل كده.','يوم عادي، جلسة واحدة تظبطه.','على مهلك، بس ما توقفش.'], title:'Steady day. One good session counts.', energy:'Energy says 45m today',                 min:45, fill:50, pct:68, cap:"Today: 1h 22m · energy says 45m", note:'<b>Energy: steady</b> — a normal 45m session fits today.'},
     focused: {img:'assets/duck/img-24223c2b72.webp', alt:'Focused duck writing',       badge:'Focused duck', icon:'target', say:'ششش… أنا بعدّ الوقت.', says:['ششش… أنا بعدّ الوقت.','ركّز، أنا ماسكة الساعة.','دلوقتي مذاكرة وبس.'], title:"Locked in. Timer's running.",          energy:'In session — notifications quiet',      min:45, fill:50, pct:68, cap:"Today: 1h 22m · energy says 45m", note:'<b>Focused</b> — the duck keeps time in the status bar, nothing else.'},
     goal:    {img:'assets/duck/img-008991bbf6.webp',    alt:'Duck celebrating the goal', badge:'Goal hit',     icon:'award', say:'خلصنا! النهاردة اتحسب خلاص.', says:['خلصنا! النهاردة اتحسب خلاص.','الهدف خلص، الباقي بونص.','النهاردة اتحسب، ارتاح بقى.'], title:'Goal hit. Today already counts.',      energy:'1:22 studied · streak safe at 12',     min:25, fill:68, pct:68, cap:"Today: 1h 22m · energy says 25m", note:'<b>Goal hit</b> — anything more today is a bonus, not a debt.'},
@@ -7688,13 +7688,13 @@
     /* verdict opens watch details */
     var verdict = $('.verdict');
     verdict.addEventListener('click', function () {
-      var body = makeSheet('watchdetail', "Today's verdict — the numbers", 'From your watch, synced 7:30. The duck reads them so you don\'t have to.');
+      var body = makeSheet('watchdetail', "Today's verdict", 'From your watch. The duck reads the numbers in the background so you don\'t have to.');
       body.innerHTML = '<div class="x-grid2">' +
-        '<div class="x-stat"><b>3h 37m</b><span>sleep · light day</span></div>' +
-        '<div class="x-stat"><b>4,210</b><span>steps so far</span></div>' +
-        '<div class="x-stat"><b>68</b><span>resting heart rate</span></div>' +
-        '<div class="x-stat"><b>1h 22m</b><span>focus today</span></div></div>' +
-        '<p class="small-note">Sleep under 5h three nights running — tonight matters more than another session. A 25m session fits; 90 does not.</p>' +
+        '<div class="x-stat"><b>Light</b><span>day shape</span></div>' +
+        '<div class="x-stat"><b>Calm</b><span>movement today</span></div>' +
+        '<div class="x-stat"><b>On</b><span>background analysis</span></div>' +
+        '<div class="x-stat"><b>25m</b><span>session that fits</span></div></div>' +
+        '<p class="small-note">Sleep, energy, gym and movement are analysed in the background. Samsung Health keeps the numbers; here you only get the plan.</p>' +
         '<button type="button" class="btn wide" data-open-sheet="startpicker" style="margin-top:14px">Start 25m</button>';
       openSheet('watchdetail');
     });
@@ -7913,7 +7913,7 @@
         '</div></div>' +
       '<div class="room-stats">' +
         '<div class="room-stat"><b>' + st.streak + '</b><span>day streak</span></div>' +
-        '<div class="room-stat"><b>' + (st.sleepMin !== null && st.sleepMin !== undefined ? fmtM(st.sleepMin) : '—') + '</b><span>sleep</span></div>' +
+        '<div class="room-stat"><b>On</b><span>body analysis</span></div>' +
         '<div class="room-stat"><b>' + st.sessions + '</b><span>sessions</span></div></div>' +
       (st.nearest ? '<button type="button" class="room-ach" id="roomAch"><h4>Nearest: ' + esc(st.nearest.name) +
         ' <span class="pill hot" style="float:right">' + esc(st.nearest.tier) + '</span></h4>' +
@@ -8146,7 +8146,7 @@
       '<button type="button" class="row" data-xset="shortcuts"><span class="ri pond"><svg class="ic" aria-hidden="true"><use href="#np-grid"/></svg></span><span class="grow"><h4>App icon shortcuts</h4><p>Long-press the icon: Start focus · Quick capture · Daily</p></span><svg class="ic chev" aria-hidden="true"><use href="#np-chev"/></svg></button>');
     /* watch detail */
     addRows(settingsSection('Watch & health'),
-      '<div class="row"><span class="ri pond"><svg class="ic" aria-hidden="true"><use href="#np-sync"/></svg></span><span class="grow"><h4>Last sync</h4><p>Sleep 7:30 · steps 7:32 · heart rate 7:31</p></span><button type="button" class="mini" data-xset="watchsync">Sync now</button></div>' +
+      '<div class="row"><span class="ri pond"><svg class="ic" aria-hidden="true"><use href="#np-sync"/></svg></span><span class="grow"><h4>Last sync</h4><p>Sleep, energy, gym and movement — analysed in the background</p></span><button type="button" class="mini" data-xset="watchsync">Sync now</button></div>' +
       '<div class="row"><span class="ri"><svg class="ic" aria-hidden="true"><use href="#np-clock"/></svg></span><span class="grow"><h4>Timer on watch</h4><p>Duck + time left, Pause / End from your wrist</p></span><span class="pill pond set-val">On</span></div>');
     /* data extras */
     var dataRows = settingsSection('Data');
@@ -9394,7 +9394,7 @@
   if (focusNote) orig.focusNote = focusNote.innerHTML;
   var moodMin = { sleepy: 25, steady: 45, focused: 45, goal: 25, tired: 15 };
   var moodNote = {
-    sleepy: '<b>Energy: low</b> — slept 3h 37m, so 25m fits today better than 90.',
+    sleepy: '<b>Energy: low</b> — sleep was short, so 25m fits today better than 90.',
     steady: '<b>Energy: steady</b> — a normal 45m session fits today.',
     focused: '<b>Focused</b> — the duck keeps time in the status bar, nothing else.',
     goal: '<b>Goal hit</b> — anything more today is a bonus, not a debt.',

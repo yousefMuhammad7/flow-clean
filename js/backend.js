@@ -536,7 +536,8 @@
   function healthSig(h) {
     if (!h) return '';
     return [h.sleepMin || 0, h.sleepEnd || 0, h.sleepEfficiency || 0,
-      h.deepRemMin || 0, h.energyScore || 0, h.steps || 0].join('|');
+      h.deepRemMin || 0, h.energyScore || 0, h.sleepScore || 0, h.steps || 0,
+      h.stepsSinceWake || 0, JSON.stringify(h.workouts || [])].join('|');
   }
   function scheduleHealthRetry() {
     clearTimeout(healthRefresh.retryTimer);
@@ -546,9 +547,20 @@
        sleep in Health Connect a little after he opens the app. Keep
        re-checking quietly for a while instead of deciding the day
        from yesterday's sleep or from nothing. */
-    if (sleepMin() !== null || hour < 14 || hour >= 21) {
-      healthRefresh.retries = 0; return;
+    if (sleepMin() !== null) {
+      healthRefresh.retries = 0;
+      /* Background analysis stays fresh through his waking hours
+         (16:00-05:00): re-pull sleep/energy/gym/movement every
+         15 minutes while the app is open, so a gym session or a
+         sedentary stretch changes the suggestion the same day.
+         Nothing raw is ever shown; Samsung Health owns the numbers. */
+      var awake = hour >= 16 || hour < 5;
+      if (awake) healthRefresh.retryTimer = setTimeout(function () {
+        refreshHealth(true);
+      }, 15 * 60000);
+      return;
     }
+    if (hour < 14 || hour >= 21) { healthRefresh.retries = 0; return; }
     var day = dayKeyOf(d);
     if (healthRefresh.retryDay !== day) {
       healthRefresh.retryDay = day; healthRefresh.retries = 0;
@@ -623,6 +635,64 @@
     }
     return w ? Math.max(1, Math.min(100, Math.round(sum / w * 100))) : null;
   }
+
+  /* ── background body state ──
+     Sleep score, energy score, gym load, today's movement and
+     yesterday's study are analysed here, in the background only.
+     Samsung Health shows him the numbers; this app never does.
+     What reaches the duck card is one qualitative line + a plan. */
+  function sleepScore() {
+    var sl = sleepMin(); if (sl === null) return null;
+    if (health && health.sleepScore) return Math.round(Number(health.sleepScore));
+    var dur = sl <= 480 ? sl / 480 : Math.max(0.75, 1 - (sl - 480) / 960);
+    var eff = health && health.sleepEfficiency != null ? Number(health.sleepEfficiency) : 0.9;
+    var deep = health && health.deepRemMin != null
+      ? Math.min(1, (Number(health.deepRemMin) / sl) / 0.35) : 0.7;
+    return Math.round((0.55 * dur + 0.25 * eff + 0.20 * deep) * 100);
+  }
+  function gymLoad() {
+    var list = (health && health.workouts) || [];
+    var t = now(), wake = sleepMin() !== null ? Number(health.sleepEnd) || 0 : 0;
+    var out = { recentMins: 0, recentAgoH: null, wakeMins: 0, prevMins: 0, any: false };
+    list.forEach(function (w) {
+      var end = Number(w.end) || 0, mins = Number(w.mins) || 0;
+      if (!end || mins < 15 || end > t + 3600000) return;
+      out.any = true;
+      var agoH = (t - end) / 3600000;
+      if (agoH <= 6) { out.recentMins += mins;
+        if (out.recentAgoH === null || agoH < out.recentAgoH) out.recentAgoH = agoH; }
+      /* this wake period (after he woke) vs the one before it:
+         gym yesterday evening lands in prevMins and still counts
+         as recovery load today; gym after waking counts today. */
+      if (wake && end >= wake) out.wakeMins += mins;
+      else if (agoH <= 40) out.prevMins += mins;
+    });
+    return out;
+  }
+  function bodyState() {
+    var sl = sleepMin(), ss = sleepScore(), es = energyScore(), gym = gymLoad();
+    var wake = sl !== null ? Number(health.sleepEnd) || 0 : 0;
+    var awakeH = wake ? Math.max(0, (now() - wake) / 3600000) : null;
+    var steps = health ? Number(health.stepsSinceWake != null
+      ? health.stepsSinceWake : health.steps) || 0 : null;
+    var perHour = (steps !== null && awakeH && awakeH >= 1) ? steps / awakeH : null;
+    var sedentary = perHour !== null && awakeH >= 3 && perHour < 250 && gym.wakeMins < 20;
+    var active = (perHour !== null && perHour > 700) || (steps !== null && steps > 6000);
+    var yStudy = studiedMinOn(addDays(todayKey(), -1));
+    var tStudy = studiedMinOn(todayKey());
+    var heavyYesterday = yStudy >= Math.max(120, goalMin());
+    var lightYesterday = yStudy < 30;
+    var gymRecent = gym.recentMins >= 30;
+    var gymPrevHeavy = gym.prevMins >= 45;
+    var recovery = gymPrevHeavy && ((ss !== null && ss < 65) || (es !== null && es < 55));
+    var push = !gymRecent && !recovery && es !== null && es >= 70 &&
+      (ss === null || ss >= 65) && (sedentary || lightYesterday);
+    return { sleep: sl, sleepScore: ss, energy: es, gym: gym, awakeH: awakeH,
+      steps: steps, sedentary: sedentary, active: active,
+      yStudy: yStudy, tStudy: tStudy, heavyYesterday: heavyYesterday,
+      lightYesterday: lightYesterday, gymRecent: gymRecent,
+      gymPrevHeavy: gymPrevHeavy, recovery: recovery, push: push };
+  }
   function median(nums) {
     if (!nums.length) return null;
     var a = nums.slice().sort(function (x, y) { return x - y; });
@@ -640,8 +710,10 @@
   function analyzeSuggestion() {
     var sl = sleepMin(), es = energyScore();
     var studied = studiedMinOn(todayKey()), goal = goalMin();
+    var bs = bodyState();
     var key = [sl, es, studied, goal, new Date().getHours(),
-      health && health.at, store.sessions.length].join('|');
+      health && health.at, store.sessions.length, bs.gym.recentMins,
+      bs.gym.prevMins, bs.sedentary, bs.yStudy].join('|');
     if (suggestCache.val && suggestCache.key === key && now() - suggestCache.at < 30000)
       return suggestCache.val;
     var reasons = [], parts = [], weights = 0;
@@ -660,6 +732,22 @@
     }
     if (es !== null) add(25, es / 100,
       es >= 75 ? 'طاقتك عالية النهاردة' : es < 50 ? 'طاقتك واطية، فالاقتراح أخف' : 'طاقتك متوسطة');
+    if (bs.sleepScore !== null) add(10, bs.sleepScore / 100,
+      bs.sleepScore >= 80 ? 'نومك جاب نتيجة حلوة' : bs.sleepScore < 55 ? 'نومك ما ريّحكش كفاية' : '');
+    /* gym: recent session today tires the same day; heavy gym in the
+       previous wake period is recovery load today, worse on poor sleep */
+    if (bs.gymRecent) add(15, 0.35, 'لسه راجع من الجيم، فالسيشن أخف');
+    else if (bs.recovery) add(15, 0.3, 'جيم امبارح لسه مأثر، فالنهاردة استشفاء خفيف');
+    else if (bs.gymPrevHeavy) add(10, 0.65, 'كان فيه جيم امبارح، فبنوزن اليوم');
+    /* movement today: sedentary at home with good energy = room to push;
+       already very active = the body has spent enough */
+    if (bs.sedentary && es !== null && es >= 65)
+      add(10, 0.95, 'قاعد في البيت ومتحركتش كتير وطاقتك حلوة، فالنهاردة نستغلها');
+    else if (bs.active) add(10, 0.55, 'اتحركت كتير النهاردة، فبنهدي شوية');
+    /* yesterday's study load carries into today */
+    if (bs.heavyYesterday) add(10, 0.45, 'امبارح ذاكرت تقيل، فالنهاردة أهدى');
+    else if (bs.lightYesterday && es !== null && es >= 65)
+      add(10, 0.9, 'امبارح كان خفيف وطاقتك حلوة، فالنهاردة نعوّض');
     /* time of day vs his historical focus hours (last 28 days) */
     var hour = new Date().getHours(), hourScore = null, bestHour = null;
     var byHour = {};
@@ -755,8 +843,9 @@
     var deepShare = health && health.deepRemMin != null ? Number(health.deepRemMin) / sl : null;
     var poorQuality = (eff !== null && eff < 0.78) ||
       (deepShare !== null && deepShare < 0.12);
+    var bs = bodyState();
     var rough = sl < 300 || (es !== null && es < 40) || readiness < 40;
-    var light = rough || sl < 360 || poorQuality ||
+    var light = rough || sl < 360 || poorQuality || bs.recovery ||
       (es !== null && es < 45) || readiness < 50;
     return { light: light, rough: rough };
   }
@@ -766,7 +855,9 @@
        no manual setting changes this number */
     var m = analyzeSuggestion().mins, info = lightDayInfo();
     if (info.rough) return Math.min(m, 15);
-    return info.light ? Math.min(m, 25) : m;
+    if (info.light) return Math.min(m, 25);
+    if (bodyState().gymRecent) return Math.min(m, 25);
+    return m;
   }
   /* How much to study TODAY in total: his manual day goal scaled by
      readiness (sleep, energy score, sleep quality, time of day,
@@ -908,6 +999,13 @@
   }
   function assistStateLine() {
     var info = lightDayInfo(), sl = sleepMin(), es = energyScore();
+    var bs = bodyState();
+    if (bs.gymRecent) return 'لسه راجع من الجيم، فالنهاردة على القد';
+    if (bs.recovery) return 'جيم امبارح لسه مأثر ونومك ما عوّضش، فالنهاردة استشفاء خفيف';
+    if (bs.push && bs.sedentary)
+      return 'قاعد في البيت ومتحركتش كتير وطاقتك حلوة، فالنهاردة نعمل شغل حلو';
+    if (bs.heavyYesterday && !info.light) return 'امبارح ذاكرت تقيل، فالنهاردة أهدى شوية';
+    if (bs.push && bs.lightYesterday) return 'امبارح كان خفيف وطاقتك حلوة، فالنهاردة نعوّض';
     var bh = bestFocusHour(), hour = new Date().getHours();
     if (info.rough) return 'نومك قليل، فاليوم خفيف على القد';
     if (info.light) return sl !== null && sl < 360 ? 'نومك كان قليل فاليوم خفيف'
@@ -2256,8 +2354,7 @@
     var watchPill = $('[data-screen="daily"] .dv-watch');
     if (watchPill) {
       watchPill.innerHTML = '<svg class="ic" aria-hidden="true"><use href="#np-moon"/></svg>' +
-        (sl !== null ? 'Slept ' + fmtMin(sl) + (health && health.at ? ' · watch ' + pad(new Date(health.at).getHours()) + ':' + pad(new Date(health.at).getMinutes()) : '')
-          : 'Sleep not synced yet');
+        (sl !== null ? 'Body analysis on · in the background' : 'Sleep not synced yet');
     }
     var moodToday = (settings().moodByDay || {})[today];
     var vt = $('#verdictTitle'), vx = $('#verdictText');
@@ -2660,7 +2757,7 @@
       else if (t === '2 freezes') el.textContent = freezesLeft() + ' freezes';
       else if (/^Slept 3h 37m/.test(t)) {
         var sl = sleepMin();
-        el.textContent = sl !== null ? 'Slept ' + fmtMin(sl) + (badDay() ? ' — light day' : ' — good day') : 'Sleep not synced yet';
+        el.textContent = sl !== null ? 'Sleep analysed in the background' + (badDay() ? ' — light day' : ' — good day') : 'Sleep not synced yet';
       } else if (/^Watch synced/.test(t)) {
         el.textContent = health && health.at
           ? 'Watch synced ' + pad(new Date(health.at).getHours()) + ':' + pad(new Date(health.at).getMinutes())
@@ -2670,7 +2767,7 @@
       else if (/WHERE I'M AT · V/.test(t)) el.textContent = 'WHERE I\'M AT · V' + ((window.FLOW_VERSION || {}).app || '');
       else if (/^3h 37m last night/.test(t)) {
         var sl2 = sleepMin();
-        el.textContent = sl2 !== null ? fmtMin(sl2) + ' last night' + (badDay() ? ' — light day, in Daily' : ' — good day, in Daily') : 'Sleep syncs from your watch, in Daily';
+        el.textContent = sl2 !== null ? 'Sleep analysed in the background' + (badDay() ? ' — light day, in Daily' : ' — good day, in Daily') : 'Sleep syncs from your watch, in Daily';
       } else if (/^This month .* vs last/.test(t)) {
         var mk = todayKey().slice(0, 7);
         var lastD = new Date(); lastD.setMonth(lastD.getMonth() - 1);
@@ -2841,7 +2938,7 @@
       else if (/3h 12m today|Usage access shows|today · .* pickups|Usage access off/.test(t)) el.textContent = phoneReportLine();
       else if (/Sleep 7:30/.test(t)) {
         el.textContent = health && health.at
-          ? 'Sleep ' + fmtMin(sleepMin() || 0) + ' · synced ' + pad(new Date(health.at).getHours()) + ':' + pad(new Date(health.at).getMinutes())
+          ? 'Analysed in the background · synced ' + pad(new Date(health.at).getHours()) + ':' + pad(new Date(health.at).getMinutes())
           : 'Not synced yet — tap Sync now';
       } else if (/Up to date · 2 min ago/.test(t)) el.textContent = syncStatusLine();
       else if (t === '14.2 MB') el.textContent = storageLine();
@@ -4950,7 +5047,7 @@
       wp.innerHTML =
         '<span class="pill hot"><svg class="ic" aria-hidden="true"><use href="#np-flame"/></svg>' + streak() + '-day streak</span>' +
         '<span class="pill pond"><svg class="ic" aria-hidden="true"><use href="#np-snow"/></svg>' + freezesLeft() + ' freezes</span>' +
-        (sl ? '<span class="pill"><svg class="ic" aria-hidden="true"><use href="#np-moon"/></svg>Slept ' + fmtMin(sl) + '</span>' : '');
+        (sl ? '<span class="pill"><svg class="ic" aria-hidden="true"><use href="#np-moon"/></svg>' + (badDay() ? 'Light day' : 'Good day') + '</span>' : '');
     }
     var ww = $('#widgetWeek');
     if (ww) {
@@ -5804,7 +5901,7 @@
         var hp = capPlugin('HealthState');
         if (hp && hp.requestHealthPermissions) {
           hp.requestHealthPermissions().then(function () { return refreshHealth(true); })
-            .then(function () { renderAll(); toast(sleepMin() ? 'اتزامنت — نمت ' + fmtMin(sleepMin()) : 'لسه مفيش بيانات نوم'); })
+            .then(function () { renderAll(); toast(sleepMin() ? 'اتزامنت — التحليل شغال في الخلفية' : 'لسه مفيش بيانات نوم'); })
             .catch(function () { toast('اسمح لـ Health Connect الأول'); });
         } else { refreshHealth(true).then(function () { renderAll(); }); toast('المزامنة من الساعة على الموبايل'); }
         return;
@@ -7028,7 +7125,7 @@
     var nt = nextTask();
     return {
       studied: studiedMinOn(todayKey()), goal: effectiveGoalMin(),
-      streak: streak(), freezes: freezesLeft(), sleepMin: sleepMin(),
+      streak: streak(), freezes: freezesLeft(), sleepMin: null,
       sessions: store.sessions.length, next: nt ? nt.title : '',
       earned: ach.filter(function (a) { return a.cur >= a.target; }).length,
       totalAch: ach.length,
@@ -7053,7 +7150,7 @@
       rollRepeat: rollRepeat, ensureRepeats: ensureRepeats,
       scheduleNotifications: scheduleNotifications, taskOrder: taskOrder,
       setQuietHours: function (f, t) { prefs.quietFrom = f; prefs.quietTo = t; prefs.awakeQuietV1 = true; normalizeAwakeQuiet(); savePrefs(); save(); },
-      refreshHealth: refreshHealth,
+      refreshHealth: refreshHealth, bodyState: bodyState,
       duckRoomState: duckRoomState, openAchievements: openAchievementsSheet,
       sleepState: function () {
         var info = lightDayInfo();
