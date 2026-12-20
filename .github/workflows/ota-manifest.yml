@@ -1,0 +1,27 @@
+name: OTA manifest
+# Keeps ota.json (the live-update manifest the Android app reads) in
+# step with every push, so a web release reaches the phone without a
+# new APK and without anyone remembering to regenerate it by hand.
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+jobs:
+  manifest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Regenerate ota.json
+        run: python3 tools/ota-manifest.py
+      - name: Commit if changed
+        run: |
+          if git diff --quiet ota.json; then
+            echo "ota.json already current"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add ota.json
+          git commit -m "ota.json: live-update manifest for $(grep -o "app: '[0-9.]*'" js/version.js)"
+          git push

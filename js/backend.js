@@ -349,8 +349,37 @@
   });
   var prefs = {};
   guard('loadPrefs', function () { prefs = JSON.parse(localStorage.getItem(PREFS_KEY) || '{}') || {}; });
+  /* Prefs that travel through the Cloudflare sync doc (phone ⇄
+     laptop): identity, theme, reminder settings and what the
+     assistant has learned. Device-only prefs (bubble side, backup
+     stamps, permission asks) stay on their device. */
+  var SYNC_PREF_KEYS = ['name', 'role', 'line', 'pvTheme', 'haptics',
+    'smartHeadsUp', 'smartNotif', 'quietFrom', 'quietTo',
+    'dailyReminderAt', 'weeklyAt', 'morningAt', 'energyCheck',
+    'assistLearn', 'assistDay', 'assistRejects', 'tomorrowPlan'];
+  function syncPrefsSnapshot() {
+    var out = {};
+    SYNC_PREF_KEYS.forEach(function (k) {
+      if (prefs[k] !== undefined) out[k] = prefs[k];
+    });
+    Object.keys(prefs).forEach(function (k) {
+      if (k.indexOf('toggle:') === 0) out[k] = prefs[k];
+    });
+    return out;
+  }
+  var lastSyncPrefsJson = '';
+  guard('syncPrefsInit', function () {
+    lastSyncPrefsJson = JSON.stringify(syncPrefsSnapshot());
+  });
   function savePrefs() {
-    guard('savePrefs', function () { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); });
+    guard('savePrefs', function () {
+      localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+      var snap = JSON.stringify(syncPrefsSnapshot());
+      if (snap !== lastSyncPrefsJson) {
+        lastSyncPrefsJson = snap;
+        localStorage.setItem('wia.v3.prefsU', String(now()));
+      }
+    });
     mirrorNative();
   }
   /* ── native mirror: settings and everything he does survive an
@@ -5667,6 +5696,10 @@
     d.weeklyReviews = store.weeklyReviews || {};
     d.achievements = store.achievements || { earned: {} };
     d.milestones = store.milestones || { seen: {} };
+    /* Settings/theme/assistant learning ride the same Cloudflare
+       doc — the Worker stores it opaquely, no worker change needed. */
+    d.prefs = syncPrefsSnapshot();
+    d.prefsU = Number(localStorage.getItem('wia.v3.prefsU')) || 0;
     return d;
   }
   function mergeCol(local, remote, localDel, remoteDel) {
@@ -5718,6 +5751,40 @@
       (remote[k] || []).forEach(function (x) { if (!seen[x.at]) (store[k] = store[k] || []).push(x); });
     });
     store.weeklyReviews = Object.assign({}, remote.weeklyReviews || {}, store.weeklyReviews || {});
+    /* Achievements/milestones were uploaded but never merged back —
+       union them so a level earned on either device is kept. */
+    var rEarned = (remote.achievements && remote.achievements.earned) || {};
+    store.achievements = store.achievements || { earned: {} };
+    store.achievements.earned = store.achievements.earned || {};
+    Object.keys(rEarned).forEach(function (k) {
+      var local = store.achievements.earned[k], remoteV = rEarned[k];
+      if (local === undefined
+          || (typeof local === 'number' && typeof remoteV === 'number' && remoteV > local)) {
+        store.achievements.earned[k] = remoteV;
+      }
+    });
+    var rSeen = (remote.milestones && remote.milestones.seen) || {};
+    store.milestones = store.milestones || { seen: {} };
+    store.milestones.seen = Object.assign({}, rSeen, store.milestones.seen || {});
+    /* Newer synced prefs win (theme, toggles, assistant learning). */
+    var remotePrefsU = Number(remote.prefsU) || 0;
+    var localPrefsU = Number(localStorage.getItem('wia.v3.prefsU')) || 0;
+    if (remote.prefs && remotePrefsU > localPrefsU) {
+      Object.keys(remote.prefs).forEach(function (k) {
+        if (SYNC_PREF_KEYS.indexOf(k) >= 0 || k.indexOf('toggle:') === 0) {
+          prefs[k] = remote.prefs[k];
+        }
+      });
+      try {
+        localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+        localStorage.setItem('wia.v3.prefsU', String(remotePrefsU));
+      } catch (_) {}
+      lastSyncPrefsJson = JSON.stringify(syncPrefsSnapshot());
+      if (prefs.pvTheme && prefs.pvTheme !== document.documentElement.dataset.theme) {
+        var sw = $('#themeSwatches .swatch[data-theme="' + prefs.pvTheme + '"]');
+        if (sw) sw.click();
+      }
+    }
     store = normalize(store);
   }
   /* Transport: the sync Worker only sends CORS headers for the web
@@ -8269,17 +8336,66 @@
     };
     input.click();
   }
+  /* ── live web updates ──
+     His word 2026-12-20: «ايوه هتريحني» — UI updates pull themselves
+     from the live site, no APK per change; the APK is only for
+     native changes. The native WebUpdater plugin downloads the new
+     bundle, verifies it, swaps the WebView to it and rolls back if
+     the new bundle never calls bootOk(). */
+  function cmpVer(a, b) {
+    var pa = String(a || '').split('.'), pb = String(b || '').split('.');
+    for (var i = 0; i < Math.max(pa.length, pb.length); i++) {
+      var va = parseInt(pa[i], 10) || 0, vb = parseInt(pb[i], 10) || 0;
+      if (va !== vb) return va < vb ? -1 : 1;
+    }
+    return 0;
+  }
+  var otaApplying = false;
   function checkUpdate(manual) {
-    if (typeof fetch !== 'function') return;
-    fetch('https://yousefmuhammad7.github.io/flow-clean/js/version.js?ts=' + now())
-      .then(function (r) { return r.text(); })
-      .then(function (text) {
-        var m = text.match(/app:\s*'([\d.]+)'/);
-        var latest = m && m[1];
-        var current = (window.FLOW_VERSION || {}).app || '';
-        if (latest && latest !== current) {
-          toast('في نسخة أحدث ' + latest + ' — هتوصلك مع APK جديد');
-        } else if (manual) toast('انت على أحدث نسخة ' + current);
+    if (typeof fetch !== 'function' || otaApplying) return;
+    var current = (window.FLOW_VERSION || {}).app || '';
+    fetch('https://yousefmuhammad7.github.io/flow-clean/ota.json?ts=' + now(), { cache: 'no-store' })
+      .then(function (r) { return r.json(); })
+      .then(function (manifest) {
+        var latest = manifest && manifest.version;
+        if (!latest || cmpVer(latest, current) <= 0) {
+          if (manual) toast('انت على أحدث نسخة ' + current);
+          return;
+        }
+        var updater = capPlugin('WebUpdater');
+        if (!updater || !updater.apply) {
+          /* Old APK without the updater, or the laptop web copy. */
+          toast(isNative()
+            ? 'في نسخة أحدث ' + latest + ' — هتوصلك مع APK جديد'
+            : 'في نسخة أحدث ' + latest + ' — اعمل تحديث للصفحة');
+          return;
+        }
+        if (!manual && localStorage.getItem('wia.ota.failed') === latest) return;
+        if (store.live && !store.live.paused) {
+          toast('في تحديث ' + latest + ' — هيتطبق بعد ما تخلص السيشن');
+          return;
+        }
+        return updater.info().then(function (info) {
+          if (manifest.minNativeVersionCode
+              && info && info.versionCode
+              && manifest.minNativeVersionCode > info.versionCode) {
+            toast('التحديث ' + latest + ' محتاج APK جديد عشان فيه تغيير نيتف');
+            return;
+          }
+          otaApplying = true;
+          toast('بنحدّث لنسخة ' + latest + '…');
+          return updater.apply({
+            manifest: JSON.stringify(manifest),
+            baseUrl: 'https://yousefmuhammad7.github.io/flow-clean/'
+          }).then(function () {
+            localStorage.removeItem('wia.ota.failed');
+            /* Native reloads the WebView into the new bundle. */
+          }).catch(function () {
+            otaApplying = false;
+            try { localStorage.setItem('wia.ota.failed', latest); } catch (_) {}
+            toast('التحديث ما كملش — انت لسه على ' + current);
+          });
+        });
       }).catch(function () { if (manual) toast('ما عرفناش نتحقق دلوقتي'); });
   }
 
@@ -8492,7 +8608,10 @@
     consumeNativeFocusAction();
     consumeShareIn();
     guard('sw', function () {
-      if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
+      /* No service worker inside the APK: live updates swap the
+         bundle folder natively, and a shell cache could serve the
+         old files over the new bundle. */
+      if (!isNative() && 'serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
         navigator.serviceWorker.register('sw.js').catch(function () {});
       }
       if (/[?&]shared=1/.test(location.search) && 'caches' in window) {
@@ -8516,6 +8635,17 @@
     autoBackup();
     syncNow();
     pullTracker(false);
+    /* Confirm this bundle booted, or the native updater rolls back
+       to the previous one; then look for a newer live bundle. */
+    guard('otaBootOk', function () {
+      var updater = capPlugin('WebUpdater');
+      if (updater && updater.bootOk) {
+        updater.bootOk().catch(function () {});
+        if (updater.info) updater.info().then(function (info) {
+          if (info && info.rolledBack) toast('التحديث ما اشتغلش فرجعنا للنسخة اللي قبلها');
+        }).catch(function () {});
+      }
+    });
     checkUpdate(false);
     /* always land on Tasks; a live/paused session shows as Resume
        on the card and focus opens only on an explicit tap */

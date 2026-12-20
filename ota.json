@@ -1,0 +1,211 @@
+{
+ "version": "2.3.156",
+ "minNativeVersionCode": 237,
+ "files": [
+  {
+   "path": "2-sw-notify.js",
+   "sha256": "516cec3efda8f11d7ad80a24cd3aac5a1091319422ee310a6e959f41759ee924",
+   "size": 2976
+  },
+  {
+   "path": "favicon.ico",
+   "sha256": "11aa25593fd5a5134e7e3250c9efa668d6dd2ab6e1389b51c5ce45c4bf8a7574",
+   "size": 4456
+  },
+  {
+   "path": "index.html",
+   "sha256": "8d328abef6ca72beb635276b63d37d69af437972d6c2f411efe8b8da4f912e0e",
+   "size": 744972
+  },
+  {
+   "path": "manifest.json",
+   "sha256": "f146656e783cc29b2615c1b42f65b408fe17e52118ffaf8f1c94e6d54975e8ca",
+   "size": 1487
+  },
+  {
+   "path": "sw.js",
+   "sha256": "5d9d2dc534982170fe1579dcc2622a76a92394face17ed6be2f15b906ed03af2",
+   "size": 3189
+  },
+  {
+   "path": "assets/duck/img-008991bbf6.webp",
+   "sha256": "ae8ca071b340a7a94fe12be4f2745711f3b78637ccf696a425daf2e846bf2811",
+   "size": 56390
+  },
+  {
+   "path": "assets/duck/img-03d9fc9e9a.webp",
+   "sha256": "5a727d0819fe28d70990c5fe1d6ce45a9dc1cabf4613bd2c8d344813f4a9d5c2",
+   "size": 41682
+  },
+  {
+   "path": "assets/duck/img-24223c2b72.webp",
+   "sha256": "fb56bff90c144e61d6247e797262d150147f121c79df9b7673adf31b2a0e0309",
+   "size": 53670
+  },
+  {
+   "path": "assets/duck/img-466ecb64be.webp",
+   "sha256": "02428951b775185c03c04114ef4dec4471dcb1f1b36313827da6b21077347dda",
+   "size": 49530
+  },
+  {
+   "path": "assets/duck/img-7c036e93c6.webp",
+   "sha256": "bba670999d6e37592953167ba8976cafc7dfb2036d6878af5a45172e9a6a0d50",
+   "size": 51984
+  },
+  {
+   "path": "assets/duck/img-8475a96100.png",
+   "sha256": "baef34067169c06085125b02ce7227949d481785b9982d520a18c6a5af3f67f2",
+   "size": 174869
+  },
+  {
+   "path": "assets/duck/bubble/charcoal-sitting.png",
+   "sha256": "54f9f85cf0e77ad95bf66f7df01ba3fb9baafd2cbccda7ca91e251d32cf7f0bb",
+   "size": 73934
+  },
+  {
+   "path": "assets/duck/bubble/charcoal-standing.png",
+   "sha256": "df4d15120c4cceb011a2c3f000d5bb5dcb4c11a5f1dba6af3bc39a862c692ca2",
+   "size": 49005
+  },
+  {
+   "path": "assets/duck/bubble/charcoal-tilt.png",
+   "sha256": "ce9a8fccd820c87be3c48e6fc1211ba720159dfcad5e2ff7338e3d165dbb39cd",
+   "size": 84455
+  },
+  {
+   "path": "assets/duck/bubble/petrol-sitting.png",
+   "sha256": "6f278bb593a8893a4a5e60f2b3e04d1dba479b5ce87891693b738d74b78e0c3a",
+   "size": 73553
+  },
+  {
+   "path": "assets/duck/bubble/petrol-standing.png",
+   "sha256": "4c158576105dca3c9d60d204be49f72408ad34aca6edaa017249f4a33e5190f4",
+   "size": 48762
+  },
+  {
+   "path": "assets/duck/bubble/petrol-tilt.png",
+   "sha256": "4227d03251fc4dea420f1bbba5d78b652d758615cd4c3ac062e9aa74d842cb79",
+   "size": 84954
+  },
+  {
+   "path": "assets/duck/bubble/pond-sitting.png",
+   "sha256": "ad21af38cb893cfbcc1281254e35a123548858f95acbc6eb8d70ec9960c053a7",
+   "size": 73255
+  },
+  {
+   "path": "assets/duck/bubble/pond-standing.png",
+   "sha256": "0489f5f1f2f3c6274414495ff51d27a38362e52912789079799027f8cc1d1619",
+   "size": 48626
+  },
+  {
+   "path": "assets/duck/bubble/pond-tilt.png",
+   "sha256": "10fbf125b6c0db182d5476b49fe76e835595cbbb11b8199d607c697bba6ae909",
+   "size": 83875
+  },
+  {
+   "path": "assets/duck/bubble/slate-sitting.png",
+   "sha256": "ad0c4a3983901f8664172a3bda733c33cc8adf6d3281494c9021f732f8db9770",
+   "size": 73322
+  },
+  {
+   "path": "assets/duck/bubble/slate-standing.png",
+   "sha256": "fb3acb03906eb2421d45ca8eb32b332b3e18d5bec9e6a6c6aa3b7eb64935e216",
+   "size": 48760
+  },
+  {
+   "path": "assets/duck/bubble/slate-tilt.png",
+   "sha256": "460d3ffca1571b70de114c8c2753482118274da02c1c299828236dfbe6306f4a",
+   "size": 83950
+  },
+  {
+   "path": "assets/fonts/cairo-arabic.woff2",
+   "sha256": "f8c2790bba35c6ff34816a2b0cd737f545f23fbf509c1538433e8e8e81d70d6c",
+   "size": 30712
+  },
+  {
+   "path": "assets/fonts/cairo-latin.woff2",
+   "sha256": "ff64b48b1b800fb2ced52df32d9c8b1a1275893297179dbf403f2aa997751601",
+   "size": 33644
+  },
+  {
+   "path": "assets/fonts/caveat.woff2",
+   "sha256": "6418142eb1c2c1ab9da06db96a1f41d5867cea42c8238ad197f25333645d438d",
+   "size": 39224
+  },
+  {
+   "path": "assets/fonts/fonts.css",
+   "sha256": "4c7d78de447b5af6e5aa5f48fc233065923a96629c94902666c50c482aeea835",
+   "size": 2049
+  },
+  {
+   "path": "assets/fonts/ibm-plex-mono-500.woff2",
+   "sha256": "6e618344335cc436ffd25deba4f4cb5a60ca6c3a4832e67f236ca43922f74eea",
+   "size": 14904
+  },
+  {
+   "path": "assets/fonts/ibm-plex-mono-600.woff2",
+   "sha256": "cecb8f0bc58b996a828bc0a23e2814e4acec33f0f531adf565c0248e242061e1",
+   "size": 15588
+  },
+  {
+   "path": "assets/fonts/manrope-latin-ext.woff2",
+   "sha256": "27eccb1f8944bc26f6511601bac9284786feb5e5bbb0c8035ff09ac63aaf7c52",
+   "size": 15212
+  },
+  {
+   "path": "assets/fonts/manrope-latin.woff2",
+   "sha256": "8bd97e6bbbc1f602a8f791530eed1064c9a357d5731bbc76e3fc587fb068728f",
+   "size": 24436
+  },
+  {
+   "path": "icons/apple-touch-icon-180.png",
+   "sha256": "161c37dbdf3fb1db43841930eb85c5dfa91a886ab2c0aaed414837474b7cba00",
+   "size": 16895
+  },
+  {
+   "path": "icons/icon-16.png",
+   "sha256": "c3e5bd7c8084465fafbb572dc0db8a02ef845a72bedc02c48b9140391ecb94b0",
+   "size": 821
+  },
+  {
+   "path": "icons/icon-192.png",
+   "sha256": "f26a8bb8665ca353336570666504e5e2ebfe304e40b24e3f8d240ff6f742a547",
+   "size": 20903
+  },
+  {
+   "path": "icons/icon-32.png",
+   "sha256": "1fe561ac37ada0096d702c9ab1018cc4c091b419b4d22836191adb2cc2fee907",
+   "size": 1411
+  },
+  {
+   "path": "icons/icon-512.png",
+   "sha256": "df66fca873f0373ff60ae0bf8cab658ae368fb934b6d23c5f0e61bae0cffbce6",
+   "size": 98073
+  },
+  {
+   "path": "icons/icon-maskable-512.png",
+   "sha256": "3fca564f36f8af67753691d4da77c7dd2ff09d681f719dad0f81b1366ac25c44",
+   "size": 53583
+  },
+  {
+   "path": "js/backend.js",
+   "sha256": "7c438758b636f2b32fcb510d13562ffb31dfff723dfa7eccd2d18a127092341e",
+   "size": 485838
+  },
+  {
+   "path": "js/desktop.js",
+   "sha256": "ed3906d1c4390de9e13d5f2e44ad6fa1f712033d080bf23dca38dd3c87f6d1a0",
+   "size": 200288
+  },
+  {
+   "path": "js/soc-manual.js",
+   "sha256": "587468f8810ffd4a43531f46a4457954005dc647c2ea63f8e0b66558faacce1b",
+   "size": 611678
+  },
+  {
+   "path": "js/version.js",
+   "sha256": "5478759a1100e16b4b21a76bee4da7113f22f5ae152440232ae86d6599fa6464",
+   "size": 449
+  }
+ ]
+}
