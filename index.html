@@ -648,8 +648,10 @@
 /* Daily cards: one clear question, then a structured answer.
    Arabic and English terms are isolated so neither direction
    drags the other across the line. */
+.qa{--qa-accent:var(--pond2)}
+html[data-theme^="light"] .qa{--qa-accent:#0b6b58}
 .qa-label{display:block;direction:rtl;text-align:right;font-family:"Cairo",sans-serif;font-size:11px;font-weight:800;
-  letter-spacing:.02em;color:var(--pond);margin:0 0 6px}
+  letter-spacing:.02em;color:var(--qa-accent);margin:0 0 6px}
 .qa-qtext{display:block}
 .qa-qtext[dir="rtl"],.qa-sec[dir="rtl"]{font-family:"Cairo",sans-serif;text-align:right}
 .qa-qtext[dir="ltr"],.qa-sec[dir="ltr"]{text-align:left}
@@ -659,15 +661,15 @@
 .qa-option{display:flex;align-items:flex-start;gap:9px;padding:9px 11px;border-radius:12px;
   background:var(--soft);font-size:14px;font-weight:700;line-height:1.55}
 .qa-option .qa-letter{flex:none;width:24px;height:24px;border-radius:8px;display:grid;
-  place-items:center;background:var(--card);color:var(--pond);font-size:12px;font-weight:900;
+  place-items:center;background:var(--card);color:var(--qa-accent);font-size:12px;font-weight:900;
   direction:ltr}
 .qa-option .qa-opt-text{flex:1;min-width:0}
-.qa-log{margin:12px 0 2px;padding:11px 12px;border-radius:12px;background:rgba(20,35,30,.06);
+.qa-log{margin:12px 0 2px;padding:11px 12px;border-radius:12px;background:var(--soft);
   direction:ltr;text-align:left;font-family:"IBM Plex Mono",monospace;font-size:11.5px;
-  line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink2)}
+  line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink)}
 .qa-sec+.qa-sec{margin-top:13px;padding-top:12px;border-top:1px solid var(--line)}
 .qa-sec h5{margin:0 0 5px;direction:rtl;text-align:right;font-family:"Cairo",sans-serif;font-size:12.5px;font-weight:900;
-  color:var(--pond);line-height:1.4}
+  color:var(--qa-accent);line-height:1.4}
 .qa-sec p{margin:0}
 .qa-sec ul,.qa-sec ol{margin:0;padding:0;list-style:none;display:grid;gap:6px}
 .qa-sec li{position:relative;padding-inline-start:16px}
@@ -684,53 +686,53 @@
   place-items:center;background:var(--pond);color:#fff;font-size:13px;font-weight:900;direction:ltr}
 .qa-fields{display:flex;flex-wrap:wrap;gap:6px;direction:ltr;justify-content:flex-start}
 .qa-field{padding:5px 9px;border-radius:9px;background:var(--card);border:1px solid var(--line);
-  font-family:"IBM Plex Mono",monospace;font-size:12px;font-weight:700;color:var(--ink2);
+  font-family:"IBM Plex Mono",monospace;font-size:12px;font-weight:700;color:var(--ink);
   overflow-wrap:anywhere}
-.qa-code{margin:0;padding:11px 12px;border-radius:12px;background:rgba(20,35,30,.06);
+.qa-code{margin:0;padding:11px 12px;border-radius:12px;background:var(--soft);
   direction:ltr;text-align:left;font-family:"IBM Plex Mono",monospace;font-size:12px;
-  line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink2)}
-.qa-more{margin-top:16px;padding-top:13px;border-top:1px solid var(--line)}
+  line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink)}
+.qa-more{margin-top:16px;padding-top:13px;border-top:1px solid var(--line);color:var(--ink)}
 .qa-more .qa-label{margin-bottom:9px}
-.qa-fold{background:var(--card);border:1px solid var(--line);border-radius:14px;margin-top:8px;overflow:hidden}
+.qa-fold{background:var(--soft);border:1px solid var(--line);border-radius:14px;margin-top:8px;overflow:hidden;color:var(--ink)}
 .qa-fold summary{cursor:pointer;list-style:none;padding:12px 14px;font-family:"Cairo",sans-serif;
   font-size:13.5px;font-weight:900;color:var(--ink);display:flex;align-items:center;justify-content:space-between;gap:10px}
 .qa-fold summary::-webkit-details-marker{display:none}
-.qa-fold summary::after{content:"";flex:none;width:8px;height:8px;border-inline-end:2px solid var(--pond);
-  border-bottom:2px solid var(--pond);transform:rotate(45deg);transition:transform .2s}
+.qa-fold summary::after{content:"";flex:none;width:8px;height:8px;border-inline-end:2px solid var(--qa-accent);
+  border-bottom:2px solid var(--qa-accent);transform:rotate(45deg);transition:transform .2s}
 .qa-fold[open] summary::after{transform:rotate(225deg)}
-.qa-fold-body{padding:2px 14px 14px;font-size:13.5px;line-height:1.75}
-.qa-fold-body .qa-log{margin:4px 0 10px}
+.qa-fold-body{padding:2px 14px 14px;font-size:13.5px;line-height:1.75;color:var(--ink)}
+.qa-fold-body .qa-log{margin:4px 0 10px;background:var(--card)}
 .qa-annot{margin:0;padding:0;list-style:none;display:grid;gap:6px}
 .qa-annot li{position:relative;padding-inline-start:16px}
 .qa-annot li::before{content:"";position:absolute;inset-inline-start:2px;top:.72em;width:6px;height:6px;
   border-radius:50%;background:var(--pond2)}
-.qa-illus{margin:10px 0 0;font-size:11.5px;color:var(--muted)}
+.qa-illus{margin:10px 0 0;font-size:11.5px;color:var(--ink2)}
 .qa-compare{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.qa-cmp{background:var(--soft);border-radius:12px;padding:10px 12px}
+.qa-cmp{background:var(--card);border-radius:12px;padding:10px 12px;color:var(--ink)}
 .qa-cmp.me{box-shadow:inset 0 0 0 1.5px var(--pond2)}
-.qa-cmp h6{margin:0 0 5px;font-size:12.5px;font-weight:900;color:var(--pond);font-family:"Cairo",sans-serif}
-.qa-cmp p{margin:0;font-size:13px}
-.qa-diff{margin:11px 0 0}
+.qa-cmp h6{margin:0 0 5px;font-size:12.5px;font-weight:900;color:var(--qa-accent);font-family:"Cairo",sans-serif}
+.qa-cmp p{margin:0;font-size:13px;color:var(--ink)}
+.qa-diff{margin:11px 0 0;color:var(--ink)}
 .qa-fold-body ol{margin:0;padding:0;list-style:none;display:grid;gap:7px;counter-reset:qa-step}
 .qa-fold-body ol li{counter-increment:qa-step;position:relative;padding-inline-start:28px}
 .qa-fold-body ol li::before{content:counter(qa-step);position:absolute;inset-inline-start:0;top:.12em;
   width:20px;height:20px;border-radius:7px;background:var(--pond);color:#fff;display:grid;place-items:center;
   font-size:11px;font-weight:900;font-family:"Manrope",sans-serif}
-.qa-quick-q{margin:2px 0 10px;font-weight:800}
+.qa-quick-q{margin:2px 0 10px;font-weight:800;color:var(--ink)}
 .qa-quick{display:grid;gap:7px}
 .qa-quick-opt{display:flex;align-items:flex-start;gap:9px;width:100%;text-align:right;padding:10px 12px;
-  border-radius:12px;background:var(--soft);border:1px solid transparent;font:inherit;font-size:13.5px;
+  border-radius:12px;background:var(--card);border:1px solid var(--line);font:inherit;font-size:13.5px;
   font-weight:700;line-height:1.6;color:var(--ink);cursor:pointer}
 .qa-quick-opt .qa-letter{flex:none;width:24px;height:24px;border-radius:8px;display:grid;place-items:center;
-  background:var(--card);color:var(--pond);font-size:12px;font-weight:900;direction:ltr}
+  background:var(--soft);color:var(--qa-accent);font-size:12px;font-weight:900;direction:ltr}
 .qa-quick-opt.right{background:rgba(31,122,90,.14);border-color:var(--pond2)}
 .qa-quick-opt.wrong{background:rgba(190,60,50,.12);border-color:rgba(190,60,50,.45)}
 .qa-quick-opt:disabled{cursor:default;opacity:.92}
-.qa-quick-fb{margin:10px 0 0;font-weight:800;color:var(--pond)}
+.qa-quick-fb{margin:10px 0 0;font-weight:800;color:var(--qa-accent)}
 .qa-chain{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
-.qa-node{padding:6px 10px;border-radius:99px;background:var(--soft);font-size:12.5px;font-weight:800}
+.qa-node{padding:6px 10px;border-radius:99px;background:var(--card);color:var(--ink);font-size:12.5px;font-weight:800}
 .qa-node.cur{background:var(--pond);color:#fff}
-.qa-arrow{color:var(--pond);font-weight:900}
+.qa-arrow{color:var(--qa-accent);font-weight:900}
 /* a notification lands on its exact card: brief ring so his eye
    finds the place it came from */
 .route-hit{outline:2.5px solid var(--pond2)!important;outline-offset:3px;
