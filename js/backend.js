@@ -2636,6 +2636,390 @@
       }).join('') + '</div>';
     return html;
   }
+  /* ── Daily: five more ways to see the same information ──
+     Yousef asked (2026-12-20) for all of them on the card:
+     a realistic log example with its parts explained, a
+     comparison against the event it gets confused with,
+     investigation steps in order, a quick question right
+     after the explanation, and where the event sits inside
+     one attack. They live as folds under the answer so the
+     card stays calm; the quick question is tappable and
+     answers back. Content is derived from the card itself
+     (its fields, its suspicious signposts) plus the curated
+     pair/chain maps below — example log values are labelled
+     illustrative, never presented as his real logs. */
+  var QA_FIELD_INFO = {
+    SubjectUserName: ['admin.ahmed', 'مين اللي عمل الفعل'],
+    SubjectDomainName: ['CORP', 'دومين اللي عمل الفعل'],
+    SubjectLogonId: ['0x3E7A1', 'معرّف جلسة اللي عمل الفعل — اربطه بحدث الدخول بتاعه'],
+    TargetUserName: ['svc-backup', 'الحساب اللي الفعل وقع عليه'],
+    TargetDomainName: ['CORP', 'دومين الحساب المستهدف'],
+    TargetLogonId: ['0x91BC2', 'معرّف جلسة الحساب المستهدف'],
+    LogonType: ['3', 'نوع الدخول: 2 كيبورد، 3 شبكة، 10 RDP، 5 خدمة'],
+    IpAddress: ['10.20.14.88', 'جاي من أنهي جهاز — غريب ولا معروف؟'],
+    IpPort: ['52341', 'بورت المصدر المؤقت'],
+    WorkstationName: ['WS-114', 'اسم الجهاز اللي جت منه المحاولة'],
+    AuthenticationPackageName: ['NTLM', 'طريقة المصادقة: NTLM ولا Kerberos'],
+    LogonProcessName: ['NtLmSsp', 'العملية اللي نفذت الدخول'],
+    Status: ['0xC000006D', 'كود النتيجة — اقراه مع SubStatus'],
+    SubStatus: ['0xC000006A', 'السبب الدقيق: هنا الباسورد غلط'],
+    FailureReason: ['%%2313', 'سبب الفشل بصيغة ويندوز'],
+    PrivilegeList: ['SeDebugPrivilege', 'الصلاحيات اللي خدها — دي بالذات خطيرة'],
+    NewProcessName: ['C:\\Windows\\System32\\cmd.exe', 'العملية الجديدة اللي اتولدت'],
+    ProcessName: ['C:\\Windows\\System32\\svchost.exe', 'العملية صاحبة الحدث'],
+    ParentProcessName: ['C:\\Program Files\\Microsoft Office\\WINWORD.EXE', 'مين اللي شغّلها — الأب أهم من الابن'],
+    CommandLine: ['cmd.exe /c whoami', 'الأمر كامل زي ما اتنفذ'],
+    TokenElevationType: ['%%1937', 'العملية شغالة بصلاحيات مرتفعة ولا عادية'],
+    ServiceName: ['UpdateSvc', 'اسم الخدمة'],
+    ImagePath: ['C:\\ProgramData\\upd.exe', 'ملف الخدمة فين — بره System32 يقلق'],
+    ServiceType: ['0x10', 'نوع الخدمة'],
+    StartType: ['2', 'بتشتغل لوحدها مع الإقلاع ولا يدوي'],
+    AccountName: ['LocalSystem', 'الخدمة شغالة بحساب مين'],
+    SamAccountName: ['temp.user', 'اسم الحساب الجديد'],
+    MemberName: ['CN=temp.user,CN=Users,DC=corp,DC=local', 'مين اللي اتضاف للجروب'],
+    MemberSid: ['S-1-5-21-…-1105', 'معرّف العضو اللي اتضاف'],
+    TargetSid: ['S-1-5-21-…-1105', 'معرّف الحساب المستهدف'],
+    TicketEncryptionType: ['0x17', 'تشفير التذكرة: 0x17 يعني RC4 — علامة Kerberoasting'],
+    TicketOptions: ['0x40810000', 'خيارات التذكرة المطلوبة'],
+    ServiceId: ['MSSQLSvc/db01.corp.local', 'الخدمة اللي اتطلبت لها تذكرة'],
+    PreAuthType: ['2', 'نوع الـpre-authentication'],
+    ShareName: ['\\\\FS01\\Finance$', 'الشير اللي اتفتح'],
+    ShareLocalPath: ['D:\\Finance', 'مكان الشير على الجهاز نفسه'],
+    RelativeTargetName: ['salaries-2026.xlsx', 'الملف اللي اتلمس جوه الشير'],
+    AccessMask: ['0x2', 'نوع الوصول: قراءة ولا كتابة ولا حذف'],
+    Accesses: ['%%4418', 'تفاصيل الصلاحيات المطلوبة'],
+    Application: ['\\Device\\HarddiskVolume3\\Windows\\System32\\curl.exe', 'البرنامج صاحب الاتصال'],
+    Direction: ['%%14592', 'اتجاه الاتصال: طالع ولا داخل'],
+    DestAddress: ['185.220.10.4', 'رايح لفين — IP معروف ولا جديد؟'],
+    DestPort: ['4444', 'بورت الوجهة — 4444 علامة كلاسيكية'],
+    SourceAddress: ['10.20.14.88', 'طالع من أنهي جهاز عندك'],
+    SourcePort: ['52341', 'بورت المصدر'],
+    Protocol: ['6', '6 يعني TCP و17 يعني UDP'],
+    Image: ['C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe', 'العملية نفسها ومسارها'],
+    ParentImage: ['C:\\Program Files\\Microsoft Office\\WINWORD.EXE', 'العملية الأم — Word يشغّل PowerShell دي علامة'],
+    ParentCommandLine: ['WINWORD.EXE /n report.docm', 'الأم كانت مشغلة إيه'],
+    Hashes: ['SHA256=9F2C…A41B', 'بصمة الملف — دور عليها في VirusTotal'],
+    IntegrityLevel: ['High', 'مستوى الصلاحية: High يعني أدمن'],
+    User: ['CORP\\admin.ahmed', 'الحساب اللي شغّل العملية'],
+    DestinationIp: ['185.220.10.4', 'رايح لفين'],
+    DestinationPort: ['4444', 'بورت الوجهة'],
+    DestinationHostname: ['cdn-update.example.net', 'اسم الوجهة — شكله طبيعي ولا متلخبط؟'],
+    Initiated: ['true', 'الاتصال بدأ من عندك ولا جاي لك'],
+    TargetFilename: ['C:\\Users\\ahmed\\AppData\\Local\\Temp\\upd.dll', 'الملف اللي اتكتب وفين'],
+    TargetObject: ['HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run\\Upd', 'مفتاح الريجستري اللي اتلمس'],
+    Details: ['C:\\ProgramData\\upd.exe', 'القيمة الجديدة اللي اتكتبت'],
+    EventType: ['SetValue', 'نوع عملية الريجستري'],
+    GrantedAccess: ['0x1FFFFF', 'الصلاحيات اللي اتاخدت على العملية التانية — الكاملة تقلق'],
+    SourceImage: ['C:\\Temp\\mimikatz.exe', 'مين اللي فتح العملية التانية'],
+    TargetImage: ['C:\\Windows\\System32\\lsass.exe', 'العملية المستهدفة — LSASS يعني سرقة كلمات سر'],
+    CallTrace: ['C:\\Windows\\SYSTEM32\\ntdll.dll+9D4E4', 'تسلسل الاستدعاء — بيكشف الحقن'],
+    QueryName: ['x8f2k9.example.net', 'الدومين اللي اتسأل عنه — عشوائي يقلق'],
+    QueryResults: ['185.220.10.4', 'الرد اللي رجع'],
+    QueryStatus: ['0', 'حالة الاستعلام: 0 يعني نجح'],
+    ScriptBlockText: ['IEX (New-Object Net.WebClient).DownloadString(…)', 'نص السكربت بعد فك التشفير — اقراه'],
+    Path: ['C:\\Scripts\\update.ps1', 'مسار السكربت'],
+    HostApplication: ['powershell.exe -enc SQBFAFgA…', 'إزاي الـPowerShell اتشغّل أصلًا'],
+    ThreatName: ['Trojan:Win32/Wacatac', 'اسم التهديد اللي Defender شافه'],
+    Severity: ['High', 'خطورة التهديد'],
+    Category: ['Trojan', 'تصنيف التهديد'],
+    Action: ['Quarantine', 'Defender عمل إيه: عزل ولا مسح ولا سابها'],
+    DetectionUser: ['CORP\\admin.ahmed', 'التهديد ظهر في جلسة مين'],
+    LogFileCleared: ['Security', 'أنهي لوج اللي اتمسح'],
+    OldValue: ['1', 'القيمة قبل التغيير'],
+    NewValue: ['0', 'القيمة بعد التغيير — إعداد حماية اتقفل؟'],
+    BugcheckCode: ['0', 'كود الشاشة الزرقاء لو فيه'],
+    SleepInProgress: ['false', 'الجهاز كان نايم ولا صاحي']
+  };
+  function qaFieldValue(f) {
+    if (QA_FIELD_INFO[f]) return QA_FIELD_INFO[f];
+    if (/Ip|Address/i.test(f)) return ['10.20.14.88', 'العنوان — معروف ولا غريب؟'];
+    if (/Port/i.test(f)) return ['4444', 'البورت — معتاد للخدمة دي؟'];
+    if (/Name|User|Account/i.test(f)) return ['admin.ahmed', 'مين — حساب معروف ولا جديد؟'];
+    if (/Path|Image|File/i.test(f)) return ['C:\\ProgramData\\upd.exe', 'المسار — مكانه طبيعي؟'];
+    if (/Hash/i.test(f)) return ['SHA256=9F2C…A41B', 'البصمة — دور عليها بره'];
+    if (/Type|Status|Code/i.test(f)) return ['0', 'الكود — معناه إيه في الحالة دي؟'];
+    return ['—', 'بص على قيمته وقارنها بالمعتاد على الجهاز ده'];
+  }
+  /* the event it gets confused with, and the difference */
+  var QA_PAIRS = {
+    'Security:4624': ['4625 — فشل الدخول', 'دخول نجح فعلًا واتفتحت جلسة', 'محاولة دخول فشلت ومفيش جلسة', 'الخطر الحقيقي لما 4625 كتير وراها 4624 واحد — يعني المحاولات نجحت في الآخر'],
+    'Security:4625': ['4624 — نجاح الدخول', 'محاولة فشلت، لسه مفيش جلسة', 'الدخول نجح واتفتحت جلسة', '4625 لوحده ضجيج، 4625 كتير وبعده 4624 هو الاختراق'],
+    'Security:4634': ['4647 — تسجيل خروج بمبادرة المستخدم', 'الجلسة اتقفلت لأي سبب، حتى timeout', 'المستخدم نفسه عمل logoff', '4634 بيحصل لوحده كتير، 4647 بيقولك الإنسان هو اللي قفل'],
+    'Security:4647': ['4634 — انتهاء الجلسة', 'المستخدم قفل جلسته بنفسه', 'الجلسة انتهت لأي سبب تاني', 'لو 4647 مش موجود والجلسة اختفت، اسأل ليه'],
+    'Security:4648': ['4624 — دخول عادي', 'دخول ببيانات صريحة مكتوبة يدويًا (runas / net use)', 'دخول بالبيانات الحالية من غير كتابة', '4648 بيكشف التنقل بين الأجهزة ببيانات مسروقة'],
+    'Security:4672': ['4624 — دخول ناجح', 'الدخول ده خد صلاحيات أدمن خاصة', 'دخول ناجح عادي من غير ما يقول صلاحياته', '4672 بعد 4624 يعني اللي دخل ده أدمن — ركّز معاه'],
+    'Security:4688': ['Sysmon 1 — إنشاء عملية', 'إنشاء عملية من لوج ويندوز الأساسي', 'نفس الحدث بس بتفاصيل أغنى: hashes وأب وأمر كامل', '4688 موجود دايمًا، Sysmon 1 هو اللي بيحقق بجد'],
+    'Security:4697': ['7045 — خدمة جديدة (System)', 'خدمة اتثبتت، وبيقولك مين اللي ثبتها', 'خدمة اتثبتت، من غير ما يقول مين', '4697 بيجاوب «مين»، 7045 بيجاوب «إيه» — عاوز الاتنين'],
+    'System:7045': ['4697 — تثبيت خدمة (Security)', 'خدمة جديدة اتسجلت في النظام', 'نفس التثبيت بس مع حساب اللي عمله', 'خدمة جديدة من غير 4697 حواليها تستاهل سؤال'],
+    'Security:4720': ['4726 — حذف حساب', 'حساب جديد اتولد', 'حساب اتمسح', '4720 وبعده 4732 يعني حساب جديد دخل جروب مهم — persistence'],
+    'Security:4726': ['4720 — إنشاء حساب', 'حساب اتمسح — ممكن تغطية أثر', 'حساب جديد اتعمل', 'حساب اتعمل واتمسح في نفس اليوم دي قصة لوحدها'],
+    'Security:4722': ['4725 — تعطيل حساب', 'حساب كان مقفول واتفعّل', 'حساب اتعطّل', 'تفعيل حساب قديم منسي علامة كلاسيكية'],
+    'Security:4724': ['4738 — تغيير خصائص حساب', 'حد غيّر باسورد حساب غيره', 'خصائص الحساب اتغيرت عمومًا', '4724 من أدمن مش معروف يعني الاستيلاء بيكمل'],
+    'Security:4732': ['4728 — إضافة لجروب دومين', 'عضو اتضاف لجروب محلي على الجهاز', 'عضو اتضاف لجروب على مستوى الدومين', '4732 على Domain Admins أخطر جملة في اللوج كله'],
+    'Security:4740': ['4625 — فشل دخول', 'الحساب اتقفل من كتر المحاولات', 'محاولة واحدة فشلت', '4740 هو نتيجة 4625 كتير — دور على المصدر'],
+    'Security:4768': ['4769 — طلب تذكرة خدمة', 'طلب TGT: إثبات الهوية الأول من الـKDC', 'طلب تذكرة لخدمة بعينها بعد ما الهوية ثبتت', '4768 بيقولك مين دخل، 4769 بيقولك راح فين'],
+    'Security:4769': ['4768 — طلب TGT', 'تذكرة لخدمة محددة — هنا Kerberoasting بيبان', 'تذكرة الهوية الأولى', '4769 بتشفير RC4 لخدمة حساسة هو الصيد'],
+    'Security:4771': ['4768 — نجاح طلب TGT', 'الـpre-authentication فشلت على الـKDC', 'طلب الـTGT نجح', '4771 كتير يعني تخمين باسورد على مستوى الدومين'],
+    'Security:4776': ['4625 — فشل دخول', 'التحقق من البيانات عند الـDC فشل (NTLM)', 'محاولة الدخول نفسها فشلت على الجهاز', '4776 بيوصلك لمصدر محاولات NTLM'],
+    'Security:5140': ['5145 — فحص صلاحية ملف', 'شير اتفتح واتعملت جلسة عليه', 'كل ملف اتلمس جوه الشير بالتفصيل', '5140 بيقولك دخل، 5145 بيقولك لمس إيه'],
+    'Security:5145': ['5140 — فتح شير', 'فحص صلاحية على ملف بعينه جوه الشير', 'فتح الشير نفسه', '5145 كتير بسرعة يعني حد بيجمع ملفات'],
+    'Security:5156': ['Sysmon 3 — اتصال شبكي', 'اتصال اتسمح بيه من فايروول ويندوز', 'الاتصال مع العملية اللي عملته بالاسم', '5156 بيقولك حصل، Sysmon 3 بيقولك مين عمله'],
+    'Security:5157': ['5156 — اتصال مسموح', 'اتصال اتمنع بالفايروول', 'اتصال عدّى', '5157 متكرر لوجهة واحدة يعني برنامج بيحاول يخرج ومش عارف'],
+    'PowerShell:4104': ['4103 — تنفيذ أمر', 'نص السكربت نفسه بعد فك التشفير', 'الأمر اللي اتنفذ ونتايجه', '4104 بيوريك النية، 4103 بيوريك التنفيذ'],
+    'PowerShell:4103': ['4104 — نص السكربت', 'تنفيذ أوامر PowerShell وتفاصيلها', 'الكود الكامل اللي اتشغّل', 'من غير 4104 هتشوف الحركة ومش هتشوف الكلام'],
+    'Sysmon:1': ['4688 — إنشاء عملية (Security)', 'عملية اتولدت مع الأب والأمر والhash', 'نفس الولادة بتفاصيل أقل', 'Sysmon 1 هو نسخة التحقيق، 4688 نسخة الوجود'],
+    'Sysmon:3': ['5156 — اتصال مسموح (Security)', 'اتصال شبكي مربوط بالعملية صاحبه', 'اتصال عدّى من الفايروول من غير صاحب واضح', 'Sysmon 3 بيربط الشبكة بالعملية — ده الفرق كله'],
+    'Sysmon:7': ['11 — إنشاء ملف', 'DLL اتحمّل جوه عملية', 'ملف جديد اتكتب على الديسك', '7 بيكشف الحقن والتحميل الجانبي، 11 بيكشف النزول'],
+    'Sysmon:8': ['10 — فتح عملية', 'ثريد اتخلق جوه عملية تانية (CreateRemoteThread)', 'عملية فتحت عملية تانية بصلاحيات', '8 هو فعل الحقن نفسه، 10 هو التحضير له'],
+    'Sysmon:10': ['8 — ثريد عن بُعد', 'عملية خدت handle على عملية تانية', 'ثريد اتزرع جوه عملية تانية', '10 على LSASS يعني سرقة بيانات اعتماد بتتحضر'],
+    'Sysmon:11': ['7 — تحميل DLL', 'ملف جديد نزل على الديسك', 'مكتبة اتحمّلت في الذاكرة', '11 بيوريك الحمولة وهي بتنزل، 7 وهي بتشتغل'],
+    'Sysmon:12': ['13 — كتابة قيمة ريجستري', 'مفتاح ريجستري اتعمل أو اتمسح', 'قيمة جوه المفتاح اتكتبت', 'الـpersistence بيعيش في 13 أكتر ما بيعيش في 12'],
+    'Sysmon:13': ['12 — إنشاء/حذف مفتاح', 'قيمة ريجستري اتكتبت — هنا Run key بيبان', 'المفتاح نفسه اتعمل أو اتمسح', '13 على Run يعني البرنامج هيصحى مع كل دخول'],
+    'Sysmon:22': ['DNS protocol — الاستعلام على الشبكة', 'استعلام DNS مربوط بالعملية اللي سألت', 'الاستعلام ماشي على الشبكة من غير صاحب', '22 بيقولك أنهي برنامج سأل — ده اللي بيفرق'],
+    'Defender:1116': ['1117 — إجراء Defender', 'Defender اكتشف تهديد', 'Defender تصرف: عزل أو مسح أو سمح', '1116 من غير 1117 يعني التهديد لسه قاعد'],
+    'Defender:1117': ['1116 — اكتشاف تهديد', 'الإجراء اللي اتاخد على التهديد', 'لحظة الاكتشاف نفسها', 'لو الإجراء Allow، التحقيق لسه مفتوح'],
+    'Defender:5001': ['5007 — تغيير إعداد', 'الحماية الفورية اتعطّلت', 'إعداد في Defender اتغيّر', '5001 قبل هجوم يعني حد طفّى النور الأول'],
+    'Defender:5007': ['5001 — تعطيل الحماية', 'إعداد حماية اتبدّل', 'الحماية الفورية وقفت خالص', '5007 بيوريك التهيئة، 5001 بيوريك النتيجة'],
+    'System:41': ['6006 — إيقاف نظيف', 'الجهاز قفل فجأة من غير إيقاف نظيف', 'الجهاز قفل بشكل طبيعي ومتسجل', '41 المتكرر ممكن يكون تخريب أو هاردوير — فرّق بينهم'],
+    'System:6005': ['6006 — خدمة اللوج وقفت', 'خدمة تسجيل الأحداث اشتغلت — الجهاز صحي', 'الخدمة وقفت — الجهاز بيقفل', '6005 و6006 بيحددوا عمر الجلسة بينهم'],
+    'System:6006': ['6005 — خدمة اللوج اشتغلت', 'الجهاز بيقفل بشكل نظيف', 'الجهاز بيصحى', 'غياب 6006 قبل 6005 يعني القفلة اللي فاتت مكانتش نظيفة'],
+    'Security:1102': ['104 — مسح لوج System', 'لوج Security اتمسح — أخطر لوج يتمسح', 'لوج System اتمسح', '1102 بعد نشاط غريب يعني تغطية أثر شبه مؤكدة'],
+    'DNS': ['DoH — DNS over HTTPS', 'استعلامات واضحة تقدر تراقبها وتحجبها', 'نفس الاستعلامات مستخبية جوه HTTPS', 'DoH بيخفي السؤال، فبتدور على العملية اللي بتسأل'],
+    'DoH': ['DNS العادي', 'استعلامات مستخبية في ترافيك 443', 'استعلامات واضحة على بورت 53', 'لو شفت DoH من برنامج غريب، اسأل بيخفي إيه'],
+    'DoT': ['DoH', 'DNS مشفّر على بورت مخصص 853 — باين إنه DNS', 'DNS مستخبي جوه HTTPS على 443', 'DoT أسهل في الحجب لأن بابه معروف'],
+    'HTTP': ['HTTPS', 'كلام واضح: الرابط والمحتوى باينين', 'مشفّر: باين الوجهة بس', 'HTTP بيوريك القصة، HTTPS بيوريك العنوان بس'],
+    'HTTPS': ['HTTP', 'مشفّر، بتشوف SNI والشهادة والحجم', 'واضح بالكامل', 'مع HTTPS بتحقق من السلوك مش من المحتوى'],
+    'SMB': ['RPC', 'مشاركة ملفات وطابعات بين الأجهزة', 'استدعاء إجراءات عن بُعد لإدارة ويندوز', 'SMB بينقل، RPC بيأمر — الاتنين أبواب تنقّل'],
+    'RPC': ['SMB', 'أوامر إدارة عن بُعد على 135 وبورتات ديناميكية', 'نقل ملفات على 445', 'RPC بيفتح الباب وSMB بيدخل منه'],
+    'SSH': ['RDP', 'سطر أوامر مشفّر على 22', 'سطح مكتب كامل على 3389', 'SSH هادي وخفيف، RDP صوته عالي وباين'],
+    'RDP': ['SSH', 'جلسة سطح مكتب كاملة', 'جلسة أوامر نصية', 'RDP من بره الشبكة على طول علامة خطر'],
+    'FTP': ['SMB', 'نقل ملفات قديم وكلمات سر واضحة', 'مشاركة ملفات ويندوز بمصادقة', 'FTP بيبعت الباسورد عريان — أي ظهور له سؤال'],
+    'LDAP': ['Kerberos', 'استعلامات الدليل: مين وفين وصلاحياته إيه', 'تذاكر إثبات الهوية', 'LDAP بيوصف، Kerberos بيصدّق — والهجوم بيستخدم الاتنين'],
+    'Kerberos': ['NTLM', 'تذاكر بوقت صلاحية من الـKDC', 'تحدي ورد بهاش الباسورد', 'Kerberos هو الحاضر، NTLM هو الباب الخلفي القديم'],
+    'NTLM': ['Kerberos', 'مصادقة قديمة قابلة للترحيل (relay)', 'تذاكر حديثة مربوطة بالخدمة', 'NTLM في مكان المفروض فيه Kerberos يستاهل تحقيق'],
+    'WinRM': ['RDP', 'إدارة عن بُعد بسطر أوامر على 5985/5986', 'سطح مكتب رسومي', 'WinRM هو RDP بتاع اللي بيشتغل في صمت'],
+    'SNMP': ['Syslog', 'سؤال وجواب عن حالة الأجهزة', 'الأجهزة تبعت لوجاتها لمركز واحد', 'SNMP بيستطلع، Syslog بيبلّغ'],
+    'ARP': ['DHCP — توزيع العناوين', 'يربط IP بـMAC جوه الشبكة المحلية', 'بيوزع IP وإعدادات على الأجهزة الجديدة', 'ARP spoofing بيخطف الطريق، DHCP rogue بيخطف البداية'],
+    'ICMP': ['DNS — الاستعلامات', 'رسائل تحكم وأخطاء وping', 'أسئلة عن أسماء النطاقات', 'الاتنين ممكن يبقوا أنفاق تسرّب، بس ICMP أهدى وأقل مراقبة'],
+    'DHCP': ['ARP', 'بيوزع العناوين والإعدادات أول ما الجهاز يصحى', 'بيربط العنوان بجهاز فعلي على السلك', 'خادم DHCP غريب يعني كل جهاز جديد بياخد أوامره منه'],
+    'NTP': ['DNS', 'بيظبط ساعة الأجهزة على وقت واحد', 'بيترجم الأسماء لعناوين', 'ساعة غلط بتكسر Kerberos وبتخلي اللوجات ما تتربطش'],
+    'SMTP': ['HTTP', 'نقل البريد بين الخوادم على 25', 'طلبات صفحات الويب', 'SMTP طالع من جهاز مستخدم عادي يعني غالبًا spam أو تسرّب'],
+    'NFS': ['SMB', 'مشاركة ملفات يونكس ولينكس على 2049', 'مشاركة ملفات ويندوز على 445', 'الاتنين أبواب ملفات، بس كل واحد لعالم مختلف'],
+    'IKE': ['HTTPS', 'بيتفاوض على مفاتيح VPN على 500/4500', 'تشفير ترافيك الويب', 'IKE من جهاز مش مفروض يعمل VPN يستاهل سؤال'],
+    'BGP': ['DNS', 'بيعلن طرق الشبكات بين مزودي الإنترنت', 'بيعلن أسماء النطاقات', 'BGP hijack بيحوّل ترافيك مدينة كاملة، DNS hijack بيحوّل اسم'],
+    'MSSQL': ['MySQL', 'قاعدة بيانات مايكروسوفت على 1433', 'قاعدة بيانات مفتوحة على 3306', 'الاتنين هدف تسرّب، وMSSQL له xp_cmdshell اللي بيفتح باب أوامر'],
+    'MySQL': ['PostgreSQL', 'قاعدة بيانات على 3306', 'قاعدة بيانات على 5432', 'البورت بيقولك النوع، والاستعلامات الغريبة بتقولك النية'],
+    'PostgreSQL': ['MySQL', 'قاعدة بيانات على 5432', 'قاعدة بيانات على 3306', 'COPY TO PROGRAM في بوستجرس ممكن يبقى تنفيذ أوامر'],
+    'Redis': ['MongoDB', 'كاش وبيانات في الذاكرة على 6379، غالبًا من غير باسورد', 'قاعدة مستندات على 27017', 'Redis مكشوف على النت يعني باب مفتوح على طول'],
+    'MongoDB': ['Redis', 'قاعدة مستندات على 27017', 'كاش في الذاكرة على 6379', 'الاتنين اتسرّبوا تاريخيًا عشان اتسابوا من غير مصادقة'],
+    'Elasticsearch': ['Splunk / SIEM', 'محرك بحث وفهرسة على 9200', 'منصة تجميع وتحليل لوجات', 'Elastic مكشوف يعني اللوجات نفسها في إيد المهاجم'],
+    'SIP': ['RTP — الصوت نفسه', 'بيبدأ ويدير مكالمات VoIP على 5060', 'بينقل الصوت فعليًا', 'SIP بيقولك مين كلم مين، والصوت حكاية تانية'],
+    'Modbus': ['S7comm', 'تحكم صناعي قديم من غير مصادقة على 502', 'بروتوكول سيمنز للـPLC', 'الاتنين بيكلموا ماكينات، وأي أمر غريب فيهم خطر فعلي'],
+    'S7comm': ['Modbus', 'بروتوكول PLC سيمنز', 'تحكم صناعي عام على 502', 'في بيئة صناعية، البروتوكول نفسه هو سطح الهجوم'],
+    'DNS over TLS': ['DNS over HTTPS', 'DNS مشفّر على بورت مخصص 853 — باين إنه DNS', 'DNS مستخبي جوه HTTPS على 443', 'DoT أسهل في الحجب لأن بابه معروف'],
+    'DNS over HTTPS': ['DNS العادي', 'استعلامات مستخبية في ترافيك 443', 'استعلامات واضحة على بورت 53', 'لو شفت DoH من برنامج غريب، اسأل بيخفي إيه'],
+    'Syslog': ['SNMP', 'لوجات بتتبعت لخادم تجميع', 'استطلاع حالة الأجهزة', 'غياب Syslog من جهاز يعني عينك اتعمت عنه']
+  };
+  /* where it sits inside one attack, in order */
+  var QA_CHAINS = {
+    logon: ['4625 فشل متكرر', '4624 دخول نجح', '4672 صلاحيات أدمن', '5140 فتح شير', '1102 مسح اللوج'],
+    account: ['4624 دخول أدمن', '4720 حساب جديد', '4732 دخول جروب مهم', '4648 تنقّل ببيانات صريحة'],
+    process: ['Sysmon 22 سؤال DNS', 'Sysmon 11 ملف نزل', 'Sysmon 1 عملية اتولدت', 'Sysmon 3 اتصال طالع', 'Sysmon 13 persistence'],
+    kerberos: ['4768 طلب TGT', '4769 تذاكر خدمات RC4', '4624 دخول بالتذكرة', '5140 وصول لشير'],
+    share: ['4624 دخول شبكة', '5140 فتح الشير', '5145 لمس ملفات كتير', 'Sysmon 3 رفع لبره'],
+    service: ['4688 عملية غريبة', '7045 خدمة جديدة', 'Sysmon 13 Run key', 'Sysmon 3 beaconing'],
+    powershell: ['Sysmon 1 Word يشغّل PowerShell', '4104 نص السكربت', 'Sysmon 3 اتصال C2', 'Sysmon 11 حمولة نزلت'],
+    defender: ['5007 إعداد اتغيّر', '5001 الحماية وقفت', '1116 تهديد ظهر', '1117 الإجراء'],
+    network: ['DNS استعلام غريب', 'Sysmon 3 اتصال طالع', 'beaconing دوري', 'رفع بيانات لبره'],
+    system: ['6006 قفل نظيف', '6005 صحيان', '7045 خدمة جديدة', '41 قفل مفاجئ']
+  };
+  function qaCategory(key, type, q) {
+    var id = key.split(':')[1] || '';
+    if (/Protocol/.test(type)) return 'network';
+    if (/PowerShell/.test(key) || id === '4104' || id === '4103') return 'powershell';
+    if (/Defender/.test(key)) return 'defender';
+    if (['4768', '4769', '4771', '4776'].indexOf(id) >= 0) return 'kerberos';
+    if (['5140', '5145', '5156', '5157'].indexOf(id) >= 0) return 'share';
+    if (['4720', '4722', '4724', '4726', '4732', '4740'].indexOf(id) >= 0) return 'account';
+    if (['7045', '4697'].indexOf(id) >= 0) return 'service';
+    if (['41', '6005', '6006'].indexOf(id) >= 0) return 'system';
+    if (/Sysmon/.test(key) || id === '4688') return 'process';
+    return 'logon';
+  }
+  function qaFold(title, bodyHtml) {
+    return '<details class="qa-fold" dir="rtl"><summary>' + esc(title) +
+      '</summary><div class="qa-fold-body">' + bodyHtml + '</div></details>';
+  }
+  function qaEnrichHtml(d, raw) {
+    var type = String(d.type || '');
+    if (!/SOC Manual/.test(type) && d.src !== 'soc-manual') return '';
+    var q = String(noteQ(d) || '');
+    var evM = q.match(/Event ID (\d+) \(([^)]+)\)/);
+    var cheatM = q.match(/Sysmon[^:]*:\s*(\d+)/);
+    var key = evM ? evM[2] + ':' + evM[1]
+      : cheatM ? 'Sysmon:' + cheatM[1]
+      : q.split(' (')[0].trim();
+    var cat = qaCategory(key, type, q);
+    var html = '<div class="qa-more" dir="rtl"><span class="qa-label">شوفها بكذا طريقة</span>';
+    /* 1 · realistic log example, parts explained */
+    var fieldsM = raw.match(/(?:أهم\s+)?الحقول\s*[:：]\s*([^\n]+)/);
+    var fields = fieldsM ? fieldsM[1].split(/\s*[،,·;]\s*/).map(function (f) {
+      return f.replace(/\.$/, '').trim();
+    }).filter(Boolean).slice(0, 6) : [];
+    var logLines = [], notes = [];
+    if (evM || cheatM) {
+      logLines.push('TimeCreated : 2026-12-20 02:13:44');
+      logLines.push('EventID     : ' + (evM ? evM[1] : cheatM[1]) +
+        '  (' + (evM ? evM[2] : 'Sysmon') + ')');
+      logLines.push('Computer    : WS-114.corp.local');
+      if (!fields.length) fields = ['SubjectUserName', 'IpAddress', 'LogonType'];
+    } else if (/Protocol/.test(type)) {
+      logLines.push('src 10.20.14.88 -> dst 185.220.10.4');
+      logLines.push(q.split('—')[0].trim());
+      notes.push(['src / dst', 'مين بيكلم مين — الوجهة جديدة ولا معروفة؟']);
+      notes.push(['البورت', 'مطابق للبروتوكول ولا مستخبي على بورت تاني؟']);
+      notes.push(['الحجم والتكرار', 'طلبات صغيرة منتظمة يعني beaconing أو تسرّب']);
+    } else if (/Log Lab/.test(type)) {
+      q.split('\n').slice(2).forEach(function (l) {
+        l = l.trim();
+        if (l && (/^[A-Za-z][A-Za-z0-9_]*\s*:/.test(l) || /\d{1,3}(\.\d{1,3}){3}/.test(l) ||
+            /\b(GET|POST|Failed|Accepted|sshd|SPF|DKIM|DMARC)\b/.test(l)))
+          logLines.push(l);
+      });
+      logLines = logLines.slice(0, 5);
+      if (logLines.length) notes.push(['السطر كله', 'اقراه حتة حتة: وقت، جهاز، خدمة، فعل، مصدر']);
+    }
+    fields.forEach(function (f) {
+      var info = qaFieldValue(f);
+      logLines.push(f + ' : ' + info[0]);
+      notes.push([f, info[1]]);
+    });
+    if (!logLines.length && /SOC Manual|ETI|SEC511|CN5/.test(type)) {
+      logLines.push('TimeCreated : 2026-12-20 02:13:44');
+      logLines.push('Computer    : WS-114.corp.local');
+      logLines.push('User        : CORP\\admin.ahmed');
+      notes.push(['TimeCreated', 'الوقت — بره ساعات الشغل ولا جواها؟']);
+      notes.push(['Computer', 'الجهاز — معروف ولا أول مرة يظهر؟']);
+      notes.push(['User', 'الحساب — صاحب الجهاز ولا حد تاني؟']);
+    }
+    if (logLines.length) {
+      html += qaFold('مثال لوج — وكل جزء معناه إيه',
+        '<div class="qa-log" dir="ltr">' + esc(logLines.join('\n')) + '</div>' +
+        (notes.length ? '<ul class="qa-annot">' + notes.map(function (n) {
+          return '<li dir="rtl"><b><bdi class="qa-ltr" dir="ltr">' + esc(n[0]) +
+            '</bdi></b> — ' + qaInline(n[1]) + '</li>';
+        }).join('') + '</ul>' : '') +
+        '<p class="qa-illus">القيم توضيحية بشكل اللوج الحقيقي، مش من جهازك.</p>');
+    }
+    /* 2 · comparison with the event it gets confused with */
+    var pair = QA_PAIRS[key] || QA_PAIRS[key.split(':')[0]];
+    if (!pair && /Drill/.test(type)) pair = ['البحث اليدوي في Event Viewer',
+      'أمر واحد بيجيب اللي عاوزه مفلتر وجاهز', 'تقليب يدوي في آلاف الأحداث',
+      'الأمر بيختصر وقت التحقيق، واليدوي بيضيّع أول ساعة'];
+    if (!pair && /Case/.test(type)) pair = ['التحقيق قبل الاحتواء',
+      'توقف النزيف الأول: عزل وإبطال جلسات', 'تجمع أدلة وانت سايب المهاجم شغال',
+      'الاحتواء الأول دايمًا، والأدلة بتتجمع وانت قافل الباب'];
+    if (!pair && /Cheat/.test(type)) pair = ['الحفظ من غير فهم',
+      'مرجع سريع وقت التحقيق وانت فاهم معناه', 'تكرار أعمى من غير ما تعرف بيقول إيه',
+      'الـcheat sheet بتسرّع اللي فاهم، ومش بتنقذ اللي مش فاهم'];
+    if (!pair && /Log Lab/.test(type)) pair = ['قراءة اللوج سطر سطر',
+      'تدور على الحقول اللي تثبت القصة', 'تقرا كل حاجة وتغرق في الضجيج',
+      'المحقق بيدور على دليل، مش بيقرا رواية'];
+    if (!pair) pair = ['الحفظ من غير فهم',
+      'تفهم الفكرة وتطبقها على موقف جديد', 'تردد الكلام وينهار أول ما الموقف يتغير',
+      'الإنترفيو والشغل بيختبروا الفهم، مش الترديد'];
+    if (pair) {
+      var meLabel = evM ? 'الحدث ده · ' + evM[1] : 'ده · ' + key;
+      html += qaFold('قارنه باللي بيتلخبط معاه',
+        '<div class="qa-compare">' +
+        '<div class="qa-cmp me"><h6 dir="rtl">' + qaInline(meLabel) + '</h6><p>' + qaInline(pair[1]) + '</p></div>' +
+        '<div class="qa-cmp"><h6>' + qaInline(pair[0]) + '</h6><p>' + qaInline(pair[2]) + '</p></div>' +
+        '</div><p class="qa-diff"><b>الفرق اللي يهمك:</b> ' + qaInline(pair[3]) + '</p>');
+    }
+    /* 3 · investigation steps, in order */
+    var stepsByCat = {
+      logon: ['ثبّت الحساب والجهاز والوقت من الحدث نفسه', 'بص على اللي قبله: فشل متكرر ولا دخول مفاجئ؟', 'قارن الـIP والجهاز بالمعتاد للحساب ده', 'شوف اللي بعده: صلاحيات، شير، أو مسح لوج', 'لو المصدر غريب، اعزل الجلسة وغيّر الباسورد'],
+      account: ['مين اللي عمل التغيير؟ من SubjectUserName', 'الحساب أو الجروب ده حساس قد إيه؟', 'التغيير ده له طلب أو تذكرة معروفة؟', 'شوف أول استخدام للحساب بعد التغيير', 'لو مش موثّق، ارجع بالتغيير ووثّق اللي حصل'],
+      process: ['اقرا الأب قبل الابن: مين شغّل مين؟', 'الأمر الكامل والمسار: مكان طبيعي ولا Temp؟', 'الـhash معروف ولا جديد؟ دور عليه بره', 'العملية كلمت شبكة؟ Sysmon 3 بعدها على طول', 'سابت persistence؟ ريجستري أو خدمة أو مهمة مجدولة'],
+      kerberos: ['الحساب والخدمة المطلوبة والتشفير', 'RC4 بدل AES؟ دي علامة Kerberoasting', 'طلبات تذاكر كتير لخدمات مختلفة في وقت قصير؟', 'الحساب ده بيطلب الخدمة دي عادةً؟', 'لو مشبوه، غيّر باسورد حساب الخدمة وراجع صلاحياته'],
+      share: ['مين دخل وأنهي شير ومن أنهي جهاز', 'لمس ملفات إيه وبأنهي صلاحية؟', 'السرعة والحجم: تصفح عادي ولا جمع ملفات؟', 'بعدها فيه رفع لبره أو ضغط ملفات؟', 'اقفل الوصول لو الحساب مش صاحب الشغل ده'],
+      service: ['اسم الخدمة وملفها وحساب تشغيلها', 'الملف مكانه طبيعي وموقّع ولا غريب؟', 'مين اللي ثبتها وامتى وليه؟', 'الخدمة بتكلم شبكة أو بتولّد عمليات؟', 'لو مش موثّقة، وقّفها واعزل الملف للفحص'],
+      powershell: ['اقرا نص السكربت في 4104 بعد فك التشفير', 'مين شغّل الـPowerShell أصلًا؟ الأب مين؟', 'فيه تحميل من النت أو اتصال C2؟', 'نزل ملف أو اتكتب persistence؟', 'اعزل الجهاز لو التنفيذ من مستند أو رابط'],
+      defender: ['التهديد اسمه إيه وخطره قد إيه', 'الإجراء اللي اتاخد: عزل ولا سمح؟', 'الحماية كانت شغالة أصلًا ولا مقفولة قبلها؟', 'نفس التهديد ظهر على أجهزة تانية؟', 'لو الإجراء سماح، عامل الجهاز كمصاب لحد ما تثبت العكس'],
+      network: ['مين بيكلم مين وعلى أنهي بورت', 'الوجهة معروفة ولا أول مرة تظهر؟', 'النمط: منتظم صغير يعني beaconing، كبير يعني تسرّب', 'أنهي عملية صاحبة الاتصال؟ اربطها بـSysmon 3', 'احجب الوجهة لو النمط مش مفسّر'],
+      system: ['الوقت بالظبط وقبله وبعده إيه', 'القفلة أو الصحيان ده له سبب معروف؟', 'خدمات أو حسابات جديدة حوالين نفس الوقت؟', 'النمط بيتكرر على نفس الجهاز؟', 'وثّق الخط الزمني قبل ما تحكم']
+    };
+    html += qaFold('خطوات التحقيق بالترتيب',
+      '<ol>' + (stepsByCat[cat] || stepsByCat.logon).map(function (s) {
+        return '<li dir="rtl">' + qaInline(s) + '</li>';
+      }).join('') + '</ol>');
+    /* 4 · quick question right after the explanation */
+    var suspM = raw.match(/(?:تشك لما|مشبوه)\s*[:：]\s*([^.]+)/);
+    var correct = suspM ? suspM[1].trim().replace(/\s+/g, ' ') : '';
+    var quickQ = 'إيه أكتر علامة تخليك تشك في الحدث ده؟';
+    if (!correct) {
+      var firstClause = raw.replace(/^\d+\)\s*/, '').split(/[.؛\n]/)[0].trim();
+      if (firstClause.length < 18 && raw.trim().length >= 3)
+        firstClause = 'الفلتر أو الأمر ده بيجيب: ' + raw.trim().split('\n')[0].trim();
+      if (/^[\[\w$]/.test(firstClause) && raw.indexOf(' — ') > 0)
+        firstClause = raw.slice(raw.indexOf(' — ') + 3).split(/[.؛\n]/)[0].trim();
+      if (firstClause.length >= 18) {
+        correct = firstClause.replace(/\s+/g, ' ');
+        quickQ = /Case|Drill/.test(type) ? 'إيه أول حاجة صح تعملها؟' : 'إيه الخلاصة الصح؟';
+      }
+    }
+    if (correct.length > 90) correct = correct.slice(0, 90).replace(/\s+\S*$/, '') + '…';
+    if (correct) {
+      var wrongs = [
+        'الحدث ظهر مرة واحدة في وقت الشغل العادي ومن جهاز صاحبه',
+        'الحدث متسجل في اللوج أصلًا، فده معناه إنه طبيعي',
+        'مفيش تنبيه من أداة الحماية، فمفيش داعي تبص'
+      ];
+      var opts = [correct].concat(wrongs);
+      var seed = 0, idStr = String(d.id || q);
+      for (var si = 0; si < idStr.length; si++) seed += idStr.charCodeAt(si);
+      var rot = seed % opts.length;
+      opts = opts.slice(rot).concat(opts.slice(0, rot));
+      var letters = ['A', 'B', 'C', 'D'];
+      html += qaFold('سؤال سريع — جاوب قبل ما تكمّل',
+        '<p dir="rtl" class="qa-quick-q">' + quickQ + '</p>' +
+        '<div class="qa-quick">' + opts.map(function (o, i) {
+          return '<button type="button" class="qa-quick-opt" dir="rtl" data-right="' +
+            (o === correct ? '1' : '0') + '"><span class="qa-letter">' + letters[i] +
+            '</span><span>' + qaInline(o) + '</span></button>';
+        }).join('') + '</div>' +
+        '<p class="qa-quick-fb" dir="rtl" hidden></p>');
+    }
+    /* 5 · where it sits inside one attack */
+    var chain = QA_CHAINS[cat] || QA_CHAINS.logon;
+    html += qaFold('بييجي مع إيه في نفس الهجوم؟',
+      '<div class="qa-chain" dir="rtl">' + chain.map(function (c, i) {
+        var cur = (evM && c.indexOf(evM[1]) === 0) ||
+          (cheatM && c.indexOf('Sysmon ' + cheatM[1]) === 0);
+        return (i ? '<span class="qa-arrow">←</span>' : '') +
+          '<span class="qa-node' + (cur ? ' cur' : '') + '">' + qaInline(c) + '</span>';
+      }).join('') + '</div>' +
+      '<p class="qa-diff">الحدث لوحده حكاية، والحدث في سلسلة دي قضية. دور على جيرانه قبل ما تحكم.</p>');
+    return html + '</div>';
+  }
+  document.addEventListener('click', function (e) {
+    var opt = e.target.closest && e.target.closest('.qa-quick-opt');
+    if (!opt) return;
+    var box = opt.closest('.qa-fold-body'); if (!box) return;
+    var right = opt.dataset.right === '1';
+    box.querySelectorAll('.qa-quick-opt').forEach(function (b) {
+      b.classList.toggle('right', b.dataset.right === '1');
+      b.classList.toggle('wrong', b === opt && !right);
+      b.disabled = true;
+    });
+    var fb = box.querySelector('.qa-quick-fb');
+    if (fb) {
+      fb.hidden = false;
+      fb.textContent = right
+        ? 'صح. دي العلامة اللي تستاهل تفتح تحقيق.'
+        : 'لا. العلامة الصح متعلّمة بالأخضر — دي اللي تفتح تحقيق.';
+    }
+  });
   function qaAnswerHtml(d) {
     /* materialised SOC notes carry en{term,def} even when the
        content is Arabic — those must go through the signpost
@@ -2652,7 +3036,7 @@
             return '<li dir="' + qaDir(p) + '">' + qaInline(p) + '</li>';
           }).join('') + '</ul>', d.en.points.join(' '));
       if (d.en.example) enHtml += qaSection('مثال', qaBodyHtml(d.en.example), d.en.example);
-      return enHtml;
+      return enHtml + qaEnrichHtml(d, String(d.en.def || ''));
     }
     var raw = String((enArabic ? d.en.def : noteA(d)) || '').trim();
     /* stored bodies repeat the question as their first line */
@@ -2681,7 +3065,7 @@
         var why = raw.slice(whyM.index + whyM[0].length).trim();
         if (why) html += qaSection('ليه دي الإجابة؟', qaBodyHtml(why), why);
       }
-      return html;
+      return html + qaEnrichHtml(d, raw);
     }
     /* drill: the command is code, the rest is the explanation */
     if (/Drill/.test(type) && /^[A-Za-z][\w-]*\s/.test(raw)) {
@@ -2690,7 +3074,7 @@
       var expl = dash > 0 ? raw.slice(dash + 3) : '';
       html += qaSection('الأمر', '<div class="qa-code" dir="ltr">' + esc(cmd) + '</div>', cmd);
       if (expl) html += qaSection('الشرح', qaBodyHtml(expl), expl);
-      return html;
+      return html + qaEnrichHtml(d, raw);
     }
     /* split the answer at its own signposts into headed sections */
     var markers = [
@@ -2745,7 +3129,7 @@
       html += qaSection(sec.label,
         qaBodyHtml(text, { ordered: ordered, forceList: ordered }), text);
     });
-    return html;
+    return html + qaEnrichHtml(d, raw);
   }
   /* ── Standby: big clock, duck, next task, streak, goal ── */
   var standbyTimer = null, standbyWake = null;
