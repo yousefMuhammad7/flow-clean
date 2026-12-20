@@ -685,13 +685,24 @@
     var gymRecent = gym.recentMins >= 30;
     var gymPrevHeavy = gym.prevMins >= 45;
     var recovery = gymPrevHeavy && ((ss !== null && ss < 65) || (es !== null && es < 55));
+    /* gym yesterday + sleep that actually paid it back (enough sleep,
+       decent deep/REM share, energy up) = next-day boost, his own
+       observed pattern: energy score runs higher the day after gym
+       when sleep is good. Poor sleep flips it to recovery above. */
+    var deepShare = (sl && health && health.deepRemMin != null)
+      ? Number(health.deepRemMin) / sl : null;
+    var gymBoost = !gymRecent && !recovery && gym.prevMins >= 30 &&
+      sl !== null && sl >= 360 &&
+      (ss === null || ss >= 68) && (es === null || es >= 65) &&
+      (deepShare === null || deepShare >= 0.16);
     var push = !gymRecent && !recovery && es !== null && es >= 70 &&
-      (ss === null || ss >= 65) && (sedentary || lightYesterday);
+      (ss === null || ss >= 65) && (sedentary || lightYesterday || gymBoost);
     return { sleep: sl, sleepScore: ss, energy: es, gym: gym, awakeH: awakeH,
       steps: steps, sedentary: sedentary, active: active,
       yStudy: yStudy, tStudy: tStudy, heavyYesterday: heavyYesterday,
       lightYesterday: lightYesterday, gymRecent: gymRecent,
-      gymPrevHeavy: gymPrevHeavy, recovery: recovery, push: push };
+      gymPrevHeavy: gymPrevHeavy, recovery: recovery, gymBoost: gymBoost,
+      deepShare: deepShare, push: push };
   }
   function median(nums) {
     if (!nums.length) return null;
@@ -707,13 +718,62 @@
      the suggestion, and by the next task's priority/type. The number is
      the analysis only — no manual setting changes it. */
   var suggestCache = { at: 0, key: '', val: null };
+  /* Translate the state into a day target in plain words — never a
+     score. Progression: two ~2h days in a row with energy to match
+     stretches today to 3h; already at 2h today stretches to 3h, and
+     3h done on a strong day can reach 4h. Rough/light days cap low
+     no matter what yesterday looked like. */
+  function progressionTarget() {
+    var bs = bodyState(), sl = bs.sleep, es = bs.energy;
+    var rough = (sl !== null && sl < 300) || (es !== null && es < 40);
+    var light = rough || (sl !== null && sl < 360) || bs.recovery ||
+      (es !== null && es < 45);
+    if (rough) return 45;
+    if (light) return 60;
+    var good = bs.gymBoost || bs.push || (es !== null && es >= 70) ||
+      (sl !== null && sl >= 420 && (es === null || es >= 60));
+    var y2 = studiedMinOn(addDays(todayKey(), -2));
+    var target = goalMin();
+    if (good && bs.yStudy >= 100 && y2 >= 100) {
+      target = Math.max(target, 180);
+      if (bs.gymBoost && es !== null && es >= 85 && bs.yStudy >= 130 && y2 >= 130) target = Math.max(target, 210);
+    }
+    if (good && bs.tStudy >= 110)
+      target = Math.max(target, Math.min(240, bs.tStudy + 60));
+    if (good && bs.tStudy >= 170) target = Math.max(target, 240);
+    return target;
+  }
+  function dayPlanLine() {
+    var bs = bodyState(), target = suggestedDayMin(), t = bs.tStudy;
+    var y2 = studiedMinOn(addDays(todayKey(), -2));
+    var gymBit = bs.gymBoost
+      ? 'جيم امبارح ونومك عوّضه، فطاقتك النهاردة في صالحك. ' : '';
+    if (target <= 45)
+      return gymBit + 'النهاردة ' + fmtArMin(45) + ' كويسة جدًا، وده يكفي.';
+    if (target <= 60)
+      return gymBit + 'النهاردة ساعة على القد كفاية، ولو خلصت بدري الباقي بونص.';
+    if (t >= 170 && target >= 240)
+      return gymBit + 'وصلت ' + fmtArMin(t) + '، ولو طاقتك مكملة ' +
+        fmtArMin(240) + ' تبقى يوم كبير — من غير ضغط.';
+    if (t >= 110 && target > t)
+      return gymBit + 'ذاكرت ' + fmtArMin(t) + '، فالنهاردة ' +
+        fmtArMin(target) + ' في المتناول على مهلك.';
+    if (bs.yStudy >= 100 && y2 >= 100 && target >= 180)
+      return gymBit + 'امبارح وقبله حوالين ساعتين، فالنهاردة نجيب ' +
+        fmtArMin(target) + ' على مهلنا، سيشن ورا سيشن.';
+    if (target >= 105)
+      return gymBit + fmtArMin(120) + ' النهاردة حلوين، و' +
+        fmtArMin(45) + ' بداية محترمة لو اليوم ضيّق.';
+    return gymBit + 'النهاردة ' + fmtArMin(45) + ' كويسة، و' +
+      fmtArMin(target) + ' يبقى يوم حلو.';
+  }
   function analyzeSuggestion() {
     var sl = sleepMin(), es = energyScore();
     var studied = studiedMinOn(todayKey()), goal = goalMin();
     var bs = bodyState();
     var key = [sl, es, studied, goal, new Date().getHours(),
       health && health.at, store.sessions.length, bs.gym.recentMins,
-      bs.gym.prevMins, bs.sedentary, bs.yStudy].join('|');
+      bs.gym.prevMins, bs.sedentary, bs.yStudy, bs.tStudy, bs.gymBoost].join('|');
     if (suggestCache.val && suggestCache.key === key && now() - suggestCache.at < 30000)
       return suggestCache.val;
     var reasons = [], parts = [], weights = 0;
@@ -738,6 +798,7 @@
        previous wake period is recovery load today, worse on poor sleep */
     if (bs.gymRecent) add(15, 0.35, 'لسه راجع من الجيم، فالسيشن أخف');
     else if (bs.recovery) add(15, 0.3, 'جيم امبارح لسه مأثر، فالنهاردة استشفاء خفيف');
+    else if (bs.gymBoost) add(15, 0.95, 'جيم امبارح ونومك عوّضه، فطاقتك النهاردة في صالحك');
     else if (bs.gymPrevHeavy) add(10, 0.65, 'كان فيه جيم امبارح، فبنوزن اليوم');
     /* movement today: sedentary at home with good energy = room to push;
        already very active = the body has spent enough */
@@ -816,10 +877,10 @@
     }
     /* remaining-to-goal: never propose far beyond what closes the day,
        unless the goal is already done (then keep it light) */
-    var left = goal - studied;
+    var left = Math.max(goal, progressionTarget()) - studied;
     if (left > 0) mins = Math.min(mins, Math.max(15, left));
     else mins = Math.min(mins, 25);
-    mins = Math.max(10, Math.min(90, Math.round(mins / 5) * 5));
+    mins = Math.max(10, Math.min(55, Math.round(mins / 5) * 5));
     var val = { mins: mins, readiness: readiness, energy: es, sleep: sl, reasons: reasons };
     suggestCache = { at: now(), key: key, val: val };
     return val;
@@ -876,6 +937,7 @@
       .filter(function (m) { return m >= 10; }));
     if (typical) mins = mins * 0.75 + Math.min(240, typical) * 0.25;
     mins = Math.max(20, Math.min(240, Math.round(mins / 5) * 5));
+    mins = Math.max(mins, progressionTarget());
     var info = lightDayInfo();
     if (info.rough) return Math.min(mins, 45);
     return info.light ? Math.min(mins, 60) : mins;
@@ -1002,6 +1064,7 @@
     var bs = bodyState();
     if (bs.gymRecent) return 'لسه راجع من الجيم، فالنهاردة على القد';
     if (bs.recovery) return 'جيم امبارح لسه مأثر ونومك ما عوّضش، فالنهاردة استشفاء خفيف';
+    if (bs.gymBoost) return 'جيم امبارح ونومك عوّضه، فطاقتك النهاردة في صالحك';
     if (bs.push && bs.sedentary)
       return 'قاعد في البيت ومتحركتش كتير وطاقتك حلوة، فالنهاردة نعمل شغل حلو';
     if (bs.heavyYesterday && !info.light) return 'امبارح ذاكرت تقيل، فالنهاردة أهدى شوية';
@@ -1016,7 +1079,7 @@
     return 'يومك ماشي على قد طاقتك';
   }
   function assistantCandidates() {
-    var out = [], studied = studiedMinOn(todayKey()), goal = effectiveGoalMin();
+    var out = [], studied = studiedMinOn(todayKey()), goal = Math.max(effectiveGoalMin(), suggestedDayMin());
     var info = lightDayInfo(), mins = suggestedMin();
     /* follow-up whose day has come (overdue first) */
     var follows = followUpsDue().slice().sort(function (a, b) {
@@ -1044,7 +1107,7 @@
       out.push({ kind: 'session', key: 'session:' + nt.id, taskId: nt.id,
         score: 70 + (prioRank(nt) === 0 ? 12 : 0) + (tiny ? 8 : 0),
         title: 'سيشن ' + (tiny ? 15 : mins) + ' دقيقة — ' + nt.title,
-        reason: assistStateLine() + '، ودي أول خطوة في خطة النهاردة' +
+        reason: dayPlanLine() + ' ودي أول خطوة' +
           (tiny ? '، صغّرتها عشان بتترحل بقالها شوية' : '') + '.',
         cta: 'ابدأ السيشن', mins: tiny ? 15 : mins });
     }
@@ -1142,10 +1205,11 @@
     if (reasons && !reasons.hidden) {
       var sug = analyzeSuggestion();
       var studied = studiedMinOn(todayKey()), goal = effectiveGoalMin();
-      var rs = ['اقتراحي النهاردة تذاكر ' + fmtArMin(suggestedDayMin()) +
-        '، وسيشن ' + suggestedMin() + ' دقيقة: ' + sug.reasons.slice(0, 3).join('، ') + '.',
+      var rs = [dayPlanLine() + ' السيشن الجاية ' + suggestedMin() +
+        ' دقيقة: ' + sug.reasons.slice(0, 3).join('، ') + '.',
         'ذاكرت ' + fmtMin(studied) + ' النهاردة — فاضل ' +
-        fmtMin(Math.max(0, goal - studied)) + ' على هدف ' + fmtMin(goal) + '.'];
+        fmtMin(Math.max(0, suggestedDayMin() - studied)) + ' على خطة ' +
+        fmtMin(suggestedDayMin()) + '.'];
       var bh = bestFocusHour();
       if (bh !== null) rs.push('أقوى وقت مذاكرة عندك حوالين ' + bh + ':00.');
       reasons.innerHTML = rs.map(function (x) {
