@@ -13,10 +13,10 @@
   var MQ = window.matchMedia('(min-width: 1100px)');
   var root = null, page = 'focus', tickTimer = null, notified5 = false;
   var mode = 'focus', breakLeft = 0, breakTotal = 0, breakRunning = false;
-  var draftCat = 'All', statsRange = 'month', justStartedAt = 0, wasRunning = false;
+  var draftCat = 'All', statsRange = 'month', dailySelId = null, dailyFlipped = false, justStartedAt = 0, wasRunning = false;
   var appF = { status: 'All', type: 'All', via: 'All', q: '' }, appPage = 1;
   var courseF = { state: 'All', q: '' }, coursePage = 1, refocusQ = '';
-  var openSubs = {}, menuId = null, detailId = null, editId = null,
+  var openSubs = {}, menuId = null, detailId = null, draftDetailId = null, editId = null,
       editDraft = null, confirmDelId = null;
   /* Focus side columns (Tasks left, duck/courses right) collapse to a
      slim rail and reopen — Yousef asked 2026-12-20. Choice persists. */
@@ -1423,6 +1423,171 @@
     'text-shadow:0 0 42px rgba(143,160,224,.62)}',
     /* greeting centred on the page, above the timer card */
     '#wiaDesktop .d-greet{justify-content:center;text-align:center}',
+    /* 2026-12-21: the Focus Tasks card was clipped at the bottom
+       on his laptop (4 rows + week strip + estimate taller than
+       the ~760px viewport). Three slot rows now, and the card is
+       compact enough that the whole card — week strip and
+       estimate included — sits on screen. */
+    '#wiaDesktop .d-focus .d-card{padding:13px 15px 12px}',
+    '#wiaDesktop .d-focus .d-card h2{margin-bottom:2px}',
+    '#wiaDesktop .d-focus .d-task{padding:6px 4px;row-gap:4px}',
+    '#wiaDesktop .d-focus .d-task .t{font-size:12.5px;line-height:1.4}',
+    '#wiaDesktop .d-focus .d-task .t>bdi{display:-webkit-box;-webkit-line-clamp:2;',
+    '-webkit-box-orient:vertical;overflow:hidden}',
+    '#wiaDesktop .d-focus .d-task .t .meta{margin-top:1px;font-size:10.5px}',
+    '#wiaDesktop .d-focus .d-stepsbtn{height:23px;font-size:10.5px;padding:0 10px}',
+    '#wiaDesktop .d-focus .d-card .d-week{margin:9px 0 0}',
+    '#wiaDesktop .d-focus .d-week div{padding:5px 0;font-size:10px;border-radius:9px}',
+    '#wiaDesktop .d-focus .d-week i{width:5px;height:5px;margin-top:3px}',
+    '#wiaDesktop .d-focus .d-est{margin-top:8px;padding:7px 11px;font-size:12px}',
+    '#wiaDesktop .d-focus .d-more{padding:7px;margin-top:4px}',
+    '@media (max-height:790px){#wiaDesktop .d-main{padding-top:10px}',
+    '#wiaDesktop .d-greet{margin-bottom:8px}',
+    '#wiaDesktop .d-focus .d-task{padding:5px 4px}',
+    '#wiaDesktop .d-focus .d-card .d-week{margin-top:7px}}',
+    /* 2026-12-21: Steps and Play ran into each other on desktop
+       Tasks — the title track was auto-sized, so a long title
+       squeezed the Play column to nothing and the button
+       overflowed left over Steps. Fixed tracks now: the title
+       is the only flexible column and wraps inside it. */
+    '#wiaDesktop .d-taskspage .d-task{grid-template-columns:22px minmax(0,1fr) auto 28px 28px;column-gap:9px}',
+    '#wiaDesktop .d-taskspage .d-task .t{grid-column:2;grid-row:1;min-width:0}',
+    '#wiaDesktop .d-taskspage .d-task .d-stepsbtn{grid-column:3;grid-row:1;justify-self:start;flex:none}',
+    '#wiaDesktop .d-taskspage .d-task .play{grid-column:4;grid-row:1;justify-self:center;width:28px;flex:none}',
+    '#wiaDesktop .d-taskspage .d-task .d-menubtn{grid-column:5;grid-row:1;width:28px;flex:none}',
+    '#wiaDesktop .d-sidetasks .d-task{grid-template-columns:22px minmax(0,1fr) 28px 28px}',
+    '#wiaDesktop .d-sidetasks .d-task .d-stepsbtn{grid-column:2;grid-row:2;justify-self:start}',
+    '#wiaDesktop .d-sidetasks .d-task .play{grid-column:3;grid-row:1;justify-self:center}',
+    '#wiaDesktop .d-sidetasks .d-task .d-menubtn{grid-column:4;grid-row:1}',
+    '#wiaDesktop .d-focus .d-task{grid-template-columns:22px minmax(0,1fr) 28px 28px;column-gap:9px}',
+    '#wiaDesktop .d-focus .d-task .d-stepsbtn{grid-column:2;grid-row:2;justify-self:start}',
+    '#wiaDesktop .d-focus .d-task .play{grid-column:3;grid-row:1;justify-self:center;width:28px}',
+    '#wiaDesktop .d-focus .d-task .d-menubtn{grid-column:4;grid-row:1;width:28px}',
+    /* 2026-12-21: Applications filters were pale/invisible in
+       charcoal — they kept the cream theme's near-white button
+       background under charcoal's light text. Dark buttons with
+       light text there, yellow for the active one; and the page
+       is compacted so the pager sits on screen at ~760px tall
+       instead of clipped below the fold. */
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-frow button,' +
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-filters button{' +
+    'background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.16);color:#e8e8ec}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-frow button:hover,' +
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-filters button:hover{' +
+    'background:rgba(255,255,255,.14);color:#fff}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-frow button.on,' +
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-filters button.on{' +
+    'background:#f5c518;border-color:#f5c518;color:#221a00;box-shadow:0 3px 10px rgba(245,197,24,.28)}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-frow .flab{color:#a8a8b2}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-frow .clear{color:#ffd94d;background:none;border:0}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-search input{color:#f2f2f4}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-search input::placeholder{color:#8e8e98}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-viaselect{' +
+    'background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.16);color:#e8e8ec}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-viaselect.on{' +
+    'background:#f5c518;border-color:#f5c518;color:#221a00}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-pager button{color:#e8e8ec}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-pager .showing,' +
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-pager .dots{color:#a8a8b2}',
+    '#wiaDesktop .d-fbar{padding:8px 12px;margin-bottom:8px}',
+    '#wiaDesktop .d-frow{margin-top:5px;gap:5px}',
+    '#wiaDesktop .d-frow button{padding:3px 10px;font-size:11.5px}',
+    '#wiaDesktop .d-search{padding:5px 12px}',
+    '#wiaDesktop .d-viaselect{padding:4px 10px;font-size:11.5px}',
+    '#wiaDesktop .d-jobs{gap:8px}',
+    '#wiaDesktop .d-jobcard{padding:8px 11px}',
+    '#wiaDesktop .d-jobcard h3{font-size:12.5px;line-height:1.3}',
+    '#wiaDesktop .d-jobcard .co{font-size:11.5px;margin-top:1px}',
+    '#wiaDesktop .d-jobcard .meta{font-size:10.5px;margin-top:2px}',
+    '#wiaDesktop .d-jobcard .chips{margin-top:4px;padding-top:4px}',
+    '#wiaDesktop .d-pager{margin-top:8px}',
+    '#wiaDesktop .d-pager button{min-width:29px;height:29px}',
+    /* 2026-12-21: Courses cards clipped at the bottom too (3 rows
+       of tall cards + pager past the ~760px viewport), and the
+       cat/meta pills kept cream colours in charcoal. Compact
+       cards, one-line Next, dark pills with yellow text there. */
+    '#wiaDesktop .d-coursegrid{gap:8px}',
+    '#wiaDesktop .d-coursecard{padding:10px 12px;border-radius:15px}',
+    '#wiaDesktop .d-coursecard .cat{padding:2px 8px;font-size:9.5px}',
+    '#wiaDesktop .d-coursecard h3{font-size:12.5px;line-height:1.3;margin:5px 0 4px;',
+    'display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}',
+    '#wiaDesktop .d-coursecard .d-course .nm{font-size:11.5px}',
+    '#wiaDesktop .d-coursecard .d-course .pct{font-size:13px}',
+    '#wiaDesktop .d-coursecard .bar{margin-top:5px}',
+    '#wiaDesktop .d-coursecard .next{margin-top:5px;font-size:11px;line-height:1.35;',
+    'white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}',
+    '#wiaDesktop .d-coursecard .meta{margin-top:7px;font-size:10.5px}',
+    '#wiaDesktop .d-coursecard .meta button{padding:3px 9px;font-size:10.5px}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-coursecard .cat,' +
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-coursecard .meta button{' +
+    'background:rgba(245,197,24,.14);border:1px solid rgba(245,197,24,.24);color:#ffd94d}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-coursecard .next{color:#b8b8c0}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-coursecard .meta{color:#a8a8b2}',
+    '#wiaDesktop .d-coursecard .d-course{background:none;border:0;padding:0;margin-top:2px!important;box-shadow:none}',
+    /* 2026-12-21: Drafts — cards open now (they had no click at
+       all), filters readable in charcoal, New draft is a clear
+       primary button instead of a pale pill. */
+    '#wiaDesktop .d-draftcard{cursor:pointer;transition:transform .18s,border-color .18s}',
+    '#wiaDesktop .d-draftcard:hover{transform:translateY(-2px)}',
+    '#wiaDesktop .d-filters{margin-bottom:10px;align-items:center}',
+    '#wiaDesktop .d-filters button{padding:5px 12px;font-size:11.5px}',
+    '#wiaDesktop .d-filters .d-newdraft{background:#17806f;border:1px solid #17806f;color:#fff;',
+    'box-shadow:0 4px 12px rgba(23,128,111,.28)}',
+    '#wiaDesktop .d-filters .d-newdraft:hover{background:#0f6b58;color:#fff}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-filters .d-newdraft{' +
+    'background:#f5c518;border-color:#f5c518;color:#221a00;box-shadow:0 4px 12px rgba(245,197,24,.28)}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-filters .d-newdraft:hover{background:#ffd94d;color:#221a00}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-note .cat{' +
+    'background:rgba(245,197,24,.14);border:1px solid rgba(245,197,24,.24);color:#ffd94d}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-note p{color:#c9c9d1}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-note .meta{color:#a8a8b2}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-note .meta button{color:#e8e8ec}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-note .meta button.on{color:#ffd94d}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-note .meta a{color:#ffd94d!important}',
+    '#wiaDesktop .d-draftimg{width:100%;max-height:320px;object-fit:contain;border-radius:14px;margin:6px 0 12px}',
+    '#wiaDesktop .d-draftlink{margin-top:10px;word-break:break-all;font-size:12.5px;font-weight:700}',
+    '#wiaDesktop .d-draftlink a{color:var(--amber)}',
+    '#wiaDesktop .d-draftopen{display:inline-flex;align-items:center;text-decoration:none}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-ghostbtn{' +
+    'background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);color:#e8e8ec}',
+    /* 2026-12-21: desktop Daily was read-only — no question, no
+       flip, no grade. Interactive recall card now, same question/
+       answer rendering and grading as the phone. */
+    '#wiaDesktop .d-dailypage{grid-template-columns:minmax(0,.85fr) minmax(0,1.35fr) minmax(0,1fr);align-items:start}',
+    '#wiaDesktop .d-recallrow{width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);cursor:pointer;font:inherit}',
+    '#wiaDesktop .d-recallrow:hover{background:var(--soft)}',
+    '#wiaDesktop .d-recallrow.on{background:var(--amber-soft);border-radius:10px}',
+    '#wiaDesktop .d-qa{margin-top:12px;border:1px solid var(--line);border-radius:15px;padding:13px 15px;background:var(--soft)}',
+    '#wiaDesktop .d-qa{--qa-accent:#17806f;color:var(--ink)}',
+    '#wiaDesktop .d-qa-q{font-size:14px;line-height:1.65;font-weight:700}',
+    '#wiaDesktop .d-qa-a{margin-top:12px;padding-top:12px;border-top:1px solid var(--line);',
+    'max-height:205px;overflow-y:auto;font-size:13px;line-height:1.65}',
+    '#wiaDesktop .d-flip{width:100%;margin-top:12px;padding:11px;border-radius:12px;',
+    'background:#17806f;color:#fff;font-weight:800;font-size:13px}',
+    '#wiaDesktop .d-flip:hover{background:#0f6b58}',
+    '#wiaDesktop .d-grade{display:flex;gap:8px;margin-top:12px}',
+    '#wiaDesktop .d-grade button{flex:1;padding:10px;border-radius:12px;font-weight:800;font-size:12.5px;',
+    'background:rgba(255,255,255,.85);border:1px solid rgba(23,53,44,.14);color:var(--ink)}',
+    '#wiaDesktop .d-grade button.good{background:#17806f;border-color:#17806f;color:#fff}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-qa{--qa-accent:#f5c518;background:rgba(255,255,255,.04)}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-flip{background:#f5c518;color:#221a00}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-flip:hover{background:#ffd94d}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-grade button{' +
+    'background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.16);color:#e8e8ec}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-grade button.good{' +
+    'background:#f5c518;border-color:#f5c518;color:#221a00}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-recallrow.on{background:rgba(245,197,24,.12)}',
+    /* courses: last centimetres so the pager is on screen */
+    '#wiaDesktop .d-coursecard{padding:9px 12px 8px}',
+    '#wiaDesktop .d-coursecard h3{margin:4px 0 3px}',
+    '#wiaDesktop .d-coursecard .meta{margin-top:6px}',
+    '#wiaDesktop .d-fbar{margin-bottom:7px}',
+    '#wiaDesktop .d-dailypage .d-pile{padding:8px 6px}',
+    '#wiaDesktop .d-dailypage .d-recallrow{padding:6px 8px}',
+    '#wiaDesktop .d-dailypage .d-card{padding:14px 16px}',
+    'html.wia-desktop #wiaDesktop .d-coursecard .d-course{background:none;border:0;padding:0;box-shadow:none}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-jobcard .chip{' +
+    'background:rgba(245,197,24,.13);border:1px solid rgba(245,197,24,.24);color:#ffd94d}',
   ].join('\n');
 
   /* ── pieces ── */
@@ -1590,10 +1755,14 @@
       '<div class="d-card"><h2>Tasks<span class="d-headactions">' +
       '<button class="d-coltoggle" data-coltoggle="left" title="Hide tasks column" aria-label="Hide tasks column">‹</button>' +
       '<button class="d-plus" data-add-task title="Add task">+</button></span></h2>' +
-        (tasks.length ? tasks.slice(0, 4).map(function (t) {
+        (tasks.length ? tasks.slice().sort(function (a, b) {
+            /* his three slot tasks first, done ones last */
+            return ((a.done ? 2 : a.src === 'daily-rotation' ? 0 : 1) -
+                    (b.done ? 2 : b.src === 'daily-rotation' ? 0 : 1));
+          }).slice(0, 3).map(function (t) {
             return taskRow(t, t.id === activeId); }).join('') +
-            (tasks.length > 4 ? '<button class="d-more" data-page="tasks">+' +
-              (tasks.length - 4) + ' more in Tasks</button>' : '')
+            (tasks.length > 3 ? '<button class="d-more" data-page="tasks">+' +
+              (tasks.length - 3) + ' more in Tasks</button>' : '')
           : '<div class="d-empty">No tasks today yet</div>') +
         weekStrip() + estFinish + '</div>' + '</div>';
     var heroCard =
@@ -1732,7 +1901,7 @@
         return ra - rb || coursePct(b).pct - coursePct(a).pct ||
           String(a.title).localeCompare(String(b.title)); });
     var states = ['All', 'In rotation', 'In progress', 'Not started', 'Finished'];
-    var per = 12, pages = Math.max(1, Math.ceil(list.length / per));
+    var per = window.innerHeight <= 790 ? 10 : 12, pages = Math.max(1, Math.ceil(list.length / per));
     if (coursePage > pages) coursePage = pages;
     var slice = list.slice((coursePage - 1) * per, coursePage * per);
     var filtering = courseF.state !== 'All' || q;
@@ -1785,9 +1954,9 @@
           : all.filter(function (d) { return d.cat === c; }).length;
         return '<button data-dcat="' + c + '" class="' + (draftCat === c ? 'on' : '') + '">' +
           c + '<span class="cnt">' + n + '</span></button>';
-      }).join('') + '<button data-add-draft style="margin-left:auto">+ New draft</button></div>' +
+      }).join('') + '<button data-add-draft class="d-newdraft" style="margin-left:auto">+ New draft</button></div>' +
       (list.length ? '<div class="d-notes">' + list.map(function (d) {
-        return '<div class="d-note"><span class="cat">' + esc(d.cat || 'Later') + '</span>' +
+        return '<div class="d-note d-draftcard" data-open-draft="' + d.id + '" title="Open draft" role="button" tabindex="0"><span class="cat">' + esc(d.cat || 'Later') + '</span>' +
           '<h3>' + esc(d.name || d.note || '') + '</h3>' +
           (d.note && d.note !== d.name ? '<p>' + esc(String(d.note).slice(0, 160)) + '</p>' : '') +
           (d.img ? '<img src="' + d.img + '" alt="" style="width:100%;border-radius:12px;margin-top:10px">' : '') +
@@ -1930,6 +2099,10 @@
       .sort(function (a, b) {
         return ((a.sr || {}).ease || 2.5) - ((b.sr || {}).ease || 2.5); })
       .slice(0, 4);
+    var allDue = B().dueNotes ? B().dueNotes() : dueNotes;
+    var dailyCard = allDue.filter(function (d) { return d.id === dailySelId; })[0] ||
+      allDue.slice().sort(function (a, b) {
+        return ((a.sr || {}).ease || 2.5) - ((b.sr || {}).ease || 2.5); })[0] || null;
     return '<div class="d-grid3 d-dailypage">' +
       '<div class="d-card"><div class="d-duck"><img src="assets/duck/img-8475a96100.png" alt="">' +
         '<div><div class="ar">' + (studied >= goal ? 'يوم كامل، البطه فخورة بيك'
@@ -1947,16 +2120,33 @@
         '<div class="d-piles">' + Object.keys(piles).map(function (k) {
           return '<div class="d-pile"><b>' + piles[k] + '</b><span>' + k + '</span></div>'; }).join('') +
         '</div>' +
-        '<div class="d-recalllist"><div class="rlab">Due now — weakest first</div>' +
+        '<div class="d-recalllist"><div class="rlab">Due now — weakest first · دوس على سؤال</div>' +
         (dueNotes.length ? dueNotes.map(function (d) {
             var weak = ((d.sr || {}).ease || 2.5) < 2;
-            return '<div class="d-recallrow"><span class="rt">' +
+            return '<button type="button" class="d-recallrow' +
+              (dailyCard && d.id === dailyCard.id ? ' on' : '') +
+              '" data-daily-note="' + d.id + '"><span class="rt">' +
               esc(d.title || d.name || d.body || 'Note') + '</span>' +
               '<span class="due' + (weak ? ' weak' : '') + '">' +
-              (weak ? 'Weak' : 'Due') + '</span></div>';
+              (weak ? 'Weak' : 'Due') + '</span></button>';
           }).join('')
           : '<div class="d-empty">Nothing due — all caught up</div>') +
-        '</div></div>' +
+        '</div>' +
+        (dailyCard
+          ? '<div class="d-qa"><div class="d-qa-q">' +
+            (B().qaQuestionHtml ? B().qaQuestionHtml(dailyCard)
+              : esc(dailyCard.title || '')) + '</div>' +
+            (dailyFlipped
+              ? '<div class="d-qa-a">' +
+                (B().qaAnswerHtml ? B().qaAnswerHtml(dailyCard) : '') + '</div>' +
+                '<div class="d-grade">' +
+                '<button data-daily-grade="again" data-daily-id="' + dailyCard.id + '">Again</button>' +
+                '<button data-daily-grade="hard" data-daily-id="' + dailyCard.id + '">Hard</button>' +
+                '<button class="good" data-daily-grade="got" data-daily-id="' + dailyCard.id + '">Got it</button></div>'
+              : '<button class="d-flip" data-daily-flip>Flip the card — شوف الإجابة</button>') +
+            '</div>'
+          : '') +
+        '</div>' +
       '<div class="d-card"><h2>Rotation<span class="right">' + rot.length + ' on</span></h2>' +
         (rotTasks.length ? rotTasks.map(function (t) { return taskRow(t, false); }).join('')
           : rot.length ? rot.map(function (c) { var p = coursePct(c);
@@ -2132,6 +2322,26 @@
       '<span class="grow"></span>' +
       '<button class="d-ghostbtn" data-dact="edit">Edit</button>' +
       '<button class="d-dangerbtn" data-dact="delete">Delete</button></div>' +
+      '</div></div>';
+  }
+  function draftOverlay() {
+    var d = draftDetailId ? S().drafts.filter(function (x) { return x.id === draftDetailId; })[0] : null;
+    if (!d) return '';
+    return '<div class="d-overlay on" data-draft-ov><div class="d-popup wide" role="dialog" aria-label="Draft">' +
+      '<div class="pop-head"><span class="pop-ico">✎</span>' +
+      '<div><h3>Draft</h3><div class="pop-sub">' + esc(d.cat || 'Later') +
+      (d.at ? ' · ' + new Date(d.at).toLocaleDateString() : '') + '</div></div>' +
+      '<button class="pop-x" data-draft-close title="Close">✕</button></div>' +
+      '<h4 class="d-tvtitle">' + esc(d.name || d.note || '') + '</h4>' +
+      (d.img ? '<img src="' + d.img + '" alt="" class="d-draftimg">' : '') +
+      (d.note && d.note !== d.name ? '<p class="d-tvnote">' + esc(d.note) + '</p>' : '') +
+      (d.link ? '<p class="d-draftlink"><a href="' + esc(d.link) + '" target="_blank" rel="noopener">' + esc(d.link) + '</a></p>' : '') +
+      '<div class="d-popactions">' +
+      (d.link ? '<a class="save d-draftopen" href="' + esc(d.link) + '" target="_blank" rel="noopener">Open link</a>' : '') +
+      '<button class="d-ghostbtn" data-draft-pin>' + (d.pinned ? '★ Pinned' : '☆ Pin') + '</button>' +
+      '<span class="grow"></span>' +
+      '<button class="d-ghostbtn" data-draft-edit>Edit</button>' +
+      '<button class="d-dangerbtn" data-draft-del>Delete</button></div>' +
       '</div></div>';
   }
   function openEdit(t) {
@@ -2315,7 +2525,7 @@
       '<button data-sync-new>Create a new key</button></div>' +
       '<p class="sync-status">' + esc(B().syncStatus ? B().syncStatus() : '') + '</p>' +
       '</div></div>' +
-      detailOverlay() + editOverlay() + confirmOverlay() +
+      detailOverlay() + draftOverlay() + editOverlay() + confirmOverlay() +
       '<div class="d-toast"></div>';
     bind();
     /* render() rebuilds the DOM, so new nodes would be born already
@@ -2340,21 +2550,24 @@
     }
   }
 
-  var popKind = 'task', popTrack = 'Study', popEst = 2;
+  var popKind = 'task', popTrack = 'Study', popEst = 2, popDraftId = null;
   function paintEst() { var el = root.querySelector('#dEstNote'); if (!el) return;
     var m = popEst * sessionMin();
     el.innerHTML = '≈ <b>' + (m >= 60 ? Math.floor(m / 60) + 'h' + (m % 60 ? ' ' + (m % 60) + 'm' : '') : m + 'm') +
       '</b> of focus'; }
-  function openPop(kind) { popKind = kind;
+  function openPop(kind, draft) { popKind = kind; popDraftId = draft ? draft.id : null;
     var ov = root.querySelector('#dOverlay'); if (!ov) return;
-    root.querySelector('#dPopTitle').textContent = kind === 'draft' ? 'New draft' : 'New task';
+    root.querySelector('#dPopTitle').textContent = kind === 'draft-edit' ? 'Edit draft' : kind === 'draft' ? 'New draft' : 'New task';
     root.querySelector('#dPopSub').textContent =
-      kind === 'draft' ? 'Keep it for later.' : 'One clear next step.';
-    root.querySelector('#dPopSave').textContent = kind === 'draft' ? 'Save draft' : 'Add task';
+      kind.indexOf('draft') === 0 ? 'Keep it for later.' : 'One clear next step.';
+    root.querySelector('#dPopSave').textContent = kind.indexOf('draft') === 0 ? 'Save draft' : 'Add task';
     root.querySelector('#dPopInput').placeholder =
-      kind === 'draft' ? 'Save it for later…' : 'What are we doing?';
-    root.querySelector('#dPopGrid').style.display = kind === 'draft' ? 'none' : '';
-    root.querySelector('#dPopSteps').style.display = kind === 'draft' ? 'none' : '';
+      kind.indexOf('draft') === 0 ? 'Save it for later…' : 'What are we doing?';
+    root.querySelector('#dPopGrid').style.display = kind.indexOf('draft') === 0 ? 'none' : '';
+    root.querySelector('#dPopSteps').style.display = kind.indexOf('draft') === 0 ? 'none' : '';
+    root.querySelector('#dPopInput').value = draft ? (draft.name || '') : '';
+    root.querySelector('#dPopNote').value = draft ? (draft.note && draft.note !== draft.name ? draft.note : '') : '';
+    root.querySelector('#dPopNote').rows = kind.indexOf('draft') === 0 ? 4 : 1;
     paintEst();
     ov.classList.add('on');
     setTimeout(function () { root.querySelector('#dPopInput').focus(); }, 60); }
@@ -2366,7 +2579,11 @@
     if (!title) { var p = root.querySelector('.d-popup');
       p.classList.remove('shake'); void p.offsetWidth; p.classList.add('shake');
       root.querySelector('#dPopInput').focus(); return; }
-    if (popKind === 'draft') {
+    if (popKind === 'draft-edit') {
+      var ex = S().drafts.filter(function (x) { return x.id === popDraftId; })[0];
+      if (ex) { ex.name = title.slice(0, 80); ex.note = note || title; stamp(ex); }
+      draftDetailId = popDraftId;
+    } else if (popKind === 'draft') {
       S().drafts.unshift(stamp({ id: uid('d'), name: title.slice(0, 80),
         note: note || title, cat: draftCat === 'All' ? 'Later' : draftCat,
         at: Date.now(), src: null, link: '', pinned: false, archivedAt: null }));
@@ -2519,6 +2736,41 @@
     root.querySelectorAll('[data-pin]').forEach(function (b) { b.onclick = function () {
       var d = S().drafts.filter(function (x) { return x.id === b.dataset.pin; })[0];
       if (d) { d.pinned = !d.pinned; stamp(d); save(); render(); } }; });
+    root.querySelectorAll('[data-daily-note]').forEach(function (b) { b.onclick = function () {
+      dailySelId = b.dataset.dailyNote; dailyFlipped = false; render(); }; });
+    root.querySelectorAll('[data-daily-flip]').forEach(function (b) { b.onclick = function () {
+      dailyFlipped = true; render(); }; });
+    root.querySelectorAll('[data-daily-grade]').forEach(function (b) { b.onclick = function () {
+      var d = S().items.daily.filter(function (x) {
+        return x.id === b.dataset.dailyId; })[0];
+      if (!d) return;
+      if (B().gradeNote) B().gradeNote(d, b.dataset.dailyGrade);
+      dailySelId = null; dailyFlipped = false; save(); render();
+      toast(b.dataset.dailyGrade === 'again'
+        ? 'غلطة متسجلة — هترجع بكرة، وبعدها بـ٣ أيام، وبعد أسبوع'
+        : 'اتسجلت — هترجعلك في معادها'); }; });
+    root.querySelectorAll('[data-open-draft]').forEach(function (card) {
+      function openIt(e) {
+        if (e.target.closest('button,a')) return;
+        draftDetailId = card.dataset.openDraft; render(); }
+      card.onclick = openIt;
+      card.onkeydown = function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openIt(e); } }; });
+    root.querySelectorAll('[data-draft-close]').forEach(function (b) { b.onclick = function () {
+      draftDetailId = null; render(); }; });
+    root.querySelectorAll('[data-draft-ov]').forEach(function (ov) {
+      ov.addEventListener('click', function (e) {
+        if (e.target === ov) { draftDetailId = null; render(); } }); });
+    root.querySelectorAll('[data-draft-pin]').forEach(function (b) { b.onclick = function () {
+      var d = S().drafts.filter(function (x) { return x.id === draftDetailId; })[0];
+      if (d) { d.pinned = !d.pinned; stamp(d); save(); render(); } }; });
+    root.querySelectorAll('[data-draft-edit]').forEach(function (b) { b.onclick = function () {
+      var d = S().drafts.filter(function (x) { return x.id === draftDetailId; })[0];
+      if (d) { draftDetailId = null; render(); openPop('draft-edit', d); } }; });
+    root.querySelectorAll('[data-draft-del]').forEach(function (b) { b.onclick = function () {
+      var id = draftDetailId; if (!id) return;
+      S().drafts = S().drafts.filter(function (x) { return x.id !== id; });
+      if (!S().ddel) S().ddel = {}; S().ddel[id] = Date.now();
+      draftDetailId = null; save(); render(); toast('اتمسح الدرافت'); }; });
     root.querySelectorAll('[data-course-today]').forEach(function (b) { b.onclick = function () {
       var c = S().items.courses.filter(function (x) { return x.id === b.dataset.courseToday; })[0];
       if (!c) return; var p = coursePct(c); if (!p.next) return;

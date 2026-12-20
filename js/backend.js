@@ -5973,6 +5973,12 @@
         var liveBefore = store.live ? store.live.id + ':' + (store.liveU || 0) : '';
         if (remote && remote.doc) syncMerge(remote.doc);
         else if (remote && remote.kind === 'flow') syncMerge(remote);
+        /* the merge can hand back a duplicate slot row the other
+           device had not cleaned yet (his desktop screenshot
+           2026-12-21: 4 tasks, CCNA twice, after the phone was
+           already fixed) — dedupe again before rendering or
+           posting, or this device resurrects it for both */
+        guard('rotationSync', ensureRotation);
         flushSave(); renderAll(); guard('widgetSync', writeWidgetSummary); guard('notifsSync', scheduleNotifications);
         var liveAfter = store.live ? store.live.id + ':' + (store.liveU || 0) : '';
         if (liveAfter !== liveBefore) {
@@ -8706,6 +8712,7 @@
       rollRepeat: rollRepeat, ensureRepeats: ensureRepeats,
       scheduleNotifications: scheduleNotifications, taskOrder: taskOrder,
       handleOpenRoute: handleOpenRoute, qaQuestionHtml: qaQuestionHtml, qaAnswerHtml: qaAnswerHtml,
+      gradeNote: gradeNote, dueNotes: dueNotes,
       setQuietHours: function (f, t) { prefs.quietFrom = f; prefs.quietTo = t; prefs.awakeQuietV1 = true; normalizeAwakeQuiet(); savePrefs(); save(); },
       refreshHealth: refreshHealth, bodyState: bodyState,
       learnSession: function (secs, suggested) {
@@ -8917,6 +8924,7 @@
       rollRepeat: rollRepeat, ensureRepeats: ensureRepeats,
       scheduleNotifications: scheduleNotifications, taskOrder: taskOrder,
       handleOpenRoute: handleOpenRoute, qaQuestionHtml: qaQuestionHtml, qaAnswerHtml: qaAnswerHtml,
+      gradeNote: gradeNote, dueNotes: dueNotes,
       setQuietHours: function (f, t) { prefs.quietFrom = f; prefs.quietTo = t; prefs.awakeQuietV1 = true; normalizeAwakeQuiet(); savePrefs(); save(); },
       refreshHealth: refreshHealth,
       learnSession: function (secs, suggested) {
