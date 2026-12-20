@@ -2079,7 +2079,16 @@
 
   function renderJobs() {
     pullTracker(false);
-    var all = apps().slice().sort(function (a, b) { return (b.u || 0) - (a.u || 0); });
+    /* newest application first. This used to sort by u, the sync stamp every
+       tracker row is given on every pull, so every row carried the same number
+       and the list came out in the order the server happened to send: oldest
+       first, #74 at the top. The applied date is the order he reads it in. */
+    var all = apps().slice().sort(function (a, b) {
+      var ka = String(a.appliedDate || ''), kb = String(b.appliedDate || '');
+      if (ka !== kb) return ka < kb ? 1 : -1;
+      if ((b.created || 0) !== (a.created || 0)) return (b.created || 0) - (a.created || 0);
+      return String(b.id || '') < String(a.id || '') ? -1 : 1;
+    });
     var needs = all.filter(function (a) { return appStatus(a) === 'followup' || appStatus(a) === 'interview'; });
     var waiting = all.filter(function (a) { return appStatus(a) === 'waiting'; });
     var rejected = all.filter(function (a) { return appStatus(a) === 'rejected'; });
@@ -3470,6 +3479,29 @@
     if (keys.length < 2 || total < 3600) return null;
     return +keys.sort(function (a, b) { return byHour[b] - byHour[a]; })[0];
   }
+  /* One-time: the manual seeded two of its books into the rotation on 20 Dec, so
+     two of today's three slots went to books he never chose and two rows landed
+     on his plan. Take the marks out and take those rows out, once. A mark he sets
+     himself after this one stays: the flag stops the cleanup ever running again.
+     The rows are tombstoned so the other device cannot hand them back. */
+  function dropSeededRotation() {
+    if (store.socRotOff) return false;
+    var seeded = { 'soc-field-manual': 1, 'socm-book-eti': 1 };
+    var changed = false;
+    courses().forEach(function (c) {
+      if (seeded[c.id] && c.dailyTrack != null) { c.dailyTrack = null; stamp(c); changed = true; }
+    });
+    store.tasks = store.tasks.filter(function (t) {
+      if (!t || t.src !== 'daily-rotation' || t.done) return true;
+      if (!seeded[t.trackCourseId]) return true;
+      tomb('del', t.id);
+      changed = true;
+      return false;
+    });
+    store.socRotOff = 1;
+    if (changed) save();
+    return changed;
+  }
   function ensureRotation() {
     var today = todayKey();
     var marked = courses().filter(function (c) { return c.dailyTrack != null && coursePct(c) < 100; })
@@ -3526,16 +3558,16 @@
     if (!data) { loadSocManual(function () {
       if (ensureSocManual()) { ensureRotation(); renderAll(); } }); return false; }
     var today = todayKey(), changed = false;
-    /* seed the 8 courses once; manual + ETI start in rotation,
-       the other books wait in Daily's source list to be marked */
-    var maxTrack = Math.max.apply(null, courses().map(function (c) {
-      return c.dailyTrack == null ? -1 : c.dailyTrack; }).concat([-1]));
+    /* seed the 8 courses once. None of them goes into the rotation by itself:
+       today's rows are his own three sources, and a source he never chose has no
+       business taking one of those three slots. He can mark any of these books in
+       Daily's source list himself. */
     data.courses.forEach(function (def) {
       if (findCourse(def.id) || (store.cdel || {})[def.id]) return;
       store.items.courses.push(stamp({
         id: def.id, title: def.title, sub: def.sub, status: 'active', progress: 0,
         type: 'manual', link: '', src: 'soc-manual', created: now(),
-        dailyTrack: def.rotation ? ++maxTrack : null,
+        dailyTrack: null,
         items: def.items.map(function (it) {
           return { id: it[0], title: it[1], est: it[2] || 25, sub: it[3] || '', done: false, notes: [] };
         })
@@ -8187,6 +8219,7 @@
       version: (window.FLOW_VERSION || {}).app || ''
     };
     guard('socManual', ensureSocManual);
+    guard('rotation', dropSeededRotation);
     guard('rotation', ensureRotation);
     guard('tomorrowPlan', ensureTomorrowPlan);
     guard('smallSteps', ensureSmallSteps);
