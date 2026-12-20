@@ -347,7 +347,7 @@
       if (course) {
         var items = (course.items || []).filter(function (i) { return itemTitle(i); });
         item = items.filter(function (i) { return i && i.id === t.trackItemId; })[0] ||
-          items.filter(function (i) { return !(i && i.done); })[0] || items[0] || null;
+          items[nextLessonIdx(items)] || items[0] || null;
       }
       var lt = item ? itemTitle(item) : '';
       t.title = clean + (lt && clean.indexOf(lt) < 0 ? ' \u2014 ' + lt : '');
@@ -1681,7 +1681,7 @@
     }
     el.innerHTML =
       '<div class="cp-head"><button type="button" class="iconbtn" data-calpage-back aria-label="Back to tasks">' +
-      '<svg class="ic" style="transform:rotate(90deg)" aria-hidden="true"><use href="#np-chev"/></svg></button>' +
+      '<svg class="ic" style="transform:rotate(180deg)" aria-hidden="true"><use href="#np-chev"/></svg></button>' +
       '<span class="grow"><h3>Calendar</h3><p>A day counts Done if you studied.</p></span></div>' +
       '<div class="cp-month"><b>' + CAL_MONTHS[month] + ' ' + year + '</b>' +
       (calMonthOffset !== 0 ? '<button type="button" class="mini" data-calpage-today>Today</button>' : '') +
@@ -2398,6 +2398,28 @@
   function courseItems(c) {
     return (Array.isArray(c && c.items) ? c.items : []).filter(function (i) { return itemTitle(i); });
   }
+  /* The lesson whose turn it is follows the COURSE's own order —
+     the numbers inside video names are just names, not the order
+     (his words 2026-12-20: «دي أسماء الفيديوهات مش ترتيب» and
+     «التاسك اللي عليه الدور كومبيوتر أكاونت رقم 19»). So the
+     turn is the first unfinished lesson AFTER the furthest one he
+     has finished in course order: 17-MCSA Add Users done means
+     19-MCSA Computer Account is next, even though the earlier
+     15-MCSA Join Domain was never ticked. Skipped lessons only
+     come back once the end of the course is reached. */
+  function nextLessonIdx(items) {
+    var lastDone = -1;
+    items.forEach(function (i, ix) { if (i && i.done) lastDone = ix; });
+    for (var ix = lastDone + 1; ix < items.length; ix++)
+      if (!(items[ix] && items[ix].done)) return ix;
+    for (var j = 0; j < items.length; j++)
+      if (!(items[j] && items[j].done)) return j;
+    return -1;
+  }
+  function nextLesson(c) {
+    var items = courseItems(c), ix = nextLessonIdx(items);
+    return ix >= 0 ? items[ix] : null;
+  }
   var playlistRepairTried = {};
   function repairCourseLessons(c) {
     if (!c || c.type === 'book') return;
@@ -2417,7 +2439,7 @@
   function courseNext(c) {
     if (c.type === 'book') return 'Page ' + (c.pagesDone || 0) + ' of ' + (c.pagesTotal || '?') + ' · ' + (c.bookPace || 8) + ' pages/day';
     var items = courseItems(c);
-    var next = items.filter(function (i) { return !(i && i.done); })[0];
+    var next = items[nextLessonIdx(items)];
     if (!items.length) {
       repairCourseLessons(c);
       var sub = String(c.sub || '').trim();
@@ -2451,26 +2473,36 @@
   var detailCourseId = null;
   function lessonRowHtml(c, item, idx, nextId) {
     var isNext = item.id === nextId;
+    /* one status line only: the number inside the video's name is
+       its name, not its place, so no LESSON n and no side number
+       arguing with it. The circle is a done-toggle in every row —
+       a play glyph there promised playback it never did; Resume
+       below is the play control. */
+    var status = item.done ? 'DONE' : isNext
+      ? 'NEXT UP' + (item.posSec ? ' · RESUME ' + Math.floor(item.posSec / 60) + ':' + pad(item.posSec % 60) : '')
+      : '';
+    if (item.sub) status += (status ? ' · ' : '') + esc(item.sub);
     return '<div class="video' + (item.done ? ' done' : isNext ? ' now' : '') + '">' +
-      '<button type="button" class="stop" data-lesson-toggle="' + c.id + '|' + item.id + '" aria-label="Toggle lesson done">' +
-      '<svg class="ic" aria-hidden="true"><use href="#np-' + (isNext && !item.done ? 'play' : 'check') + '"/></svg></button>' +
-      '<span class="grow"><h5>' + esc(itemTitle(item)) + '</h5><p>' +
-      (item.done ? 'DONE' : isNext ? 'NEXT UP' + (item.posSec ? ' · RESUME ' + Math.floor(item.posSec / 60) + ':' + pad(item.posSec % 60) : '') : 'LESSON ' + (idx + 1)) +
-      (item.sub ? ' · ' + esc(item.sub) : '') +
-      '</p></span>' +
+      '<button type="button" class="stop" data-lesson-toggle="' + c.id + '|' + item.id + '" aria-label="' +
+      (item.done ? 'Mark lesson not done' : 'Mark lesson done') + '">' +
+      '<svg class="ic" aria-hidden="true"><use href="#np-check"/></svg></button>' +
+      '<span class="grow"><h5>' + esc(itemTitle(item)) + '</h5>' +
+      (status ? '<p>' + status + '</p>' : '') + '</span>' +
       (item.done ? '' : '<button type="button" class="add-task" data-lesson-task="' + c.id + '|' + item.id + '" aria-label="Add lesson to today\'s tasks"><svg class="ic" aria-hidden="true"><use href="#np-plus"/></svg></button>') +
-      '<span class="no">' + (idx + 1) + '</span></div>';
+      '</div>';
   }
   function courseBodyHtml(c, full) {
-    var p = coursePct(c);
-    var body = '<div class="bar"><i style="width:' + p + '%"></i></div>';
+    /* no progress bar here: the ring in the header already says
+       the percentage, and saying it twice made the card heavy */
+    var body = '';
     if (full) {
       body += '<div class="course-tools"><label class="daily-toggle">Daily <button type="button" class="toggle' +
         (c.dailyTrack != null ? ' on' : '') + '" data-course-daily-real="' + c.id + '" aria-label="Toggle course in Daily rotation"></button></label>' +
-        '<span class="grow">Finish: ' + esc(courseForecast(c)) + '</span>' +
+        '<span class="grow"></span>' +
         '<button type="button" class="mini" data-course-edit-real="' + c.id + '">Edit</button>' +
         '<button type="button" class="mini" data-course-del-real="' + c.id + '">Delete</button></div>';
     }
+    var allBtn = '';
     if (c.type === 'book') {
       body += '<div class="notes-box"><p class="small-note">Page ' + (c.pagesDone || 0) + ' of ' + (c.pagesTotal || '?') +
         ' · pace ' + (c.bookPace || 8) + ' pages/day' +
@@ -2479,8 +2511,7 @@
         '<button type="button" class="mini hot" data-book-add="' + c.id + '">Log pages</button></div></div>';
     } else if (courseItems(c).length) {
       var validItems = courseItems(c);
-      var nextIdx = -1;
-      validItems.forEach(function (i, ix) { if (nextIdx < 0 && !(i && i.done)) nextIdx = ix; });
+      var nextIdx = nextLessonIdx(validItems);
       var nextId = nextIdx >= 0 ? validItems[nextIdx].id : null;
       var start = full ? 0 : (nextIdx >= 0 ? nextIdx : Math.max(0, validItems.length - 5));
       var shown = full ? validItems : validItems.slice(start, start + 5);
@@ -2488,7 +2519,8 @@
         return lessonRowHtml(c, item, start + k, nextId);
       }).join('') + '</div>';
       if (!full && validItems.length > shown.length) {
-        body += '<button type="button" class="btn wide" data-course-open="' + c.id + '" style="margin-top:10px">All ' + validItems.length + ' lessons</button>';
+        allBtn = '<button type="button" class="btn course-act ghost" data-course-open="' + c.id + '"><span>All ' +
+          validItems.length + ' lessons</span></button>';
       }
       if (full) {
         var notes = [];
@@ -2504,10 +2536,14 @@
       repairCourseLessons(c);
       body += '<p class="small-note">Lessons are on their way from the playlist.</p>';
     }
-    var nextItem = courseItems(c).filter(function (i) { return !(i && i.done); })[0];
-    body += '<button type="button" class="btn wide" data-course-resume="' + c.id + '" style="margin-top:13px">' +
-      '<svg class="ic sm" aria-hidden="true"><use href="#np-play"/></svg> Resume' +
-      (nextItem && nextItem.posSec ? ' at ' + Math.floor(nextItem.posSec / 60) + ':' + pad(nextItem.posSec % 60) : '') + '</button>';
+    var nextItem = nextLesson(c);
+    /* his ask 2026-12-20: the two buttons small, side by side,
+       words centred in the button — not two full-width slabs */
+    body += '<div class="course-acts">' + allBtn +
+      '<button type="button" class="btn course-act" data-course-resume="' + c.id + '">' +
+      '<svg class="ic sm" aria-hidden="true"><use href="#np-play"/></svg><span>Resume' +
+      (nextItem && nextItem.posSec ? ' at ' + Math.floor(nextItem.posSec / 60) + ':' + pad(nextItem.posSec % 60) : '') +
+      '</span></button></div>';
     return body;
   }
   function courseCard(c) {
@@ -2534,7 +2570,7 @@
     var items = courseItems(c);
     var done = items.filter(function (i) { return i && i.done; }).length;
     el.innerHTML = '<div class="cd-head"><button type="button" class="iconbtn" data-course-detail-back aria-label="Back to courses">' +
-      '<svg class="ic" style="transform:rotate(90deg)" aria-hidden="true"><use href="#np-chev"/></svg></button>' +
+      '<svg class="ic" style="transform:rotate(180deg)" aria-hidden="true"><use href="#np-chev"/></svg></button>' +
       '<span class="grow"><h3>' + esc(c.title) + '</h3><p>' + esc(courseNext(c)) + '</p></span>' + ring(p) + '</div>' +
       '<p class="cd-sub">' + (c.type === 'book' ? 'Book track' : done + ' of ' + items.length + ' lessons done') +
       ' · Finish: ' + esc(courseForecast(c)) + '</p>' +
@@ -2565,19 +2601,16 @@
     var list = $('#courseList');
     if (list) list.innerHTML = active.length ? active.map(courseCard).join('')
       : '<p class="small-note">Nothing here yet — paste a playlist link above and lessons pull in order.</p>';
-    var finHead = $$('[data-screen="courses"] .sec').filter(function (s) {
-      return s.querySelector('h3') && s.querySelector('h3').textContent === 'Finished courses';
-    })[0];
-    if (finHead) {
-      var span = finHead.querySelector('span');
-      if (span) span.textContent = finished.length + ' FINISHED';
-      var rows = finHead.nextElementSibling;
-      if (rows && rows.classList.contains('rows')) {
-        rows.innerHTML = finished.length ? finished.map(function (c) {
-          return '<button type="button" class="row" data-course-open="' + c.id + '"><span class="ri pond"><svg class="ic" aria-hidden="true"><use href="#np-check"/></svg></span>' +
-            '<span class="grow"><h4>' + esc(c.title) + '</h4><p>' + (courseItems(c).length ? courseItems(c).length + ' lessons' : 'Completed') + '</p></span></button>';
-        }).join('') : '<div class="row"><span class="grow"><h4>None finished yet</h4><p>Finished tracks land here.</p></span></div>';
-      }
+    var finCount = $('#finishedCount');
+    if (finCount) finCount.textContent = finished.length + ' FINISHED';
+    var finList = $('#finishedList');
+    if (finList) {
+      finList.innerHTML = finished.length ? finished.map(function (c) {
+        return '<button type="button" class="finished" data-course-open="' + c.id + '"><span class="ri"><svg class="ic" aria-hidden="true"><use href="#np-check"/></svg></span>' +
+          '<span class="grow"><h4>' + esc(c.title) + '</h4><p>' +
+          (courseItems(c).length ? courseItems(c).length + (courseItems(c).length === 1 ? ' lesson' : ' lessons') : 'Completed') + '</p></span></button>';
+      }).join('') : '<div class="finished"><span class="ri"><svg class="ic" aria-hidden="true"><use href="#np-check"/></svg></span>' +
+        '<span class="grow"><h4>None finished yet</h4><p>Finished tracks land here.</p></span></div>';
     }
     renderCourseDetail();
   }
@@ -3581,7 +3614,7 @@
     courses().filter(function (c) { return coursePct(c) < 100; }).slice(0, 4)
       .forEach(function (c) {
         if (items.length >= 5) return;
-        var item = courseItems(c).filter(function (i) { return !(i && i.done); })[0];
+        var item = nextLesson(c);
         var title = item && itemTitle(item) ? c.title + ' — ' + itemTitle(item) : '';
         if (title && items.indexOf(title) < 0 &&
             !store.tasks.some(function (t) { return t.title === title && !t.done; }))
@@ -3754,7 +3787,7 @@
           if (!todayTask && t === openOld) return;
           tomb('del', t.id); t._drop = 1; changed = true;
         });
-        var item = courseItems(c).filter(function (i) { return !(i && i.done); })[0];
+        var item = nextLesson(c);
         var title = c.type === 'book' && !item
           ? c.title + ' — pages ' + ((c.pagesDone || 0) + 1) + '–' +
             Math.min(c.pagesTotal || 9999, (c.pagesDone || 0) + (c.bookPace || 8))
@@ -3785,9 +3818,25 @@
       if (x.stuckDays >= 3) est = Math.min(est, 15);
       if (x.task) {
         var t = x.task;
-        if (!t.done && (t.date !== today || t.est !== est || t.prio !== x.prio)) {
+        if (!t.done) {
+          var dirty = t.date !== today || t.est !== est || t.prio !== x.prio;
           t.date = today; t.est = est; t.prio = x.prio;
-          stamp(t); changed = true;
+          /* the open slot task stays — unless the course has
+             already moved past its lesson in course order (a
+             later lesson finished), in which case it retitles to
+             the lesson whose turn it actually is */
+          if (x.item && x.title && t.trackItemId !== x.item.id) {
+            var items = courseItems(x.c);
+            var taskIx = -1, nextIx = nextLessonIdx(items), lastDoneIx = -1;
+            items.forEach(function (i, ix) {
+              if (i.id === t.trackItemId) taskIx = ix;
+              if (i && i.done) lastDoneIx = ix;
+            });
+            if (taskIx >= 0 && taskIx < lastDoneIx && nextIx > lastDoneIx) {
+              t.title = x.title; t.trackItemId = x.item.id; dirty = true;
+            }
+          }
+          if (dirty) { stamp(t); changed = true; }
         }
         return;
       }
@@ -6813,7 +6862,7 @@
       stop();
       var c3 = findCourse(el.dataset.courseResume);
       if (c3) {
-        var next = courseItems(c3).filter(function (i) { return !(i && i.done); })[0];
+        var next = nextLesson(c3);
         var linkedTask = next && store.tasks.filter(function (t) { return t.trackItemId === next.id && !t.done; })[0];
         startFocus(linkedTask || { id: '', title: c3.title + (next && itemTitle(next) ? ' — ' + itemTitle(next) : '') }, suggestedMin());
         if (next && next.url) {
@@ -6830,7 +6879,7 @@
       var text = input ? input.value.trim() : '';
       if (!text) { toast('اكتب النوت الأول'); return; }
       if (c4) {
-        var cur = (c4.items || []).filter(function (i) { return !i.done; })[0] || (c4.items || [])[0];
+        var cur = nextLesson(c4) || (c4.items || [])[0];
         if (!cur) { c4.companionNotes = c4.companionNotes || []; c4.companionNotes.push({ id: uid('cn'), sec: 0, text: text, at: now() }); }
         else { cur.notes = cur.notes || []; cur.notes.push({ id: uid('cn'), sec: cur.posSec || 0, text: text, at: now() }); }
         stamp(c4); save(); renderAll(); toast('النوت اتحفظت جنب الدرس');

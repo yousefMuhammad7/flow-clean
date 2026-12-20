@@ -90,7 +90,14 @@
   function missedTasks() { var t = todayKey();
     return S().tasks.filter(function (x) { return x.date && x.date < t && !x.done && !x.parked; }); }
   function coursePct(c) { var items = (c.items || []).filter(function (i) { return i && (i.title || i.name); });
-    var next = items.filter(function (i) { return !i.done; })[0] || null;
+    /* turn = first unfinished after the furthest finished, in
+       course order; numbers in video names are not the order */
+    var lastDone = -1;
+    items.forEach(function (i, ix) { if (i.done) lastDone = ix; });
+    var next = null;
+    for (var ni = lastDone + 1; ni < items.length && !next; ni++)
+      if (!items[ni].done) next = items[ni];
+    if (!next) next = items.filter(function (i) { return !i.done; })[0] || null;
     /* books progress by pages read, not by lesson ticks: 231/279 pages
        is 83% in progress, never 0% not started */
     if (c.type === 'book' && Number(c.pagesTotal) > 0) {

@@ -540,19 +540,31 @@
 /* ===== courses: track cards, one open ===== */
 .course{background:var(--card);border-radius:var(--r-md);box-shadow:var(--shadow);margin-bottom:10px;overflow:hidden}
 .course .chead{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:15px}
-.course .pct-ring{position:relative;width:50px;height:50px;flex:none}
-.course .pct-ring svg{transform:rotate(-90deg);display:block}
-.course .pct-ring b{position:absolute;inset:0;display:grid;place-items:center;font-size:11.5px;font-weight:800}
+.course .pct-ring,#courseDetail .pct-ring{position:relative;width:50px;height:50px;flex:none}
+.course .pct-ring svg,#courseDetail .pct-ring svg{transform:rotate(-90deg);display:block}
+.course .pct-ring b,#courseDetail .pct-ring b{position:absolute;inset:0;display:grid;place-items:center;font-size:11.5px;font-weight:800}
 .course .grow{flex:1;min-width:0}
 .course h4{margin:0;font-size:14.5px;font-weight:800;line-height:1.3}
 .course .next{margin:3px 0 0;font-size:12px;color:var(--muted);line-height:1.45}
 .course .chev{color:var(--faint);transition:transform .25s}
-.course.open .chev{transform:rotate(90deg)}
+/* preview chevron points down closed, up open — it used to point
+   right, then left, which read as navigation, not expand */
+.course .chev-btn .chev{transform:rotate(90deg)}
+.course.open .chev-btn .chev{transform:rotate(-90deg)}
+/* open card already shows NEXT UP in the list; the header line
+   repeating it is duplicate information */
+.course.open .next{display:none}
+/* All lessons + Resume: small, side by side, words centred
+   (his ask 2026-12-20) instead of two full-width slabs */
+.course-acts{display:flex;gap:8px;margin-top:12px}
+.course-acts .course-act{flex:1;min-width:0;min-height:42px;padding:9px 10px;border-radius:13px;
+  font-size:13px;text-align:center;justify-content:center}
+.course-act span{text-align:center}
+.course-act.ghost{background:var(--soft);color:var(--ink);box-shadow:none}
 .course .cbody{display:none;padding:0 15px 15px}
 .course.open .cbody{display:block}
 .course .chead-main{display:flex;align-items:center;gap:12px;flex:1;min-width:0;text-align:left;background:none;border:0;padding:0;color:inherit;font:inherit;cursor:pointer}
 .course .chev-btn{flex:none;width:38px;height:38px;border-radius:12px;display:grid;place-items:center;background:var(--soft);border:0;color:var(--muted);cursor:pointer}
-.course.open .chev-btn .chev{transform:rotate(180deg)}
 #courseDetail{position:fixed;inset:0;z-index:60;background:var(--bg);overflow-y:auto;-webkit-overflow-scrolling:touch;padding:calc(14px + var(--safe-top,0px)) 16px calc(28px + var(--safe-bottom,0px))}
 #courseDetail .cd-head{display:flex;align-items:center;gap:12px}
 #courseDetail .cd-head h3{font-size:20px;font-weight:800;margin:0;letter-spacing:-.02em}
@@ -612,8 +624,9 @@
 .video .stop svg{width:11px;height:11px;stroke-width:3.2;opacity:0}
 .video.done .stop{background:#7d8f86;border-color:#7d8f86}
 .video.done .stop svg{opacity:1}
-.video.now .stop{background:var(--amber);border-color:var(--amber);color:var(--amber-ink)}
-.video.now .stop svg{opacity:1}
+.video.now .stop{background:transparent;border-color:var(--amber);color:var(--amber)}
+.video.now .stop svg{opacity:0}
+.video.now h5{font-weight:800}
 .video .grow{flex:1;min-width:0}
 .video h5{margin:0;font-size:13.5px;font-weight:700;line-height:1.35}
 .video.done h5{color:var(--faint)}
@@ -628,6 +641,7 @@
 .comp-add input{flex:1;min-width:0;border:0;outline:0;background:#fff;border-radius:13px;padding:0 12px;height:44px;font-size:13.5px;color:var(--ink)}
 .finished{display:flex;gap:11px;align-items:center;padding:14px;background:var(--card);border-radius:var(--r-sm);box-shadow:var(--shadow);margin-bottom:8px}
 .finished .ri{width:40px;height:40px;border-radius:13px;background:var(--pond-soft);color:var(--pond);display:grid;place-items:center;flex:none}
+.finished .grow{flex:1;min-width:0}
 .finished h4{margin:0;font-size:14px;font-weight:800}
 .finished p{margin:2px 0 0;font-size:12px;color:var(--muted)}
 
@@ -4303,7 +4317,7 @@ html[data-theme^="light"] .qa{--qa-accent:#0b6b58}
     <div class="addtrack" id="addTrack">
       <button type="button" class="at-head" id="addTrackToggle" aria-expanded="false" aria-controls="addTrackBody" aria-label="Add a track — tap to open">
         <span class="at-tile"><svg class="ic" aria-hidden="true"><use href="#np-plus"/></svg></span>
-        <span class="grow"><h3>Add a track</h3><p>Link, manual or book — it lands ready to resume.</p></span>
+        <span class="grow"><h3>Add a track</h3><p>Link, manual or book — ready to resume.</p></span>
         <span class="at-smart"><svg class="ic" aria-hidden="true"><use href="#np-zap"/></svg>SMART IMPORT</span>
         <span class="at-chev" aria-hidden="true"><svg class="ic"><use href="#np-chev"/></svg></span>
       </button>
@@ -4387,11 +4401,8 @@ html[data-theme^="light"] .qa{--qa-accent:#0b6b58}
     <div class="sec"><h3>Your tracks</h3><span id="trackCount">5 ACTIVE</span></div>
     <div id="courseList"></div>
 
-    <div class="sec"><h3>Finished courses</h3><span>2 FINISHED</span></div>
-    <div class="finished"><span class="ri"><svg class="ic"><use href="#np-check"/></svg></span>
-      <div><h4>Network Essentials</h4><p>Completed 28 Nov · 24 lessons</p></div></div>
-    <div class="finished"><span class="ri"><svg class="ic"><use href="#np-check"/></svg></span>
-      <div><h4>Red Hat System Administration I</h4><p>Completed 9 Nov · MaharaTech</p></div></div>
+    <div class="sec"><h3>Finished courses</h3><span id="finishedCount">0 FINISHED</span></div>
+    <div id="finishedList"></div>
 </section>
 
 <section class="screen" data-screen="drafts">

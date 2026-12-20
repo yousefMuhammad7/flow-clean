@@ -1,5 +1,5 @@
 {
- "version": "2.3.157",
+ "version": "2.3.158",
  "minNativeVersionCode": 237,
  "files": [
   {
@@ -14,8 +14,8 @@
   },
   {
    "path": "index.html",
-   "sha256": "8d328abef6ca72beb635276b63d37d69af437972d6c2f411efe8b8da4f912e0e",
-   "size": 744972
+   "sha256": "361d35b931fde77e91d3ab628785dd6039e25ee6caa295239c2f5e79c211b9ce",
+   "size": 745488
   },
   {
    "path": "manifest.json",
@@ -189,13 +189,13 @@
   },
   {
    "path": "js/backend.js",
-   "sha256": "ef1ac6880729d0539b63721779380856dd466f8623286fb6f9b6c2893ade0a94",
-   "size": 488003
+   "sha256": "ed9ca286e1c3d79e68de693fbd1afdcf0eb44d011bfd9e6ec401e2e0450cf823",
+   "size": 489999
   },
   {
    "path": "js/desktop.js",
-   "sha256": "4efc25636eaf967f4be17b7327653f20cde1b42e368a3084c041b603f8ab9efc",
-   "size": 200486
+   "sha256": "3fd8dc45315256e4ff9025085165047cf042099d1b8da092424276c6215cf25c",
+   "size": 200844
   },
   {
    "path": "js/soc-manual.js",
@@ -204,7 +204,7 @@
   },
   {
    "path": "js/version.js",
-   "sha256": "2b870d87d523c81d550a0b7eaee2ada0667aec3f21e1068e27e1fce8f6938693",
+   "sha256": "f58684f73f866d410e540e66d8482a84c6a3cf0a7e05248dd4fad5c323526116",
    "size": 449
   }
  ]
