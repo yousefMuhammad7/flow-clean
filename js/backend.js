@@ -888,63 +888,171 @@
     });
     patchPlanText();
   }
+
+  /* ══ advanced assistant, stages 1-3 ══
+     1) understands his state: sleep, energy, readiness and his real
+        focus hour (analyzeSuggestion / lightDayInfo / bestFocusHour).
+     2) decides ONE next step with its reason, shown calmly inside
+        the duck card only — no extra cards anywhere else.
+     3) one tap executes it: start the session, open the review, or
+        copy the follow-up draft ready to send. "مش دلوقتي" rejects
+        that exact suggestion and it does not come back today; the
+        next-best step takes its place. Nothing is deleted, sent or
+        postponed without his tap. */
+  function assistRejects() {
+    var r = prefs.assistRejects || {};
+    var changed = false;
+    Object.keys(r).forEach(function (k) { if (r[k] < now()) { delete r[k]; changed = true; } });
+    if (changed) { prefs.assistRejects = r; savePrefs(); }
+    return r;
+  }
+  function assistStateLine() {
+    var info = lightDayInfo(), sl = sleepMin(), es = energyScore();
+    var bh = bestFocusHour(), hour = new Date().getHours();
+    if (info.rough) return 'نومك قليل، فاليوم خفيف على القد';
+    if (info.light) return sl !== null && sl < 360 ? 'نومك كان قليل فاليوم خفيف'
+      : 'طاقتك واطية شوية فاليوم خفيف';
+    if (bh !== null && hour === bh) return 'دي من ساعات تركيزك المعتادة';
+    if (es !== null && es >= 75) return 'طاقتك عالية النهاردة';
+    if (sl !== null && sl >= 420) return 'نومك محترم، فاليوم يتحمل شغل تقيل';
+    return 'يومك ماشي على قد طاقتك';
+  }
+  function assistantCandidates() {
+    var out = [], studied = studiedMinOn(todayKey()), goal = effectiveGoalMin();
+    var info = lightDayInfo(), mins = suggestedMin();
+    /* follow-up whose day has come (overdue first) */
+    var follows = followUpsDue().slice().sort(function (a, b) {
+      return String(a.followUpDate) < String(b.followUpDate) ? -1 : 1;
+    });
+    if (follows.length) {
+      var a = follows[0];
+      var overdue = a.followUpDate < todayKey();
+      out.push({ kind: 'follow', key: 'follow:' + a.id, appId: a.id,
+        score: overdue ? 90 : 62,
+        title: 'متابعة ' + appCompany(a) + (overdue ? ' فات معادها' : ' معادها النهاردة'),
+        reason: assistStateLine() + '، والرد جاهز للمراجعة والإرسال.',
+        cta: 'انسخ الرد الجاهز' });
+    }
+    /* the session: next task (or the procrastinated one, tiny) */
+    var proc = procrastinatedTasks()[0];
+    var nt = nextTask() || missedTasks()[0] || null;
+    if (store.live) {
+      out.push({ kind: 'live', key: 'live:' + (store.live.taskId || 'free'), score: 100,
+        title: store.live.paused ? 'السيشن واقفة — نكمّلها؟' : 'السيشن شغالة، كمّل على مهلك',
+        reason: assistStateLine() + '.',
+        cta: store.live.paused ? 'كمّل السيشن' : 'افتح السيشن' });
+    } else if (nt && studied < goal) {
+      var tiny = proc && proc.id === nt.id;
+      out.push({ kind: 'session', key: 'session:' + nt.id, taskId: nt.id,
+        score: 70 + (prioRank(nt) === 0 ? 12 : 0) + (tiny ? 8 : 0),
+        title: 'سيشن ' + (tiny ? 15 : mins) + ' دقيقة — ' + nt.title,
+        reason: assistStateLine() + '، ودي أول خطوة في خطة النهاردة' +
+          (tiny ? '، صغّرتها عشان بتترحل بقالها شوية' : '') + '.',
+        cta: 'ابدأ السيشن', mins: tiny ? 15 : mins });
+    }
+    /* Daily review that is due */
+    var due = dueNotes();
+    if (due.length) {
+      var weak = weakestNote();
+      out.push({ kind: 'review', key: 'review:' + todayKey(), score: info.light ? 66 : 55,
+        title: 'مراجعة Daily — ' + due.length + (due.length === 1 ? ' كارت مستني' : ' كروت مستنية'),
+        reason: assistStateLine() + (weak && weak.title
+          ? '، وأضعف نقطة عندك «' + weak.title + '»' : '') + '.',
+        cta: 'ابدأ المراجعة' });
+    }
+    if (!out.length) {
+      out.push({ kind: studied >= goal ? 'done' : 'free', key: 'free:' + todayKey(),
+        score: 10,
+        title: studied >= goal ? 'هدف النهاردة خلص، الباقي بونص'
+          : 'سيشن ' + mins + ' دقيقة حرة على قد طاقتك',
+        reason: assistStateLine() + '.',
+        cta: studied >= goal ? 'شوف يومك' : 'ابدأ السيشن', mins: mins });
+    }
+    return out.sort(function (x, y) { return y.score - x.score; });
+  }
+  function assistantNext() {
+    var rejects = assistRejects();
+    var list = assistantCandidates();
+    for (var i = 0; i < list.length; i++)
+      if (!rejects[list[i].key]) return list[i];
+    return { kind: 'rest', key: 'rest:' + todayKey(), score: 0,
+      title: 'تمام، مفيش حاجة مستعجلة دلوقتي',
+      reason: assistStateLine() + '، واللي أجلته مش هيرجع النهاردة.',
+      cta: 'شوف يومك' };
+  }
+  function assistantReject(key) {
+    var r = assistRejects();
+    /* rejected = gone for the rest of his waking day (~10h) */
+    r[key] = now() + 10 * 3600000;
+    prefs.assistRejects = r; savePrefs();
+    renderAll();
+    toast('تمام، مش هترجع النهاردة');
+  }
+  function goTab(name) {
+    var btn = $('.bottomnav nav button[data-go="' + name + '"]');
+    if (btn) btn.click();
+  }
+  function assistantDo(next) {
+    next = next || assistantNext();
+    if (next.kind === 'session' || next.kind === 'free') {
+      startFocus(next.taskId ? findTask(next.taskId) : null, next.mins || suggestedMin());
+    } else if (next.kind === 'live') {
+      if (store.live && store.live.paused) resumeFocus();
+      openFocusUI();
+    } else if (next.kind === 'review') {
+      goTab('daily');
+      setTimeout(function () {
+        var el = document.querySelector('[data-daily-review], #dailyReview, .daily-review');
+        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 350);
+    } else if (next.kind === 'follow') {
+      var a = findApp(next.appId);
+      if (!a) return;
+      var draft = followDraftText(a);
+      var done = function () { toast('الرد اتنسخ — راجعه وابعت'); openAppSheet(a, true); };
+      if (navigator.clipboard && navigator.clipboard.writeText)
+        navigator.clipboard.writeText(draft).then(done, function () { openAppSheet(a, true); });
+      else openAppSheet(a, true);
+    } else {
+      goTab('tasks');
+    }
+  }
+  window.__wiaAssistant = { next: assistantNext, do: assistantDo, reject: assistantReject,
+    candidates: assistantCandidates };
+
   /* the plan box is rendered by the preview script from example
      numbers; rewrite its brief/reasons with real state */
   function patchPlanText() {
+    /* calm shape: the assistant lives in the duck card only — one
+       next step, its reason, one execute button, one reject. The
+       old 3-step path and reply chips are gone (index.html renders
+       the same calm box from window.__wiaAssistant). */
     var box = $('.cc-assist'); if (!box) return;
+    var next = assistantNext();
+    box.dataset.assistKey = next.key;
     var brief = $('.cca-brief', box);
+    if (brief) brief.textContent = 'حاجة واحدة بس دلوقتي:';
+    var nowEl = $('.cca-now', box);
+    if (nowEl) {
+      var t = $('.cca-now-title', nowEl), r = $('.cca-now-reason', nowEl);
+      if (t) t.textContent = next.title;
+      if (r) r.textContent = 'ليه دي؟ ' + next.reason;
+    }
+    var doBtn = $('.cca-do', box);
+    if (doBtn) doBtn.textContent = next.cta;
     var reasons = $('.cca-reasons', box);
-    var studied = studiedMinOn(todayKey()), goal = goalMin();
-    var sl = sleepMin(), follow = followUpsDue().length;
-    var missed = missedTasks().length, done = doneTasksOn(todayKey()).length;
-    if (brief && !box.dataset.modeTouched) {
-      brief.textContent = badDay() && studied < goal
-        ? 'النهاردة يوم خفيف، ومفيش ذنب: سيشن صغيرة ومراجعة واحدة ويكفي.'
-        : studied >= goal
-        ? 'هدف النهاردة خلص. الباقي بونص، والنهاردة اتحسب خلاص.'
-        : sl !== null && sl < 360
-          ? 'نومك قليل، فمش هنضغط: سيشن قصيرة، متابعة واحدة، ونقفل بسطر.'
-          : done > 0
-            ? 'حلو، بدأت وخلصت ' + done + '. اللي جاي أخف، كمّل على مهلك.'
-            : 'يومك لسه في أوله — سيشن محترمة، بعدها المتابعة، ونخلص بدري.';
-    }
-    if (reasons) {
-      var rs = [];
+    if (reasons && !reasons.hidden) {
       var sug = analyzeSuggestion();
-      rs.push('اقتراحي النهاردة تذاكر ' + fmtArMin(suggestedDayMin()) + '، وسيشن ' + suggestedMin() + ' دقيقة دلوقتي: ' +
-        sug.reasons.slice(0, 3).join('، ') + '.');
-      rs.push('ذاكرت ' + fmtMin(studied) + ' النهاردة — فاضل ' + fmtMin(Math.max(0, goal - studied)) + ' على هدف ' + fmtMin(goal) + '.');
-      if (missed) rs.push('في ' + missed + ' مهمة فاتتك ومستنية تحت، ما نسينهاش.');
-      var proc = procrastinatedTasks()[0];
-      if (proc) rs.push('«' + proc.title + '» بتترحل بقالها شوية — قسمتها لخطوة ٥ دقايق تبدأ بيها.');
-      var bh2 = bestFocusHour();
-      if (bh2 !== null) rs.push('أقوى وقت مذاكرة عندك حوالين ' + bh2 + ':00، هرتب السيشنز حواليه.');
-      if (follow) rs.push('في ' + follow + ' متابعة شغل مستنية ردك، دي وقتها.');
-      rs.push('الستريك ' + streak() + ' يوم' + (studied > 0 ? ' وفي أمان النهاردة.' : ' — سيشن واحدة تحفظه.'));
-      var html = rs.map(function (r) { return '<p dir="rtl" lang="ar">' + esc(r) + '</p>'; }).join('');
-      if (reasons.innerHTML !== html) reasons.innerHTML = html;
-    }
-    /* plan steps: point them at real next task / follow-ups */
-    var steps = $$('.cca-step', box);
-    var nt = nextTask();
-    if (steps[0] && nt) {
-      var t = $('.cca-title', steps[0]);
-      if (t && !box.dataset.modeTouched) t.textContent = nt.title;
-      var meta = $('.cca-meta', steps[0]);
-      if (meta && !box.dataset.modeTouched) meta.textContent = suggestedMin() + ' دقيقة';
-    }
-    if (steps[1]) {
-      var t2 = $('.cca-title', steps[1]), m2 = $('.cca-meta', steps[1]);
-      if (follow > 0) {
-        if (t2) t2.textContent = 'متابعة شغل مستنية';
-        if (m2) m2.textContent = follow + ' محتاجة رد';
-        steps[1].dataset.act = 'jobs';
-      } else {
-        var weak = weakestNote();
-        if (t2) t2.textContent = weak ? 'أضعف نوت: ' + (weak.title || 'مراجعة') : 'مراجعة خفيفة';
-        if (m2) m2.textContent = 'سؤال واحد';
-        steps[1].dataset.act = 'daily';
-      }
+      var studied = studiedMinOn(todayKey()), goal = effectiveGoalMin();
+      var rs = ['اقتراحي النهاردة تذاكر ' + fmtArMin(suggestedDayMin()) +
+        '، وسيشن ' + suggestedMin() + ' دقيقة: ' + sug.reasons.slice(0, 3).join('، ') + '.',
+        'ذاكرت ' + fmtMin(studied) + ' النهاردة — فاضل ' +
+        fmtMin(Math.max(0, goal - studied)) + ' على هدف ' + fmtMin(goal) + '.'];
+      var bh = bestFocusHour();
+      if (bh !== null) rs.push('أقوى وقت مذاكرة عندك حوالين ' + bh + ':00.');
+      reasons.innerHTML = rs.map(function (x) {
+        return '<p dir="rtl" lang="ar">' + esc(x) + '</p>';
+      }).join('');
     }
   }
   /* home week strip: the selected day is clearly marked (amber),

@@ -2930,6 +2930,28 @@
   .cca-reply button:active{transform:scale(.96)}
   .cca-reply button.on{background:var(--amber);border-color:var(--amber);color:var(--amber-ink)}
 
+  /* calm assistant: one next step inside the duck card only */
+  .cca-now{margin-top:10px;padding:13px 14px;border-radius:16px;
+    background:rgba(255,255,255,.55);border:1px solid rgba(255,255,255,.35)}
+  .cca-now-tag{font-family:"Cairo",sans-serif;font-size:10.5px;font-weight:800;
+    color:var(--amber-deep);text-align:right}
+  .cca-now-title{margin-top:3px;font-family:"Cairo",sans-serif;font-size:15px;
+    font-weight:800;line-height:1.55;color:var(--onpond-strong);text-align:right}
+  .cca-now-reason{margin-top:3px;font-family:"Cairo",sans-serif;font-size:12px;
+    font-weight:600;line-height:1.65;color:var(--onpond-soft);text-align:right}
+  .cca-actions{display:flex;gap:8px;margin-top:11px;direction:rtl}
+  .cca-do{flex:1;min-height:44px;border-radius:13px;background:var(--pond2,#1d7a4f);
+    color:#fff;font-family:"Cairo",sans-serif;font-size:14px;font-weight:800}
+  .cca-do:active{transform:scale(.97)}
+  .cca-reject{min-height:44px;padding:0 16px;border-radius:13px;
+    background:rgba(255,255,255,.5);border:1px solid rgba(0,0,0,.08);
+    color:var(--onpond);font-family:"Cairo",sans-serif;font-size:13px;font-weight:800}
+  .cca-reject:active{transform:scale(.97)}
+  html:not([data-theme^="light"]) .cca-now{background:rgba(255,255,255,.08);
+    border-color:rgba(255,255,255,.14)}
+  html:not([data-theme^="light"]) .cca-reject{background:rgba(255,255,255,.09);
+    border-color:rgba(255,255,255,.18)}
+
   /* ══ duck card: normal card + collapsible plan ══
      The normal card never shrinks: big duck, her state and
      line, sleep, today's hours and the Start Focus footer,
@@ -8932,14 +8954,15 @@
   box.innerHTML =
     '<div class="cca-head"><span class="cca-tag">البطه مرتّبة يومك</span>' +
     '<button type="button" class="cca-why" aria-expanded="false">ليه دي؟</button></div>' +
-    '<p class="cca-brief" dir="rtl" lang="ar"></p>' +
-    '<div class="cca-path" role="list"></div>' +
-    '<div class="cca-reasons" hidden></div>' +
-    '<div class="cca-reply" dir="rtl" lang="ar" role="group" aria-label="رد على البطه">' +
-    '<button type="button" data-reply="tired">تعبان</button>' +
-    '<button type="button" data-reply="hour">عندي ساعة</button>' +
-    '<button type="button" data-reply="snooze">مش دلوقتي</button>' +
-    '<button type="button" data-reply="done">خلّصت اللي عليّا</button></div>';
+    '<p class="cca-brief" dir="rtl" lang="ar">حاجة واحدة بس دلوقتي:</p>' +
+    '<div class="cca-now" dir="rtl" lang="ar">' +
+    '<div class="cca-now-tag">أهم حاجة دلوقتي</div>' +
+    '<div class="cca-now-title"></div>' +
+    '<div class="cca-now-reason"></div>' +
+    '<div class="cca-actions">' +
+    '<button type="button" class="cca-do"></button>' +
+    '<button type="button" class="cca-reject">مش دلوقتي</button></div></div>' +
+    '<div class="cca-reasons" hidden></div>';
   card.insertBefore(box, card.querySelector('.cc-start'));
 
   function settings() { return window.__settingsState || {}; }
@@ -8949,113 +8972,50 @@
     return parseInt((v.split('·')[1] || '45m'), 10) || 45;
   }
   function plan() {
-    var S = settings();
-    var open = $$('.task-list .task h4').map(function (h) { return h.textContent; });
-    var done = $$('#doneList .task').length;
-    var missed = $$('#missedList .task').length;
-    var follow = $$('#needsList .job').length;
-    var nowMin = mode === 'tired' ? 15 : mode === 'hour' ? 60
-      : S.energy === false ? sessionMin()
-      : { sleepy: 25, steady: 45, focused: 45, goal: 25, tired: 15 }[mood()] || 25;
-    var nowTitle = open[0] || 'مراجعة خفيفة';
-    var steps;
-    var followStep = (S.followup === false || follow === 0)
-      ? { when: 'بعدها', title: 'أضعف نوت: OSPF', meta: 'سؤال واحد', act: 'daily' }
-      : { when: 'بعدها', title: 'متابعة شغل مستنية', meta: follow + ' محتاجة رد', act: 'jobs' };
-    var nightStep = mode === 'tired'
-      ? { when: 'بالليل', title: 'راحة ونوم بدري', meta: 'من غير ذنب', act: 'daily' }
-      : { when: 'بالليل', title: 'سطر واحد عن اليوم', meta: 'في Daily', act: 'journal' };
-    if (mode === 'snoozed') {
-      steps = [followStep,
-        { when: 'بعدها', title: nowTitle, meta: nowMin + ' دقيقة', act: 'start' },
-        nightStep];
-      steps[0].when = 'دلوقتي';
-    } else {
-      steps = [
-        { when: 'دلوقتي', title: mode === 'tired' ? 'مراجعة خفيفة بس' : nowTitle,
-          meta: nowMin + ' دقيقة', act: 'start' },
-        followStep, nightStep];
-    }
-    var brief;
-    if (stepDone >= 3) brief = 'خلصنا الخطة كلها. الباقي بونص، والنهاردة اتحسب خلاص.';
-    else if (stepDone > 0) brief = 'حلو، ' + (stepDone === 1 ? 'واحدة خلصت' : 'اتنين خلصوا') + '. اللي جاي أخف، كمّل على مهلك.';
-    else if (mode === 'tired') brief = 'تمام، النهاردة على قد الطاقة. صغيّرة وتتحسب، وبعدين راحة بجد.';
-    else if (mode === 'hour') brief = 'عندك ساعة؟ نعملها سيشن تقيلة ونخلص، وبعدها المتابعة ونقفل اليوم بدري.';
-    else if (mode === 'snoozed') brief = 'تمام، أجلنا المذاكرة شوية. نخلص المتابعة الأول ونرجعلها وانت أروق.';
-    else if (mood() === 'goal') brief = 'الهدف خلص، الباقي بونص على مزاجك. دي أخف خطة لليوم.';
-    else if (mood() === 'sleepy' || mood() === 'tired') brief = 'نومك قليل، فمش هنضغط: سيشن قصيرة، متابعة واحدة، ونقفل بسطر.';
-    else brief = 'يومك ماشي حلو — سيشن محترمة، بعدها المتابعة، ونخلص بدري.';
-    var reasons = [];
-    if (S.energy === false) reasons.push('فحص الطاقة واقف، فالسيشن على طولك الافتراضي ' + sessionMin() + ' دقيقة.');
-    else if (S.sleepSync === false || S.watch === false) reasons.push('النوم مش بيتزامن، فالخطة على حسب مودك بس.');
-    else reasons.push('نمت ٣ ساعات و٣٧ دقيقة، فالسيشن ' + nowMin + ' دقيقة مش ٩٠.');
-    var cap = ($('[data-studied-cap]') || {}).textContent || '';
-    if (cap) reasons.push('ذاكرت ١:٢٢ النهاردة — ' + cap.replace('left', 'فاضل') + '.');
-    if (missed) reasons.push('في مهمة فاتتك امبارح مستنية تحت، ما نسينهاش.');
-    if (follow && S.followup !== false) reasons.push('في متابعة شغل ساكتة من ٤ أيام، دي وقتها.');
-    if (done) reasons.push('خلصت ' + done + ' النهاردة والستريك ١٢ يوم في أمان.');
-    return { steps: steps, brief: brief, reasons: reasons, nowMin: nowMin, mode: mode, stepDone: stepDone };
+    /* calm assistant: the backend decides ONE next step from his
+       real state (sleep, energy, focus hour, tasks, follow-ups,
+       Daily). Before the backend loads, show a quiet placeholder. */
+    var A = window.__wiaAssistant;
+    if (!A) return { steps: [{ when: 'دلوقتي', title: 'بنرتب يومك…', meta: '', act: 'start' }],
+      brief: 'حاجة واحدة بس دلوقتي:', nowMin: sessionMin(), mode: mode, stepDone: 0, next: null };
+    var next = A.next();
+    var act = next.kind === 'follow' ? 'jobs'
+      : next.kind === 'review' ? 'daily' : 'start';
+    return { steps: [{ when: 'دلوقتي', title: next.title, meta: next.cta, act: act }],
+      brief: next.reason, nowMin: next.mins || sessionMin(),
+      mode: mode, stepDone: 0, next: next };
   }
 
   function render() {
     var p = plan();
     window.__duckPlan = p;
-    box.querySelector('.cca-brief').textContent = p.brief;
-    box.querySelector('.cca-path').innerHTML = p.steps.map(function (s, i) {
-      var state = i < stepDone ? ' done' : i === stepDone ? ' now' : '';
-      return '<button type="button" role="listitem" class="cca-step' + state + '" data-act="' + s.act + '"' +
-        ' aria-label="' + esc(s.when + ': ' + s.title) + '">' +
-        '<span class="cca-dot">' + (i < stepDone
-          ? '<svg class="ic" aria-hidden="true"><use href="#np-check"/></svg>' : '') + '</span>' +
-        '<span class="cca-when" dir="rtl" lang="ar">' + esc(s.when) + '</span>' +
-        '<span class="cca-title" dir="auto">' + esc(s.title) + '</span>' +
-        '<span class="cca-meta" dir="rtl" lang="ar">' + esc(s.meta) + '</span></button>';
-    }).join('');
+    box.querySelector('.cca-brief').textContent = 'حاجة واحدة بس دلوقتي:';
+    var next = p.next;
+    box.dataset.assistKey = next ? next.key : '';
+    var t = box.querySelector('.cca-now-title');
+    var r = box.querySelector('.cca-now-reason');
+    var doBtn = box.querySelector('.cca-do');
+    var rej = box.querySelector('.cca-reject');
+    if (t) t.textContent = next ? next.title : 'بنرتب يومك…';
+    if (r) r.textContent = next ? 'ليه دي؟ ' + next.reason : '';
+    if (doBtn) doBtn.textContent = next ? next.cta : 'ابدأ';
+    if (rej) rej.style.display = next && next.kind !== 'rest' && next.kind !== 'live' ? '' : 'none';
     var reasons = box.querySelector('.cca-reasons');
     reasons.hidden = !whyOpen;
-    reasons.innerHTML = p.reasons.map(function (r) {
-      return '<p dir="rtl" lang="ar">' + esc(r) + '</p>';
-    }).join('');
     box.querySelector('.cca-why').setAttribute('aria-expanded', whyOpen ? 'true' : 'false');
-    $$('.cca-reply button', box).forEach(function (b) {
-      b.classList.toggle('on', b.dataset.reply === mode ||
-        (b.dataset.reply === 'snooze' && mode === 'snoozed'));
-      b.setAttribute('aria-pressed', b.classList.contains('on') ? 'true' : 'false');
-    });
-    /* the Start footer always follows the current plan */
-    $$('[data-start-label]').forEach(function (el) {
-      if (el.textContent.indexOf('Resume') !== 0) el.textContent = 'Start ' + p.nowMin + 'm';
-    });
+    if (whyOpen && window.__wiaBackend) window.__wiaBackend.renderAll();
   }
   window.__duckAssistantRefresh = render;
 
   box.addEventListener('click', function (e) {
-    var why = e.target.closest('.cca-why');
-    if (why) { whyOpen = !whyOpen; render(); return; }
-    var reply = e.target.closest('[data-reply]');
-    if (reply) {
-      var r = reply.dataset.reply;
-      if (r === 'done') {
-        if (stepDone < 3) stepDone++;
-      } else {
-        var next = r === 'snooze' ? 'snoozed' : r;
-        mode = mode === next ? 'normal' : next;
-        if (mode !== 'normal') stepDone = 0;
-      }
-      render();
-      return;
-    }
-    var step = e.target.closest('.cca-step');
-    if (!step) return;
-    var act = step.dataset.act;
-    if (act === 'start') card.querySelector('.cc-start').click();
-    else if (act === 'jobs') $('.bottomnav nav button[data-go="jobs"]').click();
-    else if (act === 'daily' || act === 'journal') {
-      $('.bottomnav nav button[data-go="daily"]').click();
-      if (act === 'journal') setTimeout(function () {
-        var j = $('#journalText');
-        if (j) { j.scrollIntoView({ behavior: 'smooth', block: 'center' }); j.focus(); }
-      }, 450);
+    if (e.target.closest('.cca-why')) { whyOpen = !whyOpen; render(); return; }
+    var A = window.__wiaAssistant;
+    if (!A) return;
+    if (e.target.closest('.cca-do')) { A.do(A.next()); return; }
+    if (e.target.closest('.cca-reject')) {
+      var next = A.next();
+      if (next) A.reject(next.key);
+      setTimeout(render, 60);
     }
   });
 
@@ -9100,7 +9060,7 @@
   if (toggle) toggle.addEventListener('click', function () {
     setCollapsed(!card.classList.contains('is-collapsed'));
   });
-  setCollapsed(true);
+  setCollapsed(false);
 
   var panel = document.getElementById('sheet-duckassist');
   if (!panel) return;
@@ -9164,6 +9124,7 @@
     if (btn) btn.click();
   }
   function doStep(step) {
+    if (window.__wiaAssistant) { window.__wiaAssistant.do(window.__wiaAssistant.next()); return; }
     if (!step) return;
     if (step.act === 'start') { var s = $('.cc-start'); if (s) s.click(); }
     else if (step.act === 'jobs') goTab('jobs');
