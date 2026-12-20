@@ -2423,7 +2423,12 @@
   var playlistRepairTried = {};
   function repairCourseLessons(c) {
     if (!c || c.type === 'book') return;
-    if (courseItems(c).length) return;
+    /* lessons already there but none carries its video link (older
+       pulls kept titles only): pull once more so each lesson row
+       can offer its open-video icon; done/id/notes are preserved
+       by pullPlaylist's title matching */
+    var have = courseItems(c);
+    if (have.length && have.some(function (i) { return i.url || i.link; })) return;
     if (!/[?&]list=[\w-]+/.test(c.link || c.sub || '')) return;
     if (playlistRepairTried[c.id]) return;
     playlistRepairTried[c.id] = true;
@@ -2488,10 +2493,12 @@
       '<svg class="ic" aria-hidden="true"><use href="#np-check"/></svg></button>' +
       '<span class="grow"><h5>' + esc(itemTitle(item)) + '</h5>' +
       (status ? '<p>' + status + '</p>' : '') + '</span>' +
+      ((item.url || item.link) ? '<button type="button" class="add-task" data-lesson-open="' + c.id + '|' + item.id + '" aria-label="Open lesson video"><svg class="ic" aria-hidden="true"><use href="#np-play"/></svg></button>' : '') +
       (item.done ? '' : '<button type="button" class="add-task" data-lesson-task="' + c.id + '|' + item.id + '" aria-label="Add lesson to today\'s tasks"><svg class="ic" aria-hidden="true"><use href="#np-plus"/></svg></button>') +
       '</div>';
   }
   function courseBodyHtml(c, full) {
+    repairCourseLessons(c);
     /* no progress bar here: the ring in the header already says
        the percentage, and saying it twice made the card heavy */
     var body = '';
@@ -3628,16 +3635,11 @@
     var forDay = addDays(todayKey(), 1);
     if (prefs.tomorrowPlan && prefs.tomorrowPlan.for === forDay) return;
     var items = tomorrowPlanItems();
-    /* course next lessons become real tomorrow tasks (leftovers
-       already carry over on their own) */
-    items.forEach(function (title) {
-      if (!store.tasks.some(function (t) { return t.title === title && !t.done; })) {
-        var t = addTaskSilent({ title: title, date: forDay });
-        t.src = 'tomorrow-plan';
-        var bh = bestFocusHour();
-        if (bh !== null) t.time = pad(bh) + ':00';
-      }
-    });
+    /* plan only, no task rows: today's three slots are owned by
+       ensureRotation (Book/CCNA/MCSA, dropping at 06:00), and
+       course rows created here landed beside the rotation rows
+       as duplicates — his screenshot 2026-12-21: 4 tasks with
+       CCNA twice, «المفروض 3 تاسكات» */
     prefs.tomorrowPlan = { for: forDay, items: items, at: now() };
     savePrefs(); save();
   }
@@ -3763,6 +3765,59 @@
       if (slotIds[t.trackCourseId]) return true;
       tomb('del', t.id); changed = true;
       return false;
+    });
+    /* exactly one open due task per slot, however the duplicate
+       arrived — a lesson added by hand beside its rotation row,
+       an old tomorrow-plan row, a sync twin. Keep the rotation
+       row (today's first), tombstone the rest so sync cannot
+       hand them back. Unrelated manual tasks are never touched:
+       a row only counts as a slot row when it is linked to the
+       slot course or named exactly like its lessons. */
+    function slotOfTask(t) {
+      if (t.trackCourseId && slotIds[t.trackCourseId]) return slotIds[t.trackCourseId];
+      var title = String(t.title || ''), tag = String(t.tag || '');
+      var found = null;
+      Object.keys(slots).forEach(function (slot) {
+        var c = slots[slot];
+        if (tag === c.title || title.indexOf(c.title + ' \u2014 ') === 0) found = slot;
+      });
+      if (found) return found;
+      /* an old row from the same source may carry only the course
+         tag (CCNA/MCSA) or a lesson-style title — either way it is
+         that slot's row and must not sit beside the auto one */
+      if (/ccna/i.test(tag)) return 'ccna';
+      if (/mcsa/i.test(tag)) return 'mcsa';
+      if (/effective threat/i.test(tag)) return 'book';
+      if (title.indexOf(' \u2014 ') > 0) {
+        if (/ccna/i.test(title)) return 'ccna';
+        if (/mcsa/i.test(title)) return 'mcsa';
+      }
+      return null;
+    }
+    var slotKeep = {};
+    store.tasks.forEach(function (t) {
+      if (!t || t.done || t.parked) return;
+      if (t.src === 'tomorrow-plan') return;
+      if (t.date && t.date > today) return;
+      var slot = slotOfTask(t);
+      if (!slot) return;
+      var cur = slotKeep[slot];
+      function rank(x) {
+        return (x.src === 'daily-rotation' ? 0 : 2) + (x.date === today ? 0 : 1);
+      }
+      if (!cur || rank(t) < rank(cur) ||
+          (rank(t) === rank(cur) && (t.created || 0) < (cur.created || 0)))
+        slotKeep[slot] = t;
+    });
+    store.tasks = store.tasks.filter(function (t) {
+      if (!t || t.done || t.parked) return true;
+      if (t.src === 'tomorrow-plan') { tomb('del', t.id); changed = true; return false; }
+      if (t.date && t.date > today) return true;
+      var slot = slotOfTask(t);
+      if (slot && slotKeep[slot] && t !== slotKeep[slot]) {
+        tomb('del', t.id); changed = true; return false;
+      }
+      return true;
     });
     var info = lightDayInfo(), bs = bodyState();
     var light = info.light || bs.recovery || bs.strained || bs.gymRecent;
@@ -6843,6 +6898,18 @@
         save(); renderAll();
         toast(item.done ? 'الدرس خلص — والتاسك اتزامنت' : 'رجعنا الدرس');
       }
+      return;
+    }
+    if ((el = e.target.closest('[data-lesson-open]'))) {
+      stop();
+      var op = el.dataset.lessonOpen.split('|');
+      var oc = findCourse(op[0]);
+      var oit = oc && (oc.items || []).filter(function (i) { return i.id === op[1]; })[0];
+      var ourl = oit && (oit.url || oit.link);
+      if (ourl && /^https?:\/\//.test(ourl)) {
+        if (oit.posSec) ourl += (ourl.indexOf('?') >= 0 ? '&' : '?') + 't=' + oit.posSec;
+        window.open(ourl, '_blank');
+      } else toast('الدرس دا مالوش لينك فيديو محفوظ');
       return;
     }
     if ((el = e.target.closest('[data-lesson-task]'))) {
