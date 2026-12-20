@@ -1820,9 +1820,25 @@
     }
   }
   function mirrorTaskToCourse(t) {
-    if (!t.trackCourseId || !t.trackItemId) return;
+    if (!t.trackCourseId) return;
     var c = courses().filter(function (x) { return x.id === t.trackCourseId; })[0];
-    if (!c || !c.items) return;
+    if (!c) return;
+    /* a pages-only book task advances the book when finished, so
+       tomorrow's Book task is the next pages, not the same ones */
+    if (!t.trackItemId) {
+      if (c.type === 'book' && t.src === 'daily-rotation') {
+        if (t.done && !t.bookAdvanced) {
+          c.pagesDone = Math.min(c.pagesTotal || 99999,
+            (c.pagesDone || 0) + (c.bookPace || 8));
+          t.bookAdvanced = 1; stamp(c);
+        } else if (!t.done && t.bookAdvanced) {
+          c.pagesDone = Math.max(0, (c.pagesDone || 0) - (c.bookPace || 8));
+          t.bookAdvanced = 0; stamp(c);
+        }
+      }
+      return;
+    }
+    if (!c.items) return;
     var item = c.items.filter(function (i) { return i.id === t.trackItemId; })[0];
     if (item) { item.done = !!t.done; item.doneAt = t.done ? now() : null; stamp(c); }
   }
@@ -3373,7 +3389,7 @@
     var rotTasks = store.tasks.filter(function (t) { return t.date === today && t.src === 'daily-rotation'; });
     var rotHead = $('#rotCount');
     var marked = courses().filter(function (c) { return c.dailyTrack != null; });
-    if (rotHead) rotHead.textContent = rotTasks.length + ' TODAY · ' + marked.length + ' SOURCES ON';
+    if (rotHead) rotHead.textContent = rotTasks.length + ' TODAY · BOOK · CCNA · MCSA';
     var rotList = $('#rotationList, [data-rotation-list]');
     if (rotList) {
       rotList.innerHTML = rotTasks.length ? rotTasks.map(function (t) {
@@ -3399,7 +3415,7 @@
           esc(courseNext(c)) + '</p></span>' +
           '<button type="button" class="toggle' + (c.dailyTrack != null ? ' on' : '') +
           '" data-course-daily-real="' + c.id + '" aria-label="Toggle ' + esc(c.title) + ' in rotation"></button></div>';
-      }).join('') : '<p class="small-note">Add a course and mark it here — today always gets 3 tasks from 3 sources, picked for your state.</p>';
+      }).join('') : '<p class="small-note">Today is always 3 tasks: one Book, one CCNA, one MCSA — sized for your state.</p>';
     }
     /* one step at a time: 4-step progress from real state */
     var stepsEl = $('#dailySteps');
@@ -3593,87 +3609,135 @@
     if (changed) save();
     return changed;
   }
-  /* Exactly 3 daily tasks from 3 sources (his word 2026-12-20:
-     «٣ تاسكات يوميه من ٣ مصادر بس اتفقنا عليهم وانهم يتظبطو
-     بذكاء محصلش دا» — five were showing). However many sources he
-     marks, today gets three, picked smart against his state:
-     an unfinished rollover stays, the source left longest without
-     a finished task comes back, and the item's weight fits the day
-     — light/recovery/gym days get the lighter, shorter items,
-     push/gym-boost days get the heavier ones. Each task's minutes
-     are capped to the day the same way. Extra auto tasks already
-     sitting on today move to tomorrow, where the same pick runs
-     again — his own manual tasks are never touched. */
+  /* Today's tasks: exactly THREE, from his three agreed sources
+     (his words 2026-12-20: «اتفقنا إن هما من 3 مصادر من الكورسات
+     الكتاب و CCNA و MCSA», then «ولو خلصت تاسك منهم والباقي لا
+     تاني يوم ينزل التاسك الجديد من اللي خلصته والاتنين التانيين
+     يثبتوا», then «اعملها بشكل ذكي بالله عليك»).
+     So the slots are FIXED — one Book (Effective Threat
+     Investigation), one CCNA, one MCSA — never a smart pick among
+     whatever is marked, and no other course takes a slot. An
+     unfinished task simply stays (same task, rolled to today);
+     only the source he finished advances to its next item, and
+     only tomorrow — finishing one today does not spawn another
+     today. The smart part is the sizing and order against his
+     state: the three share the day's analysed minutes by weight,
+     light/recovery/gym days shrink every slice and put the
+     lightest first, push days give the heavy one room and put it
+     first, and a task stuck rolling for days shrinks to a small
+     step instead of looming. Manual tasks are never touched. */
+  function rotationSlot(c) {
+    var title = String((c && c.title) || '');
+    if (/ccna/i.test(title)) return 'ccna';
+    if (/mcsa/i.test(title)) return 'mcsa';
+    if (/effective threat investigation/i.test(title) || /^book\b/i.test(title) ||
+        (c && c.type === 'book') || (c && c.id === 'socm-book-eti')) return 'book';
+    return null;
+  }
   function ensureRotation() {
     var today = todayKey();
-    var marked = courses().filter(function (c) { return c.dailyTrack != null && coursePct(c) < 100; })
-      .sort(function (a, b) { return a.dailyTrack - b.dailyTrack; });
-    if (!marked.length) return;
+    var all = courses().filter(function (c) { return coursePct(c) < 100; });
+    /* one course per slot: his own marked course wins, then his own
+       unmarked, then a seeded manual book only as a last resort */
+    var slots = {};
+    ['book', 'ccna', 'mcsa'].forEach(function (slot) {
+      var pool = all.filter(function (c) { return rotationSlot(c) === slot; })
+        .sort(function (a, b) {
+          function rank(c) {
+            return (c.dailyTrack != null ? 0 : 2) + (c.src === 'soc-manual' ? 1 : 0);
+          }
+          return rank(a) - rank(b) || (a.created || 0) - (b.created || 0);
+        });
+      if (pool.length) slots[slot] = pool[0];
+    });
+    var slotIds = {};
+    Object.keys(slots).forEach(function (k) { slotIds[slots[k].id] = k; });
+    if (!Object.keys(slots).length) return;
+    var changed = false;
+    /* mark his three once so Daily's source list shows the truth;
+       after that his toggles are his — the slots stay fixed either way */
+    if (!store.threeSrcMarked) {
+      ['book', 'ccna', 'mcsa'].forEach(function (slot, i) {
+        var c = slots[slot];
+        if (c && c.dailyTrack == null) { c.dailyTrack = i; stamp(c); changed = true; }
+      });
+      store.threeSrcMarked = 1; changed = true;
+    }
+    /* auto tasks from any other source leave the plan for good
+       (tombstoned so sync cannot hand them back); done ones stay
+       as history, manual tasks are never touched */
+    store.tasks = store.tasks.filter(function (t) {
+      if (!t || t.src !== 'daily-rotation' || t.done) return true;
+      if (slotIds[t.trackCourseId]) return true;
+      tomb('del', t.id); changed = true;
+      return false;
+    });
     var info = lightDayInfo(), bs = bodyState();
     var light = info.light || bs.recovery || bs.strained || bs.gymRecent;
     var push = !light && (bs.push || bs.gymBoost);
     var estCap = info.rough ? 15 : light ? 25 : push ? 50 : 40;
-    function fitEst(est) { return Math.max(10, Math.min(Number(est) || 25, estCap)); }
-    var changed = false;
-    var cands = marked.map(function (c, idx) {
-      var item = courseItems(c).filter(function (i) { return !(i && i.done); })[0];
-      var title = c.type === 'book'
-        ? c.title + ' — pages ' + ((c.pagesDone || 0) + 1) + '–' + Math.min(c.pagesTotal || 9999, (c.pagesDone || 0) + (c.bookPace || 8))
-        : item && itemTitle(item) ? c.title + ' — ' + itemTitle(item) : null;
-      var todayTask = store.tasks.filter(function (t) {
-        return t.src === 'daily-rotation' && t.trackCourseId === c.id && t.date === today;
-      })[0] || null;
-      var openOld = store.tasks.filter(function (t) {
-        return t.src === 'daily-rotation' && t.trackCourseId === c.id && !t.done && t.date < today;
-      })[0] || null;
-      var lastDone = '';
-      store.tasks.forEach(function (t) {
-        if (t.src === 'daily-rotation' && t.trackCourseId === c.id && t.done) {
-          var d = t.doneDate || t.date || '';
-          if (d > lastDone) lastDone = d;
-        }
+    /* the three share the day's analysed minutes, by item weight */
+    var budget = Math.max(30, Math.min(suggestedDayMin(), estCap * 3));
+    var picks = ['book', 'ccna', 'mcsa'].filter(function (s) { return slots[s]; })
+      .map(function (slot) {
+        var c = slots[slot];
+        var mine = store.tasks.filter(function (t) {
+          return t.src === 'daily-rotation' && t.trackCourseId === c.id;
+        });
+        var todayTask = mine.filter(function (t) { return t.date === today; })
+          .sort(function (a, b) { return (b.done ? 1 : 0) - (a.done ? 1 : 0) ||
+            (a.created || 0) - (b.created || 0); })[0] || null;
+        var openOld = mine.filter(function (t) { return !t.done && t.date < today; })
+          .sort(function (a, b) { return (a.created || 0) - (b.created || 0); })[0] || null;
+        /* duplicate auto rows for the same slot: keep the one task */
+        mine.forEach(function (t) {
+          if (t.done || t === todayTask) return;
+          if (!todayTask && t === openOld) return;
+          tomb('del', t.id); t._drop = 1; changed = true;
+        });
+        var item = courseItems(c).filter(function (i) { return !(i && i.done); })[0];
+        var title = c.type === 'book' && !item
+          ? c.title + ' — pages ' + ((c.pagesDone || 0) + 1) + '–' +
+            Math.min(c.pagesTotal || 9999, (c.pagesDone || 0) + (c.bookPace || 8))
+          : item && itemTitle(item) ? c.title + ' — ' + itemTitle(item) : null;
+        var task = todayTask || openOld;
+        var load = contentLoad({ title: (task && task.title) || title || c.title,
+          tag: c.title, est: (task && task.est) || (item && Number(item.est)) || 25 });
+        var stuckDays = openOld && openOld.date ? daysAgo(openOld.date) || 0 : 0;
+        return { slot: slot, c: c, item: item, title: title, task: task,
+          todayTask: todayTask, openOld: openOld, load: load,
+          stuckDays: stuckDays,
+          weight: (load.heavy ? 1.35 : load.light ? 0.75 : 1) *
+            (load.long ? 1.2 : 1) * (stuckDays >= 3 ? 0.6 : 1) };
       });
-      var idleDays = lastDone ? Math.min(14, daysAgo(lastDone) || 0) : 14;
-      var load = contentLoad({ title: title || c.title, tag: c.title,
-        est: (item && Number(item.est)) || 25 });
-      var score = idleDays * 4 - idx;
-      if (openOld || (todayTask && !todayTask.done)) score += 100;
-      if (light) score += (load.light ? 18 : 0) - (load.heavy ? 22 : 0) - (load.long ? 14 : 0);
-      if (push) score += (load.heavy ? 18 : 0) + (load.long ? 10 : 0);
-      return { c: c, item: item, title: title, todayTask: todayTask,
-        openOld: openOld, score: score };
-    }).filter(function (x) { return x.title || x.todayTask || x.openOld; });
-    /* a source already done today counts toward the three */
-    var doneToday = cands.filter(function (x) { return x.todayTask && x.todayTask.done; });
-    var open = cands.filter(function (x) { return !(x.todayTask && x.todayTask.done); })
-      .sort(function (a, b) { return b.score - a.score; });
-    var chosen = doneToday.concat(open.slice(0, Math.max(0, 3 - doneToday.length)));
-    var chosenIds = {};
-    chosen.forEach(function (x) { chosenIds[x.c.id] = 1; });
-    /* trim: auto rotation tasks beyond the three leave today */
-    store.tasks.forEach(function (t) {
-      if (t.src === 'daily-rotation' && t.date === today && !t.done &&
-          !chosenIds[t.trackCourseId]) {
-        t.date = addDays(today, 1); stamp(t); changed = true;
-      }
+    store.tasks = store.tasks.filter(function (t) { return !t._drop; });
+    var totalW = picks.reduce(function (a, x) { return a + x.weight; }, 0) || 1;
+    /* order for his state: light day lightest first, push day the
+       heavy one first while the energy is there */
+    var ordered = picks.slice().sort(function (a, b) {
+      return light ? a.weight - b.weight : b.weight - a.weight;
     });
-    chosen.forEach(function (x) {
-      if (x.todayTask) {
-        if (!x.todayTask.done && x.todayTask.est !== fitEst(x.todayTask.est)) {
-          x.todayTask.est = fitEst(x.todayTask.est); stamp(x.todayTask); changed = true;
+    ordered.forEach(function (x, i) {
+      x.prio = i === 0 ? 'high' : i === 1 ? 'medium' : 'low';
+    });
+    picks.forEach(function (x) {
+      var est = Math.round(budget * x.weight / totalW / 5) * 5;
+      est = Math.max(10, Math.min(est, estCap));
+      if (x.stuckDays >= 3) est = Math.min(est, 15);
+      if (x.task) {
+        var t = x.task;
+        if (!t.done && (t.date !== today || t.est !== est || t.prio !== x.prio)) {
+          t.date = today; t.est = est; t.prio = x.prio;
+          stamp(t); changed = true;
         }
         return;
       }
-      if (x.openOld) {
-        x.openOld.date = today;
-        x.openOld.est = fitEst(x.openOld.est);
-        stamp(x.openOld); changed = true; return;
-      }
       if (!x.title) return;
       store.tasks.push(stamp({
-        id: uid('t'), title: x.title, tag: x.c.title, date: today, notes: '', done: false, doneDate: null,
-        subs: [], prio: 'medium', est: fitEst(x.item && x.item.est), repeat: 'never', src: 'daily-rotation',
-        trackCourseId: x.c.id, trackItemId: x.item ? x.item.id : '', created: now()
+        id: uid('t'), title: x.title, tag: x.c.title, date: today, notes: '',
+        done: false, doneDate: null, subs: [], prio: x.prio, est: est,
+        repeat: 'never', src: 'daily-rotation', trackCourseId: x.c.id,
+        trackItemId: x.item ? x.item.id : '', created: now()
       }));
       changed = true;
     });
