@@ -106,11 +106,15 @@
   /* ── session control on the shared live state ── */
   function startFocus(task, mins) {
     mins = Math.max(1, Math.min(600, Math.round(mins || sessionMin())));
+    var assistSuggested = mins;
+    try { var ss = B() && B().sleepState && B().sleepState();
+      if (ss && ss.suggestedMin) assistSuggested = ss.suggestedMin; } catch (e) {}
     S().live = { id: uid('live'), taskId: task ? task.id : '',
       title: task ? task.title : 'Free focus', startedAt: Date.now(),
       totalMs: mins * 60000, paused: false, pausedAccum: 0, pausedAt: 0,
       segments: [], segStartElapsed: 0, doneTaskIds: [],
-      device: 'web', devId: localStorage.getItem('wia.devid') || '' };
+      device: 'web', assistSuggested: assistSuggested,
+      devId: localStorage.getItem('wia.devid') || '' };
     freeFocus = !task;
     S().liveU = Date.now(); notified5 = false; mode = 'focus'; justStartedAt = Date.now();
     save(); pushSync(); render();
@@ -127,6 +131,10 @@
     S().lastEnd = { at: Date.now(), secs: secs, plannedMs: l.totalMs || 0,
       natural: !!natural, title: l.title || '', taskId: l.taskId || '' };
     S().live = null; S().liveU = Date.now(); freeFocus = true; save(); pushSync();
+    /* every desktop session teaches too: equal, over or under the
+       suggestion, the backend re-tunes from his own history */
+    try { if (B() && B().learnSession)
+      B().learnSession(secs, l.assistSuggested || (l.totalMs || 0) / 60000); } catch (e) {}
     if (natural) { laptopNotify('خلصت السيشن', 'خلصت، خد بريك براحتك');
       setBreak(S().sessions.filter(function (s) { return s.date === todayKey(); }).length >= 4 ? 'long' : 'short'); }
     render(); }

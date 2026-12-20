@@ -801,7 +801,8 @@
     var bs = bodyState();
     var key = [sl, es, studied, goal, new Date().getHours(),
       health && health.at, store.sessions.length, bs.gym.recentMins,
-      bs.gym.prevMins, bs.sedentary, bs.yStudy, bs.tStudy, bs.gymBoost].join('|');
+      bs.gym.prevMins, bs.sedentary, bs.yStudy, bs.tStudy, bs.gymBoost,
+      prefs.assistLearn && prefs.assistLearn.at].join('|');
     if (suggestCache.val && suggestCache.key === key && now() - suggestCache.at < 30000)
       return suggestCache.val;
     var reasons = [], parts = [], weights = 0;
@@ -879,21 +880,10 @@
       .map(function (q) { return q.secs / 60; });
     var goodMed = median(goodLens);
     if (goodMed) mins = mins * 0.75 + Math.min(90, goodMed) * 0.25;
-    /* learning: how he treats past suggestions (accept / override / finish) */
-    var log = prefs.suggestLog || [];
-    if (log.length >= 3) {
-      var ratios = log.slice(-12).map(function (e) {
-        return e.suggested ? (e.chosen || e.suggested) / e.suggested : 1;
-      });
-      var bias = Math.max(0.7, Math.min(1.3, median(ratios) || 1));
-      if (Math.abs(bias - 1) > 0.08) {
-        mins *= bias;
-        reasons.push(bias < 1 ? 'إنت عادة بتقصّر عن الاقتراح، فظبطته على مزاجك'
-          : 'إنت عادة بتطوّل عن الاقتراح، فزوّدته شوية');
-      }
-    }
-    /* day-level learning: suggested vs actually studied */
-    mins *= learningBias();
+    /* adaptive learning: every finished session (equal, over or
+       under the suggestion) has already re-tuned this bias from his
+       own history — see recordLearn. No fixed rule, no threshold. */
+    mins *= sessionLearningBias();
     /* next task: priority and type */
     var nt = nextTask();
     if (nt) {
@@ -967,9 +957,12 @@
     var typical = median(Object.keys(byDay).map(function (k) { return byDay[k]; })
       .filter(function (m) { return m >= 10; }));
     if (typical) mins = mins * 0.75 + Math.min(240, typical) * 0.25;
-    mins *= learningBias();
+    var dBias = dayLearningBias();
+    mins *= dBias;
     mins = Math.max(20, Math.min(240, Math.round(mins / 5) * 5));
-    mins = Math.max(mins, progressionTarget());
+    /* the progression stretch is learned too, not a fixed standard:
+       if he keeps landing under it, it comes down with his history */
+    mins = Math.max(mins, Math.round(progressionTarget() * dBias));
     var info = lightDayInfo();
     if (info.rough) return Math.min(mins, 45);
     return info.light ? Math.min(mins, 60) : mins;
@@ -998,7 +991,8 @@
     var bs = bodyState();
     days[key] = { suggestedDay: suggestedDayMin(),
       suggestedSession: suggestedMin(), energy: bs.energy,
-      sleepScore: bs.sleepScore, strain: bs.strain, at: now() };
+      sleepScore: bs.sleepScore, strain: bs.strain,
+      ctx: learnContext(bs), at: now() };
     Object.keys(days).sort().slice(0, -21).forEach(function (k) { delete days[k]; });
     prefs.assistDay = days; savePrefs();
   }
@@ -1008,38 +1002,130 @@
       var d = days[k];
       var actual = studiedMinOn(k);
       if (d.actual !== actual) { d.actual = actual; changed = true; }
-      if (k < todayKey() && d.suggestedDay >= 30 && !d.closed) {
+      if (k < todayKey() && d.suggestedDay > 0 && !d.closed) {
         d.ratio = Math.round(actual / d.suggestedDay * 100) / 100;
         d.closed = true; changed = true;
+        /* equal, over or under — every closed day teaches, once */
+        if (!d.learned) { d.learned = true;
+          recordLearn('day', actual / d.suggestedDay, d.ctx); }
       }
     });
     if (changed) { prefs.assistDay = days; savePrefs(); }
   }
-  function learningBias() {
-    var days = prefs.assistDay || {};
-    var ratios = Object.keys(days).sort()
-      .filter(function (k) { return k < todayKey() && days[k].closed &&
-        days[k].ratio != null; })
-      .slice(-7).map(function (k) { return days[k].ratio; });
-    if (ratios.length < 2) return 1;
-    var med = median(ratios) || 1;
-    var w = ratios.length / (ratios.length + 2);
-    return Math.max(0.7, Math.min(1.25, 1 + (med - 1) * w));
+  /* ── adaptive learning, not a standard rule ─────────────────────
+     Every outcome teaches, every time: a session or a day that lands
+     exactly on the suggestion, above it, or below it. The update is
+     proportional to the miss (log ratio), and the step size comes
+     from HIS history: early on it moves faster, as outcomes pile up
+     it settles; a consistent direction (he keeps beating or missing
+     the suggestion) moves it a little more, a flip moves it less,
+     and a volatile history (big swings) shrinks each step so one
+     odd day never jerks the suggestion around. Landing exactly on
+     the suggestion keeps the bias where it is but raises confidence
+     (n up, error and variance decay), so later swings count less.
+     Separate biases for session length and day total, each blended
+     with a context bias (boost / load / light / normal body state),
+     so what he does after gym+good sleep is learned apart from what
+     he does on a strained day. Background only, never shown. */
+  function learnBucket() { return { bias: 1, n: 0, err: 0, var: 0, last: 0 }; }
+  function learnContext(bs) {
+    bs = bs || bodyState();
+    if (bs.strained || bs.recovery || bs.gymRecent) return 'load';
+    if (bs.gymBoost || bs.push) return 'boost';
+    if ((bs.sleep !== null && bs.sleep < 360) ||
+        (bs.energy !== null && bs.energy < 50)) return 'light';
+    return 'normal';
   }
+  function applyLearn(b, ratio, weight) {
+    if (!b || !isFinite(ratio)) return;
+    ratio = Math.max(0.2, Math.min(2.5, ratio));
+    /* soft-clipped miss: a wild day counts, but never at full force */
+    var err = 0.7 * Math.tanh(Math.log(ratio) / 0.7);
+    var alpha = 0.26 / (1 + b.n * 0.3);
+    if (b.n >= 2 && Math.abs(err) > 0.03 && Math.abs(b.err) > 0.03)
+      alpha *= (err > 0) === (b.err > 0) ? 1.18 : 0.82;
+    alpha /= 1 + Math.sqrt(Math.max(0, b.var)) * 1.5;
+    alpha = Math.max(0.045, Math.min(0.3, alpha)) * (weight || 1);
+    b.bias = Math.max(0.65, Math.min(1.35, b.bias * Math.exp(alpha * err)));
+    b.var += alpha * (Math.pow(err - b.err, 2) - b.var);
+    b.err += alpha * (err - b.err);
+    b.n += weight || 1;
+    b.last = Math.round(ratio * 100) / 100;
+  }
+  function learnState() {
+    var st = prefs.assistLearn;
+    if (st && st.v === 2) return st;
+    st = { v: 2, at: now(), day: learnBucket(), session: learnBucket(),
+      ctx: {} };
+    /* seed from the history already on the device, replayed in
+       order through the same update — his past counts from day one */
+    var days = prefs.assistDay || {};
+    Object.keys(days).sort().forEach(function (k) {
+      var d = days[k];
+      if (d.closed && d.ratio != null && k < todayKey()) {
+        applyLearn(st.day, d.ratio, 1);
+        var c = d.ctx || (d.strain >= 3 ? 'load'
+          : d.energy != null && d.energy >= 70 ? 'boost' : 'normal');
+        st.ctx['day:' + c] = st.ctx['day:' + c] || learnBucket();
+        applyLearn(st.ctx['day:' + c], d.ratio, 0.7);
+        d.learned = true;
+      }
+    });
+    (prefs.suggestLog || []).forEach(function (e) {
+      if (e.doneSecs && e.suggested) {
+        applyLearn(st.session, e.doneSecs / 60 / e.suggested, 1);
+        e.learnedRatio = e.doneSecs / 60 / e.suggested;
+      }
+    });
+    prefs.assistLearn = st; savePrefs();
+    return st;
+  }
+  function recordLearn(kind, ratio, ctx, weight) {
+    if (prefs.energyCheck === false) return;
+    var st = learnState();
+    applyLearn(st[kind], ratio, weight || 1);
+    var key = kind + ':' + (ctx || learnContext());
+    st.ctx[key] = st.ctx[key] || learnBucket();
+    applyLearn(st.ctx[key], ratio, 0.7 * (weight || 1));
+    st.at = now(); prefs.assistLearn = st; savePrefs();
+    suggestCache.val = null;
+  }
+  function learningBiasFor(kind) {
+    var st = learnState(), b = st[kind];
+    var c = st.ctx[kind + ':' + learnContext()];
+    if (!c || !c.n) return b.bias;
+    var w = 0.6 * c.n / (c.n + 4);
+    return Math.exp(Math.log(b.bias) * (1 - w) + Math.log(c.bias) * w);
+  }
+  function sessionLearningBias() { return learningBiasFor('session'); }
+  function dayLearningBias() { return learningBiasFor('day'); }
   function recordSuggestionChoice(chosen) {
     if (prefs.energyCheck === false) return;
     var a = analyzeSuggestion();
     prefs.suggestLog = (prefs.suggestLog || []).slice(-59);
     prefs.suggestLog.push({ at: now(), suggested: a.mins, chosen: chosen,
-      readiness: a.readiness, accepted: chosen === a.mins });
+      readiness: a.readiness, ctx: learnContext(),
+      accepted: chosen === a.mins });
     savePrefs();
   }
   function recordSuggestionOutcome(secs, rating) {
     var log = prefs.suggestLog || [];
     var last = log[log.length - 1];
-    if (!last || (last.doneSecs && !rating)) return;
-    if (!last.doneSecs) last.doneSecs = secs;
-    if (rating) last.rating = rating;
+    if (!last) { recordDayFeedback(); return; }
+    if (secs && !last.doneSecs) {
+      last.doneSecs = secs;
+      /* equal, over or under — this session teaches right now, so
+         the very next suggestion already carries it */
+      last.learnedRatio = secs / 60 / (last.suggested || secs / 60);
+      recordLearn('session', last.learnedRatio, last.ctx);
+    }
+    if (rating && !last.rating) {
+      last.rating = rating;
+      /* a long session he rated badly should not push the next one
+         up, and a short one he loved is not a miss: small residual */
+      var factor = [0.85, 0.92, 1, 1.03, 1.06][rating - 1] || 1;
+      if (factor !== 1) recordLearn('session', factor, last.ctx, 0.35);
+    }
     savePrefs(); recordDayFeedback();
   }
 
@@ -7300,6 +7386,11 @@
       scheduleNotifications: scheduleNotifications, taskOrder: taskOrder,
       setQuietHours: function (f, t) { prefs.quietFrom = f; prefs.quietTo = t; prefs.awakeQuietV1 = true; normalizeAwakeQuiet(); savePrefs(); save(); },
       refreshHealth: refreshHealth, bodyState: bodyState,
+      learnSession: function (secs, suggested) {
+        if (secs && suggested) recordLearn('session', secs / 60 / suggested);
+        recordDayFeedback();
+      },
+      assistLearnState: function () { return learnState(); },
       duckRoomState: duckRoomState, openAchievements: openAchievementsSheet,
       sleepState: function () {
         var info = lightDayInfo();
@@ -7474,6 +7565,11 @@
       scheduleNotifications: scheduleNotifications, taskOrder: taskOrder,
       setQuietHours: function (f, t) { prefs.quietFrom = f; prefs.quietTo = t; prefs.awakeQuietV1 = true; normalizeAwakeQuiet(); savePrefs(); save(); },
       refreshHealth: refreshHealth,
+      learnSession: function (secs, suggested) {
+        if (secs && suggested) recordLearn('session', secs / 60 / suggested);
+        recordDayFeedback();
+      },
+      assistLearnState: function () { return learnState(); },
       duckRoomState: duckRoomState, openAchievements: openAchievementsSheet,
       sleepState: function () {
         var info = lightDayInfo();
