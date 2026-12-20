@@ -1404,14 +1404,6 @@
     'text-shadow:0 0 42px rgba(143,160,224,.62)}',
     /* greeting centred on the page, above the timer card */
     '#wiaDesktop .d-greet{justify-content:center;text-align:center}',
-    /* session target: Free focus (default) or assign to the next task */
-    '#wiaDesktop .d-target{display:flex;justify-content:center;gap:6px;margin-top:12px}',
-    '#wiaDesktop .d-target button{max-width:230px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:6px 14px;border-radius:99px;font-size:12px;font-weight:800;color:var(--muted);background:rgba(255,255,255,.75);border:1px solid rgba(23,53,44,.10);transition:background .18s,color .18s}',
-    '#wiaDesktop .d-target button:hover{color:var(--ink)}',
-    '#wiaDesktop .d-target button.on{background:#17806f;color:#fff;border-color:#17806f;box-shadow:0 4px 11px rgba(23,128,111,.28)}',
-    '#wiaDesktop .d-target button:disabled{opacity:.45;cursor:default}',
-    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-target button{background:rgba(255,255,255,.07);border-color:rgba(255,255,255,.12)}',
-    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-target button.on{background:#f5c518;color:#221a00;border-color:#f5c518;box-shadow:0 4px 11px rgba(245,197,24,.28)}',
   ].join('\n');
 
   /* ── pieces ── */
@@ -1572,16 +1564,6 @@
       estFinish = '<div class="d-est">Estimated finish <b>' + pad(end.getHours()) + ':' +
         pad(end.getMinutes()) + '</b></div>'; }
     var curDur = live ? Math.round(live.totalMs / 60000) : sessionMin();
-    var targetFree = live ? !live.taskId : freeFocus;
-    var targetHtml = mode === 'focus'
-      ? '<div class="d-target" role="group" aria-label="Session target">' +
-        '<button data-target="free" class="' + (targetFree ? 'on' : '') + '"' +
-        (live ? ' disabled' : '') + '>Free focus</button>' +
-        '<button data-target="task" class="' + (!targetFree ? 'on' : '') + '"' +
-        (live || !open[0] ? ' disabled' : '') + ' title="' +
-        (open[0] ? 'Assign this session to: ' + esc(open[0].title) : 'No open task today') +
-        '">' + (open[0] ? esc(open[0].title) : 'No task') + '</button></div>'
-      : '';
     var chips = [15, 25, 35, 50].map(function (m) {
       return '<button data-dur="' + m + '" class="' + (curDur === m ? 'on' : '') + '">' + m + 'm</button>';
     }).join('');
@@ -1609,7 +1591,7 @@
                   : freeFocus || !open[0] ? 'Time to focus — <b>Free focus</b>'
                   : 'Time to focus — <b><bdi>' + esc(open[0].title) + '</bdi></b>')
           : mode === 'short' ? 'Short break — breathe, water, look away'
-                             : 'Long break — you earned it') + '</p>' + targetHtml +
+                             : 'Long break — you earned it') + '</p>' +
         '<div class="d-startrow"><button class="d-icon" data-reset title="Reset">↺</button>' +
           '<button class="d-start" data-start>' + (running ? 'PAUSE' : 'START') + '</button>' +
           '<button class="d-icon" data-skip title="Skip">⏭</button>' +
@@ -2570,9 +2552,6 @@
       var v = Math.round(+root.querySelector('#dCustom').value);
       if (!v || v < 1 || v > 600) { root.querySelector('#dCustom').focus(); return; }
       setDuration(v); };
-    root.querySelectorAll('[data-target]').forEach(function (b) { b.onclick = function () {
-      if (S().live) return;
-      freeFocus = b.dataset.target === 'free'; render(); }; });
     var startBtn = root.querySelector('[data-start]');
     if (startBtn) startBtn.onclick = toggleStart;
     var resetBtn = root.querySelector('[data-reset]');
