@@ -9142,7 +9142,8 @@ html[data-theme^="light"] .qa{--qa-accent:#0b6b58}
   if (toggle) toggle.addEventListener('click', function () {
     setCollapsed(!card.classList.contains('is-collapsed'));
   });
-  setCollapsed(false);
+  /* his word 2026-12-20: the duck card starts closed, «الخطة» opens it */
+  setCollapsed(true);
 
   var panel = document.getElementById('sheet-duckassist');
   if (!panel) return;

@@ -23,7 +23,7 @@
      (and auto-backup is paused for wipe day) so he can import from it. */
   var WIPE_MARKER = 'wia.wiped.2.3.55';
   var wipedNow = false;
-  function wipeAllData() {
+  function wipeAllData(manual) {
     try {
       var dead = [];
       for (var i = 0; i < localStorage.length; i++) {
@@ -33,6 +33,20 @@
       dead.forEach(function (k) { localStorage.removeItem(k); });
       localStorage.setItem(WIPE_MARKER, String(Date.now()));
     } catch (_) {}
+    /* a wipe he asked for also clears the native mirror, or the
+       restore below would resurrect everything he just deleted.
+       The boot-time wipe (marker missing after an update cleared
+       WebView storage) must NOT touch the mirror — that mirror is
+       exactly what brings his data back. */
+    if (manual) guard('wipeMirror', function () {
+      var P = capPlugin('Preferences');
+      if (P && P.remove) {
+        P.remove({ key: 'wia.mirror.flow' }).catch(function () {});
+        P.remove({ key: 'wia.mirror.prefs' }).catch(function () {});
+        P.remove({ key: 'wia.mirror.key' }).catch(function () {});
+        P.remove({ key: 'wia.mirror.at' }).catch(function () {});
+      }
+    });
   }
   try {
     if (!localStorage.getItem(WIPE_MARKER)) { wipeAllData(); wipedNow = true; }
@@ -335,7 +349,76 @@
   });
   var prefs = {};
   guard('loadPrefs', function () { prefs = JSON.parse(localStorage.getItem(PREFS_KEY) || '{}') || {}; });
-  function savePrefs() { guard('savePrefs', function () { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); }); }
+  function savePrefs() {
+    guard('savePrefs', function () { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); });
+    mirrorNative();
+  }
+  /* ── native mirror: settings and everything he does survive an
+     APK update (his word 2026-12-20: «كل APK بينزل بيشيل كل اللي
+     عملته»). localStorage lives in WebView storage, which an
+     update/reinstall can clear; the Capacitor Preferences store
+     is native SharedPreferences and survives. Every save mirrors
+     store + prefs + sync key there, and boot restores from it
+     when local storage comes up empty or older. */
+  var mirrorHash = '';
+  var mirrorRestoring = false;
+  /* no mirroring until the boot restore check has run, or an
+     empty boot overwrites the mirror it is about to restore from */
+  var mirrorReady = false;
+  function mirrorNative() {
+    if (mirrorRestoring || !mirrorReady) return;
+    var P = capPlugin('Preferences');
+    if (!P || !P.set) return;
+    guard('mirror', function () {
+      var flow = localStorage.getItem(FLOW_KEY) || '';
+      var pr = localStorage.getItem(PREFS_KEY) || '';
+      var key = localStorage.getItem('wia.v3.flowkey') || '';
+      var sig = flow.length + ':' + pr.length + ':' + key.length + ':' +
+        (flow.slice(-64)) + (pr.slice(-64));
+      if (sig === mirrorHash) return;
+      mirrorHash = sig;
+      var at = String(Date.now());
+      try { localStorage.setItem('wia.v3.savedAt', at); } catch (_) {}
+      /* never overwrite a real mirror with an empty boot store */
+      if (flow && flow.length > 500) P.set({ key: 'wia.mirror.flow', value: flow }).catch(function () {});
+      if (pr && pr.length > 80) P.set({ key: 'wia.mirror.prefs', value: pr }).catch(function () {});
+      if (key) P.set({ key: 'wia.mirror.key', value: key }).catch(function () {});
+      P.set({ key: 'wia.mirror.at', value: at }).catch(function () {});
+    });
+  }
+  function restoreFromMirror() {
+    var P = capPlugin('Preferences');
+    if (!P || !P.get) { mirrorReady = true; return; }
+    guard('restoreMirror', function () {
+      Promise.all([
+        P.get({ key: 'wia.mirror.flow' }), P.get({ key: 'wia.mirror.prefs' }),
+        P.get({ key: 'wia.mirror.key' }), P.get({ key: 'wia.mirror.at' })
+      ]).then(function (r) {
+        var flow = r[0] && r[0].value, pr = r[1] && r[1].value;
+        var key = r[2] && r[2].value, at = Number(r[3] && r[3].value) || 0;
+        if (!flow && !pr) { mirrorReady = true; mirrorNative(); return; }
+        var localFlow = '';
+        try { localFlow = localStorage.getItem(FLOW_KEY) || ''; } catch (_) {}
+        var localAt = 0;
+        try { localAt = Number(localStorage.getItem('wia.v3.savedAt')) || 0; } catch (_) {}
+        var localEmpty = !localFlow || localFlow.length < 200;
+        var mirrorNewer = at > localAt + 60000 && flow && flow.length > localFlow.length;
+        if (!localEmpty && !mirrorNewer) { mirrorReady = true; mirrorNative(); return; }
+        if (sessionStorage.getItem('wia.mirror.restored')) { mirrorReady = true; return; }
+        sessionStorage.setItem('wia.mirror.restored', '1');
+        /* this boot loaded an empty store; its pagehide flush must
+           not overwrite the mirror (or the restored copy) on the
+           way out — that was eating the restore itself */
+        mirrorRestoring = true;
+        if (flow) localStorage.setItem(FLOW_KEY, flow);
+        if (pr) localStorage.setItem(PREFS_KEY, pr);
+        if (key) localStorage.setItem('wia.v3.flowkey', key);
+        localStorage.setItem(WIPE_MARKER, String(Date.now()));
+        if (at) localStorage.setItem('wia.v3.savedAt', String(at));
+        location.reload();
+      }).catch(function () { mirrorReady = true; });
+    });
+  }
   /* His awake day runs 16:00-05:00 (he wakes mid-afternoon and is up
      through the night), so quiet hours are the asleep stretch
      05:00-16:00. One-time migration off the old 23:00-07:00 default,
@@ -372,8 +455,10 @@
     guard('bubblePlan', pushBubblePlan);
   }
   function flushSave() {
+    if (mirrorRestoring) return;
     clearTimeout(saveTimer);
     guard('flushSave', function () { localStorage.setItem(FLOW_KEY, JSON.stringify(store)); });
+    mirrorNative();
   }
   window.addEventListener('pagehide', function(){ flushSave(); guard('notifsHide', scheduleNotifications); });
   document.addEventListener('visibilitychange', function () {
@@ -2079,15 +2164,21 @@
 
   function renderJobs() {
     pullTracker(false);
-    /* newest application first. This used to sort by u, the sync stamp every
-       tracker row is given on every pull, so every row carried the same number
-       and the list came out in the order the server happened to send: oldest
-       first, #74 at the top. The applied date is the order he reads it in. */
+    /* newest application first, always (his word 2026-12-20): the
+       tracker stamps every pulled row with the same u, so sorting by
+       u shuffled the list. Date first, then the tracker number
+       inside that date (later-added first), then creation time —
+       the same order the desktop list already used. */
+    function appSeq(a) {
+      var m = String(a.sub || '').match(/^#(\d+)/) ||
+        String(a.id || '').match(/(\d+)$/);
+      return m ? Number(m[1]) : 0;
+    }
     var all = apps().slice().sort(function (a, b) {
-      var ka = String(a.appliedDate || ''), kb = String(b.appliedDate || '');
-      if (ka !== kb) return ka < kb ? 1 : -1;
-      if ((b.created || 0) !== (a.created || 0)) return (b.created || 0) - (a.created || 0);
-      return String(b.id || '') < String(a.id || '') ? -1 : 1;
+      return String(b.appliedDate || '').localeCompare(String(a.appliedDate || '')) ||
+        appSeq(b) - appSeq(a) ||
+        (b.created || 0) - (a.created || 0) ||
+        String(a.title || '').localeCompare(String(b.title || ''));
     });
     var needs = all.filter(function (a) { return appStatus(a) === 'followup' || appStatus(a) === 'interview'; });
     var waiting = all.filter(function (a) { return appStatus(a) === 'waiting'; });
@@ -3282,7 +3373,7 @@
     var rotTasks = store.tasks.filter(function (t) { return t.date === today && t.src === 'daily-rotation'; });
     var rotHead = $('#rotCount');
     var marked = courses().filter(function (c) { return c.dailyTrack != null; });
-    if (rotHead) rotHead.textContent = marked.length + ' SOURCES ON';
+    if (rotHead) rotHead.textContent = rotTasks.length + ' TODAY · ' + marked.length + ' SOURCES ON';
     var rotList = $('#rotationList, [data-rotation-list]');
     if (rotList) {
       rotList.innerHTML = rotTasks.length ? rotTasks.map(function (t) {
@@ -3308,7 +3399,7 @@
           esc(courseNext(c)) + '</p></span>' +
           '<button type="button" class="toggle' + (c.dailyTrack != null ? ' on' : '') +
           '" data-course-daily-real="' + c.id + '" aria-label="Toggle ' + esc(c.title) + ' in rotation"></button></div>';
-      }).join('') : '<p class="small-note">Add a course and mark it here — rotation follows however many you mark.</p>';
+      }).join('') : '<p class="small-note">Add a course and mark it here — today always gets 3 tasks from 3 sources, picked for your state.</p>';
     }
     /* one step at a time: 4-step progress from real state */
     var stepsEl = $('#dailySteps');
@@ -3502,29 +3593,87 @@
     if (changed) save();
     return changed;
   }
+  /* Exactly 3 daily tasks from 3 sources (his word 2026-12-20:
+     «٣ تاسكات يوميه من ٣ مصادر بس اتفقنا عليهم وانهم يتظبطو
+     بذكاء محصلش دا» — five were showing). However many sources he
+     marks, today gets three, picked smart against his state:
+     an unfinished rollover stays, the source left longest without
+     a finished task comes back, and the item's weight fits the day
+     — light/recovery/gym days get the lighter, shorter items,
+     push/gym-boost days get the heavier ones. Each task's minutes
+     are capped to the day the same way. Extra auto tasks already
+     sitting on today move to tomorrow, where the same pick runs
+     again — his own manual tasks are never touched. */
   function ensureRotation() {
     var today = todayKey();
     var marked = courses().filter(function (c) { return c.dailyTrack != null && coursePct(c) < 100; })
       .sort(function (a, b) { return a.dailyTrack - b.dailyTrack; });
+    if (!marked.length) return;
+    var info = lightDayInfo(), bs = bodyState();
+    var light = info.light || bs.recovery || bs.strained || bs.gymRecent;
+    var push = !light && (bs.push || bs.gymBoost);
+    var estCap = info.rough ? 15 : light ? 25 : push ? 50 : 40;
+    function fitEst(est) { return Math.max(10, Math.min(Number(est) || 25, estCap)); }
     var changed = false;
-    marked.forEach(function (c) {
-      var exists = store.tasks.some(function (t) {
-        return t.src === 'daily-rotation' && t.trackCourseId === c.id && t.date === today;
-      });
-      var openOld = store.tasks.filter(function (t) {
-        return t.src === 'daily-rotation' && t.trackCourseId === c.id && !t.done && t.date < today;
-      })[0];
-      if (openOld && !exists) { openOld.date = today; stamp(openOld); changed = true; return; }
-      if (exists) return;
+    var cands = marked.map(function (c, idx) {
       var item = courseItems(c).filter(function (i) { return !(i && i.done); })[0];
       var title = c.type === 'book'
         ? c.title + ' — pages ' + ((c.pagesDone || 0) + 1) + '–' + Math.min(c.pagesTotal || 9999, (c.pagesDone || 0) + (c.bookPace || 8))
         : item && itemTitle(item) ? c.title + ' — ' + itemTitle(item) : null;
-      if (!title) return;
+      var todayTask = store.tasks.filter(function (t) {
+        return t.src === 'daily-rotation' && t.trackCourseId === c.id && t.date === today;
+      })[0] || null;
+      var openOld = store.tasks.filter(function (t) {
+        return t.src === 'daily-rotation' && t.trackCourseId === c.id && !t.done && t.date < today;
+      })[0] || null;
+      var lastDone = '';
+      store.tasks.forEach(function (t) {
+        if (t.src === 'daily-rotation' && t.trackCourseId === c.id && t.done) {
+          var d = t.doneDate || t.date || '';
+          if (d > lastDone) lastDone = d;
+        }
+      });
+      var idleDays = lastDone ? Math.min(14, daysAgo(lastDone) || 0) : 14;
+      var load = contentLoad({ title: title || c.title, tag: c.title,
+        est: (item && Number(item.est)) || 25 });
+      var score = idleDays * 4 - idx;
+      if (openOld || (todayTask && !todayTask.done)) score += 100;
+      if (light) score += (load.light ? 18 : 0) - (load.heavy ? 22 : 0) - (load.long ? 14 : 0);
+      if (push) score += (load.heavy ? 18 : 0) + (load.long ? 10 : 0);
+      return { c: c, item: item, title: title, todayTask: todayTask,
+        openOld: openOld, score: score };
+    }).filter(function (x) { return x.title || x.todayTask || x.openOld; });
+    /* a source already done today counts toward the three */
+    var doneToday = cands.filter(function (x) { return x.todayTask && x.todayTask.done; });
+    var open = cands.filter(function (x) { return !(x.todayTask && x.todayTask.done); })
+      .sort(function (a, b) { return b.score - a.score; });
+    var chosen = doneToday.concat(open.slice(0, Math.max(0, 3 - doneToday.length)));
+    var chosenIds = {};
+    chosen.forEach(function (x) { chosenIds[x.c.id] = 1; });
+    /* trim: auto rotation tasks beyond the three leave today */
+    store.tasks.forEach(function (t) {
+      if (t.src === 'daily-rotation' && t.date === today && !t.done &&
+          !chosenIds[t.trackCourseId]) {
+        t.date = addDays(today, 1); stamp(t); changed = true;
+      }
+    });
+    chosen.forEach(function (x) {
+      if (x.todayTask) {
+        if (!x.todayTask.done && x.todayTask.est !== fitEst(x.todayTask.est)) {
+          x.todayTask.est = fitEst(x.todayTask.est); stamp(x.todayTask); changed = true;
+        }
+        return;
+      }
+      if (x.openOld) {
+        x.openOld.date = today;
+        x.openOld.est = fitEst(x.openOld.est);
+        stamp(x.openOld); changed = true; return;
+      }
+      if (!x.title) return;
       store.tasks.push(stamp({
-        id: uid('t'), title: title, tag: c.title, date: today, notes: '', done: false, doneDate: null,
-        subs: [], prio: 'medium', est: (item && Number(item.est)) || 25, repeat: 'never', src: 'daily-rotation',
-        trackCourseId: c.id, trackItemId: item ? item.id : '', created: now()
+        id: uid('t'), title: x.title, tag: x.c.title, date: today, notes: '', done: false, doneDate: null,
+        subs: [], prio: 'medium', est: fitEst(x.item && x.item.est), repeat: 'never', src: 'daily-rotation',
+        trackCourseId: x.c.id, trackItemId: x.item ? x.item.id : '', created: now()
       }));
       changed = true;
     });
@@ -4440,6 +4589,17 @@
     var nativeItems = [];
     function push(id, title, body, when, extra) {
       if (when.getTime() <= now() + 30000) return;
+      /* one ping, one meaning, one moment (his screenshot
+         2026-12-20: two «البطه بتسأل عليك» at 21:00, streak 3 in
+         one and 0 in the other). Nothing enters the list twice —
+         same id, or same shade identity at the same minute, or the
+         same title at the same minute — whatever armed it. */
+      var nid = (extra && extra.notifyId) || id;
+      var dup = nativeItems.some(function (x) {
+        return x.id === id ||
+          (x.at === when.getTime() && (x.notifyId === nid || x.title === title));
+      });
+      if (dup) return;
       nativeItems.push({ id: id, title: title, body: body, at: when.getTime(),
         notifyId: (extra && extra.notifyId) || id,
         open: (extra && extra.open) || '#/tasks' });
@@ -4629,8 +4789,11 @@
            that exact page/card, never just the app (2026-12-20) */
         function T(body, open) { return { body: body, open: open }; }
         if (hd > 0) {
+          /* future days never carry today's streak number: by then
+             it has moved, and a stale number contradicts the fresh
+             ping beside it (streak 3 vs 0, 2026-12-20) */
           var futureLines = hStreak > 0 ? [
-            'يوم جديد والستريك ' + hStreak + ' يوم — سيشن ' + hSug + ' دقيقة تحافظ عليه',
+            'يوم جديد والستريك لسه عايش — سيشن ' + hSug + ' دقيقة تحافظ عليه',
             'لسه الستريك عايش — خطوة صغيرة ' + hSug + ' دقيقة وتكمّل، أنا معاك',
             'على قدك النهاردة: سيشن ' + hSug + ' دقيقة تحفظ الستريك من غير ضغط',
             'افتح وشوف أول حاجة — سيشن ' + hSug + ' دقيقة نبدأ بيها اليوم سوا',
@@ -4734,10 +4897,14 @@
         }
       }
     }
-    /* daily reminder */
+    /* daily reminder: today only. Arming seven days baked today's
+       streak into every future copy, so a stale «الستريك 0 يوم»
+       landed beside the fresh one at the same 21:00 (2026-12-20).
+       The list recomputes on every open/save, and the hourly ping
+       still covers a day he never opens the app. */
     if (masterOn && prefs['toggle:Daily reminder'] !== false) {
       var dailyAt = prefs.dailyReminderAt || '21:00';
-      for (var i = 0; i < 7; i++) {
+      for (var i = 0; i < 1; i++) {
         var key = addDays(today, i);
         if (i === 0 && studiedMinOn(today) >= goalMin()) continue;
         var when = atTime(key, dailyAt);
@@ -5790,7 +5957,7 @@
   function backupText() {
     return JSON.stringify({
       app: "Where I'm At", format: 'wia-export', version: 2,
-      exportedAt: new Date().toISOString(), data: store, photos: {}
+      exportedAt: new Date().toISOString(), data: store, prefs: prefs, photos: {}
     }, null, 2);
   }
   function downloadBackup() {
@@ -5817,7 +5984,10 @@
   function autoBackup() {
     if (prefs['toggle:Daily auto backup'] === false) return;
     var today = todayKey();
-    if (prefs.lastAutoBackupDay === today) return;
+    /* every 6 hours, not once a day: the Documents copy survives
+       even an uninstall, so it should never be a day stale when
+       he installs the next APK */
+    if (prefs.lastAutoBackup && now() - prefs.lastAutoBackup < 6 * 3600000) return;
     var fs = capPlugin('Filesystem');
     if (!fs) return;
     guard('autoBackup', function () {
@@ -6941,8 +7111,8 @@
       if (act === 'wipeall') {
         stop();
         if (window.confirm('تمسح كل البيانات وتبدأ من الصفر؟\nالتاسكات والكورسات والدرافتس والتقديمات والستريك كله هيتمسح.')) {
-          wipeAllData();
-          location.reload();
+          wipeAllData(true);
+          setTimeout(function () { location.reload(); }, 350);
         }
         return;
       }
@@ -8189,6 +8359,9 @@
 
   /* ════════════════ init ════════════════ */
   function init() {
+    /* if an APK update cleared WebView storage, bring everything
+       back from the native mirror before anything renders */
+    restoreFromMirror();
     installTimePicker();
     window.__wiaBackend = {
       store: function () { return store; },
