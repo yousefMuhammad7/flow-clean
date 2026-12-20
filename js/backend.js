@@ -537,7 +537,12 @@
     if (!h) return '';
     return [h.sleepMin || 0, h.sleepEnd || 0, h.sleepEfficiency || 0,
       h.deepRemMin || 0, h.energyScore || 0, h.sleepScore || 0, h.steps || 0,
-      h.stepsSinceWake || 0, JSON.stringify(h.workouts || [])].join('|');
+      h.stepsSinceWake || 0, JSON.stringify(h.workouts || []),
+      h.bpSys || 0, h.bpDia || 0, h.spo2 || 0, h.spo2Min || 0, h.hrv || 0,
+      h.hrvBase || 0, h.respRate || 0, h.distanceM || 0, h.activeKcal || 0,
+      h.totalKcal || 0, h.floors || 0, h.vo2max || 0, h.bodyTemp || 0,
+      h.weightKg || 0, h.restingHr || 0, h.restingBase || 0, h.avgHr || 0,
+      h.maxHr || 0].join('|');
   }
   function scheduleHealthRetry() {
     clearTimeout(healthRefresh.retryTimer);
@@ -695,9 +700,32 @@
       sl !== null && sl >= 360 &&
       (ss === null || ss >= 68) && (es === null || es >= 65) &&
       (deepShare === null || deepShare >= 0.16);
-    var push = !gymRecent && !recovery && es !== null && es >= 70 &&
+    /* every other Samsung Health signal, background only: HRV and
+       resting HR vs his own baseline, SpO2, respiratory rate, blood
+       pressure, temperature, calories already spent. Strain only
+       ever lightens the suggestion — never a diagnosis, never shown. */
+    var strain = 0, strainWhy = '';
+    function strainAdd(w, why) { strain += w; if (!strainWhy) strainWhy = why; }
+    if (health) {
+      if (health.hrv && health.hrvBase && health.hrv < health.hrvBase * 0.8)
+        strainAdd(2, 'hrv');
+      if (health.restingHr && health.restingBase &&
+          health.restingHr > health.restingBase + 5) strainAdd(2, 'resting');
+      if (health.spo2Min && health.spo2Min < 92) strainAdd(2, 'spo2');
+      else if (health.spo2 && health.spo2 < 94) strainAdd(1, 'spo2');
+      if (health.respRate && health.respRate > 20) strainAdd(1, 'resp');
+      if ((health.bpSys && health.bpSys >= 140) ||
+          (health.bpDia && health.bpDia >= 90)) strainAdd(2, 'bp');
+      if (health.bodyTemp && health.bodyTemp >= 37.8) strainAdd(2, 'temp');
+      if (health.activeKcal && health.activeKcal >= 700) strainAdd(1, 'kcal');
+      if (health.distanceM && health.distanceM >= 10000) strainAdd(1, 'distance');
+    }
+    var strained = strain >= 3;
+    if (strained) { gymBoost = false; }
+    var push = !gymRecent && !recovery && !strained && es !== null && es >= 70 &&
       (ss === null || ss >= 65) && (sedentary || lightYesterday || gymBoost);
     return { sleep: sl, sleepScore: ss, energy: es, gym: gym, awakeH: awakeH,
+      strain: strain, strained: strained, strainWhy: strainWhy,
       steps: steps, sedentary: sedentary, active: active,
       yStudy: yStudy, tStudy: tStudy, heavyYesterday: heavyYesterday,
       lightYesterday: lightYesterday, gymRecent: gymRecent,
@@ -864,6 +892,8 @@
           : 'إنت عادة بتطوّل عن الاقتراح، فزوّدته شوية');
       }
     }
+    /* day-level learning: suggested vs actually studied */
+    mins *= learningBias();
     /* next task: priority and type */
     var nt = nextTask();
     if (nt) {
@@ -898,7 +928,8 @@
     var none = { light: false, rough: false };
     if (prefs.energyCheck === false) return none;
     var sl = sleepMin();
-    if (sl === null) return none;
+    if (sl === null) return bodyState().strained
+      ? { light: true, rough: false } : none;
     var es = energyScore(), readiness = analyzeSuggestion().readiness;
     var eff = health && health.sleepEfficiency != null ? Number(health.sleepEfficiency) : null;
     var deepShare = health && health.deepRemMin != null ? Number(health.deepRemMin) / sl : null;
@@ -906,7 +937,7 @@
       (deepShare !== null && deepShare < 0.12);
     var bs = bodyState();
     var rough = sl < 300 || (es !== null && es < 40) || readiness < 40;
-    var light = rough || sl < 360 || poorQuality || bs.recovery ||
+    var light = rough || sl < 360 || poorQuality || bs.recovery || bs.strained ||
       (es !== null && es < 45) || readiness < 50;
     return { light: light, rough: rough };
   }
@@ -936,6 +967,7 @@
     var typical = median(Object.keys(byDay).map(function (k) { return byDay[k]; })
       .filter(function (m) { return m >= 10; }));
     if (typical) mins = mins * 0.75 + Math.min(240, typical) * 0.25;
+    mins *= learningBias();
     mins = Math.max(20, Math.min(240, Math.round(mins / 5) * 5));
     mins = Math.max(mins, progressionTarget());
     var info = lightDayInfo();
@@ -954,6 +986,46 @@
     var hs = h === 1 ? 'ساعة' : h === 2 ? 'ساعتين' : h + ' ساعات';
     return hs + (r ? ' و' + r + ' دقيقة' : '');
   }
+  /* learning loop: what the program suggested for the day (from the
+     Samsung Health analysis) vs what he actually studied. The gap
+     re-tunes later suggestions: consistently under the suggestion
+     pulls it down, consistently over pushes it up — gradually, and
+     never past the light-day caps. Background only, never shown. */
+  function snapshotDaySuggestion() {
+    if (prefs.energyCheck === false) return;
+    var days = prefs.assistDay || {}, key = todayKey();
+    if (days[key]) return;
+    var bs = bodyState();
+    days[key] = { suggestedDay: suggestedDayMin(),
+      suggestedSession: suggestedMin(), energy: bs.energy,
+      sleepScore: bs.sleepScore, strain: bs.strain, at: now() };
+    Object.keys(days).sort().slice(0, -21).forEach(function (k) { delete days[k]; });
+    prefs.assistDay = days; savePrefs();
+  }
+  function recordDayFeedback() {
+    var days = prefs.assistDay || {}, changed = false;
+    Object.keys(days).forEach(function (k) {
+      var d = days[k];
+      var actual = studiedMinOn(k);
+      if (d.actual !== actual) { d.actual = actual; changed = true; }
+      if (k < todayKey() && d.suggestedDay >= 30 && !d.closed) {
+        d.ratio = Math.round(actual / d.suggestedDay * 100) / 100;
+        d.closed = true; changed = true;
+      }
+    });
+    if (changed) { prefs.assistDay = days; savePrefs(); }
+  }
+  function learningBias() {
+    var days = prefs.assistDay || {};
+    var ratios = Object.keys(days).sort()
+      .filter(function (k) { return k < todayKey() && days[k].closed &&
+        days[k].ratio != null; })
+      .slice(-7).map(function (k) { return days[k].ratio; });
+    if (ratios.length < 2) return 1;
+    var med = median(ratios) || 1;
+    var w = ratios.length / (ratios.length + 2);
+    return Math.max(0.7, Math.min(1.25, 1 + (med - 1) * w));
+  }
   function recordSuggestionChoice(chosen) {
     if (prefs.energyCheck === false) return;
     var a = analyzeSuggestion();
@@ -968,7 +1040,7 @@
     if (!last || (last.doneSecs && !rating)) return;
     if (!last.doneSecs) last.doneSecs = secs;
     if (rating) last.rating = rating;
-    savePrefs();
+    savePrefs(); recordDayFeedback();
   }
 
   /* toast: reuse the preview's own toast element */
@@ -1078,6 +1150,21 @@
     if (sl !== null && sl >= 420) return 'نومك محترم، فاليوم يتحمل شغل تقيل';
     return 'يومك ماشي على قد طاقتك';
   }
+  /* content weight: how heavy/long the next video or lesson is.
+     Duration from the task estimate, heaviness from what it is
+     (lab/exam/deep topic vs review/light reading). The suggestion
+     matches content to the body's day: heavy+long on a light day
+     gets split or swapped for a lighter task; on a strong day the
+     heavy one goes first, whole. */
+  function contentLoad(t) {
+    if (!t) return { est: 25, heavy: false, light: false, long: false };
+    var title = String(t.title || '') + ' ' + String(t.tag || '');
+    var est = Number(t.est) || 25;
+    var heavy = /lab|exam|sec\d|incident|kerberos|wireshark|forensic|malware|subnet|packet|active directory|group policy|gpo|dns|dhcp|join domain|deep|تقيل|معمل|امتحان/i.test(title);
+    var light = /review|مراجعة|flashcard|reading|قراءة|ورد|صلاة|book p|cheat/i.test(title);
+    return { est: est, heavy: heavy && !light, light: light,
+      long: est >= 45 };
+  }
   function assistantCandidates() {
     var out = [], studied = studiedMinOn(todayKey()), goal = Math.max(effectiveGoalMin(), suggestedDayMin());
     var info = lightDayInfo(), mins = suggestedMin();
@@ -1091,7 +1178,7 @@
       out.push({ kind: 'follow', key: 'follow:' + a.id, appId: a.id,
         score: overdue ? 90 : 62,
         title: 'متابعة ' + appCompany(a) + (overdue ? ' فات معادها' : ' معادها النهاردة'),
-        reason: assistStateLine() + '، والرد جاهز للمراجعة والإرسال.',
+        reason: '',
         cta: 'انسخ الرد الجاهز' });
     }
     /* the session: next task (or the procrastinated one, tiny) */
@@ -1100,16 +1187,30 @@
     if (store.live) {
       out.push({ kind: 'live', key: 'live:' + (store.live.taskId || 'free'), score: 100,
         title: store.live.paused ? 'السيشن واقفة — نكمّلها؟' : 'السيشن شغالة، كمّل على مهلك',
-        reason: assistStateLine() + '.',
+        reason: '',
         cta: store.live.paused ? 'كمّل السيشن' : 'افتح السيشن' });
     } else if (nt && studied < goal) {
       var tiny = proc && proc.id === nt.id;
-      out.push({ kind: 'session', key: 'session:' + nt.id, taskId: nt.id,
-        score: 70 + (prioRank(nt) === 0 ? 12 : 0) + (tiny ? 8 : 0),
-        title: 'سيشن ' + (tiny ? 15 : mins) + ' دقيقة — ' + nt.title,
-        reason: dayPlanLine() + ' ودي أول خطوة' +
-          (tiny ? '، صغّرتها عشان بتترحل بقالها شوية' : '') + '.',
-        cta: 'ابدأ السيشن', mins: tiny ? 15 : mins });
+      var load = contentLoad(nt), bs2 = bodyState();
+      var pick = nt, pickMins = tiny ? 15 : mins;
+      if (!tiny && info.light && (load.heavy || load.long)) {
+        /* heavy/long content on a light body day: swap in the
+           lightest open task if there is one, else split it */
+        var lighter = openTasksOn(todayKey()).filter(function (x) {
+          var l = contentLoad(x); return x.id !== nt.id && !l.heavy && !l.long;
+        }).sort(taskOrder)[0];
+        if (lighter) { pick = lighter; load = contentLoad(pick); }
+        else pickMins = Math.min(pickMins, 20);
+      } else if (!tiny && load.est >= 15 && load.est <= 60 &&
+          !info.light && (bs2.push || bs2.gymBoost || load.heavy)) {
+        /* strong day: session sized to the video/lesson itself */
+        pickMins = Math.max(15, Math.min(55, Math.round(load.est / 5) * 5));
+      }
+      out.push({ kind: 'session', key: 'session:' + pick.id, taskId: pick.id,
+        score: 70 + (prioRank(pick) === 0 ? 12 : 0) + (tiny ? 8 : 0),
+        title: 'سيشن ' + pickMins + ' دقيقة — ' + pick.title,
+        reason: '',
+        cta: 'ابدأ السيشن', mins: pickMins });
     }
     /* Daily review that is due */
     var due = dueNotes();
@@ -1117,8 +1218,7 @@
       var weak = weakestNote();
       out.push({ kind: 'review', key: 'review:' + todayKey(), score: info.light ? 66 : 55,
         title: 'مراجعة Daily — ' + due.length + (due.length === 1 ? ' كارت مستني' : ' كروت مستنية'),
-        reason: assistStateLine() + (weak && weak.title
-          ? '، وأضعف نقطة عندك «' + weak.title + '»' : '') + '.',
+        reason: '',
         cta: 'ابدأ المراجعة' });
     }
     if (!out.length) {
@@ -1126,19 +1226,20 @@
         score: 10,
         title: studied >= goal ? 'هدف النهاردة خلص، الباقي بونص'
           : 'سيشن ' + mins + ' دقيقة حرة على قد طاقتك',
-        reason: assistStateLine() + '.',
+        reason: '',
         cta: studied >= goal ? 'شوف يومك' : 'ابدأ السيشن', mins: mins });
     }
     return out.sort(function (x, y) { return y.score - x.score; });
   }
   function assistantNext() {
+    snapshotDaySuggestion(); recordDayFeedback();
     var rejects = assistRejects();
     var list = assistantCandidates();
     for (var i = 0; i < list.length; i++)
       if (!rejects[list[i].key]) return list[i];
     return { kind: 'rest', key: 'rest:' + todayKey(), score: 0,
       title: 'تمام، مفيش حاجة مستعجلة دلوقتي',
-      reason: assistStateLine() + '، واللي أجلته مش هيرجع النهاردة.',
+      reason: '',
       cta: 'شوف يومك' };
   }
   function assistantReject(key) {
@@ -1192,30 +1293,14 @@
     var next = assistantNext();
     box.dataset.assistKey = next.key;
     var brief = $('.cca-brief', box);
-    if (brief) brief.textContent = 'حاجة واحدة بس دلوقتي:';
+    if (brief) brief.textContent = 'أنا بقترح لك:';
     var nowEl = $('.cca-now', box);
     if (nowEl) {
-      var t = $('.cca-now-title', nowEl), r = $('.cca-now-reason', nowEl);
+      var t = $('.cca-now-title', nowEl);
       if (t) t.textContent = next.title;
-      if (r) r.textContent = 'ليه دي؟ ' + next.reason;
     }
     var doBtn = $('.cca-do', box);
     if (doBtn) doBtn.textContent = next.cta;
-    var reasons = $('.cca-reasons', box);
-    if (reasons && !reasons.hidden) {
-      var sug = analyzeSuggestion();
-      var studied = studiedMinOn(todayKey()), goal = effectiveGoalMin();
-      var rs = [dayPlanLine() + ' السيشن الجاية ' + suggestedMin() +
-        ' دقيقة: ' + sug.reasons.slice(0, 3).join('، ') + '.',
-        'ذاكرت ' + fmtMin(studied) + ' النهاردة — فاضل ' +
-        fmtMin(Math.max(0, suggestedDayMin() - studied)) + ' على خطة ' +
-        fmtMin(suggestedDayMin()) + '.'];
-      var bh = bestFocusHour();
-      if (bh !== null) rs.push('أقوى وقت مذاكرة عندك حوالين ' + bh + ':00.');
-      reasons.innerHTML = rs.map(function (x) {
-        return '<p dir="rtl" lang="ar">' + esc(x) + '</p>';
-      }).join('');
-    }
   }
   /* home week strip: the selected day is clearly marked (amber),
      today keeps an amber ring when another day is selected, swipe

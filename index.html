@@ -2937,8 +2937,6 @@
     color:var(--amber-deep);text-align:right}
   .cca-now-title{margin-top:3px;font-family:"Cairo",sans-serif;font-size:15px;
     font-weight:800;line-height:1.55;color:var(--onpond-strong);text-align:right}
-  .cca-now-reason{margin-top:3px;font-family:"Cairo",sans-serif;font-size:12px;
-    font-weight:600;line-height:1.65;color:var(--onpond-soft);text-align:right}
   .cca-actions{display:flex;gap:8px;margin-top:11px;direction:rtl}
   .cca-do{flex:1;min-height:44px;border-radius:13px;background:var(--pond2,#1d7a4f);
     color:#fff;font-family:"Cairo",sans-serif;font-size:14px;font-weight:800}
@@ -8946,23 +8944,18 @@
 
   var mode = 'normal'; /* normal | tired | hour | snoozed */
   var stepDone = 0;
-  var whyOpen = false;
 
   var box = document.createElement('div');
   box.className = 'cc-assist';
   box.setAttribute('aria-label', 'مساعد البطه اليومي');
   box.innerHTML =
-    '<div class="cca-head"><span class="cca-tag">البطه مرتّبة يومك</span>' +
-    '<button type="button" class="cca-why" aria-expanded="false">ليه دي؟</button></div>' +
-    '<p class="cca-brief" dir="rtl" lang="ar">حاجة واحدة بس دلوقتي:</p>' +
+    '<div class="cca-head"><span class="cca-tag">البطه مرتّبة يومك</span></div>' +
+    '<p class="cca-brief" dir="rtl" lang="ar">أنا بقترح لك:</p>' +
     '<div class="cca-now" dir="rtl" lang="ar">' +
-    '<div class="cca-now-tag">أهم حاجة دلوقتي</div>' +
     '<div class="cca-now-title"></div>' +
-    '<div class="cca-now-reason"></div>' +
     '<div class="cca-actions">' +
     '<button type="button" class="cca-do"></button>' +
-    '<button type="button" class="cca-reject">مش دلوقتي</button></div></div>' +
-    '<div class="cca-reasons" hidden></div>';
+    '<button type="button" class="cca-reject">مش دلوقتي</button></div></div>';
   card.insertBefore(box, card.querySelector('.cc-start'));
 
   function settings() { return window.__settingsState || {}; }
@@ -8977,38 +8970,31 @@
        Daily). Before the backend loads, show a quiet placeholder. */
     var A = window.__wiaAssistant;
     if (!A) return { steps: [{ when: 'دلوقتي', title: 'بنرتب يومك…', meta: '', act: 'start' }],
-      brief: 'حاجة واحدة بس دلوقتي:', nowMin: sessionMin(), mode: mode, stepDone: 0, next: null };
+      brief: 'أنا بقترح لك:', nowMin: sessionMin(), mode: mode, stepDone: 0, next: null };
     var next = A.next();
     var act = next.kind === 'follow' ? 'jobs'
       : next.kind === 'review' ? 'daily' : 'start';
     return { steps: [{ when: 'دلوقتي', title: next.title, meta: next.cta, act: act }],
-      brief: next.reason, nowMin: next.mins || sessionMin(),
+      brief: 'أنا بقترح لك: ' + next.title, nowMin: next.mins || sessionMin(),
       mode: mode, stepDone: 0, next: next };
   }
 
   function render() {
     var p = plan();
     window.__duckPlan = p;
-    box.querySelector('.cca-brief').textContent = 'حاجة واحدة بس دلوقتي:';
+    box.querySelector('.cca-brief').textContent = 'أنا بقترح لك:';
     var next = p.next;
     box.dataset.assistKey = next ? next.key : '';
     var t = box.querySelector('.cca-now-title');
-    var r = box.querySelector('.cca-now-reason');
     var doBtn = box.querySelector('.cca-do');
     var rej = box.querySelector('.cca-reject');
     if (t) t.textContent = next ? next.title : 'بنرتب يومك…';
-    if (r) r.textContent = next ? 'ليه دي؟ ' + next.reason : '';
     if (doBtn) doBtn.textContent = next ? next.cta : 'ابدأ';
     if (rej) rej.style.display = next && next.kind !== 'rest' && next.kind !== 'live' ? '' : 'none';
-    var reasons = box.querySelector('.cca-reasons');
-    reasons.hidden = !whyOpen;
-    box.querySelector('.cca-why').setAttribute('aria-expanded', whyOpen ? 'true' : 'false');
-    if (whyOpen && window.__wiaBackend) window.__wiaBackend.renderAll();
   }
   window.__duckAssistantRefresh = render;
 
   box.addEventListener('click', function (e) {
-    if (e.target.closest('.cca-why')) { whyOpen = !whyOpen; render(); return; }
     var A = window.__wiaAssistant;
     if (!A) return;
     if (e.target.closest('.cca-do')) { A.do(A.next()); return; }
