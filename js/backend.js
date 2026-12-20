@@ -1929,6 +1929,32 @@
       u: Date.now()
     };
   }
+  /* one short fingerprint of the list the tracker is serving: how many rows and
+     which application on which date. The revision on its own is not proof that
+     what is on screen is what the server holds: the revision and the rows are
+     written separately on the worker, so one read can pair a new revision with
+     the list from just before it, and this page would then skip every later
+     pull because the number had not moved. Comparing the list heals that. */
+  function trackerSig(rows) {
+    var parts = (rows || []).map(function (x) { return String((x && x.id) || '') + '|' + String((x && x.date) || ''); }).sort();
+    var h = 5381;
+    var s = parts.join(',');
+    for (var i = 0; i < s.length; i++) h = (((h * 33) >>> 0) ^ s.charCodeAt(i)) >>> 0;
+    return parts.length + '-' + h.toString(36);
+  }
+  /* An application he deletes here is remembered on this device instead of being
+     read back from the shared delete list. That list also carries the marks the
+     old app wrote on 16 December when it wrongly decided a batch of tracker rows
+     had been deleted, and honouring those hid 191 of the 205 rows the tracker is
+     serving. A delete he makes here still sticks; a delete made elsewhere is the
+     other app's business. */
+  var APPGONE_KEY = 'wia.v3.appgone';
+  function appGone() {
+    try { return JSON.parse(localStorage.getItem(APPGONE_KEY) || '{}') || {}; } catch (e) { return {}; }
+  }
+  function appGoneAdd(id) {
+    try { var g = appGone(); g[id] = now(); localStorage.setItem(APPGONE_KEY, JSON.stringify(g)); } catch (e) {}
+  }
   function pullTracker(force) {
     var key = trackerKey();
     if (!key || trackerBusy) return Promise.resolve(0);
@@ -1944,21 +1970,23 @@
         var rows = (d && d.rows) || [];
         if (!Array.isArray(rows) || !rows.length) return 0;
         var rev = Number(d.rev) || 0;
-        var have = (store.items.apps || []).some(function (a) { return a && a.src === 'tracker'; });
-        if (rev && rev === (Number(store.appsRev) || 0) && have) return 0;
+        var sig = trackerSig(rows);
+        if (rev && rev === (Number(store.appsRev) || 0) && store.appsSig === sig) return 0;
         var mine = (store.items.apps || []).filter(function (a) { return a && a.src !== 'tracker'; });
         /* a row he edited / re-stated / deleted here stays his: the
            tracker pull must not undo the ⋮ popup's save */
         var localById = {};
         (store.items.apps || []).forEach(function (a) { if (a && a.id) localById[a.id] = a; });
+        var gone = appGone();
         var pulled = rows.map(trackerRow).filter(function (r) {
-          return !(store.adel && store.adel[r.id]);
+          return !gone[r.id];
         }).map(function (r) {
           var local = localById[r.id];
           return local && local.localEdit ? local : r;
         });
         store.items.apps = mine.concat(pulled);
         store.appsRev = rev;
+        store.appsSig = sig;
         store.appsAt = Date.now();
         save();
         renderAll();
@@ -2035,7 +2063,9 @@
   function deleteApp(a) {
     if (!a) return;
     store.items.apps = apps().filter(function (x) { return x.id !== a.id; });
-    tomb('adel', a.id); save(); renderAll(); toast('اتمسحت');
+    tomb('adel', a.id);
+    if (String(a.id || '').indexOf('trk') === 0) appGoneAdd(a.id);
+    save(); renderAll(); toast('اتمسحت');
   }
   function setAppState(a, status) {
     if (!a || ['applied', 'waiting', 'interview', 'rejected'].indexOf(status) < 0) return;
