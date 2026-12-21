@@ -5489,6 +5489,34 @@
     var ln = capPlugin('LocalNotifications');
     if (ln) ln.cancel({ notifications: [{ id: id }] }).catch(function () {});
   }
+  /* Before DuckReminders existed (pre-v2.3.41, 2026-12-18) the list
+     rode Capacitor LocalNotifications, which persists its own
+     schedule inside the plugin. The daily reminder then armed SEVEN
+     days at once with that day's streak baked into the body, so a
+     copy armed on 2026-12-17 for the 21st still fired at 21:00 on
+     2026-12-21 — «الستريك 3 يوم» in the old wording, beside the
+     fresh DuckReminders ping saying streak 1 (his screenshot).
+     Switching delivery to DuckReminders never cancelled the plugin's
+     list, and replace() cannot see it. While DuckReminders is the
+     delivery path, every pending LocalNotifications item is by
+     definition a stale duplicate: cancel the whole id range once
+     per boot, and clear the future-dated daily copies (7201-7206,
+     ids the current system never posts) out of the shade. */
+  var legacyLnCancelled = false;
+  function cancelLegacyLocalNotifications() {
+    if (legacyLnCancelled) return;
+    var ln = capPlugin('LocalNotifications');
+    if (!ln || !ln.cancel) return;
+    legacyLnCancelled = true;
+    var ids = [];
+    for (var n = 7150; n < 7600; n++) ids.push({ id: n });
+    ln.cancel({ notifications: ids }).catch(function () {});
+    if (ln.removeDeliveredNotifications) {
+      var stale = [];
+      for (var d = 7201; d <= 7206; d++) stale.push({ id: d });
+      ln.removeDeliveredNotifications({ notifications: stale }).catch(function () {});
+    }
+  }
   function scheduleNotifications() {
     var dr = capPlugin('DuckReminders');
     var ln = capPlugin('LocalNotifications');
@@ -6021,6 +6049,7 @@
     });
     guard('notifSchedule', function () {
       if (dr && dr.replace) {
+        cancelLegacyLocalNotifications();
         dr.replace({ items: nativeItems }).then(function (r) {
           /* real permission state into the settings UI — it defaulted
              to false forever, so the smart heads-up toggle looked
@@ -11263,6 +11292,26 @@
         navigator.serviceWorker.register('sw.js')
           .then(function () { guard('pushSub', subscribeServerPush); })
           .catch(function () {});
+        /* The old app (repo flow, scope /flow/ on this same origin)
+           is this app's previous shape with its own backend: it
+           subscribed this browser to its own push worker
+           (flow-push) with an evening ping at 21:00, so both apps
+           could ping the same minute with different numbers
+           (2026-12-21). This app is its successor — retire the old
+           push subscription so only one voice remains. The old app
+           itself is untouched; only its push is unsubscribed. */
+        if (navigator.serviceWorker.getRegistrations) {
+          navigator.serviceWorker.getRegistrations().then(function (regs) {
+            regs.forEach(function (reg) {
+              var scopePath = '';
+              try { scopePath = new URL(reg.scope).pathname; } catch (e) {}
+              if (!/\/flow\/$/.test(scopePath) || !reg.pushManager) return;
+              reg.pushManager.getSubscription().then(function (sub) {
+                if (sub) sub.unsubscribe().catch(function () {});
+              }).catch(function () {});
+            });
+          }).catch(function () {});
+        }
       }
       if (/[?&]shared=1/.test(location.search) && 'caches' in window) {
         caches.open('wia-share-in').then(function (cache) {
