@@ -6541,6 +6541,7 @@
         title: nt ? nt.title : 'Light review',
         mins: suggestedMin(), reaction: bubbleReaction(),
         theme: document.documentElement.dataset.theme || 'pond',
+        menuStyle: bubbleMenuStyle(),
         context: JSON.stringify(bubbleContext(nt))
       }).catch(function () {});
     });
@@ -9704,6 +9705,10 @@
       setBubbleSide(el.dataset.bside);
       return;
     }
+    if ((el = e.target.closest('#setBubbleStyle button, #bubbleStyle button'))) {
+      setBubbleMenuStyle(el.dataset.bstyle);
+      return;
+    }
     if ((el = e.target.closest('#bubbleOnToggle, #setBubble'))) {
       setTimeout(function () { syncBubbleNative(el.classList.contains('on')); }, 40);
       return;
@@ -10804,6 +10809,28 @@
     if (bubble && bubble.setSide) bubble.setSide({ side: side }).catch(function () {});
     toast(side === 'left' ? 'البابل هتلزق شمال' : 'البابل هتلزق يمين');
   }
+  /* his two menu styles (2026-12-21): 1 glass, 3 warm cream —
+     switchable in Settings, saved in prefs (so it syncs), and
+     pushed to the native menu; the look itself is native and
+     lands with the next APK */
+  function bubbleMenuStyle() {
+    return prefs.bubbleMenuStyle === 'glass' ? 'glass' : 'cream';
+  }
+  function paintBubbleMenuStyle() {
+    $$('#setBubbleStyle button, #bubbleStyle button').forEach(function (b) {
+      b.classList.toggle('on', b.dataset.bstyle === bubbleMenuStyle());
+    });
+  }
+  function setBubbleMenuStyle(style) {
+    style = style === 'glass' ? 'glass' : 'cream';
+    prefs.bubbleMenuStyle = style; savePrefs();
+    paintBubbleMenuStyle();
+    var bubble = capPlugin('DuckBubble');
+    if (bubble && bubble.setMenuStyle)
+      bubble.setMenuStyle({ style: style }).catch(function () {});
+    else pushBubblePlan();
+    toast(style === 'glass' ? 'قايمة البابل بقت زجاجية' : 'قايمة البابل بقت كريمي');
+  }
   function syncBubbleNative(on, quiet) {
     var bubble = capPlugin('DuckBubble');
     if (!bubble) { if (!quiet) toast('الفلوت شغالة في التطبيق على الموبايل'); return Promise.resolve(false); }
@@ -11161,7 +11188,7 @@
     if (assist) planObserver.observe(assist, { childList: true, subtree: true });
     /* native queues before first widget write */
     consumeWidgetPending().then(function () { return consumeBubbleQueue(); })
-      .then(function () { writeWidgetSummary(); pushBubblePlan(); $$('#setBubbleSide button, #bubbleSide button').forEach(function (b) { b.classList.toggle('on', b.dataset.bside === (prefs.bubbleSide === 'left' ? 'left' : 'right')); });
+      .then(function () { writeWidgetSummary(); pushBubblePlan(); paintBubbleMenuStyle(); $$('#setBubbleSide button, #bubbleSide button').forEach(function (b) { b.classList.toggle('on', b.dataset.bside === (prefs.bubbleSide === 'left' ? 'left' : 'right')); });
       if (prefs.bubbleOn !== false) syncBubbleNative(true, true); });
     consumeNativeFocusAction();
     guard('settleExpired', settleExpiredLive);

@@ -2288,6 +2288,17 @@ html[data-theme^="light"] .qa{--qa-accent:#0b6b58}
   #setBubbleSide.seg button.on,#bubbleSide.seg button.on{color:transparent;background:transparent;border:0;box-shadow:none}
   #setBubbleSide:active::before,#bubbleSide:active::before{scale:.9}
   .bside-ic{display:none}
+  /* Bubble menu style: his two picks from the four previews —
+     1 glass (frosted) and 3 warm cream, switchable in Settings */
+  #setBubbleStyle.seg,#bubbleStyle.seg{padding:4px}
+  #setBubbleStyle.seg button,#bubbleStyle.seg button{display:flex;align-items:center;
+    justify-content:center;gap:7px}
+  .bstyle-sw{width:26px;height:17px;border-radius:6px;flex:none;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.65),0 1px 3px rgba(23,53,43,.18)}
+  .bstyle-sw.glass{background:linear-gradient(135deg,rgba(255,255,255,.75),rgba(190,225,210,.35));
+    border:1px solid rgba(255,255,255,.9)}
+  .bstyle-sw.cream{background:linear-gradient(180deg,#f6f0e2 55%,#fffdf7 55%);
+    border:1px solid #e3d3ae}
   /* achievements — one spacing rhythm: the count sits beside the
      title (not floating mid-header), the card insets 8px on every
      side, and all three rows share the same height, padding and
@@ -4866,6 +4877,12 @@ html[data-theme^="light"] .qa{--qa-accent:#0b6b58}
           <button type="button" data-bside="left"><span class="bside-ic left" aria-hidden="true"><i></i></span>Left</button>
           <button type="button" data-bside="right" class="on"><span class="bside-ic right" aria-hidden="true"><i></i></span>Right</button>
         </div></div>
+      <div class="row"><span class="ri pond"><svg class="ic" aria-hidden="true"><use href="#np-bubble"/></svg></span>
+        <span class="grow"><h4>Bubble menu style</h4><p>Switch any time</p></span>
+        <div class="seg" id="setBubbleStyle" style="flex:none;width:168px">
+          <button type="button" data-bstyle="glass"><span class="bstyle-sw glass" aria-hidden="true"></span>Glass</button>
+          <button type="button" data-bstyle="cream" class="on"><span class="bstyle-sw cream" aria-hidden="true"></span>Cream</button>
+        </div></div>
       <button type="button" class="row" data-open-sheet="bubble"><span class="ri"><svg class="ic" aria-hidden="true"><use href="#np-grid"/></svg></span>
         <span class="grow"><h4>Bubble preview &amp; options</h4><p>See her over another app — size, side, idle</p></span>
         <svg class="ic chev" aria-hidden="true"><use href="#np-chev"/></svg></button>
@@ -5268,6 +5285,11 @@ html[data-theme^="light"] .qa{--qa-accent:#0b6b58}
       <div class="seg" id="bubbleSide">
         <button type="button" data-bside="left"><span class="bside-ic left" aria-hidden="true"><i></i></span>Left</button>
         <button type="button" class="on" data-bside="right"><span class="bside-ic right" aria-hidden="true"><i></i></span>Right</button>
+      </div></div>
+    <div class="field"><label>Menu style</label>
+      <div class="seg" id="bubbleStyle">
+        <button type="button" data-bstyle="glass"><span class="bstyle-sw glass" aria-hidden="true"></span>Glass</button>
+        <button type="button" data-bstyle="cream" class="on"><span class="bstyle-sw cream" aria-hidden="true"></span>Cream</button>
       </div></div>
     <div class="field"><label>When idle</label>
       <div class="seg" id="bubbleIdle">
