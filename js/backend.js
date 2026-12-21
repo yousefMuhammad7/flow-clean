@@ -2552,6 +2552,15 @@
   function pullTracker(force) {
     var key = trackerKey();
     if (!key || trackerBusy) return Promise.resolve(0);
+    /* 2.3.195: one re-pull per device, so the rows the old delete list was
+       hiding come back the moment this build lands */
+    try {
+      if (!localStorage.getItem('wia.fix.trkdel.195')) {
+        localStorage.setItem('wia.fix.trkdel.195', '1');
+        store.appsRev = 0; store.appsSig = '';
+        force = true;
+      }
+    } catch (e) {}
     if (typeof navigator !== 'undefined' && navigator.onLine === false) return Promise.resolve(0);
     if (!force && Date.now() - trackerAt < TRACKER_GAP_MS) return Promise.resolve(0);
     trackerAt = Date.now();
@@ -7340,6 +7349,12 @@
       });
     });
     Object.keys(del).forEach(function (id) {
+      /* A tracker row is never hidden by the shared delete list. That list
+         still carries the marks the old app wrote on 8 and 16 December, and
+         honouring them hid 191 of the 215 rows the tracker serves - every
+         device, every load, with no way back. A row he deletes here is
+         remembered in appGone instead, so his own deletes still stick. */
+      if (name === 'apps' && String(id).indexOf('trk') === 0) return;
       if (byId[id] && (Number(del[id]) || 0) >= (Number(byId[id].u) || 0)) {
         delete byId[id];
       }
