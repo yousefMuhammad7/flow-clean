@@ -4687,38 +4687,43 @@
     });
   }
   function renderProfileMonth() {
+    /* GitHub-style contribution graph: last 20 weeks, weeks across,
+       days down (Saturday first, his week), green intensity by the
+       minutes studied that day. Tap a square for that day. */
     var grid = $('#profileMonth'); if (!grid) return;
-    var nowD = new Date(), y = nowD.getFullYear(), m = nowD.getMonth();
-    var prefix = y + '-' + pad(m + 1);
-    var studied = {};
-    var dim2 = new Date(y, m + 1, 0).getDate();
-    for (var dd2 = 1; dd2 <= dim2; dd2++)
-      if (studiedSecsOn(prefix + '-' + pad(dd2)) > 0) studied[dd2] = 1;
+    var WEEKS = 20;
+    var today = new Date(); today.setHours(0, 0, 0, 0);
+    var start = new Date(today);
+    start.setDate(start.getDate() - ((start.getDay() + 1) % 7) - (WEEKS - 1) * 7);
+    var html = '', months = '', studiedDays = 0, lastMonth = -1;
+    for (var w = 0; w < WEEKS; w++) {
+      var weekStart = new Date(start); weekStart.setDate(start.getDate() + w * 7);
+      if (weekStart.getMonth() !== lastMonth) {
+        lastMonth = weekStart.getMonth();
+        months += '<span style="left:' + (w / WEEKS * 100) + '%">' +
+          ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][lastMonth] + '</span>';
+      }
+      for (var r = 0; r < 7; r++) {
+        var d = new Date(start); d.setDate(start.getDate() + w * 7 + r);
+        if (d > today) { html += '<i class="future"></i>'; continue; }
+        var key = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+        var mins = Math.floor(studiedSecsOn(key) / 60);
+        if (mins > 0) studiedDays++;
+        var lvl = mins <= 0 ? 0 : mins < 30 ? 1 : mins < 60 ? 2 : mins < 120 ? 3 : 4;
+        var cls = (lvl ? 'l' + lvl : '') + (d.getTime() === today.getTime() ? ' today' : '');
+        html += '<button type="button" class="' + cls.trim() + '" data-pday="' + d.getDate() +
+          '" data-pkey="' + key + '" aria-label="' + key + ', ' + mins + ' minutes studied"></button>';
+      }
+    }
+    grid.innerHTML = html;
+    var mEl = $('#profileMonths'); if (mEl) mEl.innerHTML = months;
     var sec = grid.closest('.rows');
     var head = sec && sec.previousElementSibling;
     if (head) {
       var h3 = head.querySelector('h3'), sp = head.querySelector('span');
-      if (h3) h3.textContent = ['January','February','March','April','May','June','July','August','September','October','November','December'][m] + ' activity';
-      if (sp) sp.textContent = Object.keys(studied).length + ' DAYS STUDIED';
+      if (h3) h3.textContent = 'Study activity';
+      if (sp) sp.textContent = studiedDays + ' DAYS STUDIED';
     }
-    var blanks = (new Date(y, m, 1).getDay() + 1) % 7; /* week starts Saturday */
-    var daysIn = new Date(y, m + 1, 0).getDate(), html = '';
-    for (var b = 0; b < blanks; b++) html += '<span></span>';
-    for (var d = 1; d <= daysIn; d++) {
-      var cls = '';
-      if (studied[d]) {
-        cls = 'has';
-        /* consecutive studied days join into one run */
-        var prev = !!studied[d - 1], nxt = !!studied[d + 1];
-        if (prev && nxt) cls += ' run-mid';
-        else if (nxt) cls += ' run-start';
-        else if (prev) cls += ' run-end';
-      }
-      if (d === nowD.getDate()) cls += ' today';
-      else if (d > nowD.getDate()) cls += ' future';
-      html += '<button type="button" class="' + cls.trim() + '" data-pday="' + d + '">' + d + '</button>';
-    }
-    grid.innerHTML = html;
   }
   function watchSyncLabel() {
     return health && health.at
@@ -9455,7 +9460,7 @@
     if ((el = e.target.closest('[data-screen="profile"] [data-pday]'))) {
       stop();
       var nowD2 = new Date();
-      var pkey = nowD2.getFullYear() + '-' + pad(nowD2.getMonth() + 1) + '-' + pad(+el.dataset.pday);
+      var pkey = el.dataset.pkey || (nowD2.getFullYear() + '-' + pad(nowD2.getMonth() + 1) + '-' + pad(+el.dataset.pday));
       toast(fmtDay(pkey) + ' · ' + fmtMin(studiedMinOn(pkey)) + ' studied · ' +
         doneTasksOn(pkey).length + ' tasks done');
       return;
