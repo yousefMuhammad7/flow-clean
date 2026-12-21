@@ -6545,6 +6545,11 @@
         } else if (kind === 'done-task') {
           var dt = findTask(text);
           if (dt && !dt.done) { setTaskDone(dt, true); changed = true; }
+        } else if (kind === 'undone-task') {
+          /* bubble undo: he tapped «خلّصت» by mistake and took it
+             back from the confirmation row itself */
+          var ut = findTask(text);
+          if (ut && ut.done) { setTaskDone(ut, false); changed = true; }
         } else if (kind === 'follow-done') {
           var app = apps().filter(function (a) { return a.id === text; })[0];
           if (app) { app.followUpDate = addDays(todayKey(), 7); stamp(app); changed = true; }
