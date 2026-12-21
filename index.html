@@ -2227,6 +2227,22 @@ html[data-theme^="light"] .qa{--qa-accent:#0b6b58}
   .pf-legend .lg-today{background:var(--pond)}
   .pf-legend .lg-rest{background:var(--soft2)}
   .pf-legend .tap{margin-inline-start:auto;color:var(--faint)}
+  /* Bubble side: a visual edge picker — mini phone outline with the
+     bubble dot on the chosen edge, not two bare words */
+  #setBubbleSide,#bubbleSide{background:var(--soft);border:1px solid var(--line);
+    border-radius:14px;padding:3px;gap:3px;box-shadow:inset 0 1px 3px rgba(23,53,43,.06)}
+  #setBubbleSide button,#bubbleSide button{display:inline-flex;align-items:center;
+    justify-content:center;gap:7px;min-height:38px;padding:7px 13px;border-radius:11px;
+    font-size:12px;color:var(--muted);transition:background 180ms var(--ease),color 180ms var(--ease),transform 120ms var(--ease)}
+  #setBubbleSide button:active,#bubbleSide button:active{transform:scale(.96)}
+  #setBubbleSide button.on,#bubbleSide button.on{background:var(--pond);color:#fff;
+    box-shadow:0 4px 12px rgba(23,53,43,.28)}
+  .bside-ic{position:relative;width:15px;height:22px;flex:none;border:1.6px solid currentColor;
+    border-radius:5px;opacity:.85}
+  .bside-ic i{position:absolute;top:50%;width:6px;height:6px;border-radius:50%;
+    background:currentColor;transform:translateY(-50%)}
+  .bside-ic.left i{left:1.5px}
+  .bside-ic.right i{right:1.5px}
   /* achievements — one spacing rhythm: the count sits beside the
      title (not floating mid-header), the card insets 8px on every
      side, and all three rows share the same height, padding and
@@ -4800,10 +4816,10 @@ html[data-theme^="light"] .qa{--qa-accent:#0b6b58}
         <span class="grow"><h4>Duck bubble</h4><p>Smart assistant floating over your other apps — drag to ✕ to close</p></span>
         <button type="button" class="toggle on" id="setBubble" aria-label="Toggle duck bubble"></button></div>
       <div class="row"><span class="ri pond"><svg class="ic" aria-hidden="true"><use href="#np-bubble"/></svg></span>
-        <span class="grow"><h4>Bubble side</h4><p>Which edge she sticks to on your screen</p></span>
+        <span class="grow"><h4>Bubble side</h4><p>Which edge she sticks to</p></span>
         <div class="seg" id="setBubbleSide" style="flex:none">
-          <button type="button" data-bside="left">Left</button>
-          <button type="button" data-bside="right" class="on">Right</button>
+          <button type="button" data-bside="left"><span class="bside-ic left" aria-hidden="true"><i></i></span>Left</button>
+          <button type="button" data-bside="right" class="on"><span class="bside-ic right" aria-hidden="true"><i></i></span>Right</button>
         </div></div>
       <button type="button" class="row" data-open-sheet="bubble"><span class="ri"><svg class="ic" aria-hidden="true"><use href="#np-grid"/></svg></span>
         <span class="grow"><h4>Bubble preview &amp; options</h4><p>See her over another app — size, side, idle</p></span>
@@ -5205,8 +5221,8 @@ html[data-theme^="light"] .qa{--qa-accent:#0b6b58}
       </div></div>
     <div class="field"><label>Side</label>
       <div class="seg" id="bubbleSide">
-        <button type="button" data-bside="left">Left</button>
-        <button type="button" class="on" data-bside="right">Right</button>
+        <button type="button" data-bside="left"><span class="bside-ic left" aria-hidden="true"><i></i></span>Left</button>
+        <button type="button" class="on" data-bside="right"><span class="bside-ic right" aria-hidden="true"><i></i></span>Right</button>
       </div></div>
     <div class="field"><label>When idle</label>
       <div class="seg" id="bubbleIdle">
