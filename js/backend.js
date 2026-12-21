@@ -6535,7 +6535,10 @@
       notes.forEach(function (n) {
         var text = typeof n === 'string' ? n : (n.text || '');
         var kind = (n && (n.kind || n.dest)) || 'draft';
-        if (!text && !(n && n.action)) return;
+        /* actions with no text (new-tasks) must still happen —
+           this guard used to swallow them silently */
+        if (!text && !(n && n.action) &&
+            kind !== 'new-tasks' && kind !== 'photo-draft') return;
         if (n && n.action === 'tick' && n.taskId) {
           var t = store.tasks.filter(function (x) { return x.id === n.taskId; })[0];
           if (t && !t.done) { t.done = true; t.doneDate = todayKey(); t.doneAt = now(); rollRepeat(t); stamp(t); mirrorTaskToCourse(t); changed = true; }
@@ -6632,9 +6635,41 @@
           changed = true;
         }
         else if (kind === 'daily') { addDailyNote(text); changed = true; }
-        else if (kind === 'reply' || kind === 'session-native') {
-          /* plan replies / native sessions are adopted by their own
-             paths; never turn them into junk drafts */
+        else if (kind === 'session-native') {
+          /* a session started from the bubble (incl. rescue) is
+             ADOPTED as the real live session — timer, recording,
+             sync and shield all follow it, never a fake countdown
+             that the app knows nothing about */
+          try {
+            var sd = JSON.parse(text || '{}');
+            var sMins = Math.max(1, Number(sd.mins) || 25);
+            var sStart = Number(sd.startedAt) || now();
+            var already = store.live &&
+              Math.abs((store.live.startedAt || 0) - sStart) < 5000 &&
+              store.live.totalMs === sMins * 60000;
+            if (!already && sStart + sMins * 60000 > now() - 60000) {
+              if (store.live && liveElapsedSecs() >= 20)
+                commitSession(store.live, liveElapsedSecs());
+              store.live = {
+                id: uid('live'), taskId: sd.taskId || '',
+                title: sd.title || 'Free focus',
+                startedAt: sStart, totalMs: sMins * 60000,
+                paused: false, pausedAccum: 0, pausedAt: 0,
+                segments: [], segStartElapsed: 0, doneTaskIds: [],
+                device: 'android',
+                devId: localStorage.getItem('wia.devid') || ''
+              };
+              touchLive();
+              changed = true;
+              setTimeout(function () {
+                nativeFocusSync(); syncShield(true);
+                guard('notifsNow', scheduleNotifications);
+              }, 60);
+            }
+          } catch (e) { }
+        } else if (kind === 'reply') {
+          /* plan replies are adopted by their own path; never turn
+             them into junk drafts */
         } else if (/youtube\.com|youtu\.be|udemy\.com/.test(text)) {
           var link0 = (text.match(/https?:\/\/[^\s]+/) || [text])[0];
           addCourseFromLink(link0, '');
