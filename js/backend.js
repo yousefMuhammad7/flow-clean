@@ -8798,9 +8798,31 @@
       } else { hint.textContent = ''; hint.classList.remove('on'); }
     });
   function closeTaskMenus() {
-    $$('.task-menu').forEach(function (m) { m.hidden = true; });
+    $$('.task-menu').forEach(function (m) {
+      m.hidden = true;
+      /* an open menu lives on <body> (see below); closing puts it
+         back in its card so the ⋮ can open it again, unless a
+         re-render already replaced that card — then drop it */
+      if (m.parentElement === document.body) {
+        var home = m._menuHome;
+        if (home && home.parent && document.contains(home.parent)) {
+          home.parent.insertBefore(m, home.next && home.next.parentElement === home.parent ? home.next : null);
+        } else m.remove();
+        delete m._menuHome;
+      }
+    });
     $$('[data-task-menu]').forEach(function (b) { b.setAttribute('aria-expanded', 'false'); });
   }
+  /* the panel is fixed to the viewport, so scrolling the list
+     would leave it floating away from its ⋮ — close it instead
+     (scrolling inside the panel itself does not count) */
+  document.addEventListener('scroll', function (e) {
+    if (e.target && e.target.closest && e.target.closest('.task-menu')) return;
+    if ($('.task-menu:not([hidden])')) closeTaskMenus();
+  }, true);
+  window.addEventListener('resize', function () {
+    if ($('.task-menu:not([hidden])')) closeTaskMenus();
+  });
   function closeAppMenus() {
     $$('.app-menu').forEach(function (m) {
       m.hidden = true;
@@ -8875,9 +8897,16 @@
       var wasOpen = panel && !panel.hidden;
       closeTaskMenus();
       if (panel && !wasOpen) {
+        /* move the panel to <body> before showing it, like the
+           application ⋮ menu: inside the card its fixed position
+           and z-index are trapped by the card / swipe wrapper /
+           page-enter animation stacking contexts, so the cards
+           below painted over it and only its last rows showed
+           (his screenshot 2026-12-21). On <body> it floats above
+           every card, whole. */
+        panel._menuHome = { parent: panel.parentElement, next: panel.nextSibling };
+        document.body.appendChild(panel);
         panel.hidden = false;
-        /* fixed to the viewport so it floats above every card,
-           never slides under the next one */
         var r = el.getBoundingClientRect();
         var pw = panel.offsetWidth, ph = panel.offsetHeight;
         var left = Math.max(12, Math.min(r.right - pw, window.innerWidth - pw - 12));
