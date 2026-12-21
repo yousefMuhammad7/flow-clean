@@ -145,7 +145,11 @@
     return S().tasks.filter(function (x) { return x.date === t && !x.parked; }); }
   function missedTasks() { var t = todayKey();
     return S().tasks.filter(function (x) { return x.date && x.date < t && !x.done && !x.parked; }); }
-  function coursePct(c) { var items = (c.items || []).filter(function (i) { return i && (i.title || i.name); });
+  function coursePct(c) {
+    /* the phone's own numbers, not a desktop recomputation — one
+       pct / done / next on both screens (2026-12-21) */
+    if (B() && B().courseInfo) return B().courseInfo(c);
+    var items = (c.items || []).filter(function (i) { return i && (i.title || i.name); });
     /* turn = first unfinished after the furthest finished, in
        course order; numbers in video names are not the order */
     var lastDone = -1;
@@ -1949,7 +1953,8 @@
       '<div class="track">' + segs + '<i class="now" style="left:' + pct + '%"></i></div></div>';
   }
   function coursesMini() {
-    var cs = S().items.courses;
+    var cs = (B() && B().coursesOrdered) ? B().coursesOrdered()
+      : S().items.courses;
     if (!cs.length) return '<div class="d-plan"><div class="d-empty">' +
       'No courses yet — add one on the phone or Courses page</div></div>';
     return '<div class="d-plan">' + cs.slice(0, 4).map(function (c) {
@@ -2121,9 +2126,11 @@
   function findCourseD(id) {
     return S().items.courses.filter(function (c) { return c.id === id; })[0] || null; }
   function courseItemsD(c) {
+    /* same lesson test as the phone (title/name/t/text) */
     return (Array.isArray(c && c.items) ? c.items : [])
-      .filter(function (i) { return i && (i.title || i.name); }); }
-  function lessonTitleD(i) { return (i && (i.title || i.name)) || ''; }
+      .filter(function (i) { return i && (i.title || i.name || i.t || i.text); }); }
+  function lessonTitleD(i) {
+    return (i && (i.title || i.name || i.t || i.text)) || ''; }
   function pullCourse(c) {
     if (!c || coursePulling) return;
     if (!/[?&]list=[\w-]+/.test(c.link || '')) {
@@ -2296,7 +2303,11 @@
       if (dc) return courseDetailHtml(dc);
       courseDetailId = null;
     }
-    var all = S().items.courses.slice();
+    /* same list, same order as the phone: active tracks in store
+       order, finished after them — no desktop-only sort and no
+       pager hiding the rest (2026-12-21) */
+    var all = (B() && B().coursesOrdered) ? B().coursesOrdered()
+      : S().items.courses.slice();
     function stateOf(c) { var p = coursePct(c);
       if (p.total && p.pct >= 100) return 'Finished';
       if (c.dailyTrack != null) return 'In rotation';
@@ -2305,15 +2316,9 @@
     var list = all.filter(function (c) {
       if (courseF.state !== 'All' && stateOf(c) !== courseF.state) return false;
       if (q && (c.title + ' ' + (c.tag || '')).toLowerCase().indexOf(q) < 0) return false;
-      return true; })
-      .sort(function (a, b) {
-        var ra = a.dailyTrack != null ? 0 : 1, rb = b.dailyTrack != null ? 0 : 1;
-        return ra - rb || coursePct(b).pct - coursePct(a).pct ||
-          String(a.title).localeCompare(String(b.title)); });
+      return true; });
     var states = ['All', 'In rotation', 'In progress', 'Not started', 'Finished'];
-    var per = window.innerHeight <= 790 ? 10 : 12, pages = Math.max(1, Math.ceil(list.length / per));
-    if (coursePage > pages) coursePage = pages;
-    var slice = list.slice((coursePage - 1) * per, coursePage * per);
+    var slice = list;
     var filtering = courseF.state !== 'All' || q;
     return '<div class="d-pagehead"><div><h1>Courses</h1>' +
       '<div class="sub">' + all.length + ' courses · ' +
@@ -2350,8 +2355,7 @@
           (p.next ? '<button data-dcourse-today="' + c.id + '">+ Add next to today</button>' : '') +
           '</div></div>'; }).join('') + '</div>'
         : '<div class="d-card"><div class="d-empty">' +
-          (all.length ? 'Nothing matches these filters' : 'No courses yet') + '</div></div>') +
-      pagerHtml('courses', coursePage, pages, list.length, per);
+          (all.length ? 'Nothing matches these filters' : 'No courses yet') + '</div></div>');
   }
   function pageDrafts() {
     var cats = ['All', 'Study', 'Buy', 'Later', 'Ideas', 'Career'];

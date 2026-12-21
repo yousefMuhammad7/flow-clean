@@ -2463,6 +2463,31 @@
     if (!next) return 'Finished · ' + items.length + ' lessons';
     return 'Next: ' + itemTitle(next);
   }
+  /* One definition of a course's progress / next lesson / list
+     order for BOTH layouts. The desktop used to compute its own
+     pct and sort (rotation first, then pct, then title, paged 10
+     at a time) while the phone showed store order, active then
+     finished — so the same courses looked like different lists
+     (his words 2026-12-21: «الكورسات عالموبايل مختلفة عن اللي
+     ظاهرة على الديسكتوب»). Desktop now reads these. */
+  function courseInfo(c) {
+    var items = courseItems(c);
+    var done = items.filter(function (i) { return i && i.done; }).length;
+    var nextItem = nextLesson(c);
+    if (c.type === 'book' && Number(c.pagesTotal) > 0) {
+      var pd = Math.min(Number(c.pagesDone) || 0, Number(c.pagesTotal));
+      return { pct: coursePct(c), done: pd, total: Number(c.pagesTotal),
+        next: pd < Number(c.pagesTotal) ? 'page ' + (pd + 1) : null,
+        nextItem: nextItem };
+    }
+    return { pct: coursePct(c), done: done, total: items.length,
+      next: nextItem ? itemTitle(nextItem) : null, nextItem: nextItem };
+  }
+  function coursesOrdered() {
+    var all = courses().slice();
+    return all.filter(function (c) { return coursePct(c) < 100; })
+      .concat(all.filter(function (c) { return coursePct(c) >= 100; }));
+  }
   function ring(p) {
     var circ = 2 * Math.PI * 24;
     return '<span class="pct-ring"><svg width="50" height="50" viewBox="0 0 56 56">' +
@@ -5990,6 +6015,25 @@
       else if (pair[0] === 'drafts') store.drafts = merged.items;
       else store.items[pair[0]] = merged.items;
       store[pair[1]] = merged.del;
+      if (pair[0] === 'courses' && Array.isArray(remote.courses)) {
+        /* one course order on both devices: mergeCol keeps local
+           order first, so phone and laptop each kept their own
+           sequence forever and the lists never matched. Adopt the
+           cloud order (the last device to post), with courses only
+           this device has kept in their local place at the front —
+           a course just added here is unshifted, so front is where
+           it already sits on this screen. */
+        var byId = {}, seen = {};
+        store.items.courses.forEach(function (c) { byId[c.id] = c; });
+        var ordered = store.items.courses.filter(function (c) {
+          return !remote.courses.some(function (r) { return r && r.id === c.id; });
+        });
+        ordered.forEach(function (c) { seen[c.id] = 1; });
+        remote.courses.forEach(function (r) {
+          if (r && byId[r.id] && !seen[r.id]) { ordered.push(byId[r.id]); seen[r.id] = 1; }
+        });
+        store.items.courses = ordered;
+      }
     });
     ['dayStartHour', 'studyAt', 'eveningAt'].forEach(function (k) {
       var ru = Number(((remote.setU || {})[k])) || 0;
@@ -7391,6 +7435,16 @@
       return;
     }
     /* focus controls */
+    if ((el = e.target.closest('[data-focus-close]'))) {
+      /* the X (and the ✓ beside play): leave the focus screen and
+         land back on the page underneath — the session itself is
+         untouched, running or paused exactly as it was. This was
+         only bound in the preview script, which bails out when the
+         backend owns focus, so the X did nothing at all
+         (his screenshot 2026-12-21). */
+      stop(); closeFocusUI();
+      return;
+    }
     if ((el = e.target.closest('#focusMain'))) {
       stop();
       if (!store.live) startFocus(nextTask(), suggestedMin());
@@ -8897,6 +8951,7 @@
       handleOpenRoute: handleOpenRoute, qaQuestionHtml: qaQuestionHtml, qaAnswerHtml: qaAnswerHtml,
       gradeNote: gradeNote, dueNotes: dueNotes,
       pullPlaylist: pullPlaylist, ensureRotation: ensureRotation,
+      courseInfo: courseInfo, coursesOrdered: coursesOrdered,
       setQuietHours: function (f, t) { prefs.quietFrom = f; prefs.quietTo = t; prefs.awakeQuietV1 = true; normalizeAwakeQuiet(); savePrefs(); save(); },
       refreshHealth: refreshHealth, bodyState: bodyState,
       learnSession: function (secs, suggested) {
@@ -9125,6 +9180,7 @@
       handleOpenRoute: handleOpenRoute, qaQuestionHtml: qaQuestionHtml, qaAnswerHtml: qaAnswerHtml,
       gradeNote: gradeNote, dueNotes: dueNotes,
       pullPlaylist: pullPlaylist, ensureRotation: ensureRotation,
+      courseInfo: courseInfo, coursesOrdered: coursesOrdered,
       setQuietHours: function (f, t) { prefs.quietFrom = f; prefs.quietTo = t; prefs.awakeQuietV1 = true; normalizeAwakeQuiet(); savePrefs(); save(); },
       refreshHealth: refreshHealth,
       learnSession: function (secs, suggested) {
