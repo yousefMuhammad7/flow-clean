@@ -10530,6 +10530,11 @@ html[data-theme^="light"] .qa{--qa-accent:#0b6b58}
     pill.setAttribute('aria-label', 'Change daily reminder time');
   })();
   captureBase();
+  /* backend re-reads real Android permission state after boot /
+     resume / a request and repaints Settings through this — the
+     pills used to stay on their all-false defaults after every
+     update until he toggled something himself */
+  window.__applySettings = applyAll;
   applyAll();
 
   /* ── capture-phase wiring: intercept the toast-only handlers ── */

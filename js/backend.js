@@ -950,6 +950,7 @@
     ]).then(function (s) {
       // A granted read replaces the cache wholesale, so a corrected sleep
       // total (or a night that aged out) never leaves a stale number behind.
+      if (s && s.available) applyPermState({ 'Health Connect': !!s.granted });
       if (s && s.available && (s.granted || s.sleepMin || s.steps)) {
         health = s; health.at = now();
         try { localStorage.setItem('wia.health', JSON.stringify(health)); } catch (_) {}
@@ -4708,7 +4709,7 @@
   function renderWatchState() {
     var at = watchSyncLabel();
     var S = window.__settingsState;
-    if (S) { S.lastSync = at || ''; if (at && S.perms) S.perms['Health Connect'] = true; }
+    if (S) { S.lastSync = at || ''; if (at) applyPermState({ 'Health Connect': true }); }
     $$('*').forEach(function (el) {
       if (el.children.length) return;
       var t = el.textContent.trim();
@@ -5974,11 +5975,11 @@
           /* real permission state into the settings UI — it defaulted
              to false forever, so the smart heads-up toggle looked
              blocked even when Android had granted notifications */
-          var S = window.__settingsState;
-          if (S && S.perms && r) {
-            S.perms['Notifications'] = !!r.granted;
-            S.perms['Battery unrestricted'] = !!r.batteryExempt;
-          }
+          if (r) applyPermState({
+            'Notifications': !!r.granted,
+            'Battery unrestricted': !!r.batteryExempt,
+            'Exact alarms': r.exact === undefined ? undefined : !!r.exact
+          });
           /* reminders are local exact alarms — no net needed — but
              Samsung sleeping-apps can swallow them while the app is
              closed unless the app is battery-unrestricted */
@@ -6026,8 +6027,7 @@
     if (dr && dr.requestPermission) {
       guard('notifPerm', function () {
         dr.requestPermission().then(function (r) {
-          var S = window.__settingsState;
-          if (S && S.perms) S.perms['Notifications'] = !!(r && r.granted);
+          applyPermState({ 'Notifications': !!(r && r.granted) });
           if (r && !r.granted) toast('اسمح للإشعارات من إعدادات أندرويد عشان التذكير يوصلك');
           else { delete prefs.notifAsked; savePrefs(); scheduleNotifications(); }
         }).catch(function () {});
@@ -6281,10 +6281,10 @@
       !store.live.paused && liveLeftSecs() > 0;
     guard('shieldSync', function () {
       fs.status().then(function (st) {
-        if (st && S.perms) {
-          S.perms['Usage access'] = !!st.usageGranted;
-          S.perms['Display over apps'] = !!st.overlayGranted;
-        }
+        if (st) applyPermState({
+          'Usage access': !!st.usageGranted,
+          'Display over apps': !!st.overlayGranted
+        });
         var miss = shieldMissing(st);
         if (auto && miss.length && !shieldPermWarned) {
           shieldPermWarned = true;
@@ -10637,9 +10637,84 @@
         .catch(function () { toast('النت مش واصل للسينك دلوقتي'); });
     };
   }
+  /* ── permission state: Android is the truth, never the default ──
+     S.perms used to start all-false on every load and only some
+     flows refreshed some of them (and nothing repainted the pills
+     when they did), so after every update Settings showed every
+     permission Off and he had to re-open each one — his words
+     2026-12-21: «الإعدادات دي بصلحها كل تحديث... وحاجة متعبة».
+     Now the last-known state is persisted and restored before the
+     first paint, every permission is re-read from Android on boot,
+     on resume and after any request, and the pills repaint from
+     that. A grant Android still holds can never look revoked just
+     because the bundle updated. */
+  var PERM_NAMES = ['Notifications', 'Health Connect', 'Usage access',
+    'Display over apps', 'Exact alarms', 'Battery unrestricted'];
+  function applyPermState(patch) {
+    var S = window.__settingsState;
+    if (!S || !S.perms || !patch) return;
+    var changed = false;
+    PERM_NAMES.forEach(function (n) {
+      if (patch[n] !== undefined && !!patch[n] !== !!S.perms[n]) {
+        S.perms[n] = !!patch[n]; changed = true;
+      }
+    });
+    var known = prefs.permsKnown || {};
+    var knownChanged = PERM_NAMES.some(function (n) { return known[n] !== !!S.perms[n]; });
+    if (knownChanged) {
+      prefs.permsKnown = {};
+      PERM_NAMES.forEach(function (n) { prefs.permsKnown[n] = !!S.perms[n]; });
+      savePrefs();
+    }
+    if (changed && window.__applySettings) guard('permApply', window.__applySettings);
+  }
+  function restoreKnownPerms() {
+    var S = window.__settingsState, known = prefs.permsKnown;
+    if (!S || !S.perms || !known) return;
+    PERM_NAMES.forEach(function (n) {
+      if (known[n] !== undefined) S.perms[n] = !!known[n];
+    });
+  }
+  function refreshPermissions() {
+    var dr = capPlugin('DuckReminders');
+    if (dr && dr.checkPermission) dr.checkPermission().then(function (r) {
+      if (!r) return;
+      applyPermState({
+        'Notifications': !!r.granted,
+        'Battery unrestricted': !!r.batteryExempt,
+        'Exact alarms': r.exact === undefined ? undefined : !!r.exact
+      });
+    }).catch(function () {});
+    var fs = capPlugin('FocusShield');
+    if (fs && fs.status) fs.status().then(function (st) {
+      if (!st) return;
+      applyPermState({
+        'Usage access': !!st.usageGranted,
+        'Display over apps': !!st.overlayGranted
+      });
+    }).catch(function () {});
+    else {
+      var us = capPlugin('UsageStats');
+      if (us && us.status) us.status().then(function (r) {
+        if (r) applyPermState({ 'Usage access': !!r.granted });
+      }).catch(function () {});
+      var bub = capPlugin('DuckBubble');
+      if (bub && bub.status) bub.status().then(function (r) {
+        if (r) applyPermState({ 'Display over apps': !!r.granted });
+      }).catch(function () {});
+    }
+    var hp = capPlugin('HealthState');
+    if (hp && hp.checkPermissions) hp.checkPermissions().then(function (r) {
+      if (r && r.available !== false) applyPermState({ 'Health Connect': !!r.granted });
+    }).catch(function () {});
+    else if (health && health.granted !== undefined)
+      applyPermState({ 'Health Connect': !!health.granted });
+  }
   function requestPermission(name, el) {
     var state = el.querySelector('.perm-state');
     function done(ok, msg) {
+      var patch = {}; patch[name] = !!ok;
+      applyPermState(patch);
       if (state) {
         state.textContent = ok ? 'Allowed' : 'Ask';
         state.className = 'pill ' + (ok ? 'pond' : 'hot') + ' perm-state';
@@ -10670,8 +10745,6 @@
     } else if (name === 'Battery unrestricted') {
       var drb = capPlugin('DuckReminders');
       if (drb && drb.requestBatteryExemption) drb.requestBatteryExemption().then(function (r) {
-        var S = window.__settingsState;
-        if (S && S.perms && r) S.perms['Battery unrestricted'] = !!r.batteryExempt;
         done(!!(r && r.batteryExempt), r && r.batteryExempt
           ? 'البطارية مش هتنيّم التطبيق — الإشعارات هتوصل وهو مقفول'
           : 'اسمح من الشاشة اللي فتحت، وارجع هنا');
@@ -10680,8 +10753,20 @@
       else done(false, 'دي على الموبايل بس');
     } else if (name === 'Usage access') {
       var us = capPlugin('UsageStats');
-      if (us && us.requestAccess) us.requestAccess().then(function () { done(true, 'افتح Usage access واسمح'); }).catch(function () {});
+      if (us && us.requestAccess) us.requestAccess().then(function (r) {
+        done(!!(r && r.granted), r && r.granted ? 'Usage access مسموح' : 'اسمح من الشاشة اللي فتحت، وارجع هنا');
+      }).catch(function () {});
       else done(false, 'Usage access على الموبايل');
+    } else if (name === 'Exact alarms') {
+      var dre = capPlugin('DuckReminders');
+      if (dre && dre.requestExactAlarms) dre.requestExactAlarms().then(function (r) {
+        done(!!(r && r.exact), r && r.exact ? 'المنبهات الدقيقة مسموحة' : 'اسمح من الشاشة اللي فتحت، وارجع هنا');
+      }).catch(function () { done(false, 'اسمح من إعدادات أندرويد'); });
+      else if (dre && dre.checkPermission) dre.checkPermission().then(function (r) {
+        done(!!(r && r.exact), r && r.exact ? 'المنبهات الدقيقة مسموحة'
+          : 'من إعدادات أندرويد: التطبيقات ← Where I\'m At ← المنبهات والتذكيرات');
+      }).catch(function () { done(false, 'اسمح من إعدادات أندرويد'); });
+      else done(false, 'دي على الموبايل بس');
     } else {
       toast(name + ' — من إعدادات أندرويد: التطبيقات ← Where I\'m At');
     }
@@ -11044,8 +11129,10 @@
         S.haptics = prefs.haptics !== false;
         S.bubble = prefs.bubbleOn !== false;
         applyShieldPrefs();
+        restoreKnownPerms();
       }
     });
+    if (window.__applySettings) guard('permPaint', window.__applySettings);
     renderAll();
     var assist = $('.cc-assist');
     if (assist) planObserver.observe(assist, { childList: true, subtree: true });
@@ -11078,6 +11165,7 @@
     refreshHealth(true).then(function () { renderAll(); });
     scheduleNotifications();
     syncShield();
+    guard('permRefresh', refreshPermissions);
     if (wipedNow) {
       /* keep today's Documents backup intact for import; resume tomorrow */
       prefs.lastAutoBackupDay = todayKey(); savePrefs();
@@ -11111,6 +11199,10 @@
           if (st && st.isActive) {
             guard('syncResume', syncNow);
             guard('healthResume', function () { refreshHealth(true); });
+            /* back from a system permission screen: re-read every
+               grant from Android so the pill he just allowed flips
+               without him reopening Settings */
+            guard('permResume', refreshPermissions);
           }
         });
       });
@@ -11129,14 +11221,7 @@
           }).catch(function () {});
         });
         app.addListener('resume', function () {
-          var drp = capPlugin('DuckReminders');
-          if (drp && drp.checkPermission) drp.checkPermission().then(function (r) {
-            var S = window.__settingsState;
-            if (S && S.perms && r) {
-              S.perms['Notifications'] = !!r.granted;
-              S.perms['Battery unrestricted'] = !!r.batteryExempt;
-            }
-          }).catch(function () {});
+          guard('permResume', refreshPermissions);
           consumeWidgetPending(); consumeBubbleQueue(); consumeNativeFocusAction();
           /* waking up: if 06:00 passed while the app was away, the
              new day's tasks drop now so he finds them ready */
