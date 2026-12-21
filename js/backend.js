@@ -303,7 +303,7 @@
       items: { apps: [], courses: [], daily: [], drafts: [] },
       settings: { theme: 'dark', focusTheme: 'duck', goalMin: 45, sessionMin: 45, dayGoalMin: 120, shortBreakMin: 5, longBreakMin: 15, dayStartHour: 6 },
       setU: {}, del: {}, sdel: {}, ddel: {}, adel: {}, cdel: {}, dydel: {},
-      live: null, liveU: 0,
+      live: null, liveU: 0, liveEnded: {},
       freezes: 0, frozen: [], frzAwarded: 0, frzU: 0, frzRun: 0, frzRunDay: '', frzSettled: '', frzLog: [],
       goalDay: '', goalAt: 0, goalMins: 0, goalBy: '',
       lastEnd: null,
@@ -328,7 +328,7 @@
       base.settings.dayStartHour = 6;
       base.dayStart6V1 = 1;
       base.setU = base.setU || {};
-      base.setU.dayStartHour = Math.max(Number(base.setU.dayStartHour) || 0, now());
+      base.setU.dayStartHour = Math.max(Number(base.setU.dayStartHour) || 0, 1);
     }
     if (!Array.isArray(base.frozen)) base.frozen = base.frozen ? [todayKey()] : [];
     base.items.courses.forEach(function (c) {
@@ -341,6 +341,12 @@
           if (t) i.title = t;
         }
         return i;
+      });
+    });
+    [base.tasks, base.sessions, base.drafts, base.items.apps,
+     base.items.courses, base.items.daily].forEach(function (list) {
+      (list || []).forEach(function (x) {
+        if (x && typeof x === 'object' && !x.id) x.id = uid('x');
       });
     });
     guard('dedupeCourses', function () { dedupeCourses(base); });
@@ -387,11 +393,18 @@
     'smartHeadsUp', 'smartNotif', 'quietFrom', 'quietTo',
     'dailyReminderAt', 'weeklyAt', 'morningAt', 'energyCheck',
     'assistLearn', 'assistDay', 'assistRejects', 'tomorrowPlan',
-    'shieldOn', 'shieldApps'];
+    'shieldOn', 'shieldApps', 'shieldAppsU', 'myTemplates',
+    'timerWatch', 'planTomorrow'];
   function syncPrefsSnapshot() {
     var out = {};
+    var keyU = {};
+    try { keyU = JSON.parse(localStorage.getItem('wia.v3.prefsKeyU') || '{}') || {}; }
+    catch (_) {}
     SYNC_PREF_KEYS.forEach(function (k) {
       if (prefs[k] !== undefined) out[k] = prefs[k];
+      /* a deleted pref travels as null with its stamp, or the
+         other device hands it straight back */
+      else if (keyU[k]) out[k] = null;
     });
     Object.keys(prefs).forEach(function (k) {
       if (k.indexOf('toggle:') === 0) out[k] = prefs[k];
@@ -406,6 +419,29 @@
      so the fast poll can tell "nothing new" from "course
      progress arrived but the live session did not change". */
   var syncDirty = true, syncDirtyGen = 0, storeRev = 0, lastRemoteSig = '';
+  /* Hybrid logical clock for every merge stamp: a device whose
+     clock runs ahead used to win every merge for as long as it was
+     ahead, and an edit made after merging its stamps still lost
+     because its own clock stamped it earlier. Stamps now never go
+     backwards and always land after any stamp this device has
+     seen (observeStamps on merge), so causality beats wall time. */
+  var lastStamp = 0;
+  function stampNow() {
+    var t = Date.now();
+    if (t <= lastStamp) t = lastStamp + 1;
+    lastStamp = t;
+    return t;
+  }
+  function observeStamps(x, depth) {
+    if (!x || typeof x !== 'object' || depth > 6) return;
+    var cap = Date.now() + 7 * 864e5;
+    Object.keys(x).forEach(function (k) {
+      var v = x[k];
+      if (typeof v === 'number' && v > lastStamp && v < cap
+          && /(^u$|U$|At$|^at$)/.test(k)) lastStamp = v;
+      else if (v && typeof v === 'object') observeStamps(v, depth + 1);
+    });
+  }
   guard('syncPrefsInit', function () {
     lastSyncPrefsJson = JSON.stringify(syncPrefsSnapshot());
   });
@@ -424,11 +460,14 @@
         var keyU = {};
         try { keyU = JSON.parse(localStorage.getItem('wia.v3.prefsKeyU') || '{}') || {}; } catch (_) {}
         Object.keys(snapObj).forEach(function (k) {
-          if (JSON.stringify(prev[k]) !== JSON.stringify(snapObj[k])) keyU[k] = now();
+          if (JSON.stringify(prev[k]) !== JSON.stringify(snapObj[k])) keyU[k] = stampNow();
+        });
+        Object.keys(prev).forEach(function (k) {
+          if (!(k in snapObj)) keyU[k] = stampNow();
         });
         localStorage.setItem('wia.v3.prefsKeyU', JSON.stringify(keyU));
         lastSyncPrefsJson = snap;
-        localStorage.setItem('wia.v3.prefsU', String(now()));
+        localStorage.setItem('wia.v3.prefsU', String(lastStamp));
         changed = true;
       }
     });
@@ -460,15 +499,20 @@
       var flow = localStorage.getItem(FLOW_KEY) || '';
       var pr = localStorage.getItem(PREFS_KEY) || '';
       var key = localStorage.getItem('wia.v3.flowkey') || '';
-      var sig = flow.length + ':' + pr.length + ':' + key.length + ':' +
-        (flow.slice(-64)) + (pr.slice(-64));
+      var sigSrc = flow + '|' + pr + '|' + key;
+      var sh = 5381;
+      for (var si = 0; si < sigSrc.length; si++)
+        sh = (((sh << 5) + sh + sigSrc.charCodeAt(si)) | 0);
+      var sig = sigSrc.length + ':' + sh;
       if (sig === mirrorHash) return;
       mirrorHash = sig;
       var at = String(Date.now());
       try { localStorage.setItem('wia.v3.savedAt', at); } catch (_) {}
       /* never overwrite a real mirror with an empty boot store */
-      if (flow && flow.length > 500) P.set({ key: 'wia.mirror.flow', value: flow }).catch(function () {});
-      if (pr && pr.length > 80) P.set({ key: 'wia.mirror.prefs', value: pr }).catch(function () {});
+      if (flow && flow.length > 200) P.set({ key: 'wia.mirror.flow', value: flow }).catch(function () {});
+      if (pr && pr.length > 20) P.set({ key: 'wia.mirror.prefs', value: pr }).catch(function () {});
+      var keyU = localStorage.getItem('wia.v3.prefsKeyU') || '';
+      if (keyU) P.set({ key: 'wia.mirror.keyU', value: keyU }).catch(function () {});
       if (key) P.set({ key: 'wia.mirror.key', value: key }).catch(function () {});
       P.set({ key: 'wia.mirror.at', value: at }).catch(function () {});
     });
@@ -479,7 +523,8 @@
     guard('restoreMirror', function () {
       Promise.all([
         P.get({ key: 'wia.mirror.flow' }), P.get({ key: 'wia.mirror.prefs' }),
-        P.get({ key: 'wia.mirror.key' }), P.get({ key: 'wia.mirror.at' })
+        P.get({ key: 'wia.mirror.key' }), P.get({ key: 'wia.mirror.at' }),
+        P.get({ key: 'wia.mirror.keyU' })
       ]).then(function (r) {
         var flow = r[0] && r[0].value, pr = r[1] && r[1].value;
         var key = r[2] && r[2].value, at = Number(r[3] && r[3].value) || 0;
@@ -489,7 +534,7 @@
         var localAt = 0;
         try { localAt = Number(localStorage.getItem('wia.v3.savedAt')) || 0; } catch (_) {}
         var localEmpty = !localFlow || localFlow.length < 200;
-        var mirrorNewer = at > localAt + 60000 && flow && flow.length > localFlow.length;
+        var mirrorNewer = at > localAt + 60000 && !!flow;
         if (!localEmpty && !mirrorNewer) { mirrorReady = true; mirrorNative(); return; }
         if (sessionStorage.getItem('wia.mirror.restored')) { mirrorReady = true; return; }
         sessionStorage.setItem('wia.mirror.restored', '1');
@@ -500,6 +545,7 @@
         if (flow) localStorage.setItem(FLOW_KEY, flow);
         if (pr) localStorage.setItem(PREFS_KEY, pr);
         if (key) localStorage.setItem('wia.v3.flowkey', key);
+        if (r[4] && r[4].value) localStorage.setItem('wia.v3.prefsKeyU', r[4].value);
         localStorage.setItem(WIPE_MARKER, String(Date.now()));
         if (at) localStorage.setItem('wia.v3.savedAt', String(at));
         location.reload();
@@ -513,8 +559,14 @@
      after this he can still change quiet hours in Settings. */
   function normalizeAwakeQuiet() {
     if (!prefs.awakeQuietV1) {
-      prefs.quietFrom = '05:00'; prefs.quietTo = '16:00';
-      prefs.awakeQuietV1 = true; savePrefs();
+      /* a fresh device seeding defaults must not stamp them "now"
+         and overwrite his real quiet hours on first sync: write
+         them unstamped (keyU 0) so any synced value wins */
+      if (prefs.quietFrom === undefined) prefs.quietFrom = '05:00';
+      if (prefs.quietTo === undefined) prefs.quietTo = '16:00';
+      prefs.awakeQuietV1 = true;
+      try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); } catch (_) {}
+      lastSyncPrefsJson = JSON.stringify(syncPrefsSnapshot());
     }
     var S = window.__settingsState;
     if (S) {
@@ -551,12 +603,52 @@
     guard('widget', writeWidgetSummary);
     guard('bubblePlan', pushBubblePlan);
   }
+  var lastWrittenFlow = '', quotaWarned = false;
   function flushSave() {
     if (mirrorRestoring) return;
     clearTimeout(saveTimer);
-    guard('flushSave', function () { localStorage.setItem(FLOW_KEY, JSON.stringify(store)); });
+    try {
+      lastWrittenFlow = JSON.stringify(store);
+      localStorage.setItem(FLOW_KEY, lastWrittenFlow);
+    } catch (e) {
+      /* silent save failure (quota full of draft photos) meant
+         everything lived in memory until the app closed */
+      if (!quotaWarned) {
+        quotaWarned = true;
+        guard('quotaToast', function () {
+          toast('الحفظ المحلي مليان — امسح صور درافتس قديمة أو اعمل باك أب');
+        });
+      }
+    }
     mirrorNative();
   }
+  window.addEventListener('storage', function (e) {
+    /* a second tab used to hold a stale store in memory and write
+       it over the first tab's work on close; merge its writes */
+    if (!e || e.key !== FLOW_KEY || !e.newValue
+        || e.newValue === lastWrittenFlow || mirrorRestoring) return;
+    guard('tabMerge', function () {
+      var other = normalize(JSON.parse(e.newValue));
+      syncMerge({
+        tasks: other.tasks, sessions: other.sessions,
+        drafts: other.drafts, apps: other.items.apps,
+        courses: other.items.courses, daily: other.items.daily,
+        del: other.del, sdel: other.sdel, ddel: other.ddel,
+        adel: other.adel, cdel: other.cdel, dydel: other.dydel,
+        settings: other.settings, setU: other.setU,
+        setDayU: other.setDayU, live: other.live, liveU: other.liveU,
+        liveEnded: other.liveEnded, freezes: other.freezes,
+        frozen: other.frozen, frzAwarded: other.frzAwarded,
+        frzU: other.frzU, frzLog: other.frzLog,
+        distractions: other.distractions,
+        qualityRatings: other.qualityRatings,
+        phoneReports: other.phoneReports,
+        weeklyReviews: other.weeklyReviews,
+        achievements: other.achievements, milestones: other.milestones
+      });
+      flushSave(); renderAll();
+    });
+  });
   window.addEventListener('pagehide', function(){ flushSave(); guard('notifsHide', scheduleNotifications); });
   window.addEventListener('beforeunload', function(){ flushSave(); });
   window.addEventListener('online', function(){ guard('syncOnline', syncNow); });
@@ -571,22 +663,28 @@
       guard('healthVisible', function () { refreshHealth(true); });
     }
   });
-  function stamp(x) { x.u = now(); return x; }
-  function tomb(map, id) { if (!store[map]) store[map] = {}; store[map][id] = now(); }
+  function stamp(x) { x.u = stampNow(); return x; }
+  function tomb(map, id) { if (!store[map]) store[map] = {}; store[map][id] = stampNow(); }
   /* Per-part course stamps. One whole-course `u` meant any newer
      edit on a stale device (rename, Daily toggle, playlist pull)
      overwrote lessons finished on the other device, because sync
      picked one whole course by last edit. Progress now carries
      its own stamps and merges lesson by lesson (mergeCourse). */
   function touchLesson(c, item) {
-    if (item) item.u = now();
+    if (item) item.u = stampNow();
     if (c) stamp(c);
   }
-  function touchCourseMeta(c) { if (c) { c.metaU = now(); stamp(c); } }
-  function touchCoursePages(c) { if (c) { c.pagesU = now(); stamp(c); } }
-  function touchCourseOrder(c) { if (c) { c.orderU = now(); stamp(c); } }
+  function touchCourseMeta(c) { if (c) { c.metaU = stampNow(); stamp(c); } }
+  function touchCoursePages(c) { if (c) { c.pagesU = stampNow(); stamp(c); } }
+  function touchCourseOrder(c) { if (c) { c.orderU = stampNow(); stamp(c); } }
   function stampSetting(k) {
-    store.setU = store.setU || {}; store.setU[k] = now();
+    store.setU = store.setU || {}; store.setU[k] = stampNow();
+  }
+  function stampSettingDay(k, day) {
+    store.setDayU = store.setDayU || {};
+    store.setDayU[k] = store.setDayU[k] || {};
+    store.setDayU[k][day] = stampNow();
+    stampSetting(k);
   }
 
   /* ── derived day state ── */
@@ -1714,7 +1812,7 @@
     if (tasks.length) {
       html += '<div class="cp-sec">Tasks</div>' + tasks.map(function (t) {
         return '<div class="cp-row' + (t.done ? ' done' : '') + '">' +
-          '<button type="button" class="check sm" data-toggle-task="' + t.id + '" aria-label="Toggle task"><svg class="ic" aria-hidden="true"><use href="#np-check"/></svg></button>' +
+          '<button type="button" class="check sm" data-toggle-task="' + t.id + '" data-set-done="' + (t.done ? '0' : '1') + '" aria-label="Toggle task"><svg class="ic" aria-hidden="true"><use href="#np-check"/></svg></button>' +
           '<button type="button" class="grow" data-open-task="' + t.id + '" style="background:none;border:0;padding:0;text-align:left;font:inherit;color:inherit;cursor:pointer"><h5>' + esc(t.title) + '</h5>' +
           (t.tag || t.time ? '<small>' + esc([t.tag, t.time].filter(Boolean).join(' · ')) + '</small>' : '') + '</button></div>';
       }).join('');
@@ -1832,7 +1930,7 @@
     var timeLabel = opts.timeLabel || (opts.now ? 'Now' : t.time || 'Today');
     var checkBtn = opts.now
       ? '<button type="button" class="check" data-start-task="' + t.id + '" aria-label="Start focus"><svg class="ic" aria-hidden="true"><use href="#np-play"/></svg></button>'
-      : '<button type="button" class="check" data-toggle-task="' + t.id + '" aria-label="Toggle task"><svg class="ic" aria-hidden="true"><use href="#np-check"/></svg></button>';
+      : '<button type="button" class="check" data-toggle-task="' + t.id + '" data-set-done="' + (t.done ? '0' : '1') + '" aria-label="Toggle task"><svg class="ic" aria-hidden="true"><use href="#np-check"/></svg></button>';
     /* the arrow is always there: with steps it shows the count, without
        it still opens the panel so a first step can be added inline,
        no need to open the task sheet */
@@ -1968,7 +2066,10 @@
   function setTaskDone(t, done) {
     t.done = !!done;
     t.doneDate = done ? todayKey() : null;
-    t.doneAt = done ? now() : null;
+    t.doneAt = done ? stampNow() : null;
+    /* explicit un-tick stamp, like lessons: merge keeps a finished
+       task finished unless he himself un-finished it later */
+    if (done) delete t.undoneAt; else t.undoneAt = stampNow();
     stamp(t);
     mirrorTaskToCourse(t);
     if (done && t.repeat && t.repeat !== 'never') rollRepeat(t);
@@ -2004,10 +2105,12 @@
     var exists = store.tasks.some(function (x) { return x.repeatOf === t.id && x.date === next; });
     if (exists) return null;
     var copy = JSON.parse(JSON.stringify(t));
-    copy.id = uid('t'); copy.date = next; copy.done = false; copy.doneDate = null; copy.doneAt = null;
+    /* deterministic id: finishing the same repeat on both devices
+       creates one next occurrence, not two */
+    copy.id = 'rep-' + t.id + '-' + next; copy.date = next; copy.done = false; copy.doneDate = null; copy.doneAt = null; delete copy.undoneAt;
     copy.repeatOf = t.id; copy.repeatNextDate = ''; copy.parked = false; copy.src = '';
     copy.created = now(); stamp(copy);
-    (copy.subs || []).forEach(function (s) { s.done = false; });
+    (copy.subs || []).forEach(function (s) { s.done = false; s.doneAt = null; delete s.undoneAt; });
     store.tasks.push(copy);
     return copy;
   }
@@ -2021,7 +2124,7 @@
       if (t.done && t.repeat && t.repeat !== 'never' && !t.repeatNextDate &&
           (t.doneDate || t.date || '') >= floor) {
         rollRepeat(t);
-        if (t.repeatNextDate) { stamp(t); changed = true; }
+        if (t.repeatNextDate) { changed = true; }
       }
     });
     if (changed) save();
@@ -2049,8 +2152,10 @@
     } else return null;
     if (t.done) {
       t.done = false; t.doneDate = null; t.doneAt = null;
+      t.undoneAt = stampNow();
       mirrorTaskToCourse(t);
     }
+    t.schedU = stampNow();
     t.parked = false;
     t.postponeCount = (Number(t.postponeCount) || 0) + 1;
     stamp(t);
@@ -2150,7 +2255,7 @@
       appliedDate: ok ? date : '',
       created: ok ? (Date.parse(date + 'T09:00:00') || Date.now()) : Date.now(),
       src: 'tracker',
-      u: Date.now()
+      u: 1
     };
   }
   /* one short fingerprint of the list the tracker is serving: how many rows and
@@ -2294,6 +2399,7 @@
   function setAppState(a, status) {
     if (!a || ['applied', 'waiting', 'interview', 'rejected'].indexOf(status) < 0) return;
     a.status = status;
+    a.statusU = stampNow();
     a.localEdit = true;
     a.log = a.log || [];
     a.log.push({ at: now(), text: 'Status set to ' + status });
@@ -3581,7 +3687,7 @@
     var rotList = $('#rotationList, [data-rotation-list]');
     if (rotList) {
       rotList.innerHTML = rotTasks.length ? rotTasks.map(function (t) {
-        return '<div class="row"><button type="button" class="check sm" data-toggle-task="' + t.id + '" aria-label="Toggle"><svg class="ic" aria-hidden="true"><use href="#np-check"/></svg></button>' +
+        return '<div class="row"><button type="button" class="check sm" data-toggle-task="' + t.id + '" data-set-done="' + (t.done ? '0' : '1') + '" aria-label="Toggle"><svg class="ic" aria-hidden="true"><use href="#np-check"/></svg></button>' +
           '<span class="grow"><h4' + (t.done ? ' style="text-decoration:line-through;opacity:.6"' : '') + '>' + esc(t.title) + '</h4><p>' + esc(t.tag || 'Daily') + '</p></span></div>';
       }).join('') : '<p class="small-note">Mark a course to start.</p>';
     }
@@ -3680,7 +3786,7 @@
         var v = $('#heLineReal').value.trim();
         if (v) settings().dayCloses[key] = v; else delete settings().dayCloses[key];
         settings().moodByDay[key] = mood;
-        stampSetting('dayCloses'); stampSetting('moodByDay');
+        stampSettingDay('dayCloses', key); stampSettingDay('moodByDay', key);
         save(); closeSheets(); renderAll(); toast('اليوم اتحفظ');
       }
     };
@@ -3703,7 +3809,7 @@
       sr.ease = Math.min(3, sr.ease + 0.05); sr.interval = sr.reps === 0 ? 3 : Math.min(90, Math.round(sr.interval * sr.ease)); sr.reps++;
     }
     sr.due = addDays(todayKey(), sr.interval);
-    sr.u = now();
+    sr.u = stampNow();
     stamp(d); save();
   }
   /* tomorrow's plan, arranged at day's end from leftovers and the
@@ -3752,9 +3858,9 @@
       if (t.smallStepAt) return;
       t.subs = Array.isArray(t.subs) ? t.subs : [];
       if (!t.subs.some(function (x) { return /٥ دقايق|5 دقايق/.test(x.title || x.t || ''); }))
-        t.subs.unshift({ id: uid('s'), title: 'ابدأ بـ ٥ دقايق بس', done: false });
+        t.subs.unshift({ id: 'small-' + t.id, title: 'ابدأ بـ ٥ دقايق بس', done: false });
       t.smallStepAt = now();
-      stamp(t); changed = true;
+      changed = true;
     });
     if (changed) save();
   }
@@ -3908,7 +4014,8 @@
       if (t.src === 'tomorrow-plan') { tomb('del', t.id); changed = true; return false; }
       if (t.date && t.date > today) return true;
       var slot = slotOfTask(t);
-      if (slot && slotKeep[slot] && t !== slotKeep[slot]) {
+      if (slot && slotKeep[slot] && t !== slotKeep[slot]
+          && t.src === 'daily-rotation') {
         tomb('del', t.id); changed = true; return false;
       }
       return true;
@@ -3985,13 +4092,14 @@
               t.title = x.title; t.trackItemId = x.item.id; dirty = true;
             }
           }
-          if (dirty) { stamp(t); changed = true; }
+          if (dirty) { t.rotU = stampNow(); changed = true; }
         }
         return;
       }
       if (!x.title) return;
       store.tasks.push(stamp({
-        id: uid('t'), title: x.title, tag: x.c.title, date: today, notes: '',
+        id: 'rot-' + x.c.id + '-' + (x.item ? x.item.id : 'p' + ((x.c.pagesDone || 0) + 1)),
+        title: x.title, tag: x.c.title, date: today, notes: '',
         done: false, doneDate: null, subs: [], prio: x.prio, est: est,
         repeat: 'never', src: 'daily-rotation', trackCourseId: x.c.id,
         trackItemId: x.item ? x.item.id : '', created: now()
@@ -4034,14 +4142,14 @@
        Daily's source list himself. */
     data.courses.forEach(function (def) {
       if (findCourse(def.id) || (store.cdel || {})[def.id]) return;
-      store.items.courses.push(stamp({
+      store.items.courses.push(Object.assign({
         id: def.id, title: def.title, sub: def.sub, status: 'active', progress: 0,
         type: 'manual', link: '', src: 'soc-manual', created: now(),
         dailyTrack: null,
         items: def.items.map(function (it) {
           return { id: it[0], title: it[1], est: it[2] || 25, sub: it[3] || '', done: false, notes: [] };
         })
-      }));
+      }, { u: 1 }));
       changed = true;
     });
     /* signature guard: only rescan when a manual item flips done
@@ -4056,13 +4164,13 @@
     var tombed = store.dydel || {};
     function addNote(def, due) {
       if (!def || have[def[0]] || tombed[def[0]]) return false;
-      var note = stamp({
+      var note = Object.assign({
         id: def[0], title: def[2].slice(0, 90), sub: '', body: def[2] + '\n' + def[3],
         status: 'learning', progress: 0, type: def[1], date: today, created: now(),
         src: 'soc-manual',
         en: { term: def[2], def: def[3], points: [], example: '' },
         sr: { due: due, interval: 1, ease: 2.5, reps: 0, lapses: 0, reviews: 0, last: '' }
-      });
+      }, { u: 1 });
       store.items.daily.push(note); have[def[0]] = note; changed = true;
       return true;
     }
@@ -4512,7 +4620,7 @@
      clock runs behind theirs, or a pause/resume is silently
      rejected by the merge and the two timers disagree. */
   function touchLive() {
-    store.liveU = Math.max(now(), (Number(store.liveU) || 0) + 1);
+    store.liveU = Math.max(stampNow(), (Number(store.liveU) || 0) + 1);
   }
   /* Timer changes post to the cloud immediately, not on save()'s
      2.6s debounce: that delay plus the other device's poll was
@@ -4570,6 +4678,8 @@
       at: now(), secs: secs, plannedMs: live.totalMs || 0,
       natural: !!natural, title: live.title || '', taskId: live.taskId || ''
     };
+    store.liveEnded = store.liveEnded || {};
+    if (live.id) store.liveEnded[live.id] = stampNow();
     store.live = null; touchLive();
     var fl = capPlugin('FocusLive');
     if (fl) guard('focusStop', function () { fl.stop(); });
@@ -5997,6 +6107,32 @@
     store.drafts.unshift(d);
     return d;
   }
+  function bulkMissed(action) {
+    var missed = missedTasks();
+    if (!missed.length) return 0;
+    var today = todayKey(), tomorrow = addDays(today, 1);
+    missed.forEach(function (t) {
+      if (action === 'clear') {
+        store.tasks = store.tasks.filter(function (x) { return x.id !== t.id; });
+        tomb('del', t.id);
+      } else {
+        t.date = action === 'tomorrow' ? tomorrow : today;
+        t.schedU = stampNow(); stamp(t);
+      }
+    });
+    save(); renderAll();
+    return missed.length;
+  }
+  function pullTomorrowTask() {
+    var tomorrow = addDays(todayKey(), 1);
+    var t = store.tasks.filter(function (x) {
+      return !x.done && x.date === tomorrow;
+    }).sort(taskOrder)[0];
+    if (!t) return false;
+    t.date = todayKey(); t.schedU = stampNow(); stamp(t);
+    save(); renderAll();
+    return true;
+  }
   function addDailyNote(text) {
     var parts = text.split(/[:：-]/);
     var d = stamp({
@@ -6046,6 +6182,9 @@
     d.frzRun = Number(store.frzRun) || 0; d.frzRunDay = store.frzRunDay || '';
     d.frzSettled = store.frzSettled || ''; d.frzLog = (store.frzLog || []).slice(-12);
     d.live = store.live || null; d.liveU = Number(store.liveU) || 0;
+    d.liveEnded = store.liveEnded || {};
+    d.setDayU = store.setDayU || {};
+    try { d.appGone = appGone(); } catch (_) { d.appGone = {}; }
     d.lastEnd = store.lastEnd || null;
     d.goalDay = store.goalDay || ''; d.goalAt = Number(store.goalAt) || 0;
     d.goalMins = Number(store.goalMins) || 0; d.goalBy = store.goalBy || '';
@@ -6141,10 +6280,15 @@
     ['title', 'link', 'sub', 'tag', 'status', 'type'].forEach(function (k) {
       if (!out[k] && metaOlder[k]) out[k] = metaOlder[k];
     });
-    if (!lm && !rm) {
-      out.progress = Math.max(Number(local.progress) || 0,
-        Number(remote.progress) || 0);
-    }
+    out.progress = Math.max(Number(local.progress) || 0,
+      Number(remote.progress) || 0);
+    var ld = Number(local.dailyU) || 0, rd = Number(remote.dailyU) || 0;
+    if (ld !== rd) out.dailyTrack = (rd > ld ? remote : local).dailyTrack;
+    else if (out.dailyTrack == null
+        && metaOlder.dailyTrack != null && !(ld || rd))
+      out.dailyTrack = metaOlder.dailyTrack;
+    out.dailyU = Math.max(ld, rd) || undefined;
+    if (!out.dailyU) delete out.dailyU;
     /* lessons: union, merged one by one — never whole-course LWW */
     var itemDel = {};
     [local.itemDel, remote.itemDel].forEach(function (m) {
@@ -6206,6 +6350,23 @@
     if (lp !== rp) out.pagesDone = (rp > lp ? remote : local).pagesDone || 0;
     else out.pagesDone = Math.max(Number(local.pagesDone) || 0,
       Number(remote.pagesDone) || 0);
+    if (lp && rp) {
+      /* pageLog entries are deltas: pages logged on the losing
+         device that the winner never saw still count, or +10 on
+         the phone and +5 on the laptop merge to only one of them */
+      var winSrc = rp > lp ? remote : local;
+      var loseSrc = rp > lp ? local : remote;
+      var winKeys = {};
+      (winSrc.pageLog || []).forEach(function (x) {
+        winKeys[(x.at || '') + '|' + (x.pages || '')] = 1; });
+      var extra = 0;
+      (loseSrc.pageLog || []).forEach(function (x) {
+        if (!winKeys[(x.at || '') + '|' + (x.pages || '')]
+            && Number(x.pages) > 0) extra += Number(x.pages);
+      });
+      if (extra) out.pagesDone = Math.min(
+        Number(out.pagesTotal) || 99999, (Number(out.pagesDone) || 0) + extra);
+    }
     out.pagesU = Math.max(lp, rp) || undefined;
     if (!out.pagesU) delete out.pagesU;
     out.pageLog = unionByKey(local.pageLog, remote.pageLog, function (x) {
@@ -6237,7 +6398,13 @@
   }
   function sameCourse(a, b) {
     if (!a || !b || a.id === b.id) return false;
-    if (a.type === 'book' || b.type === 'book') return false;
+    if (a.type === 'book' || b.type === 'book') {
+      return a.type === 'book' && b.type === 'book'
+        && String(a.title || '').trim().toLowerCase()
+           === String(b.title || '').trim().toLowerCase()
+        && Number(a.pagesTotal) > 0
+        && Number(a.pagesTotal) === Number(b.pagesTotal);
+    }
     var la = courseListId(a), lb = courseListId(b);
     if (la && lb) return la === lb;
     var ta = String(a.title || '').trim().toLowerCase();
@@ -6286,12 +6453,73 @@
     }
     return changed;
   }
+  /* Same logic as lessons, everywhere: a finished thing stays
+     finished unless he explicitly un-finished it later, fields
+     merge part by part, and an empty field on the newer copy
+     never erases a filled one on the older. Whole-entity
+     last-write-wins was the root of the course bug; tasks,
+     drafts, applications, Daily notes and sessions had it too. */
+  function stickyDone(out, a, b) {
+    var doneAt = Math.max(a.done ? Number(a.doneAt) || 0 : 0,
+      b.done ? Number(b.doneAt) || 0 : 0);
+    var undoneAt = Math.max(Number(a.undoneAt) || 0,
+      Number(b.undoneAt) || 0);
+    if ((a.done || b.done) && undoneAt <= doneAt) {
+      out.done = true;
+      out.doneAt = doneAt || null;
+      var src = (a.done && (Number(a.doneAt) || 0) === doneAt) ? a : b;
+      if (src.doneDate) out.doneDate = src.doneDate;
+      delete out.undoneAt;
+    } else if (undoneAt > doneAt) {
+      out.done = false; out.doneAt = null; out.doneDate = null;
+      out.undoneAt = undoneAt;
+    } else {
+      out.done = false; out.doneAt = null; out.doneDate = null;
+      delete out.undoneAt;
+    }
+    return out;
+  }
+  function fillEmpty(out, older, keys) {
+    keys.forEach(function (k) {
+      if ((out[k] === undefined || out[k] === null || out[k] === '')
+          && older[k] !== undefined && older[k] !== null && older[k] !== '')
+        out[k] = older[k];
+    });
+    return out;
+  }
   function mergeTask(local, remote) {
     var newer = (Number(remote.u) || 0) > (Number(local.u) || 0) ? remote : local;
-    var out = cloneJson(newer);
-    /* steps merge one by one too: ticking a step on the phone
-       must survive a title edit made on a stale laptop */
     var other = newer === remote ? local : remote;
+    var out = cloneJson(newer);
+    fillEmpty(out, other, ['title', 'notes', 'tag', 'link', 'time',
+      'remind', 'repeat', 'trackCourseId', 'trackItemId', 'src']);
+    /* schedule (date/est/prio) has its own stamps: the rotation
+       re-estimating on the laptop must not undo a postpone or a
+       finish made on the phone, and vice versa */
+    var ls = Math.max(Number(local.schedU) || 0, Number(local.rotU) || 0);
+    var rs = Math.max(Number(remote.schedU) || 0, Number(remote.rotU) || 0);
+    if (ls !== rs) {
+      var schedSrc = rs > ls ? remote : local;
+      ['date', 'est', 'prio'].forEach(function (k) {
+        if (schedSrc[k] !== undefined) out[k] = schedSrc[k];
+      });
+    }
+    out.schedU = Math.max(Number(local.schedU) || 0, Number(remote.schedU) || 0) || undefined;
+    out.rotU = Math.max(Number(local.rotU) || 0, Number(remote.rotU) || 0) || undefined;
+    if (!out.schedU) delete out.schedU;
+    if (!out.rotU) delete out.rotU;
+    stickyDone(out, local, remote);
+    out.postponeCount = Math.max(Number(local.postponeCount) || 0,
+      Number(remote.postponeCount) || 0);
+    if (!out.postponeCount) delete out.postponeCount;
+    var rn = [local.repeatNextDate || '', remote.repeatNextDate || ''].sort();
+    if (rn[1]) out.repeatNextDate = rn[1];
+    if (local.smallStepAt || remote.smallStepAt)
+      out.smallStepAt = Math.max(Number(local.smallStepAt) || 0,
+        Number(remote.smallStepAt) || 0);
+    if (local.bookAdvanced || remote.bookAdvanced)
+      out.bookAdvanced = out.done ? 1 : 0;
+    /* steps merge one by one, tick sticky like lessons */
     var otherSubs = Array.isArray(other.subs) ? other.subs : [];
     var used = otherSubs.map(function () { return false; });
     var subs = (Array.isArray(newer.subs) ? newer.subs : []).map(function (s) {
@@ -6300,8 +6528,9 @@
       if (ix < 0) return cloneJson(s);
       used[ix] = true;
       var o = otherSubs[ix], su = Number(s.u) || 0, ou = Number(o.u) || 0;
-      var win = ou > su ? o : s, res = cloneJson(win);
-      if (su === ou) res.done = !!(s.done || o.done);
+      var res = cloneJson(ou > su ? o : s);
+      if (!res.title && (ou > su ? s : o).title) res.title = (ou > su ? s : o).title;
+      stickyDone(res, s, o);
       if (Math.max(su, ou)) res.u = Math.max(su, ou);
       return res;
     });
@@ -6314,47 +6543,113 @@
     });
     out.subs = subs.filter(function (s) {
       var delAt = s.id ? Number(subDel[s.id]) || 0 : 0;
-      return !(delAt && delAt >= (Number(s.u) || 0));
+      return s.done || !(delAt && delAt >= (Number(s.u) || 0));
     });
     out.subDel = subDel;
+    out.u = Math.max(Number(local.u) || 0, Number(remote.u) || 0);
     return out;
   }
   function mergeDailyItem(local, remote) {
     var newer = (Number(remote.u) || 0) > (Number(local.u) || 0) ? remote : local;
+    var other = newer === remote ? local : remote;
     var out = cloneJson(newer);
+    fillEmpty(out, other, ['title', 'body', 'sub', 'en']);
+    out.progress = Math.max(Number(local.progress) || 0,
+      Number(remote.progress) || 0);
     var a = local.sr || {}, b = remote.sr || {};
     var au = Number(a.u) || 0, bu = Number(b.u) || 0;
     if (au !== bu) out.sr = cloneJson(bu > au ? b : a);
     else if ((Number(b.reviews) || 0) !== (Number(a.reviews) || 0)) {
-      /* legacy grades without sr stamps: the copy reviewed more
-         times is the one that actually advanced */
       out.sr = cloneJson((Number(b.reviews) || 0) > (Number(a.reviews) || 0) ? b : a);
     }
+    out.u = Math.max(Number(local.u) || 0, Number(remote.u) || 0);
     return out;
   }
   function mergeAppItem(local, remote) {
-    var newer = (Number(remote.u) || 0) > (Number(local.u) || 0) ? remote : local;
-    var out = cloneJson(newer);
+    /* his own edit of a tracker row beats the tracker copy itself,
+       whatever the stamps say — the pull used to re-stamp rows
+       "now" and overwrite the status he had just set */
+    var base;
+    if (local.localEdit && !remote.localEdit) base = local;
+    else if (remote.localEdit && !local.localEdit) base = remote;
+    else base = (Number(remote.u) || 0) > (Number(local.u) || 0) ? remote : local;
+    var other = base === remote ? local : remote;
+    var out = cloneJson(base);
+    fillEmpty(out, other, ['title', 'sub', 'company', 'role', 'source',
+      'url', 'method', 'email', 'emailFrom', 'notes', 'appliedDate',
+      'followUpDate', 'cv', 'track']);
+    var ls = Number(local.statusU) || 0, rs = Number(remote.statusU) || 0;
+    if (ls !== rs) {
+      var stSrc = rs > ls ? remote : local;
+      if (stSrc.status) out.status = stSrc.status;
+      out.followUpDate = stSrc.followUpDate || out.followUpDate || '';
+    }
+    out.statusU = Math.max(ls, rs) || undefined;
+    if (!out.statusU) delete out.statusU;
+    if (local.localEdit || remote.localEdit) out.localEdit = true;
     out.log = unionByKey(local.log, remote.log, function (x) {
       return (x.at || '') + '|' + (x.text || '');
     }).sort(function (x, y) { return (Number(x.at) || 0) - (Number(y.at) || 0); });
+    out.u = Math.max(Number(local.u) || 0, Number(remote.u) || 0);
     return out;
+  }
+  function mergeDraft(local, remote) {
+    var newer = (Number(remote.u) || 0) > (Number(local.u) || 0) ? remote : local;
+    var other = newer === remote ? local : remote;
+    var out = cloneJson(newer);
+    fillEmpty(out, other, ['name', 'note', 'cat', 'link', 'photo', 'src']);
+    var lp = Number(local.pinU) || 0, rp = Number(remote.pinU) || 0;
+    if (lp !== rp) out.pinned = !!(rp > lp ? remote : local).pinned;
+    out.pinU = Math.max(lp, rp) || undefined;
+    if (!out.pinU) delete out.pinU;
+    var la = Number(local.archU) || 0, ra = Number(remote.archU) || 0;
+    if (la !== ra) out.archivedAt = (ra > la ? remote : local).archivedAt || null;
+    out.archU = Math.max(la, ra) || undefined;
+    if (!out.archU) delete out.archU;
+    out.u = Math.max(Number(local.u) || 0, Number(remote.u) || 0);
+    return out;
+  }
+  function mergeSession(local, remote) {
+    var newer = (Number(remote.u) || 0) > (Number(local.u) || 0) ? remote : local;
+    var out = cloneJson(newer);
+    /* same live session ended on both devices: keep the longer
+       banked time, never the shorter stale copy */
+    out.secs = Math.max(Number(local.secs) || 0, Number(remote.secs) || 0);
+    var starts = [Number(local.start) || 0, Number(remote.start) || 0]
+      .filter(function (x) { return x > 0; });
+    if (starts.length) out.start = Math.min.apply(null, starts);
+    if (local.manual || remote.manual) out.manual = true;
+    fillEmpty(out, newer === remote ? local : remote, ['taskId', 'date']);
+    out.u = Math.max(Number(local.u) || 0, Number(remote.u) || 0);
+    return out;
+  }
+  function mergeEntity(name, cur, x) {
+    if (name === 'courses') return mergeCourse(cur, x);
+    if (name === 'tasks') return mergeTask(cur, x);
+    if (name === 'daily') return mergeDailyItem(cur, x);
+    if (name === 'apps') return mergeAppItem(cur, x);
+    if (name === 'drafts') return mergeDraft(cur, x);
+    if (name === 'sessions') return mergeSession(cur, x);
+    return (Number(x.u) || 0) > (Number(cur.u) || 0) ? x : cur;
   }
   function mergeCol(name, local, remote, localDel, remoteDel) {
     var byId = {}, order = [];
-    (local || []).forEach(function (x) {
-      if (x && x.id && !byId[x.id]) { byId[x.id] = x; order.push(x.id); }
-    });
-    (remote || []).forEach(function (x) {
-      if (!x || !x.id) return;
+    function put(x) {
+      if (!x || typeof x !== 'object') return;
+      if (!x.id) {
+        /* an id-less row used to vanish on first merge; give it a
+           stable id from its content so both devices agree */
+        var seed = JSON.stringify([x.title || x.name || '', x.created || x.at || '']);
+        var h = 5381;
+        for (var i = 0; i < seed.length; i++) h = (((h << 5) + h + seed.charCodeAt(i)) | 0);
+        x = cloneJson(x); x.id = 'x-' + (h >>> 0).toString(36);
+      }
       if (!byId[x.id]) { byId[x.id] = x; order.push(x.id); return; }
-      var cur = byId[x.id];
-      if (name === 'courses') byId[x.id] = mergeCourse(cur, x);
-      else if (name === 'tasks') byId[x.id] = mergeTask(cur, x);
-      else if (name === 'daily') byId[x.id] = mergeDailyItem(cur, x);
-      else if (name === 'apps') byId[x.id] = mergeAppItem(cur, x);
-      else if ((Number(x.u) || 0) > (Number(cur.u) || 0)) byId[x.id] = x;
-    });
+      /* duplicate copies under the same id fold, keeping progress */
+      byId[x.id] = mergeEntity(name, byId[x.id], x);
+    }
+    (local || []).forEach(put);
+    (remote || []).forEach(put);
     var del = {};
     [localDel, remoteDel].forEach(function (m) {
       Object.keys(m || {}).forEach(function (id) {
@@ -6371,6 +6666,17 @@
   }
   function syncMerge(remote) {
     if (!remote || typeof remote !== 'object') return;
+    observeStamps(remote, 0);
+    /* his explicit tracker deletes travel too (appGone only ever
+       holds rows he deleted in this app, never the old bad marks) */
+    if (remote.appGone) {
+      var goneMerged = appGone();
+      Object.keys(remote.appGone).forEach(function (id) {
+        goneMerged[id] = Math.max(Number(goneMerged[id]) || 0,
+          Number(remote.appGone[id]) || 0);
+      });
+      try { localStorage.setItem(APPGONE_KEY, JSON.stringify(goneMerged)); } catch (_) {}
+    }
     SYNC_COLS.forEach(function (pair) {
       var merged = mergeCol(pair[0], colOf(pair[0]), remote[pair[0]], store[pair[1]], remote[pair[1]]);
       if (pair[0] === 'tasks') store.tasks = merged.items;
@@ -6378,38 +6684,58 @@
       else if (pair[0] === 'drafts') store.drafts = merged.items;
       else store.items[pair[0]] = merged.items;
       store[pair[1]] = merged.del;
-      if (pair[0] === 'courses' && Array.isArray(remote.courses)) {
-        /* one course order on both devices: mergeCol keeps local
-           order first, so phone and laptop each kept their own
-           sequence forever and the lists never matched. Adopt the
-           cloud order (the last device to post), with courses only
-           this device has kept in their local place at the front —
-           a course just added here is unshifted, so front is where
-           it already sits on this screen. */
+      if (Array.isArray(remote[pair[0]])) {
+        /* one list order on both devices, for every list: mergeCol
+           keeps local order first, so phone and laptop each kept
+           their own sequence forever and the lists never matched.
+           Adopt the cloud order (the last device to post), with
+           rows only this device has kept at the front. */
+        var list = pair[0] === 'tasks' ? store.tasks
+          : pair[0] === 'sessions' ? store.sessions
+          : pair[0] === 'drafts' ? store.drafts : store.items[pair[0]];
         var byId = {}, seen = {};
-        store.items.courses.forEach(function (c) { byId[c.id] = c; });
-        var ordered = store.items.courses.filter(function (c) {
-          return !remote.courses.some(function (r) { return r && r.id === c.id; });
+        list.forEach(function (c) { byId[c.id] = c; });
+        var ordered = list.filter(function (c) {
+          return !remote[pair[0]].some(function (r) { return r && r.id === c.id; });
         });
         ordered.forEach(function (c) { seen[c.id] = 1; });
-        remote.courses.forEach(function (r) {
+        remote[pair[0]].forEach(function (r) {
           if (r && byId[r.id] && !seen[r.id]) { ordered.push(byId[r.id]); seen[r.id] = 1; }
         });
-        store.items.courses = ordered;
+        if (pair[0] === 'tasks') store.tasks = ordered;
+        else if (pair[0] === 'sessions') store.sessions = ordered;
+        else if (pair[0] === 'drafts') store.drafts = ordered;
+        else store.items[pair[0]] = ordered;
       }
+    });
+    var goneNow = appGone();
+    store.items.apps = store.items.apps.filter(function (a) {
+      return !goneNow[a.id];
     });
     SYNC_SETTING_KEYS.forEach(function (k) {
       var ru = Number(((remote.setU || {})[k])) || 0;
       var lu = Number(((store.setU || {})[k])) || 0;
       if (!remote.settings || remote.settings[k] === undefined) return;
       if (k === 'dayCloses' || k === 'moodByDay') {
-        /* per-day maps merge day by day; whole-map LWW lost the
-           day closed on the other device */
-        var mergedMap = Object.assign({}, settings()[k] || {});
-        Object.keys(remote.settings[k] || {}).forEach(function (day) {
-          if (mergedMap[day] === undefined || ru > lu) {
-            mergedMap[day] = remote.settings[k][day];
-          }
+        /* per-day maps merge day by day, each day by its own stamp:
+           whole-map stamps let a stale copy of Monday overwrite
+           Monday closed on the other device just because Tuesday
+           was edited later, and a deleted day always came back */
+        var localMap = settings()[k] || {}, remoteMap = remote.settings[k] || {};
+        store.setDayU = store.setDayU || {};
+        var localDayU = (store.setDayU[k] = store.setDayU[k] || {});
+        var remoteDayU = ((remote.setDayU || {})[k]) || {};
+        var mergedMap = {};
+        var days = {};
+        [localMap, remoteMap, localDayU, remoteDayU].forEach(function (m) {
+          Object.keys(m).forEach(function (day) { days[day] = 1; });
+        });
+        Object.keys(days).forEach(function (day) {
+          var ls = Number(localDayU[day]) || (localMap[day] !== undefined ? lu : 0);
+          var rs = Number(remoteDayU[day]) || (remoteMap[day] !== undefined ? ru : 0);
+          var winMap = rs > ls ? remoteMap : localMap;
+          if (winMap[day] !== undefined) mergedMap[day] = winMap[day];
+          localDayU[day] = Math.max(ls, rs);
         });
         settings()[k] = mergedMap;
         store.setU = store.setU || {}; store.setU[k] = Math.max(lu, ru);
@@ -6428,15 +6754,80 @@
     if (remote.dayStart6V1) store.dayStart6V1 = remote.dayStart6V1;
     if (remote.socRotOff) store.socRotOff = remote.socRotOff;
     if (remote.threeSrcMarked) store.threeSrcMarked = remote.threeSrcMarked;
-    if ((Number(remote.frzU) || 0) > (Number(store.frzU) || 0)) {
-      store.freezes = remote.freezes; store.frozen = remote.frozen || [];
-      store.frzAwarded = remote.frzAwarded; store.frzU = remote.frzU;
-      store.frzLog = remote.frzLog || [];
-      store.frzRun = remote.frzRun || 0; store.frzRunDay = remote.frzRunDay || '';
-      store.frzSettled = remote.frzSettled || '';
+    /* freezes merge as union/max: whole-block LWW by a stamp
+       nothing writes meant one device's frozen days were erased
+       by the other's next post */
+    store.frozen = Array.from(new Set([].concat(store.frozen || [],
+      remote.frozen || []))).sort();
+    store.freezes = Math.max(Number(store.freezes) || 0,
+      Number(remote.freezes) || 0);
+    store.frzAwarded = Math.max(Number(store.frzAwarded) || 0,
+      Number(remote.frzAwarded) || 0);
+    store.frzU = Math.max(Number(store.frzU) || 0, Number(remote.frzU) || 0);
+    store.frzLog = unionByKey(store.frzLog, remote.frzLog, function (x) {
+      return (x.at || x.date || '') + '|' + (x.text || x.day || '');
+    }).slice(-24);
+    if ((remote.frzRunDay || '') > (store.frzRunDay || '')) {
+      store.frzRun = remote.frzRun || 0; store.frzRunDay = remote.frzRunDay;
     }
-    if ((Number(remote.liveU) || 0) > (Number(store.liveU) || 0)) {
-      store.live = remote.live || null; store.liveU = remote.liveU;
+    if ((remote.frzSettled || '') > (store.frzSettled || ''))
+      store.frzSettled = remote.frzSettled;
+    store.liveEnded = store.liveEnded || {};
+    Object.keys(remote.liveEnded || {}).forEach(function (id) {
+      store.liveEnded[id] = Math.max(Number(store.liveEnded[id]) || 0,
+        Number(remote.liveEnded[id]) || 0);
+    });
+    /* prune ended ids older than a week */
+    Object.keys(store.liveEnded).forEach(function (id) {
+      if (store.liveEnded[id] < now() - 7 * 864e5) delete store.liveEnded[id];
+    });
+    var localLive = store.live, remoteLive = remote.live || null;
+    if (localLive && store.liveEnded[localLive.id]) localLive = null;
+    if (remoteLive && store.liveEnded[remoteLive.id]) remoteLive = null;
+    if (localLive && remoteLive && localLive.id === remoteLive.id) {
+      /* same session touched on both: newer state wins the timer,
+         but banked segments / finished tasks union, never vanish */
+      var liveNewer = (Number(remote.liveU) || 0) > (Number(store.liveU) || 0)
+        ? remoteLive : localLive;
+      var liveOlder = liveNewer === remoteLive ? localLive : remoteLive;
+      var mergedLive = cloneJson(liveNewer);
+      mergedLive.segments = unionByKey(liveOlder.segments, liveNewer.segments,
+        function (g) { return (g.taskId || '') + '|' + g.from + '|' + g.to; });
+      mergedLive.doneTaskIds = Array.from(new Set([]
+        .concat(liveOlder.doneTaskIds || [], liveNewer.doneTaskIds || [])));
+      mergedLive.totalMs = Math.max(Number(localLive.totalMs) || 0,
+        Number(remoteLive.totalMs) || 0);
+      store.live = mergedLive;
+      store.liveU = Math.max(Number(store.liveU) || 0, Number(remote.liveU) || 0);
+    } else if (localLive && remoteLive) {
+      /* started on both devices: the earlier session is the real
+         one; bank the other's elapsed as its own session row with
+         a deterministic id instead of dropping it */
+      var keepLive = (Number(localLive.startedAt) || 0)
+        <= (Number(remoteLive.startedAt) || 0) ? localLive : remoteLive;
+      var dropLive = keepLive === localLive ? remoteLive : localLive;
+      var dropSecs = Math.max(0, Math.floor(((dropLive.paused
+        ? dropLive.pausedAt : now()) - dropLive.startedAt
+        - (dropLive.pausedAccum || 0)) / 1000));
+      if (dropSecs >= 60 && !store.sessions.some(function (x) {
+        return x.id === 's-' + dropLive.id;
+      })) {
+        store.sessions.push({ id: 's-' + dropLive.id,
+          taskId: dropLive.taskId || '', date: todayKey(),
+          start: dropLive.startedAt, secs: dropSecs, manual: false,
+          u: stampNow() });
+      }
+      store.liveEnded[dropLive.id] = stampNow();
+      store.live = keepLive;
+      store.liveU = Math.max(Number(store.liveU) || 0,
+        Number(remote.liveU) || 0) + 1;
+    } else if ((Number(remote.liveU) || 0) > (Number(store.liveU) || 0)
+        || (remoteLive && !localLive)
+        || (!remoteLive && localLive && store.liveEnded[localLive.id])) {
+      store.live = remoteLive;
+      store.liveU = Math.max(Number(store.liveU) || 0, Number(remote.liveU) || 0);
+    } else {
+      store.live = localLive;
     }
     /* lastEnd rides sync too: a session ended on the laptop must
        arm the phone's come-back ping (and vice versa), not vanish */
@@ -6448,12 +6839,34 @@
       store.goalDay = remote.goalDay; store.goalAt = remote.goalAt;
       store.goalMins = remote.goalMins; store.goalBy = remote.goalBy;
     }
-    ['distractions', 'qualityRatings', 'phoneReports'].forEach(function (k) {
+    ['distractions', 'qualityRatings'].forEach(function (k) {
       store[k] = unionByKey(store[k], remote[k], function (x) {
-        return (x.at || '') + '|' + (x.taskId || x.title || x.date || '');
-      });
+        return (x.at || '') + '|' + (x.taskId || x.title || '')
+          + '|' + (x.rating || x.secs || '');
+      }).slice(-400);
     });
-    store.weeklyReviews = Object.assign({}, remote.weeklyReviews || {}, store.weeklyReviews || {});
+    /* one phone report per day, the newest reading wins — union
+       by timestamp stacked a stale copy of today every sync */
+    var reportByDate = {};
+    [].concat(store.phoneReports || [], remote.phoneReports || [])
+      .forEach(function (x) {
+        if (!x || !x.date) return;
+        var cur = reportByDate[x.date];
+        if (!cur || (Number(x.at) || 0) >= (Number(cur.at) || 0))
+          reportByDate[x.date] = x;
+      });
+    store.phoneReports = Object.keys(reportByDate).sort()
+      .map(function (d) { return reportByDate[d]; }).slice(-90);
+    /* weekly reviews: later stamp wins per week, not always local */
+    store.weeklyReviews = store.weeklyReviews || {};
+    Object.keys(remote.weeklyReviews || {}).forEach(function (wk) {
+      var lv = store.weeklyReviews[wk], rv = remote.weeklyReviews[wk];
+      var lt = Number(lv && (lv.at || lv.updatedAt)) || 0;
+      var rt = Number(rv && (rv.at || rv.updatedAt)) || 0;
+      if (lv === undefined || rt > lt
+          || (!lt && !rt && JSON.stringify(rv).length > JSON.stringify(lv).length))
+        store.weeklyReviews[wk] = rv;
+    });
     /* Achievements/milestones were uploaded but never merged back —
        union them so a level earned on either device is kept. */
     var rEarned = (remote.achievements && remote.achievements.earned) || {};
@@ -6485,9 +6898,89 @@
       Object.keys(remote.prefs).forEach(function (k) {
         if (SYNC_PREF_KEYS.indexOf(k) < 0 && k.indexOf('toggle:') !== 0) return;
         var rk = Number(remoteKeyU[k]) || 0, lk = Number(localKeyU[k]) || 0;
+        var rv = remote.prefs[k], lv = prefs[k];
+        /* compound values merge part by part, or learning /
+           rejecting / toggling on both devices loses one side */
+        if (k === 'assistRejects' && rv && lv) {
+          var mergedR = Object.assign({}, lv);
+          Object.keys(rv).forEach(function (key) {
+            mergedR[key] = Math.max(Number(mergedR[key]) || 0, Number(rv[key]) || 0);
+          });
+          if (JSON.stringify(mergedR) !== JSON.stringify(lv)) {
+            prefs[k] = mergedR; prefsChanged = true;
+          }
+          localKeyU[k] = Math.max(lk, rk);
+          return;
+        }
+        if (k === 'assistDay' && rv && lv) {
+          var mergedD = Object.assign({}, lv);
+          Object.keys(rv).forEach(function (day) {
+            var a = mergedD[day], b = rv[day];
+            if (!a) { mergedD[day] = b; return; }
+            var m = Object.assign({}, a, b);
+            m.closed = !!(a.closed || b.closed);
+            m.learned = !!(a.learned || b.learned);
+            if (a.closed && a.ratio != null) m.ratio = a.ratio;
+            mergedD[day] = m;
+          });
+          if (JSON.stringify(mergedD) !== JSON.stringify(lv)) {
+            prefs[k] = mergedD; prefsChanged = true;
+          }
+          localKeyU[k] = Math.max(lk, rk);
+          return;
+        }
+        if (k === 'assistLearn' && rv && lv && rv.v === 2 && lv.v === 2) {
+          var mergedL = cloneJson(lv);
+          ['day', 'session'].forEach(function (kind) {
+            if ((Number((rv[kind] || {}).n) || 0) > (Number((lv[kind] || {}).n) || 0))
+              mergedL[kind] = cloneJson(rv[kind]);
+          });
+          mergedL.ctx = mergedL.ctx || {};
+          Object.keys(rv.ctx || {}).forEach(function (ck) {
+            if ((Number((rv.ctx[ck] || {}).n) || 0)
+                > (Number((mergedL.ctx[ck] || {}).n) || 0))
+              mergedL.ctx[ck] = cloneJson(rv.ctx[ck]);
+          });
+          mergedL.at = Math.max(Number(lv.at) || 0, Number(rv.at) || 0);
+          if (JSON.stringify(mergedL) !== JSON.stringify(lv)) {
+            prefs[k] = mergedL; prefsChanged = true;
+          }
+          localKeyU[k] = Math.max(lk, rk);
+          return;
+        }
+        if (k === 'shieldApps' && rv && lv) {
+          var rU = (remote.prefs.shieldAppsU) || {};
+          var lU = prefs.shieldAppsU || {};
+          var mergedS = Object.assign({}, lv);
+          Object.keys(rv).forEach(function (app) {
+            if ((Number(rU[app]) || 0) > (Number(lU[app]) || 0)
+                || mergedS[app] === undefined)
+              mergedS[app] = rv[app];
+          });
+          if (JSON.stringify(mergedS) !== JSON.stringify(lv)) {
+            prefs[k] = mergedS; prefsChanged = true;
+          }
+          localKeyU[k] = Math.max(lk, rk);
+          return;
+        }
+        if (k === 'shieldAppsU' && rv) {
+          var mergedU = Object.assign({}, lv || {});
+          Object.keys(rv).forEach(function (app) {
+            mergedU[app] = Math.max(Number(mergedU[app]) || 0, Number(rv[app]) || 0);
+          });
+          if (JSON.stringify(mergedU) !== JSON.stringify(lv || {})) {
+            prefs[k] = mergedU; prefsChanged = true;
+          }
+          localKeyU[k] = Math.max(lk, rk);
+          return;
+        }
+        if (k === 'tomorrowPlan' && rv && lv
+            && (Number(rv.at) || 0) <= (Number(lv.at) || 0)) return;
         if (rk > lk || (!rk && !lk && remotePrefsU > localPrefsU)) {
-          if (JSON.stringify(prefs[k]) !== JSON.stringify(remote.prefs[k])) {
-            prefs[k] = remote.prefs[k]; prefsChanged = true;
+          if (rv === null) {
+            if (prefs[k] !== undefined) { delete prefs[k]; prefsChanged = true; }
+          } else if (JSON.stringify(prefs[k]) !== JSON.stringify(rv)) {
+            prefs[k] = rv; prefsChanged = true;
           }
           if (rk) localKeyU[k] = rk;
         }
@@ -6531,7 +7024,14 @@
     var headers = {};
     if (key) headers['x-wia-key'] = key;
     if (body) headers['content-type'] = 'application/json';
-    return fetch(url, { method: method || 'GET', headers: headers, body: body || undefined })
+    /* a hung request used to wedge syncing=true forever: every
+       later sync queued behind a promise that never settled */
+    var ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    var timer = ctl ? setTimeout(function () { ctl.abort(); }, 15000) : 0;
+    return fetch(url, { method: method || 'GET', headers: headers,
+        body: body || undefined, signal: ctl ? ctl.signal : undefined })
+      .then(function (r) { clearTimeout(timer); return r; },
+        function (e) { clearTimeout(timer); throw e; })
       .then(function (r) {
         return r.json().catch(function () { return null; })
           .then(function (data) { return { ok: r.ok, status: r.status, data: data }; });
@@ -6540,7 +7040,7 @@
   function syncMeta(err) {
     try { localStorage.setItem('wia.v3.flowsync', JSON.stringify({ at: now(), err: err || '' })); } catch (_) {}
   }
-  var syncing = false, syncAgain = false, syncAgainFull = false;
+  var syncing = false, syncAgain = false, syncAgainFull = false, syncStartedAt = 0;
   function docSig(doc) {
     if (!doc) return '';
     var copy = {};
@@ -6556,6 +7056,7 @@
   function syncNow(opts) {
     var key = localStorage.getItem('wia.v3.flowkey');
     if (!key) return Promise.resolve({ ok: false, err: 'nokey' });
+    if (syncing && now() - syncStartedAt > 25000) syncing = false;
     if (syncing) {
       /* a pause pressed while a sync was already in flight used to
          be dropped as 'busy' and only rode the next minute tick —
@@ -6565,7 +7066,7 @@
       return Promise.resolve({ ok: false, err: 'busy' });
     }
     if (!navigator.onLine) return Promise.resolve({ ok: false, err: 'offline' });
-    syncing = true;
+    syncing = true; syncStartedAt = now();
     var path = '/sync?k=' + encodeURIComponent(key);
     return syncRequest(path, 'GET', '', key)
       .then(function (res) {
@@ -6585,7 +7086,9 @@
           return { ok: true, liveCheck: true };
         }
         var hasDoc = !!remoteDoc;
-        var localEmpty = !store.tasks.length && !store.sessions.length && !courses().length;
+        var localEmpty = !store.tasks.length && !store.sessions.length
+          && !courses().length && !store.drafts.length
+          && !store.items.apps.length && !store.items.daily.length;
         var liveBefore = store.live ? store.live.id + ':' + (store.liveU || 0) : '';
         if (remote && remote.doc) syncMerge(remote.doc);
         else if (remote && remote.kind === 'flow') syncMerge(remote);
@@ -6607,12 +7110,34 @@
         }
         /* fresh empty phone + existing cloud doc: pull only, never
            overwrite the cloud with the empty local store */
-        if (localEmpty && hasDoc) {
+        if (localEmpty && hasDoc && !syncDirtyGen) {
+          lastRemoteSig = docSig(remoteDoc);
+          syncDirty = false;
+          syncMeta(''); return { ok: true };
+        }
+        var outDoc = syncDoc();
+        if (!syncDirty && hasDoc && docSig(outDoc) === docSig(remoteDoc)) {
           lastRemoteSig = docSig(remoteDoc);
           syncMeta(''); return { ok: true };
         }
-        var outDoc = syncDoc(), genAtPost = syncDirtyGen;
-        return syncRequest(path, 'POST', JSON.stringify(outDoc), key)
+        var genAtPost = syncDirtyGen;
+        /* no compare-and-swap on the Worker, so re-read right
+           before writing: if the other device posted while we
+           merged, merge that in too instead of writing over it */
+        return syncRequest(path, 'GET', '', key)
+          .then(function (res3) {
+            var doc3 = res3 && res3.ok && res3.data
+              ? (res3.data.doc || (res3.data.kind === 'flow' ? res3.data : null))
+              : null;
+            if (doc3 && doc3 !== remoteDoc
+                && docSig(doc3) !== docSig(remoteDoc)) {
+              syncMerge(doc3);
+              guard('rotationSync2', ensureRotation);
+              flushSave(); renderAll();
+              outDoc = syncDoc();
+            }
+            return syncRequest(path, 'POST', JSON.stringify(outDoc), key);
+          })
           .then(function (res2) {
             if (!res2.ok) throw new Error('http ' + res2.status);
             lastRemoteSig = docSig(outDoc);
@@ -6974,8 +7499,40 @@
     try {
       localStorage.setItem('wia.v3.flow.before-restore', JSON.stringify(store));
     } catch (_) {}
-    store = normalize(got.store);
-    if (got.prefs && typeof got.prefs === 'object') { prefs = got.prefs; normalizeAwakeQuiet(); savePrefs(); }
+    var localHas = store.tasks.length || store.sessions.length
+      || store.drafts.length || courses().length
+      || store.items.apps.length || store.items.daily.length;
+    if (localHas) {
+      /* restoring an old backup over live data used to erase
+         everything newer on this device, then sync the erasure;
+         merge it in with the same rules as sync instead */
+      var imp = normalize(got.store);
+      syncMerge({
+        tasks: imp.tasks, sessions: imp.sessions, drafts: imp.drafts,
+        apps: imp.items.apps, courses: imp.items.courses,
+        daily: imp.items.daily,
+        del: imp.del, sdel: imp.sdel, ddel: imp.ddel, adel: imp.adel,
+        cdel: imp.cdel, dydel: imp.dydel,
+        settings: imp.settings, setU: imp.setU, setDayU: imp.setDayU,
+        live: imp.live, liveU: imp.liveU, liveEnded: imp.liveEnded,
+        freezes: imp.freezes, frozen: imp.frozen,
+        frzAwarded: imp.frzAwarded, frzU: imp.frzU, frzLog: imp.frzLog,
+        distractions: imp.distractions,
+        qualityRatings: imp.qualityRatings,
+        phoneReports: imp.phoneReports,
+        weeklyReviews: imp.weeklyReviews,
+        achievements: imp.achievements, milestones: imp.milestones
+      });
+      if (got.prefs && typeof got.prefs === 'object') {
+        Object.keys(got.prefs).forEach(function (k) {
+          if (prefs[k] === undefined) prefs[k] = got.prefs[k];
+        });
+        savePrefs();
+      }
+    } else {
+      store = normalize(got.store);
+      if (got.prefs && typeof got.prefs === 'object') { prefs = got.prefs; normalizeAwakeQuiet(); savePrefs(); }
+    }
     flushSave(); save(); renderAll();
     return {
       tasks: store.tasks.length, courses: store.items.courses.length,
@@ -7172,7 +7729,7 @@
     var wt = $('#widgetTasks');
     if (wt) {
       wt.innerHTML = open.length ? open.slice().sort(taskOrder).slice(0, 5).map(function (t) {
-        return '<button type="button" class="widget-task" data-toggle-task="' + t.id + '">' +
+        return '<button type="button" class="widget-task" data-toggle-task="' + t.id + '" data-set-done="' + (t.done ? '0' : '1') + '">' +
           '<span class="check"><svg class="ic" aria-hidden="true"><use href="#np-check"/></svg></span>' +
           '<span class="grow"><h5>' + esc(t.title) + '</h5></span></button>';
       }).join('') : '<p class="small-note">All done — today counts</p>';
@@ -7345,7 +7902,8 @@
 
     if ((el = e.target.closest('[data-toggle-task]'))) {
       stop(); var t = findTask(el.dataset.toggleTask);
-      if (t) setTaskDone(t, !t.done);
+      if (t) setTaskDone(t, el.dataset.setDone
+        ? el.dataset.setDone === '1' : !t.done);
       return;
     }
     if ((el = e.target.closest('[data-carry-task]'))) {
@@ -7387,7 +7945,7 @@
       var task = findTask(parts[0]);
       if (task) {
         var sub = (task.subs || []).filter(function (s) { return s.id === parts[1]; })[0];
-        if (sub) { sub.done = !sub.done; sub.u = now(); stamp(task); save(); renderAll(); renderFocusUI(); }
+        if (sub) { sub.done = !sub.done; sub.doneAt = sub.done ? stampNow() : null; if (sub.done) delete sub.undoneAt; else sub.undoneAt = stampNow(); sub.u = stampNow(); stamp(task); save(); renderAll(); renderFocusUI(); }
       }
       return;
     }
@@ -7658,7 +8216,7 @@
           var maxT = Math.max.apply(null, courses().map(function (x) { return x.dailyTrack == null ? -1 : x.dailyTrack; }).concat([-1]));
           cc.dailyTrack = maxT + 1;
         }
-        touchCourseMeta(cc); ensureRotation(); save(); renderAll();
+        cc.dailyU = stampNow(); touchCourseMeta(cc); ensureRotation(); save(); renderAll();
         toast(cc.dailyTrack != null ? 'دخل دوران Daily' : 'خرج من دوران Daily');
       }
       return;
@@ -7735,7 +8293,7 @@
       var moodName = el.textContent.trim();
       settings().moodByDay = settings().moodByDay || {};
       settings().moodByDay[todayKey()] = moodName;
-      stampSetting('moodByDay');
+      stampSettingDay('moodByDay', todayKey());
       save();
       setTimeout(renderDaily, 60);
       return; /* let preview paint verdict */
@@ -7746,7 +8304,7 @@
       var line = journal ? journal.value.trim() : '';
       settings().dayCloses = settings().dayCloses || {};
       settings().dayCloses[todayKey()] = line;
-      stampSetting('dayCloses');
+      stampSettingDay('dayCloses', todayKey());
       save(); renderAll();
       toast(line ? 'اتحفظ سطر النهاردة' : 'مسحنا سطر النهاردة');
       return;
@@ -8066,7 +8624,13 @@
     if ((el = e.target.closest('[data-s-toggle^="app:"]'))) {
       setTimeout(function () {
         var S = window.__settingsState || {};
+        var prevShield = prefs.shieldApps || {};
         prefs.shieldApps = Object.assign({}, S.shieldApps || {});
+        prefs.shieldAppsU = prefs.shieldAppsU || {};
+        Object.keys(prefs.shieldApps).forEach(function (app) {
+          if (!!prevShield[app] !== !!prefs.shieldApps[app])
+            prefs.shieldAppsU[app] = stampNow();
+        });
         savePrefs(); save(); syncShield(true);
       }, 30);
       return;
@@ -8492,7 +9056,7 @@
       var b = e.target.closest && e.target.closest('[data-step]'); if (!b) return;
       var s = t.subs.filter(function (x) { return x.id === b.dataset.step; })[0];
       if (!s) return;
-      s.done = !s.done; s.u = now(); stamp(t); save(); renderAll(); renderSteps(); buzz();
+      s.done = !s.done; s.doneAt = s.done ? stampNow() : null; if (s.done) delete s.undoneAt; else s.undoneAt = stampNow(); s.u = stampNow(); stamp(t); save(); renderAll(); renderSteps(); buzz();
     };
     function addStep() {
       curTask();
@@ -8787,6 +9351,7 @@
       a.email = $('#aeEmail').value.trim();
       a.emailFrom = $('#aeFrom').value.trim();
       a.notes = $('#aeNotes').value.trim();
+      a.statusU = stampNow();
       a.localEdit = true;
       a.log = a.log || [];
       if (appStatus(a) !== wasStatus) a.log.push({ at: now(), text: 'Status set to ' + a.status });
@@ -8889,7 +9454,7 @@
       d.link = $('#ddLink').value.trim();
       stamp(d); save(); renderAll(); closeSheets(); toast('اتحفظت');
     };
-    $('#ddPin').onclick = function () { curDraft(); d.pinned = !d.pinned; stamp(d); save(); renderAll(); closeSheets(); };
+    $('#ddPin').onclick = function () { curDraft(); d.pinned = !d.pinned; d.pinU = stampNow(); stamp(d); save(); renderAll(); closeSheets(); };
     $('#ddToTask').onclick = function () {
       var curTitle = $('#ddTitle').value.trim() || title;
       var curNote = $('#ddNote').value.trim();
@@ -8905,7 +9470,7 @@
     };
     $('#ddArchive').onclick = function () {
       curDraft();
-      d.archivedAt = d.archivedAt ? null : now();
+      d.archivedAt = d.archivedAt ? null : now(); d.archU = stampNow();
       stamp(d); save(); renderAll(); closeSheets();
       toast(d.archivedAt ? 'راحت الأرشيف' : 'رجعت من الأرشيف');
     };
@@ -8934,7 +9499,7 @@
       var r = e.target.closest('[data-restore-draft]');
       if (r) {
         var d = findDraft(r.dataset.restoreDraft);
-        if (d) { d.archivedAt = null; stamp(d); save(); renderAll(); openArchiveSheet(); toast('رجعت من الأرشيف'); }
+        if (d) { d.archivedAt = null; d.archU = stampNow(); stamp(d); save(); renderAll(); openArchiveSheet(); toast('رجعت من الأرشيف'); }
       }
     };
   }
@@ -9481,7 +10046,24 @@
       rev: function () { return storeRev; },
       touchLesson: touchLesson, touchCourseMeta: touchCourseMeta,
       touchCoursePages: touchCoursePages, touchCourseOrder: touchCourseOrder,
-      stampSetting: stampSetting, mirrorTaskToCourse: mirrorTaskToCourse,
+      stampSetting: stampSetting, stampNow: stampNow,
+      bulkMissed: bulkMissed, pullTomorrowTask: pullTomorrowTask,
+      addTaskTitle: function (title, tag) {
+        return addTask({ title: title, tag: tag || 'General' }); },
+      addDraftText: function (text, cat) {
+        var d = addDraft(text, cat); save(); renderAll(); return d; },
+      addDailyNoteText: function (text) {
+        var d = addDailyNote(text); save(); renderAll(); return d; },
+      setBreakMin: function (mins) {
+        settings().shortBreakMin = Math.max(1, Number(mins) || 5);
+        stampSetting('shortBreakMin'); save(); renderAll(); },
+      setReminderTimes: function (daily, weekly) {
+        if (daily) prefs.dailyReminderAt = daily;
+        if (weekly) prefs.weeklyAt = weekly;
+        savePrefs(); save(); },
+      setPref: function (k, v) { prefs[k] = v; savePrefs(); },
+      getPref: function (k) { return prefs[k]; },
+      mirrorTaskToCourse: mirrorTaskToCourse,
       setQuietHours: function (f, t) { prefs.quietFrom = f; prefs.quietTo = t; prefs.awakeQuietV1 = true; normalizeAwakeQuiet(); savePrefs(); save(); },
       refreshHealth: refreshHealth, bodyState: bodyState,
       learnSession: function (secs, suggested) {
@@ -9523,6 +10105,13 @@
         S.weakest = prefs['toggle:Daily weakest note'] !== false;
         S.quietFrom = prefs.quietFrom || '05:00';
         S.quietTo = prefs.quietTo || '16:00';
+        S.breakLen = Number(settings().shortBreakMin) || 5;
+        S.dailyTime = prefs.dailyReminderAt || S.dailyTime;
+        S.weeklyTime = prefs.weeklyAt || S.weeklyTime;
+        S.timerWatch = prefs.timerWatch !== false;
+        S.smart = prefs.smartHeadsUp !== false;
+        S.haptics = prefs.haptics !== false;
+        S.bubble = prefs.bubbleOn !== false;
         applyShieldPrefs();
       }
     });
@@ -9714,7 +10303,24 @@
       rev: function () { return storeRev; },
       touchLesson: touchLesson, touchCourseMeta: touchCourseMeta,
       touchCoursePages: touchCoursePages, touchCourseOrder: touchCourseOrder,
-      stampSetting: stampSetting, mirrorTaskToCourse: mirrorTaskToCourse,
+      stampSetting: stampSetting, stampNow: stampNow,
+      bulkMissed: bulkMissed, pullTomorrowTask: pullTomorrowTask,
+      addTaskTitle: function (title, tag) {
+        return addTask({ title: title, tag: tag || 'General' }); },
+      addDraftText: function (text, cat) {
+        var d = addDraft(text, cat); save(); renderAll(); return d; },
+      addDailyNoteText: function (text) {
+        var d = addDailyNote(text); save(); renderAll(); return d; },
+      setBreakMin: function (mins) {
+        settings().shortBreakMin = Math.max(1, Number(mins) || 5);
+        stampSetting('shortBreakMin'); save(); renderAll(); },
+      setReminderTimes: function (daily, weekly) {
+        if (daily) prefs.dailyReminderAt = daily;
+        if (weekly) prefs.weeklyAt = weekly;
+        savePrefs(); save(); },
+      setPref: function (k, v) { prefs[k] = v; savePrefs(); },
+      getPref: function (k) { return prefs[k]; },
+      mirrorTaskToCourse: mirrorTaskToCourse,
       setQuietHours: function (f, t) { prefs.quietFrom = f; prefs.quietTo = t; prefs.awakeQuietV1 = true; normalizeAwakeQuiet(); savePrefs(); save(); },
       refreshHealth: refreshHealth,
       learnSession: function (secs, suggested) {

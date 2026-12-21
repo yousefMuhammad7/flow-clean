@@ -20,7 +20,7 @@
   var courseF = { state: 'All', q: '' }, coursePage = 1, refocusQ = '';
   var openSubs = {}, menuId = null, detailId = null, draftDetailId = null, editId = null,
       courseDetailId = null, courseEditId = null, courseDelId = null, coursePulling = false,
-      editDraft = null, confirmDelId = null, courseEditSnap = null, lastRev = -1;
+      editDraft = null, confirmDelId = null, courseEditSnap = null, lastRev = -1, editSnap = null;
   /* Focus side columns (Tasks left, duck/courses right) collapse to a
      slim rail and reopen — Yousef asked 2026-12-20. Choice persists. */
   var focusCols = { left: true, right: true };
@@ -107,12 +107,14 @@
   function fmtClock(s) { s = Math.max(0, Math.round(s));
     return pad(Math.floor(s / 60)) + ':' + pad(s % 60); }
   function uid(p) { return p + '-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
-  function stamp(x) { x.u = Date.now(); return x; }
+  function stampNow() {
+    return (B() && B().stampNow) ? B().stampNow() : Date.now(); }
+  function stamp(x) { x.u = stampNow(); return x; }
   function save() { B().save(); }
   /* same per-part course stamps as the phone, via the backend */
   function touchLesson(c, item) {
     if (B() && B().touchLesson) B().touchLesson(c, item);
-    else { if (item) item.u = Date.now(); stamp(c); } }
+    else { if (item) item.u = stampNow(); stamp(c); } }
   function touchMeta(c) {
     if (B() && B().touchCourseMeta) B().touchCourseMeta(c); else stamp(c); }
   function touchPages(c) {
@@ -186,6 +188,16 @@
 
   /* ── session control on the shared live state ── */
   function startFocus(task, mins) {
+    if (S().live) {
+      if (task && S().live.taskId === task.id) {
+        page = 'focus'; render();
+        toast('السيشن دي شغالة أصلًا');
+        return;
+      }
+      /* bank the running session first — starting another task
+         used to silently throw its studied time away */
+      endFocus(false);
+    }
     mins = Math.max(1, Math.min(600, Math.round(mins || sessionMin())));
     var assistSuggested = mins;
     try { var ss = B() && B().sleepState && B().sleepState();
@@ -197,21 +209,27 @@
       device: 'web', assistSuggested: assistSuggested,
       devId: localStorage.getItem('wia.devid') || '' };
     freeFocus = !task;
-    S().liveU = Math.max(Date.now(), (Number(S().liveU) || 0) + 1); notified5 = false; notifiedFor = ''; mode = 'focus'; breakRunning = false; breakEndsAt = 0; persistBreak(); clearComeback(); justStartedAt = Date.now();
+    S().liveU = Math.max(stampNow(), (Number(S().liveU) || 0) + 1); notified5 = false; notifiedFor = ''; mode = 'focus'; breakRunning = false; breakEndsAt = 0; persistBreak(); clearComeback(); justStartedAt = Date.now();
     save(); pushSync(); render();
   }
   function pauseResume() { var l = S().live; if (!l) return;
     if (l.paused) { l.pausedAccum = (l.pausedAccum || 0) + (Date.now() - l.pausedAt);
       l.paused = false; l.pausedAt = 0; justStartedAt = Date.now(); }
     else { l.paused = true; l.pausedAt = Date.now(); }
-    S().liveU = Math.max(Date.now(), (Number(S().liveU) || 0) + 1); save(); pushSync(); render(); }
+    S().liveU = Math.max(stampNow(), (Number(S().liveU) || 0) + 1); save(); pushSync(); render(); }
   function endFocus(natural) { var l = S().live; if (!l) return;
+    if (l.id && S().liveEnded && S().liveEnded[l.id]) {
+      S().live = null; save(); render(); return; }
     var secs = liveElapsed();
-    if (secs >= 20) S().sessions.push(stamp({ id: 's-' + l.id, taskId: l.taskId || '',
+    if (secs >= 20 && !S().sessions.some(function (x) {
+      return x.id === 's-' + l.id; }))
+      S().sessions.push(stamp({ id: 's-' + l.id, taskId: l.taskId || '',
       date: todayKey(), start: l.startedAt, secs: secs, manual: false }));
     S().lastEnd = { at: Date.now(), secs: secs, plannedMs: l.totalMs || 0,
       natural: !!natural, title: l.title || '', taskId: l.taskId || '' };
-    S().live = null; S().liveU = Math.max(Date.now(), (Number(S().liveU) || 0) + 1); freeFocus = true; save(); pushSync();
+    S().liveEnded = S().liveEnded || {};
+    if (l.id) S().liveEnded[l.id] = stampNow();
+    S().live = null; S().liveU = Math.max(stampNow(), (Number(S().liveU) || 0) + 1); freeFocus = true; save(); pushSync();
     /* every desktop session teaches too: equal, over or under the
        suggestion, the backend re-tunes from his own history */
     try { if (B() && B().learnSession)
@@ -1842,8 +1860,8 @@
     var c = S().items.courses.filter(function (x) { return x.id === t.trackCourseId; })[0];
     if (!c || !c.items) return;
     var item = c.items.filter(function (i) { return i.id === t.trackItemId; })[0];
-    if (item) { item.done = !!t.done; item.doneAt = t.done ? Date.now() : null;
-      if (t.done) delete item.undoneAt; else item.undoneAt = Date.now();
+    if (item) { item.done = !!t.done; item.doneAt = t.done ? stampNow() : null;
+      if (t.done) delete item.undoneAt; else item.undoneAt = stampNow();
       touchLesson(c, item); } }
   function rollRepeat(t) {
     if (!t.repeat || t.repeat === 'never') return;
@@ -1857,16 +1875,17 @@
     t.repeatNextDate = next;
     if (S().tasks.some(function (x) { return x.repeatOf === t.id && x.date === next; })) return;
     var copy = JSON.parse(JSON.stringify(t));
-    copy.id = uid('t'); copy.date = next; copy.done = false;
+    copy.id = 'rep-' + t.id + '-' + next; copy.date = next; copy.done = false; delete copy.undoneAt;
     copy.doneDate = null; copy.doneAt = null; copy.repeatOf = t.id;
     copy.repeatNextDate = ''; copy.parked = false; copy.src = '';
     copy.created = Date.now(); stamp(copy);
-    (copy.subs || []).forEach(function (x) { x.done = false; });
+    (copy.subs || []).forEach(function (x) { x.done = false; x.doneAt = null; delete x.undoneAt; });
     S().tasks.push(copy); }
   function setDone(t, done) {
     t.done = !!done;
     t.doneDate = done ? todayKey() : null;
-    t.doneAt = done ? Date.now() : null;
+    t.doneAt = done ? stampNow() : null;
+    if (done) delete t.undoneAt; else t.undoneAt = stampNow();
     stamp(t); mirrorCourse(t);
     if (done) rollRepeat(t);
     save(); render();
@@ -1875,7 +1894,7 @@
     var t = findTask(id); if (!t) return;
     S().tasks = S().tasks.filter(function (x) { return x.id !== id; });
     if (!S().del) S().del = {};
-    S().del[id] = Date.now(); /* tombstone so sync deletes it on the phone too */
+    S().del[id] = stampNow(); /* tombstone so sync deletes it on the phone too */
     if (detailId === id) detailId = null;
     if (editId === id) { editId = null; editDraft = null; }
     confirmDelId = null; menuId = null;
@@ -1889,8 +1908,10 @@
       subs.map(function (x) {
         return '<div class="d-subitem' + (x.done ? ' done' : '') + '">' +
           '<button class="stick" data-sub-tick="' + t.id + '|' + x.id +
+          '" data-set-done="' + (x.done ? '0' : '1') +
           '" aria-label="Toggle step">' + dic('check', 11) + '</button>' +
-          '<span class="st" data-sub-tick="' + t.id + '|' + x.id + '">' + esc(x.title) + '</span>' +
+          '<span class="st" data-sub-tick="' + t.id + '|' + x.id +
+          '" data-set-done="' + (x.done ? '0' : '1') + '">' + esc(x.title) + '</span>' +
           (removable ? '<button class="d-subx" data-sub-del="' + t.id + '|' + x.id +
             '" title="Remove step">' + dic('x', 11) + '</button>' : '') + '</div>';
       }).join(''); }
@@ -1921,7 +1942,8 @@
       : '';
     return '<div class="d-taskwrap"><div class="d-task' + (t.done ? ' done' : '') +
       (active ? ' active' : '') + '">' +
-      '<button class="tick" data-tick="' + t.id + '" aria-label="' +
+      '<button class="tick" data-tick="' + t.id + '" data-set-done="' +
+        (t.done ? '0' : '1') + '" aria-label="' +
         (t.done ? 'Reopen task' : 'Mark done') + '" title="' +
         (t.done ? 'Done — tap to reopen' : 'Mark done') + '">' + dic('check', 12) + '</button>' +
       '<span class="t" data-details="' + t.id + '" title="Task details"><bdi>' + esc(t.title) + '</bdi>' +
@@ -2102,7 +2124,7 @@
       '</div>' +
       '<div class="d-card d-sidetasks">' +
       sec('Missed', missed.length) +
-      (missed.length ? missed.slice(0, 8).map(function (t) {
+      (missed.length ? missed.map(function (t) {
           return taskRow(t, false, { missed: true });
         }).join('') : '<div class="d-empty">Nothing missed. البطه مبسوطة</div>') +
       sec('Tomorrow', tom.length) +
@@ -2164,7 +2186,9 @@
       : p.done + ' of ' + p.total + ' lessons done';
     var tools = '<div class="d-ctools">' +
       '<span class="d-dailytog">Daily<button class="tog' +
-      (c.dailyTrack != null ? ' on' : '') + '" data-dcourse-daily aria-label="Toggle Daily rotation"></button></span>' +
+      (c.dailyTrack != null ? ' on' : '') + '" data-dcourse-daily data-set-daily="' +
+      (c.dailyTrack != null ? '0' : '1') +
+      '" aria-label="Toggle Daily rotation"></button></span>' +
       (p.next ? '<button class="d-ghostbtn" data-dcourse-resume>Resume</button>' +
         '<button class="d-ghostbtn" data-dcourse-today="' + c.id + '">+ Add next to today</button>' : '') +
       (/[?&]list=[\w-]+/.test(c.link || '')
@@ -2188,7 +2212,8 @@
           (item.id === nextId ? ' next' : '') + '" draggable="true" data-dlesson-row="' +
           item.id + '" title="اسحب عشان ترتّب">' +
           '<span class="d-grip" aria-hidden="true">' + dic('grip', 15) + '</span>' +
-          '<button class="d-ltick" data-dlesson-tick="' + item.id + '" aria-label="' +
+          '<button class="d-ltick" data-dlesson-tick="' + item.id +
+          '" data-set-done="' + (item.done ? '0' : '1') + '" aria-label="' +
           (item.done ? 'Reopen lesson' : 'Mark lesson done') + '">' + dic('check', 12) + '</button>' +
           '<span class="lt"><bdi>' + esc(lessonTitleD(item)) + '</bdi>' +
           '<span class="lstate">' + (item.done ? 'DONE' : item.id === nextId ? 'NEXT UP' : '') +
@@ -2338,8 +2363,19 @@
         keptIds[rec.id] = 1;
         return rec; });
       c.itemDel = c.itemDel || {};
+      var snapTitles = {};
+      String(snap.lessons || '').split('\n').forEach(function (x) {
+        if (x.trim()) snapTitles[x.trim()] = 1; });
       prev.forEach(function (i) {
-        if (i && i.id && !keptIds[i.id]) c.itemDel[i.id] = Date.now();
+        if (!i || !i.id || keptIds[i.id]) return;
+        if (snapTitles[lessonTitleD(i)]) {
+          /* a line he actually removed from the snapshot */
+          if (!i.done) c.itemDel[i.id] = stampNow();
+        } else {
+          /* arrived from the phone/pull while the form was open:
+             keep it, never tombstone what he never saw here */
+          c.items.push(i);
+        }
       });
       touchOrder(c);
     }
@@ -2349,6 +2385,7 @@
           return x.dailyTrack == null ? -1 : x.dailyTrack; }).concat([-1]));
         c.dailyTrack = maxT + 1;
       } else if (!dailyOn) c.dailyTrack = null;
+      c.dailyU = stampNow();
       metaChanged = true;
     }
     if (metaChanged) touchMeta(c);
@@ -2421,16 +2458,20 @@
           (all.length ? 'Nothing matches these filters' : 'No courses yet') + '</div></div>');
   }
   function pageDrafts() {
-    var cats = ['All', 'Study', 'Buy', 'Later', 'Ideas', 'Career'];
+    var cats = ['All', 'Study', 'Buy', 'Later', 'Ideas', 'Career', 'Archived'];
+    var archived = S().drafts.filter(function (d) { return d.archivedAt; });
     var all = S().drafts.filter(function (d) { return !d.archivedAt; });
-    var list = all
-      .filter(function (d) { return draftCat === 'All' || d.cat === draftCat; })
+    var list = (draftCat === 'Archived' ? archived : all)
+      .filter(function (d) {
+        return draftCat === 'All' || draftCat === 'Archived'
+          || d.cat === draftCat; })
       .sort(function (a, b) { return (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || (b.at || 0) - (a.at || 0); });
     var pinned = all.filter(function (d) { return d.pinned; }).length;
     return '<div class="d-pagehead"><div><h1>Drafts</h1>' +
       '<div class="sub">' + all.length + ' saved · ' + pinned + ' pinned — links, photos and ideas for later</div></div></div>' +
       '<div class="d-filters">' + cats.map(function (c) {
         var n = c === 'All' ? all.length
+          : c === 'Archived' ? archived.length
           : all.filter(function (d) { return d.cat === c; }).length;
         return '<button data-dcat="' + c + '" class="' + (draftCat === c ? 'on' : '') + '">' +
           c + '<span class="cnt">' + n + '</span></button>';
@@ -2442,7 +2483,8 @@
           (d.img ? '<img src="' + d.img + '" alt="" style="width:100%;border-radius:12px;margin-top:10px">' : '') +
           '<div class="meta"><span>' + (d.at ? new Date(d.at).toLocaleDateString() : '') + '</span>' +
           (d.link ? '<a href="' + esc(d.link) + '" target="_blank" rel="noopener" style="color:var(--pond2)">Open link</a>' : '') +
-          '<button data-pin="' + d.id + '" class="' + (d.pinned ? 'on' : '') + '">' +
+          '<button data-pin="' + d.id + '" data-set-pin="' + (d.pinned ? '0' : '1') +
+          '" class="' + (d.pinned ? 'on' : '') + '">' +
           (d.pinned ? '★ Pinned' : '☆ Pin') + '</button></div></div>'; }).join('') + '</div>'
         : '<div class="d-card d-draftempty">' +
           '<img src="assets/duck/img-8475a96100.png" alt="">' +
@@ -2818,7 +2860,8 @@
       (d.link ? '<p class="d-draftlink"><a href="' + esc(d.link) + '" target="_blank" rel="noopener">' + esc(d.link) + '</a></p>' : '') +
       '<div class="d-popactions">' +
       (d.link ? '<a class="save d-draftopen" href="' + esc(d.link) + '" target="_blank" rel="noopener">Open link</a>' : '') +
-      '<button class="d-ghostbtn" data-draft-pin>' + (d.pinned ? '★ Pinned' : '☆ Pin') + '</button>' +
+      '<button class="d-ghostbtn" data-draft-pin data-set-pin="' +
+      (d.pinned ? '0' : '1') + '">' + (d.pinned ? '★ Pinned' : '☆ Pin') + '</button>' +
       '<span class="grow"></span>' +
       '<button class="d-ghostbtn" data-draft-edit>Edit</button>' +
       '<button class="d-dangerbtn" data-draft-del>Delete</button></div>' +
@@ -2831,6 +2874,7 @@
       est: t.est || 25, tag: t.tag || '',
       prio: t.prio || 'medium', repeat: t.repeat || 'never',
       remind: t.remind || (t.time ? 'start' : 'none') };
+    editSnap = Object.assign({}, editDraft);
     render();
     setTimeout(function () { var i = root.querySelector('#dEditTitle');
       if (i) i.focus(); }, 60); }
@@ -2860,7 +2904,8 @@
       field('Reminder', chips('remind', [['none', 'None'], ['start', 'At start'],
         ['15m', '15m before'], ['1h', '1h before'], ['tonight21', 'Tonight 9pm']])) +
       field('Repeat', chips('repeat', [['never', 'Once'], ['daily', 'Daily'],
-        ['weekdays', 'Weekdays'], ['weekly', 'Weekly']])) +
+        ['weekdays', 'Weekdays'], ['every3', 'Every 3 days'],
+        ['weekly', 'Weekly']])) +
       field('Priority', chips('prio', [['low', 'Low'], ['medium', 'Normal'], ['high', 'High']])) +
       field('Postpone', '<div class="d-chipsrow">' +
         [['hour', 'In 1 hour'], ['tonight', 'Tonight'], ['tomorrow', 'Tomorrow'], ['nextweek', 'Next week']]
@@ -2888,16 +2933,28 @@
   }
   function collectEdit(t) {
     var d = editDraft; if (!d) return;
-    t.title = String(d.title || '').trim() || t.title;
-    t.notes = d.notes || '';
-    t.date = d.date || t.date || todayKey();
-    t.time = d.time || '';
-    t.est = parseInt(d.est, 10) || t.est || 25;
-    t.tag = String(d.tag || '').trim() || t.tag || 'General';
-    t.prio = d.prio; t.repeat = d.repeat; t.remind = d.remind;
-    if ((d.remind === 'start' || d.remind === '15m' || d.remind === '1h') && !t.time) {
-      var at = new Date(Date.now() + 3600000);
-      t.time = pad(at.getHours()) + ':' + pad(at.getMinutes()); }
+    /* only fields he actually changed vs the snapshot: applying
+       all nine reverted whatever the phone changed while the
+       sheet sat open, with a fresh stamp to win the merge */
+    var snap = editSnap || {};
+    function changed(k) { return String(d[k]) !== String(snap[k]); }
+    if (changed('title') && String(d.title || '').trim())
+      t.title = String(d.title).trim();
+    if (changed('notes')) t.notes = d.notes || '';
+    if (changed('date') && d.date) t.date = d.date;
+    if (changed('time')) t.time = d.time || '';
+    if (changed('est')) t.est = parseInt(d.est, 10) || t.est || 25;
+    if (changed('tag')) t.tag = String(d.tag || '').trim() || 'General';
+    if (changed('prio')) t.prio = d.prio;
+    if (changed('repeat')) t.repeat = d.repeat;
+    if (changed('remind')) {
+      t.remind = d.remind;
+      if ((d.remind === 'start' || d.remind === '15m' || d.remind === '1h') && !t.time) {
+        var at = new Date(Date.now() + 3600000);
+        t.time = pad(at.getHours()) + ':' + pad(at.getMinutes()); }
+    }
+    if (changed('date') || changed('time') || changed('est'))
+      t.schedU = stampNow();
     stamp(t); }
   function postpone(t, when) {
     var today = todayKey();
@@ -2919,7 +2976,9 @@
       var from = (t.date && t.date > today) ? t.date : today;
       t.date = addDays(from, when === 'tomorrow' ? 1 : 7);
     } else return;
-    if (t.done) { t.done = false; t.doneDate = null; t.doneAt = null; mirrorCourse(t); }
+    if (t.done) { t.done = false; t.doneDate = null; t.doneAt = null;
+      t.undoneAt = stampNow(); mirrorCourse(t); }
+    t.schedU = stampNow();
     t.parked = false;
     t.postponeCount = (Number(t.postponeCount) || 0) + 1;
     stamp(t); }
@@ -2929,6 +2988,14 @@
   var RENDER = { focus: pageFocus, tasks: pageTasks, apps: pageApps, courses: pageCourses,
     drafts: pageDrafts, daily: pageDaily, stats: pageStats };
 
+  function typingOrPopup() {
+    if (!root) return false;
+    if (root.querySelector('.d-overlay.on, #dOverlay.on')) return true;
+    var a = document.activeElement;
+    return !!(a && root.contains(a)
+      && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA'
+        || a.tagName === 'SELECT'));
+  }
   function render() {
     if (!root) return;
     var keepScrollY = window.scrollY || 0;
@@ -3037,7 +3104,7 @@
     }
   }
 
-  var popKind = 'task', popTrack = 'Study', popEst = 2, popDraftId = null;
+  var popKind = 'task', popTrack = 'Study', popEst = 2, popDraftId = null, popDraftSnap = null;
   function paintEst() { var el = root.querySelector('#dEstNote'); if (!el) return;
     var m = popEst * sessionMin();
     el.innerHTML = '≈ <b>' + (m >= 60 ? Math.floor(m / 60) + 'h' + (m % 60 ? ' ' + (m % 60) + 'm' : '') : m + 'm') +
@@ -3054,6 +3121,10 @@
     root.querySelector('#dPopSteps').style.display = kind.indexOf('draft') === 0 ? 'none' : '';
     root.querySelector('#dPopInput').value = draft ? (draft.name || '') : '';
     root.querySelector('#dPopNote').value = draft ? (draft.note && draft.note !== draft.name ? draft.note : '') : '';
+    popDraftSnap = draft ? {
+      name: draft.name || '',
+      note: draft.note && draft.note !== draft.name ? draft.note : ''
+    } : null;
     root.querySelector('#dPopNote').rows = kind.indexOf('draft') === 0 ? 4 : 1;
     paintEst();
     ov.classList.add('on');
@@ -3068,7 +3139,13 @@
       root.querySelector('#dPopInput').focus(); return; }
     if (popKind === 'draft-edit') {
       var ex = S().drafts.filter(function (x) { return x.id === popDraftId; })[0];
-      if (ex) { ex.name = title.slice(0, 80); ex.note = note || title; stamp(ex); }
+      if (!ex) { toast('الدرافت اتمسح من الموبايل — ما اتحفظش تعديل'); }
+      else {
+        var snap = popDraftSnap || {};
+        if (title !== snap.name) ex.name = title.slice(0, 80);
+        if (note !== snap.note) ex.note = note || ex.name;
+        stamp(ex);
+      }
       draftDetailId = popDraftId;
     } else if (popKind === 'draft') {
       S().drafts.unshift(stamp({ id: uid('d'), name: title.slice(0, 80),
@@ -3097,7 +3174,10 @@
         render(); window.scrollTo(0, 0); }; });
     root.querySelectorAll('[data-tick]').forEach(function (b) { b.onclick = function () {
       var t = findTask(b.dataset.tick);
-      if (t) setDone(t, !t.done); }; });
+      /* set the state the button showed, not invert current: a
+         stale view clicking "Mark done" must not un-finish a task
+         the phone just finished */
+      if (t) setDone(t, b.dataset.setDone === '1'); }; });
     root.querySelectorAll('[data-details]').forEach(function (b) { b.onclick = function () {
       detailId = b.dataset.details; menuId = null; render(); }; });
     root.querySelectorAll('[data-steps-toggle]').forEach(function (b) { b.onclick = function () {
@@ -3108,19 +3188,24 @@
       if (!t) return;
       var x = (t.subs || []).filter(function (y) { return y.id === parts[1]; })[0];
       if (!x) return;
-      x.done = !x.done; x.u = Date.now(); stamp(t); save(); render(); }; });
+      x.done = b.dataset.setDone === '1'; x.doneAt = x.done ? stampNow() : null;
+      if (x.done) delete x.undoneAt; else x.undoneAt = stampNow();
+      x.u = stampNow(); stamp(t); save(); render(); }; });
     root.querySelectorAll('[data-sub-del]').forEach(function (b) { b.onclick = function () {
       var parts = b.dataset.subDel.split('|'), t = findTask(parts[0]);
       if (!t) return;
       t.subs = (t.subs || []).filter(function (y) { return y.id !== parts[1]; });
-      t.subDel = t.subDel || {}; t.subDel[parts[1]] = Date.now();
+      t.subDel = t.subDel || {}; t.subDel[parts[1]] = stampNow();
       stamp(t); save(); render(); }; });
     function addStepFrom(input) {
       var t = findTask(input.dataset.subInput);
       var v = (input.value || '').trim();
       if (!t || !v) return;
       if (!Array.isArray(t.subs)) t.subs = [];
-      t.subs.push({ id: uid('s'), title: v, done: false });
+      var subId = 'sub-' + t.id + '-' + v.toLowerCase()
+        .replace(/[^a-z0-9\u0600-\u06FF]+/g, '-').slice(0, 40);
+      if (!t.subs.some(function (x) { return x.id === subId; }))
+        t.subs.push({ id: subId, title: v, done: false });
       openSubs[t.id] = true;
       stamp(t); save(); render();
       var again = root.querySelector('[data-sub-input="' + t.id + '"]');
@@ -3224,7 +3309,7 @@
       b.onclick = function () { draftCat = b.dataset.dcat; render(); }; });
     root.querySelectorAll('[data-pin]').forEach(function (b) { b.onclick = function () {
       var d = S().drafts.filter(function (x) { return x.id === b.dataset.pin; })[0];
-      if (d) { d.pinned = !d.pinned; stamp(d); save(); render(); } }; });
+      if (d) { d.pinned = b.dataset.setPin === '1'; d.pinU = stampNow(); stamp(d); save(); render(); } }; });
     root.querySelectorAll('[data-daily-note]').forEach(function (b) { b.onclick = function () {
       dailySelId = b.dataset.dailyNote; dailyFlipped = false; render(); }; });
     root.querySelectorAll('[data-daily-flip]').forEach(function (b) { b.onclick = function () {
@@ -3251,17 +3336,27 @@
         if (e.target === ov) { draftDetailId = null; render(); } }); });
     root.querySelectorAll('[data-draft-pin]').forEach(function (b) { b.onclick = function () {
       var d = S().drafts.filter(function (x) { return x.id === draftDetailId; })[0];
-      if (d) { d.pinned = !d.pinned; stamp(d); save(); render(); } }; });
+      if (d) { d.pinned = b.dataset.setPin === '1'; d.pinU = stampNow(); stamp(d); save(); render(); } }; });
     root.querySelectorAll('[data-draft-edit]').forEach(function (b) { b.onclick = function () {
       var d = S().drafts.filter(function (x) { return x.id === draftDetailId; })[0];
       if (d) { draftDetailId = null; render(); openPop('draft-edit', d); } }; });
     root.querySelectorAll('[data-draft-del]').forEach(function (b) { b.onclick = function () {
       var id = draftDetailId; if (!id) return;
+      if (b.dataset.armed !== '1') {
+        b.dataset.armed = '1'; b.textContent = 'متأكد؟ دوس تاني';
+        setTimeout(function () { if (b.isConnected) {
+          b.dataset.armed = ''; b.textContent = 'Delete'; } }, 3000);
+        return;
+      }
       S().drafts = S().drafts.filter(function (x) { return x.id !== id; });
-      if (!S().ddel) S().ddel = {}; S().ddel[id] = Date.now();
+      if (!S().ddel) S().ddel = {}; S().ddel[id] = stampNow();
       draftDetailId = null; save(); render(); toast('اتمسح الدرافت'); }; });
     root.querySelectorAll('[data-dcourse-today]').forEach(function (b) { b.onclick = function () {
       var c = S().items.courses.filter(function (x) { return x.id === b.dataset.dcourseToday; })[0];
+      if (c && S().tasks.some(function (t) {
+        return t.trackCourseId === c.id && !t.done
+          && t.date <= todayKey(); })) {
+        toast('الدرس الجاي موجود في مهام النهاردة أصلًا'); return; }
       if (!c) return; var p = coursePct(c); if (!p.next) return;
       S().tasks.push(stamp({ id: uid('t'), title: c.title + ' — ' + p.next, tag: c.title,
         date: todayKey(), notes: '', done: false, doneDate: null, subs: [], prio: 'medium',
@@ -3296,11 +3391,12 @@
       pullCourse(findCourseD(courseDetailId)); }; });
     root.querySelectorAll('[data-dcourse-daily]').forEach(function (b) { b.onclick = function () {
       var c = findCourseD(courseDetailId); if (!c) return;
-      if (c.dailyTrack != null) c.dailyTrack = null;
+      if (b.dataset.setDaily === '0') c.dailyTrack = null;
       else {
         var maxT = Math.max.apply(null, S().items.courses.map(function (x) {
           return x.dailyTrack == null ? -1 : x.dailyTrack; }).concat([-1]));
         c.dailyTrack = maxT + 1; }
+      c.dailyU = stampNow();
       touchMeta(c);
       if (B().ensureRotation) B().ensureRotation();
       save(); render();
@@ -3312,21 +3408,23 @@
     root.querySelectorAll('[data-dcourse-del-yes]').forEach(function (b) { b.onclick = function () {
       var id = courseDelId; if (!id) return;
       S().items.courses = S().items.courses.filter(function (x) { return x.id !== id; });
-      if (!S().cdel) S().cdel = {}; S().cdel[id] = Date.now();
+      if (!S().cdel) S().cdel = {}; S().cdel[id] = stampNow();
       courseDelId = null; courseDetailId = null;
       save(); render(); toast('اتمسح الكورس'); }; });
     root.querySelectorAll('[data-dlesson-tick]').forEach(function (b) { b.onclick = function () {
       var c = findCourseD(courseDetailId); if (!c) return;
       var item = (c.items || []).filter(function (i) { return i.id === b.dataset.dlessonTick; })[0];
       if (!item) return;
-      item.done = !item.done; item.doneAt = item.done ? Date.now() : null;
-      if (item.done) delete item.undoneAt; else item.undoneAt = Date.now();
+      item.done = b.dataset.setDone === '1'; item.doneAt = item.done ? stampNow() : null;
+      if (item.done) delete item.undoneAt; else item.undoneAt = stampNow();
       touchLesson(c, item);
       var linked = S().tasks.filter(function (t) { return t.trackItemId === item.id; })[0];
       if (linked) {
         linked.done = item.done;
         linked.doneDate = item.done ? todayKey() : null;
-        linked.doneAt = item.done ? Date.now() : null;
+        linked.doneAt = item.done ? stampNow() : null;
+        if (item.done) delete linked.undoneAt;
+        else linked.undoneAt = stampNow();
         stamp(linked); }
       save(); render();
       toast(item.done ? 'الدرس خلص — والتاسك اتزامنت' : 'رجعنا الدرس'); }; });
@@ -3366,7 +3464,7 @@
       var c = findCourseD(courseDetailId); if (!c) return;
       var input = root.querySelector('#dBookPages');
       var pages = parseInt(input && input.value, 10);
-      if (!pages) { toast('اكتب قريت كام صفحة'); return; }
+      if (!pages || pages < 1) { toast('اكتب قريت كام صفحة'); return; }
       c.pagesDone = Math.min(c.pagesTotal || 99999, (c.pagesDone || 0) + pages);
       c.pageLog = c.pageLog || []; c.pageLog.push({ at: Date.now(), pages: pages });
       touchPages(c); save(); render(); toast('اتسجلت ' + pages + ' صفحة'); }; });
@@ -3474,13 +3572,16 @@
       else toast('مفيش مفتاح يتنسخ لسه'); };
     var newBtn = root.querySelector('[data-sync-new]');
     if (newBtn) newBtn.onclick = function () {
+      if (newBtn.disabled) return;
       if (!B().createSyncKey) { toast('اعمل المفتاح من الموبايل وحطه هنا'); return; }
+      newBtn.disabled = true;
       toast('بنعمل مفتاح جديد…');
       B().createSyncKey().then(function () { return B().syncNow(); })
         .then(function (res) { render();
           toast(res && res.ok ? 'اتعمل مفتاح جديد واتزامن ✓ — انسخه من Sync وحطه على الموبايل'
             : 'المفتاح اتعمل واتحفظ، بس أول سينك فشل — جرّب تاني'); })
-        .catch(function () { toast('النت مش واصل للسينك دلوقتي'); }); };
+        .catch(function () { toast('النت مش واصل للسينك دلوقتي'); })
+        .then(function () { newBtn.disabled = false; }); };
   }
   function openSyncPop() { var ov = root.querySelector('#dSyncOverlay');
     if (!ov) return; ov.classList.add('on');
@@ -3510,7 +3611,7 @@
          never shrink it below what already passed */
       var elapsed = liveElapsed();
       l.totalMs = Math.max(mins * 60000, (elapsed + 60) * 1000);
-      S().liveU = Math.max(Date.now(), (Number(S().liveU) || 0) + 1);
+      S().liveU = Math.max(stampNow(), (Number(S().liveU) || 0) + 1);
       notified5 = liveLeft() <= 300;
       save(); pushSync(); render();
       toast('السيشن بقت ' + mins + ' دقيقة — فاضل ' + fmtClock(liveLeft()));
@@ -3780,7 +3881,9 @@
       else if (detailId || editId) { detailId = null; editId = null; editDraft = null; }
       else if (menuId) menuId = null;
       render(); return; }
-    if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA'
+        || e.target.tagName === 'SELECT') return;
     if (e.code === 'Space' && e.target.tagName !== 'BUTTON') {
       e.preventDefault(); if (page === 'focus') toggleStart(); }
     if (e.key >= '1' && e.key <= '7') { page = PAGES[+e.key - 1][0]; render(); }
@@ -3804,7 +3907,7 @@
     /* pull the phone's latest state on open and whenever the tab
        regains focus; save() pushes our changes back the same way */
     try { B().syncNow(); } catch (e) {}
-    setTimeout(render, 2000);
+    setTimeout(function () { if (!typingOrPopup()) render(); }, 2000);
   }
   function deactivate() {
     if (!root) return;
@@ -3818,7 +3921,7 @@
   }
   function check() { if (MQ.matches) activate(); else deactivate(); }
   document.addEventListener('visibilitychange', function () {
-    if (!document.hidden && root && B()) { B().syncNow(); tick(); setTimeout(render, 1800); } });
+    if (!document.hidden && root && B()) { B().syncNow(); tick(); setTimeout(function () { if (!typingOrPopup()) render(); }, 1800); } });
   if (MQ.addEventListener) MQ.addEventListener('change', check);
   /* backend boots on DOMContentLoaded; wait for it */
   var tries = 0;

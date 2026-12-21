@@ -5660,7 +5660,13 @@ html[data-theme^="light"] .qa{--qa-accent:#0b6b58}
     if (listSel === '#taskList') makeSwipe(row.querySelector('.task'));
     bindChecks(row); updateCount();
   }
-  window.__addTaskRow = addRow;
+  window.__addTaskRow = function (listSel, when, title, tag, meta, future) {
+    if (window.__wiaBackend && window.__wiaBackend.addTaskTitle) {
+      window.__wiaBackend.addTaskTitle(title, tag);
+      return;
+    }
+    addRow(listSel, when, title, tag, meta, future);
+  };
   $('#captureTextBtn').addEventListener('click', function () { $('#captureText').focus(); });
   /* a draft is anything kept — its category picker only shows for drafts */
   function syncCaptureCat() {
@@ -5672,12 +5678,16 @@ html[data-theme^="light"] .qa{--qa-accent:#0b6b58}
   $('#captureSave').addEventListener('click', function () {
     var kind = $('#captureSeg .on').textContent.trim();
     var text = $('#captureText').value.trim();
-    if (kind === 'Task' && text) addRow('#taskList', 'Today', text, 'Captured', '25M', false);
+    if (kind === 'Task' && text) window.__addTaskRow('#taskList', 'Today', text, 'Captured', '25M', false);
     if (kind === 'Draft' && text && window.__addDraft) {
       var catEl = $('#captureCat .on-v');
       window.__addDraft(text, catEl ? catEl.textContent.trim() : 'Later');
     }
-    if (kind === 'Daily note' && text) { var j = $('#journalText'); if (j) j.value = text; }
+    if (kind === 'Daily note' && text) {
+      if (window.__wiaBackend && window.__wiaBackend.addDailyNoteText)
+        window.__wiaBackend.addDailyNoteText(text);
+      else { var j = $('#journalText'); if (j) j.value = text; }
+    }
     $('#captureText').value = ''; closeSheets();
     toast('Saved as ' + kind.toLowerCase());
   });
@@ -6133,6 +6143,10 @@ html[data-theme^="light"] .qa{--qa-accent:#0b6b58}
   });
   window.__addDraft = function (text, cat) {
     cat = cat || 'Later';
+    if (window.__wiaBackend && window.__wiaBackend.addDraftText) {
+      window.__wiaBackend.addDraftText(text, cat);
+      return;
+    }
     drafts.unshift({t:text.slice(0, 60), b:text, cat:cat, tag:cat, when:'JUST NOW',
       state:'Due', ts:999});
     draftFilter = 'All';
@@ -6170,6 +6184,7 @@ html[data-theme^="light"] .qa{--qa-accent:#0b6b58}
   ];
   var cardIdx = 0;
   function renderCard() {
+    if (window.__wiaBackend) return; /* real notes own this card */
     var c = cards[cardIdx];
     $('#qaTag').textContent = c.tag;
     $('#qaQ').innerHTML = '<span class="qa-label" dir="rtl" lang="ar">السؤال</span><span class="qa-qtext" dir="ltr"></span>';
@@ -6819,6 +6834,12 @@ html[data-theme^="light"] .qa{--qa-accent:#0b6b58}
     $('#missedWrap').insertBefore(bulk, $('#missedWrap').firstChild);
     bulk.addEventListener('click', function (e) {
       var b = e.target.closest('[data-bulk]'); if (!b) return;
+      if (window.__wiaBackend && window.__wiaBackend.bulkMissed) {
+        var n = window.__wiaBackend.bulkMissed(b.dataset.bulk);
+        toast(n ? (b.dataset.bulk === 'clear' ? 'اتسابوا خلاص'
+          : 'اتنقلوا — ' + n) : 'Nothing missed — all clear');
+        return;
+      }
       var rows = $$('#missedList .trow');
       if (!rows.length) { toast('Nothing missed — all clear'); return; }
       var saved = rows.slice();
@@ -6842,8 +6863,16 @@ html[data-theme^="light"] .qa{--qa-accent:#0b6b58}
     $('#tomWrap').appendChild(plan);
     $('#planTomToggle').addEventListener('click', function () {
       var on = this.classList.toggle('on');
+      if (window.__wiaBackend && window.__wiaBackend.setPref)
+        window.__wiaBackend.setPref('planTomorrow', on);
       toast(on ? 'هنفكرك ٩ بالليل تخطط لبكرة' : 'خلاص، من غير تنبيه تخطيط');
     });
+    setTimeout(function () {
+      if (window.__wiaBackend && window.__wiaBackend.getPref) {
+        var on = window.__wiaBackend.getPref('planTomorrow');
+        if (on === false) $('#planTomToggle').classList.remove('on');
+      }
+    }, 1200);
   })();
   function syncEmpty() {
     var list = $('#taskList'); if (!list) return;
@@ -6855,6 +6884,11 @@ html[data-theme^="light"] .qa{--qa-accent:#0b6b58}
           '<div class="x-actions" style="justify-content:center"><button type="button" class="mini hot" data-empty-pull>Pull from tomorrow</button><button type="button" class="mini" data-open-sheet="newtask">Add a task</button></div>';
         list.appendChild(empty);
         empty.querySelector('[data-empty-pull]').addEventListener('click', function () {
+          if (window.__wiaBackend && window.__wiaBackend.pullTomorrowTask) {
+            toast(window.__wiaBackend.pullTomorrowTask()
+              ? 'Pulled into today' : 'Tomorrow is empty too — enjoy it');
+            return;
+          }
           var row = $('#tomList .trow');
           if (!row) { toast('Tomorrow is empty too — enjoy it'); return; }
           var _tm=row.querySelector('.time'); if(_tm)_tm.textContent='Today';
@@ -6886,9 +6920,17 @@ html[data-theme^="light"] .qa{--qa-accent:#0b6b58}
       row.innerHTML = '<span class="ri pond"><svg class="ic" aria-hidden="true"><use href="#np-pin"/></svg></span><span class="grow"><h4></h4><p>' + lines.length + ' tasks · yours</p></span>';
       row.querySelector('h4').textContent = name;
       row.addEventListener('click', function () {
-        lines.forEach(function (t) { addRow('#taskList', 'Today', t, 'Mine', '25M', false); });
+        lines.forEach(function (t) {
+          window.__addTaskRow('#taskList', 'Today', t, 'Mine', '25M', false);
+        });
         closeSheets(); syncEmpty(); toast(name + ' laid out for today');
       });
+      if (window.__wiaBackend && window.__wiaBackend.setPref) {
+        var saved = window.__wiaBackend.getPref('myTemplates') || [];
+        saved = saved.filter(function (x) { return x.name !== name; });
+        saved.push({ name: name, lines: lines });
+        window.__wiaBackend.setPref('myTemplates', saved);
+      }
       var box = $('#myTemplates');
       if (!box.querySelector('.rows')) box.innerHTML = '<div class="sec" style="margin-top:16px"><h3>Your templates</h3></div><div class="rows"></div>';
       box.querySelector('.rows').appendChild(row);
@@ -7487,7 +7529,16 @@ html[data-theme^="light"] .qa{--qa-accent:#0b6b58}
       $(id).addEventListener('input', refresh);
     });
     ['#courseLink', '#linkName', '#manualName', '#bookName', '#bookPages'].forEach(function (id) {
-      $(id).addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); submit(); } });
+      $(id).addEventListener('keydown', function (e) {
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
+        if (window.__wiaBackend) {
+          var addBtn = $('#courseAdd');
+          if (addBtn) addBtn.click();
+          return;
+        }
+        submit();
+      });
     });
     function nudge(el, msg) {
       toast(msg);
@@ -7495,6 +7546,11 @@ html[data-theme^="light"] .qa{--qa-accent:#0b6b58}
       if (el) el.focus();
     }
     function submit() {
+      if (window.__wiaBackend) {
+        var addBtn2 = $('#courseAdd');
+        if (addBtn2) addBtn2.click();
+        return;
+      }
       var title = '', next = '', firstTask = '';
       if (mode === 'link') {
         var v = $('#courseLink').value.trim();
@@ -7766,6 +7822,7 @@ html[data-theme^="light"] .qa{--qa-accent:#0b6b58}
   });
   var dailyTopic = 'All';
   function syncDailySecs() {
+    if (window.__wiaBackend) return;
     var box = $('#dailySecs'); if (!box) return;
     ['Due', 'Weak', 'Learning', 'Mastered'].forEach(function (s) {
       var el = box.querySelector('[data-sec-count="' + s + '"]');
@@ -7775,6 +7832,10 @@ html[data-theme^="light"] .qa{--qa-accent:#0b6b58}
     $('#recallCount').textContent = (cardIdx + 1) + ' OF ' + cards.length + ' · ' + due + ' DUE';
   }
   function startWeakQuiz() {
+    if (window.__wiaBackend) {
+      toast('أضعف كارت هو اللي قدامك في المراجعة');
+      return;
+    }
     cards.sort(function (a, b) { return a.strength - b.strength; });
     cardIdx = 0; renderCard(); syncDailySecs();
     toast('Weakest first — OSPF leads, as usual');
@@ -7813,7 +7874,17 @@ html[data-theme^="light"] .qa{--qa-accent:#0b6b58}
     var addCard = document.createElement('button');
     addCard.type = 'button'; addCard.textContent = '+ Card'; addCard.style.color = 'var(--amber-deep)';
     recallSec.appendChild(addCard);
-    addCard.addEventListener('click', function () { openCardEdit(null); });
+    addCard.addEventListener('click', function () {
+      if (window.__wiaBackend) {
+        var t = prompt('النوت الجديدة:');
+        if (t && t.trim() && window.__wiaBackend.addDailyNoteText) {
+          window.__wiaBackend.addDailyNoteText(t.trim());
+          toast('النوت نزلت في Daily');
+        }
+        return;
+      }
+      openCardEdit(null);
+    });
     var qa = $('#qaCard');
     var quizRow = document.createElement('div');
     quizRow.className = 'x-actions';
@@ -7821,7 +7892,10 @@ html[data-theme^="light"] .qa{--qa-accent:#0b6b58}
       '<button type="button" class="mini" id="editCard">Edit this card</button>';
     qa.after(quizRow);
     $('#weakQuiz').addEventListener('click', startWeakQuiz);
-    $('#editCard').addEventListener('click', function () { openCardEdit(cardIdx); });
+    $('#editCard').addEventListener('click', function () {
+      if (window.__wiaBackend) { toast('عدّل النوت من كارتها في Daily'); return; }
+      openCardEdit(cardIdx);
+    });
     function openCardEdit(idx) {
       var c = idx === null ? {tag: 'CCNA · from your notes', q: '', a: '', topic: 'CCNA'} : cards[idx];
       var body = makeSheet('cardedit', idx === null ? 'New recall card' : 'Edit card', 'Question on the front, answer on the back.');
@@ -7870,7 +7944,11 @@ html[data-theme^="light"] .qa{--qa-accent:#0b6b58}
           (t === 'All' ? cards.length : cards.filter(function (c) { return c.topic === t; }).length) + '</button>';
       }).join('') + '</div>';
     quizRow.after(secs);
+    setTimeout(function () {
+      if (window.__wiaBackend) { secs.style.display = 'none'; }
+    }, 1200);
     secs.addEventListener('click', function (e) {
+      if (window.__wiaBackend) return;
       var sec = e.target.closest('[data-daily-sec]');
       if (sec) {
         var idx = cards.findIndex(function (c) { return c.state === sec.dataset.dailySec; });
@@ -9290,8 +9368,12 @@ html[data-theme^="light"] .qa{--qa-accent:#0b6b58}
     if (kind === 'Draft' && window.__addDraft) window.__addDraft(text);
     if (kind === 'Task' && window.__addTaskRow) window.__addTaskRow('#taskList', 'Today', text, 'Bubble', '25M', false);
     if (kind === 'Daily note') {
-      var j = $('#journalText');
-      if (j) j.value = j.value ? j.value + '\n' + text : text;
+      if (window.__wiaBackend && window.__wiaBackend.addDailyNoteText)
+        window.__wiaBackend.addDailyNoteText(text);
+      else {
+        var j = $('#journalText');
+        if (j) j.value = j.value ? j.value + '\n' + text : text;
+      }
     }
     $('#daNote').value = '';
     if (window.__closeSheets) window.__closeSheets();
@@ -9983,7 +10065,10 @@ html[data-theme^="light"] .qa{--qa-accent:#0b6b58}
         return;
       }
       if (e.target.closest('[data-s-btn="save"]')) {
-        S.breakLen = val; closeCustom();
+        S.breakLen = val;
+        if (window.__wiaBackend && window.__wiaBackend.setBreakMin)
+          window.__wiaBackend.setBreakMin(val);
+        closeCustom();
         changed('البريك بقى ' + val + ' دقايق — هيتحسب كده بعد السيشن');
       }
     });
@@ -10061,7 +10146,10 @@ html[data-theme^="light"] .qa{--qa-accent:#0b6b58}
         if (!e.target.closest('[data-s-btn="save"]')) return;
         var d = $('#sTDaily').value, w = $('#sTWeekly').value;
         if (!d || !w) { toast('حط الوقتين الأول'); return; }
-        S.dailyTime = d; S.weeklyTime = w; closeCustom();
+        S.dailyTime = d; S.weeklyTime = w;
+        if (window.__wiaBackend && window.__wiaBackend.setReminderTimes)
+          window.__wiaBackend.setReminderTimes(d, w);
+        closeCustom();
         changed('المواعيد اتحفظت — يومي ' + fmt12(d) + ' والجمعة ' + w);
       });
   }
@@ -10709,6 +10797,7 @@ html[data-theme^="light"] .qa{--qa-accent:#0b6b58}
 
   /* scheduler: daily / weekly / weakest actually fire in-session */
   setInterval(function () {
+    if (window.__wiaBackend) return; /* real scheduler lives in backend */
     var d = new Date();
     var hm = nowHM(), dayKey = d.toDateString();
     function fire(key, cond, fn) {
