@@ -3914,6 +3914,73 @@
   window.addEventListener('orientationchange', function () { setTimeout(syncStandbyOrientation, 60); });
   window.addEventListener('resize', syncStandbyOrientation);
   syncStandbyOrientation();
+  /* Word memory (2026-12-21): translated bubble words were saved
+     as Daily notes but had no visible home — he asked where they
+     live. Every saved word lists here with its meaning; tapping
+     one pulls it into today's review, the ✕ removes it for good. */
+  function renderWordMemory() {
+    var list = $('#wordMemList');
+    if (!list) return;
+    var today = todayKey();
+    var words = dailyItems().filter(function (d) {
+      return d.src === 'bubble-word';
+    }).sort(function (a, b2) {
+      var da = String((a.sr || {}).due || ''), db = String((b2.sr || {}).due || '');
+      if (da !== db) return da < db ? -1 : 1;
+      return (b2.created || 0) - (a.created || 0);
+    });
+    var count = $('#wordMemCount');
+    if (count) count.textContent = words.length +
+      (words.length === 1 ? ' WORD' : ' WORDS');
+    if (!words.length) {
+      list.innerHTML = '<p class="word-empty">No words yet. Copy a word, ' +
+        'tap the bubble, translate it, and save it — it will live here ' +
+        'and come back for review.</p>';
+      return;
+    }
+    list.innerHTML = words.map(function (d) {
+      var en = d.en || {};
+      var term = en.term || d.title || '';
+      var def = en.def || '';
+      var due = String((d.sr || {}).due || '');
+      var dueLabel = !due || due <= today ? 'Due today'
+        : due === addDays(today, 1) ? 'Tomorrow' : due;
+      return '<div class="word-row" data-word-row="' + esc(d.id) + '">' +
+        '<span class="grow"><b>' + esc(term) + '</b>' +
+        (def ? '<span class="word-def">' + esc(def) + '</span>' : '') +
+        (en.example ? '<span class="word-ex">' + esc(en.example) + '</span>' : '') +
+        '</span><span class="word-due">' + esc(dueLabel) + '</span>' +
+        '<button type="button" class="word-del" data-word-del="' + esc(d.id) +
+        '" aria-label="Remove this word">\u00d7</button></div>';
+    }).join('');
+    $$('#wordMemList [data-word-row]').forEach(function (row) {
+      row.addEventListener('click', function (e) {
+        if (e.target.closest('[data-word-del]')) return;
+        var d = dailyItems().filter(function (x) {
+          return x.id === row.dataset.wordRow;
+        })[0];
+        if (!d) return;
+        d.sr = d.sr || { interval: 1, ease: 2.5, reps: 0, lapses: 0, reviews: 0, last: '' };
+        d.sr.due = today; stamp(d); save();
+        var due = dueNotes(), at = 0;
+        due.forEach(function (x, i) { if (x.id === d.id) at = i; });
+        recallIdx = at; renderDaily();
+        routeHit($('#qaCard'));
+        toast('Reviewing \u00ab' + (d.title || '') + '\u00bb now');
+      });
+    });
+    $$('#wordMemList [data-word-del]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var id = btn.dataset.wordDel;
+        tomb('dydel', id);
+        store.items.daily = dailyItems().filter(function (x) {
+          return x.id !== id;
+        });
+        save(); renderAll();
+        toast('Word removed from word memory');
+      });
+    });
+  }
   function renderDaily() {
     guard('socManual', ensureSocManual);
     var today = todayKey();
@@ -3979,6 +4046,7 @@
     if (qp) qp.style.width = (due.length ? Math.round((recallIdx + 1) / due.length * 100) : 0) + '%';
     var qaCard = $('#qaCard');
     if (qaCard) qaCard.dataset.noteId = card ? card.id : '';
+    renderWordMemory();
     /* rotation: today's rotation tasks + sources */
     var rotTasks = store.tasks.filter(function (t) { return t.date === today && t.src === 'daily-rotation'; });
     var rotHead = $('#rotCount');
@@ -6230,6 +6298,7 @@
         routeHit($('#qaCard'));
         return;
       }
+      if (q.section === 'words') { routeHit($('#wordMemCard')); return; }
       if (q.section === 'close' || q.section === 'lessons') {
         var bodyId = q.section === 'close' ? 'dailyCloseBody' : 'dailyLessonsBody';
         var fold = $('[data-daily-fold="' + bodyId + '"]');
@@ -6610,6 +6679,32 @@
     if (followUpsDue().length || missedTasks().length) return 'tilt';
     return 'idle';
   }
+  /* One save path for a bubble word, whether it arrives already
+     translated-and-approved from the new preview (word-save: he
+     saw the meaning first and chose to keep it) or from an old
+     queued translate-note. Same word never duplicates: it
+     refreshes and re-enters review tomorrow. */
+  function saveBubbleWord(word, tr, example) {
+    var existing = dailyItems().filter(function (d) {
+      return d.src === 'bubble-word' &&
+        String(d.title || '').toLowerCase() === word.toLowerCase();
+    })[0];
+    if (existing) {
+      existing.body = word + ': ' + (tr || '');
+      existing.en = { term: word, def: tr || '', points: [],
+        example: example || '' };
+      existing.sr = existing.sr || { interval: 1, ease: 2.5,
+        reps: 0, lapses: 0, reviews: 0, last: '' };
+      existing.sr.due = addDays(todayKey(), 1);
+      stamp(existing);
+      return existing;
+    }
+    var wn = addDailyNote(word + ': ' + (tr || ''));
+    wn.src = 'bubble-word';
+    wn.en = { term: word, def: tr || '', points: [],
+      example: example || '' };
+    return wn;
+  }
   function consumeBubbleQueue() {
     var bubble = capPlugin('DuckBubble');
     if (!bubble) return Promise.resolve();
@@ -6654,6 +6749,17 @@
           if (text) { addCourseFromLink(text, ''); changed = true; }
         } else if (kind === 'link-draft') {
           if (text) { addDraft(text, 'Later', text); changed = true; }
+        } else if (kind === 'word-save') {
+          /* he saw the meaning in the bubble preview and tapped
+             Save — only now does the word enter word memory */
+          try {
+            var ws = JSON.parse(text || '{}');
+            if (ws.word) {
+              saveBubbleWord(String(ws.word).trim().slice(0, 120),
+                String(ws.tr || ''), String(ws.example || ''));
+              changed = true;
+            }
+          } catch (e) { }
         } else if (kind === 'translate-note') {
           /* copied word from the bubble: translate it and file it
              as a Daily note so it enters review like his other

@@ -2574,6 +2574,21 @@ html[data-theme^="light"] .qa{--qa-accent:#0b6b58}
   .daily-recall .daily-secs{margin-top:0}
   .daily-recall .x-stat{background:var(--soft);border:0;box-shadow:none}
   .daily-recall .chips{margin-top:10px}
+  .word-mem-list{display:grid;gap:8px}
+  .word-row{display:flex;align-items:center;gap:10px;width:100%;text-align:left;
+    background:var(--soft);border:1px solid var(--line);border-radius:16px;
+    padding:11px 13px;font:inherit;color:var(--ink);cursor:pointer}
+  .word-row .grow{flex:1;min-width:0}
+  .word-row b{display:block;font-size:15px;font-weight:900;overflow-wrap:anywhere}
+  .word-row .word-def{display:block;margin-top:1px;font-size:13.5px;color:var(--ink2);
+    overflow-wrap:anywhere}
+  .word-row .word-ex{display:block;margin-top:3px;font-size:12px;color:var(--muted);
+    font-style:italic;overflow-wrap:anywhere}
+  .word-due{flex:none;font-size:11px;font-weight:900;color:var(--pond);
+    background:var(--pond-soft);border-radius:99px;padding:4px 9px;white-space:nowrap}
+  .word-del{flex:none;align-self:center;width:30px;height:30px;min-height:30px;padding:0;border-radius:50%;border:0;cursor:pointer;
+    background:var(--card);color:var(--muted);font-size:15px;line-height:1}
+  .word-empty{margin:0;font-size:13px;color:var(--muted);line-height:1.55}
   .daily-recall .chip{background:var(--soft);box-shadow:none}
   .daily-recall .chip.on{background:var(--pond);color:#fff}
   .dr-label{display:flex;align-items:center;gap:8px;margin:2px 2px 9px;
@@ -4675,6 +4690,13 @@ html[data-theme^="light"] .qa{--qa-accent:#0b6b58}
       <span class="qa-progress" aria-hidden="true"><i id="qaProgress" style="width:25%"></i></span>
     </div>
     <div class="daily-more-wrap"><button type="button" class="daily-more-btn" data-daily-more aria-expanded="false">Quiz, piles and edit<svg class="ic" aria-hidden="true"><use href="#np-chev"/></svg></button></div>
+    </div>
+
+    <!-- word memory: every word he translated from the bubble,
+         visible any time (2026-12-21, his ask: where is it?) -->
+    <div class="sec"><h3>Word memory</h3><span id="wordMemCount">0 WORDS</span><p class="sec-sub">Words you translated from the bubble. Tap one to review it now.</p></div>
+    <div class="daily-card" id="wordMemCard">
+      <div class="word-mem-list" id="wordMemList"></div>
     </div>
 
     <!-- zone 3 · rotation: up today, then the courses feeding it -->
