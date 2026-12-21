@@ -76,6 +76,15 @@
     if (S().live && key === todayKey()) t += liveElapsed();
     return t; }
   function dayDone(key) { return studiedSecsOn(key) > 0; }
+  /* top-bar pill (Yousef 2026-12-21): where the session timer sat,
+     show how much he has studied today instead. studiedSecsOn
+     already counts the live session up to now (or up to the pause
+     moment), so every pause/resume re-render refreshes the number
+     with the session's time banked in. */
+  function studiedTodayPill() {
+    return '<span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 2h4M12 6v4l3 2"/><circle cx="12" cy="14" r="8"/></svg></span>' +
+      fmtMin(Math.floor(studiedSecsOn(todayKey()) / 60)) +
+      '<span class="today">today</span>'; }
   function streak() { var n = 0, key = todayKey();
     if (!dayDone(key) && (S().frozen || []).indexOf(key) < 0) key = addDays(key, -1);
     for (var i = 0; i < 3650; i++) {
@@ -1084,6 +1093,7 @@
     'padding:4px 11px 4px 8px;font-size:12.5px;font-weight:800;color:#0f6b58;',
     'font-variant-numeric:tabular-nums}',
     '#wiaDesktop .d-topright .d-ic .ic{display:inline-flex}',
+    '#wiaDesktop .d-topright .d-ic .today{opacity:.62;font-weight:700;font-size:11px}',
     '#wiaDesktop .d-topright .d-ic svg{width:15px;height:15px}',
     '#wiaDesktop .d-topright .d-icbtn{width:30px;height:30px;border-radius:50%;',
     'background:rgba(255,255,255,.85);border:1px solid rgba(23,53,44,.10);color:var(--ink)}',
@@ -2469,7 +2479,8 @@
           p[1] + '</button>'; }).join('') + '</nav>' +
       '<div class="d-topright">' +
       '<span class="d-ic timer' + (running ? ' running' : '') +
-      '" title="Session timer"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 2h4M12 6v4l3 2"/><circle cx="12" cy="14" r="8"/></svg></span>' + fmtClock(clock) + '</span>' +
+      '" title="Studied today · goal ' + fmtMin(goalMin()) + '">' +
+      studiedTodayPill() + '</span>' +
       '<span class="d-ic streak" title="' + streak() + '-day streak · ' +
       (Number(S().freezes) || 0) + ' freezes"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22c4.4 0 7-2.8 7-6.5 0-3-1.8-5.2-3.4-7C14 6.6 12.8 4.7 12.7 2c-3 1.8-4.7 4.3-4.7 7.2 0 1 .2 2 .7 2.9C7.7 11.3 7 10.2 6.8 8.8 5.6 10.4 5 12.2 5 14.2 5 18.6 8 22 12 22z"/></svg></span>' +
       streak() + '</span>' +
@@ -3041,6 +3052,11 @@
       if (!popup0) render();
     }
     lastLiveU = curLiveU;
+    /* studied-today pill refreshes every tick, so a pause (here or
+       from the phone) banks the session into the number at once,
+       even while a popup holds the full render back */
+    var pill0 = root.querySelector('.d-ic.timer');
+    if (pill0) pill0.innerHTML = studiedTodayPill();
     if (tickCount % 20 === 0 && !document.hidden) {
       var beforeU = Number(S().liveU) || 0;
       try { B().syncNow().then(function () {
@@ -3059,7 +3075,7 @@
       if (left <= 0) { endFocus(true); return; }
       var c = root.querySelector('#dClock'); if (c) c.textContent = fmtClock(left);
       var pill = root.querySelector('.d-ic.timer');
-      if (pill) pill.innerHTML = '<span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 2h4M12 6v4l3 2"/><circle cx="12" cy="14" r="8"/></svg></span>' + fmtClock(left);
+      if (pill) pill.innerHTML = studiedTodayPill();
       document.title = fmtClock(left) + " · Where I'm At";
     } else if (mode !== 'focus' && breakRunning) {
       breakLeft--;
