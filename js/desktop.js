@@ -20,7 +20,7 @@
   var courseF = { state: 'All', q: '' }, coursePage = 1, refocusQ = '';
   var openSubs = {}, menuId = null, detailId = null, draftDetailId = null, editId = null,
       courseDetailId = null, courseEditId = null, courseDelId = null, coursePulling = false,
-      editDraft = null, confirmDelId = null;
+      editDraft = null, confirmDelId = null, courseEditSnap = null, lastRev = -1;
   /* Focus side columns (Tasks left, duck/courses right) collapse to a
      slim rail and reopen — Yousef asked 2026-12-20. Choice persists. */
   var focusCols = { left: true, right: true };
@@ -109,6 +109,16 @@
   function uid(p) { return p + '-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
   function stamp(x) { x.u = Date.now(); return x; }
   function save() { B().save(); }
+  /* same per-part course stamps as the phone, via the backend */
+  function touchLesson(c, item) {
+    if (B() && B().touchLesson) B().touchLesson(c, item);
+    else { if (item) item.u = Date.now(); stamp(c); } }
+  function touchMeta(c) {
+    if (B() && B().touchCourseMeta) B().touchCourseMeta(c); else stamp(c); }
+  function touchPages(c) {
+    if (B() && B().touchCoursePages) B().touchCoursePages(c); else stamp(c); }
+  function touchOrder(c) {
+    if (B() && B().touchCourseOrder) B().touchCourseOrder(c); else stamp(c); }
   function syncKey() { return B().syncKey ? B().syncKey()
     : (localStorage.getItem('wia.v3.flowkey') || ''); }
 
@@ -325,7 +335,8 @@
   /* ── styles: theme variables only, so all four themes recolour it ── */
   var CSS = [
     'html.wia-desktop .app,html.wia-desktop .splash{display:none!important}',
-    'html.wia-desktop body{background:var(--bgglow),var(--bg);color:var(--ink);overflow-x:hidden}',
+    'html.wia-desktop,html.wia-desktop body{height:auto;min-height:100vh;overflow-x:hidden;overflow-y:auto;overscroll-behavior:auto}',
+    'html.wia-desktop body{background:var(--bgglow),var(--bg);color:var(--ink)}',
     '#wiaDesktop{font-family:Manrope,system-ui,sans-serif;min-height:100vh}',
     '#wiaDesktop *{box-sizing:border-box}',
     '#wiaDesktop button{font:inherit;color:inherit;border:0;cursor:pointer}',
@@ -346,7 +357,7 @@
     '.d-nav button{padding:7px 15px;border-radius:99px;font-weight:800;font-size:12.5px;color:var(--muted)}',
     '.d-nav button:hover{color:var(--ink);background:var(--soft)}',
     '.d-nav button.on{background:var(--ink);color:var(--bg)}',
-    '.d-main{max-width:1180px;margin:0 auto;padding:24px 16px 28px}',
+    '.d-main{max-width:1180px;margin:0 auto;padding:24px 16px 56px}',
     '.d-page{animation:din .35s cubic-bezier(.22,1,.36,1) both}',
     '@keyframes din{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}',
     '.d-greet{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;margin:2px 4px 16px}',
@@ -1826,11 +1837,12 @@
   function findTask(id) {
     return S().tasks.filter(function (x) { return x.id === id; })[0] || null; }
   function mirrorCourse(t) {
+    if (B() && B().mirrorTaskToCourse) { B().mirrorTaskToCourse(t); return; }
     if (!t.trackCourseId || !t.trackItemId) return;
     var c = S().items.courses.filter(function (x) { return x.id === t.trackCourseId; })[0];
     if (!c || !c.items) return;
     var item = c.items.filter(function (i) { return i.id === t.trackItemId; })[0];
-    if (item) { item.done = !!t.done; item.doneAt = t.done ? Date.now() : null; stamp(c); } }
+    if (item) { item.done = !!t.done; item.doneAt = t.done ? Date.now() : null; touchLesson(c, item); } }
   function rollRepeat(t) {
     if (!t.repeat || t.repeat === 'never') return;
     var step = t.repeat === 'weekly' ? 7 : t.repeat === 'every3' ? 3 : 1;
@@ -2243,6 +2255,14 @@
       '<button class="d-ghostbtn" data-dcourse-del-no>Cancel</button>' +
       '<button class="d-dangerbtn solid" data-dcourse-del-yes>Delete</button></div></div></div>';
   }
+  function snapCourseForm(c) {
+    courseEditSnap = c ? {
+      title: c.title || '', link: c.link || '',
+      pagesTotal: c.pagesTotal || '', pagesDone: c.pagesDone || 0,
+      lessons: courseItemsD(c).map(lessonTitleD).join('\n'),
+      daily: c.dailyTrack != null
+    } : null;
+  }
   function saveCourseForm() {
     var name = (root.querySelector('#dCourseName').value || '').trim();
     var link = (root.querySelector('#dCourseLink').value || '').trim();
@@ -2253,45 +2273,85 @@
     var lines = lessonsEl ? lessonsEl.value.split('\n')
       .map(function (x) { return x.trim(); }).filter(Boolean) : [];
     if (!name && !link) { toast('حط اسم الكورس أو اللينك الأول'); return; }
+    /* re-resolve the current object: a sync while the form was
+       open replaces it, and only fields he changed vs the form's
+       snapshot are applied — saving a rename must not roll back
+       pages/lessons that arrived from the phone meanwhile */
     var c = courseEditId === 'new' ? null : findCourseD(courseEditId);
     var isNew = !c, oldLink = c ? (c.link || '') : '';
+    var snap = courseEditSnap || {};
+    var metaChanged = false;
     if (isNew) {
       c = stamp({ id: uid('c'), title: name || 'New course', sub: link,
         status: 'active', progress: 0, type: 'video', link: link, items: [],
         created: Date.now() });
       S().items.courses.unshift(c);
+      metaChanged = true;
     } else {
-      c.title = name || c.title; c.link = link; if (link) c.sub = link;
+      if (name && name !== snap.title) { c.title = name; metaChanged = true; }
+      if (link !== snap.link) {
+        c.link = link; if (link) c.sub = link; metaChanged = true;
+      }
     }
     if (c.type === 'book' || (isNew && pages && !lines.length && !link)) {
       c.type = 'book';
-      if (pages) c.pagesTotal = pages;
+      if (pages && (isNew || pages !== Number(snap.pagesTotal))) {
+        c.pagesTotal = pages; metaChanged = true;
+      }
       var doneEl = root.querySelector('#dCourseDone');
-      if (doneEl) c.pagesDone = Math.max(0, parseInt(doneEl.value, 10) || 0);
+      if (doneEl) {
+        var doneVal = Math.max(0, parseInt(doneEl.value, 10) || 0);
+        if (isNew || doneVal !== Number(snap.pagesDone)) {
+          c.pagesDone = doneVal; touchPages(c);
+        }
+      }
       if (c.pagesDone == null) c.pagesDone = 0;
       if (!c.bookPace) c.bookPace = 8;
-    } else if (lines.length) {
-      var old = {};
-      (c.items || []).forEach(function (i) { var t = lessonTitleD(i); if (t) old[t] = i; });
+    } else if (lines.length && (isNew || lines.join('\n') !== snap.lessons)) {
       var prev = Array.isArray(c.items) ? c.items : [];
+      var usedPrev = prev.map(function () { return false; });
+      var picked = lines.map(function (x) {
+        var ix = prev.findIndex(function (i, j) {
+          return !usedPrev[j] && lessonTitleD(i) === x; });
+        if (ix >= 0) { usedPrev[ix] = true; return prev[ix]; }
+        return null;
+      });
+      var keptIds = {};
       c.items = lines.map(function (x, idx) {
-        var o = old[x] || prev[idx] || null;
-        if (o && lessonTitleD(o) === x) return o;
+        var o = picked[idx];
+        if (!o && prev[idx] && !usedPrev[idx] &&
+            lines.indexOf(lessonTitleD(prev[idx])) < 0) {
+          o = prev[idx]; usedPrev[idx] = true;
+        }
+        if (o && lessonTitleD(o) === x) { keptIds[o.id] = 1; return o; }
         var rec = { id: (o && o.id) || uid('v'), title: x, done: !!(o && o.done),
           url: (o && (o.url || o.link)) || '', notes: (o && Array.isArray(o.notes)) ? o.notes : [] };
         if (o && o.doneAt) rec.doneAt = o.doneAt;
+        if (o && o.u) rec.u = o.u;
         if (o && o.taskId) rec.taskId = o.taskId;
+        if (o && o.sub) rec.sub = o.sub;
+        if (o && o.est) rec.est = o.est;
         if (o && Number(o.posSec)) rec.posSec = Number(o.posSec);
+        keptIds[rec.id] = 1;
         return rec; });
+      c.itemDel = c.itemDel || {};
+      prev.forEach(function (i) {
+        if (i && i.id && !keptIds[i.id]) c.itemDel[i.id] = Date.now();
+      });
+      touchOrder(c);
     }
-    if (dailyOn && c.dailyTrack == null) {
-      var maxT = Math.max.apply(null, S().items.courses.map(function (x) {
-        return x.dailyTrack == null ? -1 : x.dailyTrack; }).concat([-1]));
-      c.dailyTrack = maxT + 1;
-    } else if (!dailyOn) c.dailyTrack = null;
+    if (isNew || dailyOn !== !!snap.daily) {
+      if (dailyOn && c.dailyTrack == null) {
+        var maxT = Math.max.apply(null, S().items.courses.map(function (x) {
+          return x.dailyTrack == null ? -1 : x.dailyTrack; }).concat([-1]));
+        c.dailyTrack = maxT + 1;
+      } else if (!dailyOn) c.dailyTrack = null;
+      metaChanged = true;
+    }
+    if (metaChanged) touchMeta(c);
     stamp(c);
     if (B().ensureRotation) B().ensureRotation();
-    courseEditId = null; courseDetailId = c.id;
+    courseEditId = null; courseEditSnap = null; courseDetailId = c.id;
     save(); render();
     toast(isNew ? 'الكورس نزل في Tracks' : 'الكورس اتحفظ');
     if (c.type !== 'book' && /[?&]list=[\w-]+/.test(link) &&
@@ -2868,6 +2928,8 @@
 
   function render() {
     if (!root) return;
+    var keepScrollY = window.scrollY || 0;
+    if (B() && B().rev) lastRev = B().rev();
     var live = S().live;
     var clock = mode === 'focus' ? (live ? liveLeft() : sessionMin() * 60) : breakLeft;
     var running = mode === 'focus' ? !!(live && !live.paused) : breakRunning;
@@ -2947,6 +3009,9 @@
       courseFormOverlay() + courseDelOverlay() +
       '<div class="d-toast"></div>';
     bind();
+    if (keepScrollY && Math.abs((window.scrollY || 0) - keepScrollY) > 2) {
+      window.scrollTo(0, keepScrollY);
+    }
     /* render() rebuilds the DOM, so new nodes would be born already
        dimmed and snap. When focus toggles, seed the pre-dim state
        inline, force a reflow, then release it so the CSS transitions
@@ -3040,11 +3105,12 @@
       if (!t) return;
       var x = (t.subs || []).filter(function (y) { return y.id === parts[1]; })[0];
       if (!x) return;
-      x.done = !x.done; stamp(t); save(); render(); }; });
+      x.done = !x.done; x.u = Date.now(); stamp(t); save(); render(); }; });
     root.querySelectorAll('[data-sub-del]').forEach(function (b) { b.onclick = function () {
       var parts = b.dataset.subDel.split('|'), t = findTask(parts[0]);
       if (!t) return;
       t.subs = (t.subs || []).filter(function (y) { return y.id !== parts[1]; });
+      t.subDel = t.subDel || {}; t.subDel[parts[1]] = Date.now();
       stamp(t); save(); render(); }; });
     function addStepFrom(input) {
       var t = findTask(input.dataset.subInput);
@@ -3207,13 +3273,13 @@
       card.onkeydown = function (e) {
         if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openIt(); } }; });
     root.querySelectorAll('[data-dcourse-add]').forEach(function (b) { b.onclick = function () {
-      courseEditId = 'new'; render();
+      courseEditId = 'new'; snapCourseForm(null); render();
       setTimeout(function () { var i = root.querySelector('#dCourseName');
         if (i) i.focus(); }, 60); }; });
     root.querySelectorAll('[data-dcourse-back]').forEach(function (b) { b.onclick = function () {
       courseDetailId = null; render(); window.scrollTo(0, 0); }; });
     root.querySelectorAll('[data-dcourse-edit]').forEach(function (b) { b.onclick = function () {
-      courseEditId = courseDetailId; render();
+      courseEditId = courseDetailId; snapCourseForm(findCourseD(courseDetailId)); render();
       setTimeout(function () { var i = root.querySelector('#dCourseName');
         if (i) i.focus(); }, 60); }; });
     root.querySelectorAll('[data-dcourse-form-close]').forEach(function (b) { b.onclick = function () {
@@ -3232,7 +3298,7 @@
         var maxT = Math.max.apply(null, S().items.courses.map(function (x) {
           return x.dailyTrack == null ? -1 : x.dailyTrack; }).concat([-1]));
         c.dailyTrack = maxT + 1; }
-      stamp(c);
+      touchMeta(c);
       if (B().ensureRotation) B().ensureRotation();
       save(); render();
       toast(c.dailyTrack != null ? 'دخل دوران Daily' : 'خرج من دوران Daily'); }; });
@@ -3251,7 +3317,7 @@
       var item = (c.items || []).filter(function (i) { return i.id === b.dataset.dlessonTick; })[0];
       if (!item) return;
       item.done = !item.done; item.doneAt = item.done ? Date.now() : null;
-      stamp(c);
+      touchLesson(c, item);
       var linked = S().tasks.filter(function (t) { return t.trackItemId === item.id; })[0];
       if (linked) {
         linked.done = item.done;
@@ -3299,7 +3365,7 @@
       if (!pages) { toast('اكتب قريت كام صفحة'); return; }
       c.pagesDone = Math.min(c.pagesTotal || 99999, (c.pagesDone || 0) + pages);
       c.pageLog = c.pageLog || []; c.pageLog.push({ at: Date.now(), pages: pages });
-      stamp(c); save(); render(); toast('اتسجلت ' + pages + ' صفحة'); }; });
+      touchPages(c); save(); render(); toast('اتسجلت ' + pages + ' صفحة'); }; });
     /* drag lessons to reorder — course order is the turn order */
     var dragLessonId = null;
     root.querySelectorAll('[data-dlesson-row]').forEach(function (row) {
@@ -3329,7 +3395,7 @@
         if (from < 0 || to < 0 || from === to) { render(); return; }
         var moved = items.splice(from, 1)[0];
         items.splice(to, 0, moved);
-        stamp(c); save(); render(); toast('اترتّبت الدروس'); }); });
+        touchOrder(c); save(); render(); toast('اترتّبت الدروس'); }); });
     root.querySelectorAll('[data-range]').forEach(function (b) {
       b.onclick = function () { statsRange = b.dataset.range; render(); }; });
     root.querySelectorAll('[data-f]').forEach(function (b) {
@@ -3432,7 +3498,8 @@
   function pushSync() { try { B().syncNow(); } catch (e) {} }
   function setDuration(mins) {
     mins = Math.max(1, Math.min(600, Math.round(mins)));
-    S().settings.sessionMin = mins; stamp(S().settings);
+    S().settings.sessionMin = mins;
+    if (B() && B().stampSetting) B().stampSetting('sessionMin');
     var l = S().live;
     if (l && mode === 'focus') {
       /* retime the session on screen right now, keeping elapsed;
@@ -3620,14 +3687,21 @@
        pause/resume landed from the phone, repaint now instead of
        waiting for this page's own 20s sync tick */
     var curLiveU = Number(S().liveU) || 0;
-    if (curLiveU !== lastLiveU) {
+    var curRev = (B() && B().rev) ? B().rev() : lastRev;
+    if (curLiveU !== lastLiveU || curRev !== lastRev) {
       var ov0 = root.querySelector('#dOverlay');
       var popup0 = detailId || editId || confirmDelId || courseEditId || courseDelId ||
         (ov0 && ov0.classList && ov0.classList.contains('on'));
+      var ae = document.activeElement;
+      var typing = ae && root.contains(ae) &&
+        /INPUT|TEXTAREA|SELECT/.test(ae.tagName || '');
       /* only consume the change once it actually rendered: a popup
          used to swallow it, leaving the PAUSE/START button stale
-         against a timer that had already flipped on the phone */
-      if (!popup0) { render(); lastLiveU = curLiveU; }
+         against a timer that had already flipped on the phone.
+         The rev check is the same idea for everything else —
+         course progress ticked on the phone merged into the store
+         but this page never repainted, so it looked unsynced. */
+      if (!popup0 && !typing) { render(); lastLiveU = curLiveU; }
     }
     /* studied-today pill refreshes every tick, so a pause (here or
        from the phone) banks the session into the number at once,

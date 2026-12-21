@@ -398,19 +398,46 @@
     return out;
   }
   var lastSyncPrefsJson = '';
+  /* sync bookkeeping shared by save()/savePrefs()/syncNow():
+     syncDirty = local changes not yet posted; storeRev lets the
+     desktop repaint when a merge lands new data; lastRemoteSig
+     is the fingerprint of the last cloud doc we merged/posted,
+     so the fast poll can tell "nothing new" from "course
+     progress arrived but the live session did not change". */
+  var syncDirty = true, syncDirtyGen = 0, storeRev = 0, lastRemoteSig = '';
   guard('syncPrefsInit', function () {
     lastSyncPrefsJson = JSON.stringify(syncPrefsSnapshot());
   });
   function savePrefs() {
+    var changed = false;
     guard('savePrefs', function () {
       localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
-      var snap = JSON.stringify(syncPrefsSnapshot());
+      var snapObj = syncPrefsSnapshot();
+      var snap = JSON.stringify(snapObj);
       if (snap !== lastSyncPrefsJson) {
+        /* stamp each changed pref on its own: one whole-prefs
+           timestamp meant changing the theme on a stale laptop
+           overwrote shield/toggles changed on the phone */
+        var prev = {};
+        try { prev = JSON.parse(lastSyncPrefsJson || '{}'); } catch (_) {}
+        var keyU = {};
+        try { keyU = JSON.parse(localStorage.getItem('wia.v3.prefsKeyU') || '{}') || {}; } catch (_) {}
+        Object.keys(snapObj).forEach(function (k) {
+          if (JSON.stringify(prev[k]) !== JSON.stringify(snapObj[k])) keyU[k] = now();
+        });
+        localStorage.setItem('wia.v3.prefsKeyU', JSON.stringify(keyU));
         lastSyncPrefsJson = snap;
         localStorage.setItem('wia.v3.prefsU', String(now()));
+        changed = true;
       }
     });
     mirrorNative();
+    if (changed) {
+      /* a synced pref (theme/shield/toggle) used to wait for the
+         next minute tick or an unrelated save() to travel */
+      syncDirty = true; syncDirtyGen++; storeRev++;
+      guard('prefsSync', function () { scheduleSyncSoon(); });
+    }
   }
   /* ── native mirror: settings and everything he does survive an
      APK update (his word 2026-12-20: «كل APK بينزل بيشيل كل اللي
@@ -505,10 +532,20 @@
   function sessionMin() { return Math.max(5, Math.min(180, Number(settings().sessionMin) || Number(settings().goalMin) || 45)); }
 
   var saveTimer = 0, syncTimer = 0, notifTimer = 0;
+  function scheduleSyncSoon() {
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(function () { guard('sync', syncNow); }, 350);
+  }
   function save() {
-    clearTimeout(saveTimer);
-    saveTimer = setTimeout(flushSave, 250);
-    clearTimeout(syncTimer); syncTimer = setTimeout(function () { guard('sync', syncNow); }, 2600);
+    /* persist NOW, not in 250ms, and post in 350ms, not 2.6s:
+       ticking a lesson then closing/killing the app (or the other
+       device posting first) used to lose the tick — his words
+       2026-12-21: «تقدم الكورسات مش بيتحفظ ويتزامن». Actions
+       are discrete taps, so a synchronous local write is cheap
+       insurance; syncNow queues a second pass if one is running. */
+    syncDirty = true; syncDirtyGen++; storeRev++;
+    flushSave();
+    scheduleSyncSoon();
     clearTimeout(notifTimer); notifTimer = setTimeout(function () { guard('notifs', scheduleNotifications); }, 1200);
     guard('widget', writeWidgetSummary);
     guard('bubblePlan', pushBubblePlan);
@@ -520,8 +557,10 @@
     mirrorNative();
   }
   window.addEventListener('pagehide', function(){ flushSave(); guard('notifsHide', scheduleNotifications); });
+  window.addEventListener('beforeunload', function(){ flushSave(); });
+  window.addEventListener('online', function(){ guard('syncOnline', syncNow); });
   document.addEventListener('visibilitychange', function () {
-    if (document.hidden) flushSave();
+    if (document.hidden) { flushSave(); if (syncDirty) guard('syncHide', syncNow); }
     else {
       guard('syncVisible', syncNow); /* laptop may have started a session */
       /* the day may have rolled at 06:00 while the app sat in the
@@ -533,6 +572,21 @@
   });
   function stamp(x) { x.u = now(); return x; }
   function tomb(map, id) { if (!store[map]) store[map] = {}; store[map][id] = now(); }
+  /* Per-part course stamps. One whole-course `u` meant any newer
+     edit on a stale device (rename, Daily toggle, playlist pull)
+     overwrote lessons finished on the other device, because sync
+     picked one whole course by last edit. Progress now carries
+     its own stamps and merges lesson by lesson (mergeCourse). */
+  function touchLesson(c, item) {
+    if (item) item.u = now();
+    if (c) stamp(c);
+  }
+  function touchCourseMeta(c) { if (c) { c.metaU = now(); stamp(c); } }
+  function touchCoursePages(c) { if (c) { c.pagesU = now(); stamp(c); } }
+  function touchCourseOrder(c) { if (c) { c.orderU = now(); stamp(c); } }
+  function stampSetting(k) {
+    store.setU = store.setU || {}; store.setU[k] = now();
+  }
 
   /* ── derived day state ── */
   function studiedSecsOn(key) {
@@ -1896,17 +1950,17 @@
         if (t.done && !t.bookAdvanced) {
           c.pagesDone = Math.min(c.pagesTotal || 99999,
             (c.pagesDone || 0) + (c.bookPace || 8));
-          t.bookAdvanced = 1; stamp(c);
+          t.bookAdvanced = 1; touchCoursePages(c);
         } else if (!t.done && t.bookAdvanced) {
           c.pagesDone = Math.max(0, (c.pagesDone || 0) - (c.bookPace || 8));
-          t.bookAdvanced = 0; stamp(c);
+          t.bookAdvanced = 0; touchCoursePages(c);
         }
       }
       return;
     }
     if (!c.items) return;
     var item = c.items.filter(function (i) { return i.id === t.trackItemId; })[0];
-    if (item) { item.done = !!t.done; item.doneAt = t.done ? now() : null; stamp(c); }
+    if (item) { item.done = !!t.done; item.doneAt = t.done ? now() : null; touchLesson(c, item); }
   }
   function setTaskDone(t, done) {
     t.done = !!done;
@@ -3623,6 +3677,7 @@
         var v = $('#heLineReal').value.trim();
         if (v) settings().dayCloses[key] = v; else delete settings().dayCloses[key];
         settings().moodByDay[key] = mood;
+        stampSetting('dayCloses'); stampSetting('moodByDay');
         save(); closeSheets(); renderAll(); toast('اليوم اتحفظ');
       }
     };
@@ -3645,6 +3700,7 @@
       sr.ease = Math.min(3, sr.ease + 0.05); sr.interval = sr.reps === 0 ? 3 : Math.min(90, Math.round(sr.interval * sr.ease)); sr.reps++;
     }
     sr.due = addDays(todayKey(), sr.interval);
+    sr.u = now();
     stamp(d); save();
   }
   /* tomorrow's plan, arranged at day's end from leftovers and the
@@ -3722,7 +3778,7 @@
     var seeded = { 'soc-field-manual': 1, 'socm-book-eti': 1 };
     var changed = false;
     courses().forEach(function (c) {
-      if (seeded[c.id] && c.dailyTrack != null) { c.dailyTrack = null; stamp(c); changed = true; }
+      if (seeded[c.id] && c.dailyTrack != null) { c.dailyTrack = null; touchCourseMeta(c); changed = true; }
     });
     store.tasks = store.tasks.filter(function (t) {
       if (!t || t.src !== 'daily-rotation' || t.done) return true;
@@ -3788,7 +3844,7 @@
     if (!store.threeSrcMarked) {
       ['book', 'ccna', 'mcsa'].forEach(function (slot, i) {
         var c = slots[slot];
-        if (c && c.dailyTrack == null) { c.dailyTrack = i; stamp(c); changed = true; }
+        if (c && c.dailyTrack == null) { c.dailyTrack = i; touchCourseMeta(c); changed = true; }
       });
       store.threeSrcMarked = 1; changed = true;
     }
@@ -5956,6 +6012,9 @@
     ['tasks', 'del'], ['sessions', 'sdel'], ['drafts', 'ddel'],
     ['apps', 'adel'], ['courses', 'cdel'], ['daily', 'dydel']
   ];
+  var SYNC_SETTING_KEYS = ['dayStartHour', 'studyAt', 'eveningAt',
+    'dayGoalMin', 'sessionMin', 'goalMin', 'shortBreakMin',
+    'longBreakMin', 'draftCats', 'dayCloses', 'moodByDay'];
   function colOf(name) {
     if (name === 'tasks') return store.tasks;
     if (name === 'sessions') return store.sessions;
@@ -5969,10 +6028,16 @@
       d[pair[1]] = store[pair[1]] || {};
     });
     d.settings = {}; d.setU = {};
-    ['dayStartHour', 'studyAt', 'eveningAt'].forEach(function (k) {
+    /* every user setting travels, each with its own stamp: goal /
+       session / break lengths used to stay on the device that set
+       them, so phone and laptop disagreed about his day */
+    SYNC_SETTING_KEYS.forEach(function (k) {
       d.settings[k] = settings()[k];
       d.setU[k] = Number((store.setU || {})[k]) || 0;
     });
+    d.dayStart6V1 = store.dayStart6V1 || 0;
+    d.socRotOff = store.socRotOff || 0;
+    d.threeSrcMarked = store.threeSrcMarked || 0;
     d.freezes = freezesLeft(); d.frzAwarded = Number(store.frzAwarded) || 0;
     d.frzU = Number(store.frzU) || 0; d.frozen = store.frozen || [];
     d.frzRun = Number(store.frzRun) || 0; d.frzRunDay = store.frzRunDay || '';
@@ -5991,25 +6056,224 @@
        doc — the Worker stores it opaquely, no worker change needed. */
     d.prefs = syncPrefsSnapshot();
     d.prefsU = Number(localStorage.getItem('wia.v3.prefsU')) || 0;
+    try { d.prefsKeyU = JSON.parse(localStorage.getItem('wia.v3.prefsKeyU') || '{}') || {}; }
+    catch (_) { d.prefsKeyU = {}; }
     return d;
   }
-  function mergeCol(local, remote, localDel, remoteDel) {
-    var byId = {};
-    (local || []).forEach(function (x) { if (x && x.id) byId[x.id] = x; });
+  function cloneJson(x) {
+    return x == null ? x : JSON.parse(JSON.stringify(x));
+  }
+  function unionByKey(a, b, keyFn) {
+    var seen = {}, out = [];
+    (a || []).concat(b || []).forEach(function (x) {
+      if (!x) return;
+      var k = keyFn(x);
+      if (seen[k]) return;
+      seen[k] = 1; out.push(cloneJson(x));
+    });
+    return out;
+  }
+  function lessonStamp(i) {
+    return Math.max(Number(i && i.u) || 0, Number(i && i.doneAt) || 0);
+  }
+  function normLesson(i) {
+    if (typeof i === 'string') return { title: i, done: false, notes: [] };
+    return i && typeof i === 'object' ? i : { title: '', done: false, notes: [] };
+  }
+  function mergeLesson(a0, b0) {
+    var a = normLesson(a0), b = normLesson(b0);
+    var sa = lessonStamp(a), sb = lessonStamp(b);
+    var newer = sb > sa ? b : a, older = sb > sa ? a : b;
+    var out = cloneJson(newer);
+    if (sa === sb) {
+      /* no usable stamps (progress saved before per-lesson stamps
+         existed): a finished lesson stays finished — a stale copy
+         must never un-tick his progress */
+      out.done = !!(a.done || b.done);
+      out.doneAt = out.done
+        ? (Math.max(Number(a.doneAt) || 0, Number(b.doneAt) || 0) || null) : null;
+      out.posSec = Math.max(Number(a.posSec) || 0, Number(b.posSec) || 0);
+    } else {
+      out.done = !!newer.done;
+      out.doneAt = out.done ? (Number(newer.doneAt) || null) : null;
+      if (!Number(out.posSec)) out.posSec = Number(older.posSec) || 0;
+    }
+    if (!out.posSec) delete out.posSec;
+    ['url', 'link', 'sub', 'est', 'taskId'].forEach(function (k) {
+      if (!out[k] && older[k]) out[k] = older[k];
+    });
+    if (!itemTitle(out) && itemTitle(older)) out.title = itemTitle(older);
+    out.notes = unionByKey(a.notes, b.notes, function (n) {
+      return n.id || ((n.at || '') + '|' + (n.text || ''));
+    }).sort(function (x, y) { return (Number(x.at) || 0) - (Number(y.at) || 0); });
+    var u = Math.max(sa, sb);
+    if (u) out.u = u; else delete out.u;
+    return out;
+  }
+  function mergeCourse(local, remote) {
+    var lm = Math.max(Number(local.metaU) || 0, 0);
+    var rm = Math.max(Number(remote.metaU) || 0, 0);
+    var metaNewer = (rm || Number(remote.u) || 0) > (lm || Number(local.u) || 0)
+      ? remote : local;
+    var metaOlder = metaNewer === remote ? local : remote;
+    var out = cloneJson(metaNewer);
+    ['title', 'link', 'sub', 'tag', 'status', 'type'].forEach(function (k) {
+      if (!out[k] && metaOlder[k]) out[k] = metaOlder[k];
+    });
+    if (!lm && !rm) {
+      out.progress = Math.max(Number(local.progress) || 0,
+        Number(remote.progress) || 0);
+    }
+    /* lessons: union, merged one by one — never whole-course LWW */
+    var itemDel = {};
+    [local.itemDel, remote.itemDel].forEach(function (m) {
+      Object.keys(m || {}).forEach(function (id) {
+        itemDel[id] = Math.max(Number(itemDel[id]) || 0, Number(m[id]) || 0);
+      });
+    });
+    var lo = Number(local.orderU) || 0, ro = Number(remote.orderU) || 0;
+    var orderSrc = ro > lo ? remote : lo > ro ? local : metaNewer;
+    var otherSrc = orderSrc === remote ? local : remote;
+    var otherItems = (Array.isArray(otherSrc.items) ? otherSrc.items : [])
+      .map(normLesson);
+    var used = otherItems.map(function () { return false; });
+    function takeMatch(item) {
+      var ix = -1;
+      if (item.id) ix = otherItems.findIndex(function (x, i) {
+        return !used[i] && x.id === item.id; });
+      if (ix < 0 && itemTitle(item)) ix = otherItems.findIndex(function (x, i) {
+        return !used[i] && itemTitle(x) === itemTitle(item); });
+      if (ix < 0) return null;
+      used[ix] = true; return otherItems[ix];
+    }
+    var items = [];
+    (Array.isArray(orderSrc.items) ? orderSrc.items : []).forEach(function (raw) {
+      var item = normLesson(raw);
+      if (!itemTitle(item)) return;
+      var match = takeMatch(item);
+      items.push(match ? mergeLesson(item, match) : cloneJson(item));
+    });
+    otherItems.forEach(function (item, i) {
+      if (!used[i] && itemTitle(item)) items.push(cloneJson(item));
+    });
+    items = items.filter(function (item) {
+      var delAt = item.id ? Number(itemDel[item.id]) || 0 : 0;
+      return !(delAt && delAt >= lessonStamp(item));
+    });
+    out.items = items;
+    out.itemDel = itemDel;
+    /* book pages: explicit newer stamp wins (so correcting the
+       number down in Edit works); legacy copies keep the furthest
+       page reached instead of a stale lower one */
+    var lp = Number(local.pagesU) || 0, rp = Number(remote.pagesU) || 0;
+    if (lp !== rp) out.pagesDone = (rp > lp ? remote : local).pagesDone || 0;
+    else out.pagesDone = Math.max(Number(local.pagesDone) || 0,
+      Number(remote.pagesDone) || 0);
+    out.pagesU = Math.max(lp, rp) || undefined;
+    if (!out.pagesU) delete out.pagesU;
+    out.pageLog = unionByKey(local.pageLog, remote.pageLog, function (x) {
+      return (x.at || '') + '|' + (x.pages || '');
+    }).sort(function (x, y) { return (Number(x.at) || 0) - (Number(y.at) || 0); });
+    out.companionNotes = unionByKey(local.companionNotes,
+      remote.companionNotes, function (n) {
+        return n.id || ((n.at || '') + '|' + (n.text || ''));
+      });
+    out.metaU = Math.max(lm, rm) || undefined;
+    if (!out.metaU) delete out.metaU;
+    out.orderU = Math.max(lo, ro) || undefined;
+    if (!out.orderU) delete out.orderU;
+    out.u = Math.max(Number(local.u) || 0, Number(remote.u) || 0,
+      out.metaU || 0, out.pagesU || 0, out.orderU || 0,
+      items.reduce(function (m, i) { return Math.max(m, lessonStamp(i)); }, 0));
+    return out;
+  }
+  function mergeTask(local, remote) {
+    var newer = (Number(remote.u) || 0) > (Number(local.u) || 0) ? remote : local;
+    var out = cloneJson(newer);
+    /* steps merge one by one too: ticking a step on the phone
+       must survive a title edit made on a stale laptop */
+    var other = newer === remote ? local : remote;
+    var otherSubs = Array.isArray(other.subs) ? other.subs : [];
+    var used = otherSubs.map(function () { return false; });
+    var subs = (Array.isArray(newer.subs) ? newer.subs : []).map(function (s) {
+      var ix = otherSubs.findIndex(function (x, i) {
+        return !used[i] && ((s.id && x.id === s.id) || x.title === s.title); });
+      if (ix < 0) return cloneJson(s);
+      used[ix] = true;
+      var o = otherSubs[ix], su = Number(s.u) || 0, ou = Number(o.u) || 0;
+      var win = ou > su ? o : s, res = cloneJson(win);
+      if (su === ou) res.done = !!(s.done || o.done);
+      if (Math.max(su, ou)) res.u = Math.max(su, ou);
+      return res;
+    });
+    otherSubs.forEach(function (s, i) { if (!used[i]) subs.push(cloneJson(s)); });
+    var subDel = {};
+    [local.subDel, remote.subDel].forEach(function (m) {
+      Object.keys(m || {}).forEach(function (id) {
+        subDel[id] = Math.max(Number(subDel[id]) || 0, Number(m[id]) || 0);
+      });
+    });
+    out.subs = subs.filter(function (s) {
+      var delAt = s.id ? Number(subDel[s.id]) || 0 : 0;
+      return !(delAt && delAt >= (Number(s.u) || 0));
+    });
+    out.subDel = subDel;
+    return out;
+  }
+  function mergeDailyItem(local, remote) {
+    var newer = (Number(remote.u) || 0) > (Number(local.u) || 0) ? remote : local;
+    var out = cloneJson(newer);
+    var a = local.sr || {}, b = remote.sr || {};
+    var au = Number(a.u) || 0, bu = Number(b.u) || 0;
+    if (au !== bu) out.sr = cloneJson(bu > au ? b : a);
+    else if ((Number(b.reviews) || 0) !== (Number(a.reviews) || 0)) {
+      /* legacy grades without sr stamps: the copy reviewed more
+         times is the one that actually advanced */
+      out.sr = cloneJson((Number(b.reviews) || 0) > (Number(a.reviews) || 0) ? b : a);
+    }
+    return out;
+  }
+  function mergeAppItem(local, remote) {
+    var newer = (Number(remote.u) || 0) > (Number(local.u) || 0) ? remote : local;
+    var out = cloneJson(newer);
+    out.log = unionByKey(local.log, remote.log, function (x) {
+      return (x.at || '') + '|' + (x.text || '');
+    }).sort(function (x, y) { return (Number(x.at) || 0) - (Number(y.at) || 0); });
+    return out;
+  }
+  function mergeCol(name, local, remote, localDel, remoteDel) {
+    var byId = {}, order = [];
+    (local || []).forEach(function (x) {
+      if (x && x.id && !byId[x.id]) { byId[x.id] = x; order.push(x.id); }
+    });
     (remote || []).forEach(function (x) {
       if (!x || !x.id) return;
-      if (!byId[x.id] || (Number(x.u) || 0) > (Number(byId[x.id].u) || 0)) byId[x.id] = x;
+      if (!byId[x.id]) { byId[x.id] = x; order.push(x.id); return; }
+      var cur = byId[x.id];
+      if (name === 'courses') byId[x.id] = mergeCourse(cur, x);
+      else if (name === 'tasks') byId[x.id] = mergeTask(cur, x);
+      else if (name === 'daily') byId[x.id] = mergeDailyItem(cur, x);
+      else if (name === 'apps') byId[x.id] = mergeAppItem(cur, x);
+      else if ((Number(x.u) || 0) > (Number(cur.u) || 0)) byId[x.id] = x;
     });
-    var del = Object.assign({}, localDel || {}, remoteDel || {});
+    var del = {};
+    [localDel, remoteDel].forEach(function (m) {
+      Object.keys(m || {}).forEach(function (id) {
+        del[id] = Math.max(Number(del[id]) || 0, Number(m[id]) || 0);
+      });
+    });
     Object.keys(del).forEach(function (id) {
-      if (byId[id] && (Number(del[id]) || 0) >= (Number(byId[id].u) || 0)) delete byId[id];
+      if (byId[id] && (Number(del[id]) || 0) >= (Number(byId[id].u) || 0)) {
+        delete byId[id];
+      }
     });
-    return { items: Object.keys(byId).map(function (id) { return byId[id]; }), del: del };
+    return { items: order.filter(function (id) { return byId[id]; })
+      .map(function (id) { return byId[id]; }), del: del };
   }
   function syncMerge(remote) {
     if (!remote || typeof remote !== 'object') return;
     SYNC_COLS.forEach(function (pair) {
-      var merged = mergeCol(colOf(pair[0]), remote[pair[0]], store[pair[1]], remote[pair[1]]);
+      var merged = mergeCol(pair[0], colOf(pair[0]), remote[pair[0]], store[pair[1]], remote[pair[1]]);
       if (pair[0] === 'tasks') store.tasks = merged.items;
       else if (pair[0] === 'sessions') store.sessions = merged.items;
       else if (pair[0] === 'drafts') store.drafts = merged.items;
@@ -6035,18 +6299,42 @@
         store.items.courses = ordered;
       }
     });
-    ['dayStartHour', 'studyAt', 'eveningAt'].forEach(function (k) {
+    SYNC_SETTING_KEYS.forEach(function (k) {
       var ru = Number(((remote.setU || {})[k])) || 0;
       var lu = Number(((store.setU || {})[k])) || 0;
-      if (ru > lu && remote.settings && remote.settings[k] !== undefined) {
+      if (!remote.settings || remote.settings[k] === undefined) return;
+      if (k === 'dayCloses' || k === 'moodByDay') {
+        /* per-day maps merge day by day; whole-map LWW lost the
+           day closed on the other device */
+        var mergedMap = Object.assign({}, settings()[k] || {});
+        Object.keys(remote.settings[k] || {}).forEach(function (day) {
+          if (mergedMap[day] === undefined || ru > lu) {
+            mergedMap[day] = remote.settings[k][day];
+          }
+        });
+        settings()[k] = mergedMap;
+        store.setU = store.setU || {}; store.setU[k] = Math.max(lu, ru);
+      } else if (k === 'draftCats') {
+        var cats = (settings()[k] || []).slice();
+        (remote.settings[k] || []).forEach(function (c) {
+          if (cats.indexOf(c) < 0) cats.push(c);
+        });
+        settings()[k] = cats;
+        store.setU = store.setU || {}; store.setU[k] = Math.max(lu, ru);
+      } else if (ru > lu) {
         settings()[k] = remote.settings[k];
         store.setU = store.setU || {}; store.setU[k] = ru;
       }
     });
+    if (remote.dayStart6V1) store.dayStart6V1 = remote.dayStart6V1;
+    if (remote.socRotOff) store.socRotOff = remote.socRotOff;
+    if (remote.threeSrcMarked) store.threeSrcMarked = remote.threeSrcMarked;
     if ((Number(remote.frzU) || 0) > (Number(store.frzU) || 0)) {
       store.freezes = remote.freezes; store.frozen = remote.frozen || [];
       store.frzAwarded = remote.frzAwarded; store.frzU = remote.frzU;
       store.frzLog = remote.frzLog || [];
+      store.frzRun = remote.frzRun || 0; store.frzRunDay = remote.frzRunDay || '';
+      store.frzSettled = remote.frzSettled || '';
     }
     if ((Number(remote.liveU) || 0) > (Number(store.liveU) || 0)) {
       store.live = remote.live || null; store.liveU = remote.liveU;
@@ -6062,9 +6350,9 @@
       store.goalMins = remote.goalMins; store.goalBy = remote.goalBy;
     }
     ['distractions', 'qualityRatings', 'phoneReports'].forEach(function (k) {
-      var seen = {};
-      (store[k] || []).forEach(function (x) { seen[x.at] = 1; });
-      (remote[k] || []).forEach(function (x) { if (!seen[x.at]) (store[k] = store[k] || []).push(x); });
+      store[k] = unionByKey(store[k], remote[k], function (x) {
+        return (x.at || '') + '|' + (x.taskId || x.title || x.date || '');
+      });
     });
     store.weeklyReviews = Object.assign({}, remote.weeklyReviews || {}, store.weeklyReviews || {});
     /* Achievements/milestones were uploaded but never merged back —
@@ -6082,27 +6370,46 @@
     var rSeen = (remote.milestones && remote.milestones.seen) || {};
     store.milestones = store.milestones || { seen: {} };
     store.milestones.seen = Object.assign({}, rSeen, store.milestones.seen || {});
-    /* Newer synced prefs win (theme, toggles, assistant learning). */
+    /* Synced prefs merge per key (theme, toggles, shield,
+       assistant learning): a newer theme on one device must not
+       roll back a newer shield choice from the other. Legacy
+       docs without per-key stamps fall back to the whole-doc
+       timestamp. */
     var remotePrefsU = Number(remote.prefsU) || 0;
     var localPrefsU = Number(localStorage.getItem('wia.v3.prefsU')) || 0;
-    if (remote.prefs && remotePrefsU > localPrefsU) {
+    if (remote.prefs) {
+      var localKeyU = {};
+      try { localKeyU = JSON.parse(localStorage.getItem('wia.v3.prefsKeyU') || '{}') || {}; }
+      catch (_) {}
+      var remoteKeyU = remote.prefsKeyU || {};
+      var prefsChanged = false;
       Object.keys(remote.prefs).forEach(function (k) {
-        if (SYNC_PREF_KEYS.indexOf(k) >= 0 || k.indexOf('toggle:') === 0) {
-          prefs[k] = remote.prefs[k];
+        if (SYNC_PREF_KEYS.indexOf(k) < 0 && k.indexOf('toggle:') !== 0) return;
+        var rk = Number(remoteKeyU[k]) || 0, lk = Number(localKeyU[k]) || 0;
+        if (rk > lk || (!rk && !lk && remotePrefsU > localPrefsU)) {
+          if (JSON.stringify(prefs[k]) !== JSON.stringify(remote.prefs[k])) {
+            prefs[k] = remote.prefs[k]; prefsChanged = true;
+          }
+          if (rk) localKeyU[k] = rk;
         }
       });
-      try {
-        localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
-        localStorage.setItem('wia.v3.prefsU', String(remotePrefsU));
-      } catch (_) {}
-      lastSyncPrefsJson = JSON.stringify(syncPrefsSnapshot());
-      applyShieldPrefs();
-      if (prefs.pvTheme && prefs.pvTheme !== document.documentElement.dataset.theme) {
-        var sw = $('#themeSwatches .swatch[data-theme="' + prefs.pvTheme + '"]');
-        if (sw) sw.click();
+      if (prefsChanged) {
+        try {
+          localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+          localStorage.setItem('wia.v3.prefsKeyU', JSON.stringify(localKeyU));
+          localStorage.setItem('wia.v3.prefsU',
+            String(Math.max(localPrefsU, remotePrefsU)));
+        } catch (_) {}
+        lastSyncPrefsJson = JSON.stringify(syncPrefsSnapshot());
+        applyShieldPrefs();
+        if (prefs.pvTheme && prefs.pvTheme !== document.documentElement.dataset.theme) {
+          var sw = $('#themeSwatches .swatch[data-theme="' + prefs.pvTheme + '"]');
+          if (sw) sw.click();
+        }
       }
     }
     store = normalize(store);
+    storeRev++;
   }
   /* Transport: the sync Worker only sends CORS headers for the web
      origin (yousefmuhammad7.github.io), so a plain fetch from the
@@ -6135,6 +6442,18 @@
     try { localStorage.setItem('wia.v3.flowsync', JSON.stringify({ at: now(), err: err || '' })); } catch (_) {}
   }
   var syncing = false, syncAgain = false, syncAgainFull = false;
+  function docSig(doc) {
+    if (!doc) return '';
+    var copy = {};
+    Object.keys(doc).forEach(function (k) { if (k !== 'at') copy[k] = doc[k]; });
+    var s = JSON.stringify(copy), h1 = 5381, h2 = 52711;
+    for (var i = 0; i < s.length; i++) {
+      var ch = s.charCodeAt(i);
+      h1 = ((h1 << 5) + h1 + ch) | 0;
+      h2 = ((h2 << 5) + h2) ^ ch;
+    }
+    return s.length + ':' + h1 + ':' + h2;
+  }
   function syncNow(opts) {
     var key = localStorage.getItem('wia.v3.flowkey');
     if (!key) return Promise.resolve({ ok: false, err: 'nokey' });
@@ -6155,15 +6474,15 @@
         var remote = res.data;
         var remoteDoc = remote && remote.doc ? remote.doc
           : (remote && remote.kind === 'flow' ? remote : null);
-        if (opts && opts.liveCheck && remoteDoc
-            && (Number(remoteDoc.liveU) || 0) === (Number(store.liveU) || 0)) {
-          /* equal: in step. Cloud BEHIND local (a racing post from
-             the other device clobbered our pause) falls through to
-             the full merge + re-post, repairing the cloud within
-             one poll instead of leaving the timers disagreeing */
-          /* fast live-session check, nothing newer on the other
-             device: skip the merge + full re-post (the normal
-             minute tick still carries everything else) */
+        if (opts && opts.liveCheck && remoteDoc && !syncDirty
+            && docSig(remoteDoc) === lastRemoteSig) {
+          /* Fast poll, cloud byte-for-byte the doc we last merged
+             or posted and nothing local waiting: skip. The old
+             check compared only liveU, so course progress (or any
+             change) arriving while the session stood still was
+             skipped until the minute tick — and a racing post
+             that clobbered the cloud changes the fingerprint, so
+             it still falls through and self-heals in one poll. */
           return { ok: true, liveCheck: true };
         }
         var hasDoc = !!remoteDoc;
@@ -6189,10 +6508,20 @@
         }
         /* fresh empty phone + existing cloud doc: pull only, never
            overwrite the cloud with the empty local store */
-        if (localEmpty && hasDoc) { syncMeta(''); return { ok: true }; }
-        return syncRequest(path, 'POST', JSON.stringify(syncDoc()), key)
+        if (localEmpty && hasDoc) {
+          lastRemoteSig = docSig(remoteDoc);
+          syncMeta(''); return { ok: true };
+        }
+        var outDoc = syncDoc(), genAtPost = syncDirtyGen;
+        return syncRequest(path, 'POST', JSON.stringify(outDoc), key)
           .then(function (res2) {
             if (!res2.ok) throw new Error('http ' + res2.status);
+            lastRemoteSig = docSig(outDoc);
+            /* a tap that landed while this post was in flight
+               bumped the generation: it is still unposted, and
+               its own scheduled sync (queued as syncAgain) or
+               the next fast poll carries it */
+            if (syncDirtyGen === genAtPost) syncDirty = false;
             syncMeta('');
             return { ok: true };
           });
@@ -6634,8 +6963,9 @@
     if (/udemy/.test(link)) return 'Udemy course';
     return 'New course';
   }
-  function pullPlaylist(course) {
-    var m = (course.link || '').match(/[?&]list=([\w-]+)/);
+  function pullPlaylist(course0) {
+    var courseId = course0 && course0.id;
+    var m = ((course0 && course0.link) || '').match(/[?&]list=([\w-]+)/);
     if (!m) return Promise.resolve(false);
     if (typeof fetch !== 'function') return Promise.resolve(false);
     return fetch('https://wia-yt.yousefmuhammad217.workers.dev/?list=' + encodeURIComponent(m[1]))
@@ -6643,27 +6973,53 @@
       .then(function (data) {
         var videos = (data && (data.videos || data.items || data.titles)) || [];
         if (!videos.length) return false;
-        var existing = {};
-        (course.items || []).forEach(function (i) { var t = itemTitle(i); if (t) existing[t] = i; });
+        /* re-resolve: a sync landing while the fetch was in flight
+           replaces the course object, and writing into the stale
+           one lost both the pull and any progress that arrived */
+        var course = courses().filter(function (c) { return c.id === courseId; })[0];
+        if (!course) return false;
+        var cur = (course.link || '').match(/[?&]list=([\w-]+)/);
+        if (!cur || cur[1] !== m[1]) return false;
         var prevItems = Array.isArray(course.items) ? course.items : [];
+        var byTitle = {}, byVid = {};
+        prevItems.forEach(function (i) {
+          var t = itemTitle(i); if (t && !byTitle[t]) byTitle[t] = i;
+          var vm = String((i && (i.url || i.link)) || '').match(/[?&]v=([\w-]+)/);
+          if (vm && !byVid[vm[1]]) byVid[vm[1]] = i;
+        });
+        var keptIds = {};
         course.items = videos.map(function (v, idx) {
           var title = (typeof v === 'string' ? v : (v.title || v.name || v.t || '')).trim() || ('Lesson ' + (idx + 1));
-          var old = existing[title] || prevItems[idx] || null;
+          var url = (typeof v === 'object' && v && (v.url || v.link)) || '';
+          var vm = String(url).match(/[?&]v=([\w-]+)/);
+          /* match by video id, then exact title — never by index:
+             an inserted video used to inherit the done tick of
+             whichever lesson previously sat at its position */
+          var old = (vm && byVid[vm[1]]) || byTitle[title] || null;
           var rec = { id: (old && old.id) || uid('v'), title: title, done: !!(old && old.done),
-            url: (typeof v === 'object' && v && (v.url || v.link)) || (old && (old.url || old.link)) || '',
+            url: url || (old && (old.url || old.link)) || '',
             notes: (old && Array.isArray(old.notes)) ? old.notes : [] };
           if (old && old.doneAt) rec.doneAt = old.doneAt;
+          if (old && old.u) rec.u = old.u;
           if (old && old.taskId) rec.taskId = old.taskId;
+          if (old && old.sub) rec.sub = old.sub;
+          if (old && old.est) rec.est = old.est;
           if (old && Number(old.posSec)) rec.posSec = Number(old.posSec);
+          keptIds[rec.id] = 1;
           return rec;
         });
-        if (data.title && (!course.title || /course$/.test(course.title))) course.title = data.title;
-        stamp(course); save(); renderAll();
+        course.itemDel = course.itemDel || {};
+        prevItems.forEach(function (i) {
+          if (i && i.id && !keptIds[i.id]) course.itemDel[i.id] = now();
+        });
+        if (data.title && (!course.title || /course$/.test(course.title))) {
+          course.title = data.title; touchCourseMeta(course);
+        }
+        touchCourseOrder(course); save(); renderAll();
         toast('اتسحبت ' + course.items.length + ' دروس بالترتيب');
         return true;
       }).catch(function () { return false; });
   }
-
   /* ════════════════ render all ════════════════ */
   function renderAll() {
     guard('header', renderHeader);
@@ -6931,7 +7287,7 @@
       var task = findTask(parts[0]);
       if (task) {
         var sub = (task.subs || []).filter(function (s) { return s.id === parts[1]; })[0];
-        if (sub) { sub.done = !sub.done; stamp(task); save(); renderAll(); renderFocusUI(); }
+        if (sub) { sub.done = !sub.done; sub.u = now(); stamp(task); save(); renderAll(); renderFocusUI(); }
       }
       return;
     }
@@ -7101,7 +7457,7 @@
       var item = course && (course.items || []).filter(function (i) { return i.id === lp[1]; })[0];
       if (item) {
         item.done = !item.done; item.doneAt = item.done ? now() : null;
-        stamp(course);
+        touchLesson(course, item);
         var linked = store.tasks.filter(function (t) { return t.trackItemId === item.id; })[0];
         if (linked) {
           linked.done = item.done; linked.doneDate = item.done ? todayKey() : null;
@@ -7163,7 +7519,8 @@
         var cur = nextLesson(c4) || (c4.items || [])[0];
         if (!cur) { c4.companionNotes = c4.companionNotes || []; c4.companionNotes.push({ id: uid('cn'), sec: 0, text: text, at: now() }); }
         else { cur.notes = cur.notes || []; cur.notes.push({ id: uid('cn'), sec: cur.posSec || 0, text: text, at: now() }); }
-        stamp(c4); save(); renderAll(); toast('النوت اتحفظت جنب الدرس');
+        if (cur) touchLesson(c4, cur); else touchCourseMeta(c4);
+        save(); renderAll(); toast('النوت اتحفظت جنب الدرس');
       }
       return;
     }
@@ -7176,7 +7533,7 @@
       if (c5) {
         c5.pagesDone = Math.min(c5.pagesTotal || 99999, (c5.pagesDone || 0) + pages);
         c5.pageLog = c5.pageLog || []; c5.pageLog.push({ at: now(), pages: pages });
-        stamp(c5); save(); renderAll(); toast('اتسجلت ' + pages + ' صفحة');
+        touchCoursePages(c5); save(); renderAll(); toast('اتسجلت ' + pages + ' صفحة');
       }
       return;
     }
@@ -7200,7 +7557,7 @@
           var maxT = Math.max.apply(null, courses().map(function (x) { return x.dailyTrack == null ? -1 : x.dailyTrack; }).concat([-1]));
           cc.dailyTrack = maxT + 1;
         }
-        stamp(cc); ensureRotation(); save(); renderAll();
+        touchCourseMeta(cc); ensureRotation(); save(); renderAll();
         toast(cc.dailyTrack != null ? 'دخل دوران Daily' : 'خرج من دوران Daily');
       }
       return;
@@ -7277,6 +7634,7 @@
       var moodName = el.textContent.trim();
       settings().moodByDay = settings().moodByDay || {};
       settings().moodByDay[todayKey()] = moodName;
+      stampSetting('moodByDay');
       save();
       setTimeout(renderDaily, 60);
       return; /* let preview paint verdict */
@@ -7287,6 +7645,7 @@
       var line = journal ? journal.value.trim() : '';
       settings().dayCloses = settings().dayCloses || {};
       settings().dayCloses[todayKey()] = line;
+      stampSetting('dayCloses');
       save(); renderAll();
       toast(line ? 'اتحفظ سطر النهاردة' : 'مسحنا سطر النهاردة');
       return;
@@ -7373,6 +7732,7 @@
       settings().dayGoalMin = Math.max(10, Math.min(600, goalCustom || chipMinutes(segValue('#goalChips'), goalMin())));
       settings().sessionMin = Math.max(1, Math.min(240, sessCustom || chipMinutes(segValue('#sessionChips'), sessionMin())));
       settings().goalMin = settings().sessionMin;
+      stampSetting('dayGoalMin'); stampSetting('sessionMin'); stampSetting('goalMin');
       save(); renderAll(); closeSheets();
       toast('الهدف ' + fmtMin(goalMin()) + ' والسيشن ' + sessionMin() + ' دقيقة');
       return;
@@ -7513,7 +7873,7 @@
         if (curItem) {
           curItem.notes = curItem.notes || [];
           curItem.notes.push({ id: uid('cn'), sec: liveElapsedSecs(), text: noteText, at: now() });
-          stamp(course6);
+          touchLesson(course6, curItem);
         }
       } else addDraft(noteText, 'Study');
       if (noteInput) noteInput.value = '';
@@ -7668,7 +8028,7 @@
     }
     if ((el = e.target.closest('#breakSave'))) {
       var bv = segValue('#breakChips');
-      if (bv) { settings().shortBreakMin = chipMinutes(bv, 5); save(); }
+      if (bv) { settings().shortBreakMin = chipMinutes(bv, 5); stampSetting('shortBreakMin'); save(); }
       return;
     }
     if ((el = e.target.closest('#qSave'))) {
@@ -7964,12 +8324,15 @@
       '<button type="button" class="mini" id="tvDone">' + (t.done ? 'Reopen' : 'Mark done') + '</button>' +
       '<button type="button" class="mini" id="tvEdit">Edit</button></div>';
     if (window.__openSheet) window.__openSheet('taskview');
-    $('#tvStart').onclick = function () { closeSheets(); startFocus(t, suggestedMin()); };
-    $('#tvDone').onclick = function () { closeSheets(); setTaskDone(t, !t.done); };
-    $('#tvEdit').onclick = function () { openTaskSheet(t); };
+    var tvId = t.id;
+    $('#tvStart').onclick = function () { closeSheets(); startFocus(findTask(tvId) || t, suggestedMin()); };
+    $('#tvDone').onclick = function () { var cur = findTask(tvId) || t; closeSheets(); setTaskDone(cur, !cur.done); };
+    $('#tvEdit').onclick = function () { openTaskSheet(findTask(tvId) || t); };
   }
   function openTaskSheet(t) {
     if (!t) return;
+    var taskId = t.id;
+    function curTask() { var cur = findTask(taskId); if (cur) t = cur; return t; }
     if (!Array.isArray(t.subs)) t.subs = [];
     var remind = effectiveRemind(t);
     var repeat = t.repeat || 'never';
@@ -8014,6 +8377,7 @@
 
     /* steps tick/add persist immediately, same as ticking them in the list */
     function renderSteps() {
+      curTask();
       var box = $('#tdSteps'); if (!box) return;
       box.innerHTML = t.subs.map(function (s) {
         return '<button type="button" class="x-step' + (s.done ? ' done' : '') + '" data-step="' + s.id +
@@ -8023,12 +8387,14 @@
     }
     renderSteps();
     $('#tdSteps').onclick = function (e) {
+      curTask();
       var b = e.target.closest && e.target.closest('[data-step]'); if (!b) return;
       var s = t.subs.filter(function (x) { return x.id === b.dataset.step; })[0];
       if (!s) return;
-      s.done = !s.done; stamp(t); save(); renderAll(); renderSteps(); buzz();
+      s.done = !s.done; s.u = now(); stamp(t); save(); renderAll(); renderSteps(); buzz();
     };
     function addStep() {
+      curTask();
       var input = $('#tdStepNew');
       var v = (input.value || '').trim(); if (!v) return;
       t.subs.push({ id: uid('s'), title: v, done: false });
@@ -8066,6 +8432,7 @@
     bindChips('tdPri', function (v) { prio = v; });
 
     function collect() {
+      curTask();
       t.title = $('#tdTitle').value.trim() || t.title;
       t.notes = $('#tdNotes').value;
       t.date = $('#tdDate').value || t.date || todayKey();
@@ -8240,6 +8607,8 @@
 
   function openAppEdit(a) {
     if (!a) return;
+    var appId = a.id;
+    function curApp() { var cur = findApp(appId); if (cur) a = cur; return a; }
     var body = makeSheet('appedit', 'Edit application', a.title || '');
     /* a reminder only makes sense while it is still waiting on them */
     var canRemind = (appStatus(a) === 'waiting' || appStatus(a) === 'followup') &&
@@ -8286,20 +8655,22 @@
     };
     var remindBtn = $('#aeRemind');
     if (remindBtn) remindBtn.onclick = function () {
+      curApp();
       a.followUpDate = addDays(todayKey(), 3);
       var f = $('#aeFollow'); if (f) f.value = a.followUpDate;
       var s = $('#aeRemindState'); if (s) s.textContent = 'Follow-up ' + fmtDay(a.followUpDate).slice(4);
       stamp(a); save(); toast('هنفكرك ' + fmtDay(a.followUpDate));
     };
     $('#aeDraft').onclick = function () {
-      var letter = followDraftText(a);
+      var letter = followDraftText(curApp());
       if (navigator.clipboard) navigator.clipboard.writeText(letter).then(function () { toast('الدرافت اتنسخ'); });
       else toast('انسخه يدوي');
     };
     $('#aeDelete').onclick = function () {
-      closeSheets(); deleteApp(a);
+      closeSheets(); deleteApp(curApp());
     };
     $('#aeSave').onclick = function () {
+      curApp();
       var wasStatus = appStatus(a);
       var role = $('#aeRole').value.trim(), source = $('#aeSource').value.trim();
       a.company = $('#aeCompany').value.trim() || appCompany(a);
@@ -8337,6 +8708,8 @@
   }
   function openDraftSheet(d) {
     if (!d) return;
+    var draftId = d.id;
+    function curDraft() { var cur = findDraft(draftId); if (cur) d = cur; return d; }
     /* a saved link used to repeat in title, note AND link — show it once */
     var isUrl = function (t) { return /^https?:\/\//i.test(String(t || '').trim()); };
     var link = d.link || (isUrl(d.name) ? d.name : (isUrl(d.note) ? d.note : ''));
@@ -8382,6 +8755,7 @@
       if (big) big.onclick = function () { openPhotoViewer(ph); };
       var pick = function () {
         pickDraftPhoto(function (dataUrl) {
+          curDraft();
           d.photo = dataUrl; d.src = null;
           stamp(d); save(); renderDrafts(); paintPhoto();
           toast('اتحفظت الصورة في الدرافت');
@@ -8390,6 +8764,7 @@
       if (add) add.onclick = pick;
       if (ch) ch.onclick = pick;
       if (rm) rm.onclick = function () {
+        curDraft();
         d.photo = ''; d.src = null;
         stamp(d); save(); renderDrafts(); paintPhoto();
         toast('اتشالت الصورة');
@@ -8401,17 +8776,19 @@
       var c = e.target.closest('[data-dd-cat]');
       if (c) {
         $$('#ddCat button').forEach(function (b) { b.classList.toggle('on', b === c); });
+        curDraft();
         d.cat = c.dataset.ddCat;
         var badge = $('#ddBadge'); if (badge) badge.textContent = d.cat;
       }
     };
     $('#ddSave').onclick = function () {
+      curDraft();
       d.name = $('#ddTitle').value.trim() || (isUrl(d.name) ? title : d.name);
       d.note = $('#ddNote').value;
       d.link = $('#ddLink').value.trim();
       stamp(d); save(); renderAll(); closeSheets(); toast('اتحفظت');
     };
-    $('#ddPin').onclick = function () { d.pinned = !d.pinned; stamp(d); save(); renderAll(); closeSheets(); };
+    $('#ddPin').onclick = function () { curDraft(); d.pinned = !d.pinned; stamp(d); save(); renderAll(); closeSheets(); };
     $('#ddToTask').onclick = function () {
       var curTitle = $('#ddTitle').value.trim() || title;
       var curNote = $('#ddNote').value.trim();
@@ -8426,11 +8803,13 @@
       save(); renderAll(); closeSheets(); toast('بقت نوت في Daily');
     };
     $('#ddArchive').onclick = function () {
+      curDraft();
       d.archivedAt = d.archivedAt ? null : now();
       stamp(d); save(); renderAll(); closeSheets();
       toast(d.archivedAt ? 'راحت الأرشيف' : 'رجعت من الأرشيف');
     };
     $('#ddDelete').onclick = function () {
+      curDraft();
       store.drafts = drafts().filter(function (x) { return x.id !== d.id; });
       tomb('ddel', d.id); save(); renderAll(); closeSheets(); toast('اتمسحت');
     };
@@ -8530,46 +8909,91 @@
       ' والستريك ' + streak() + ' يوم. أحسن سيشن ' + fmtMin(best) + ' — كمّل كده.</p>';
     if (window.__openSheet) window.__openSheet('weekly');
   }
-  function openCourseSheet(c) {
-    if (!c) return;
-    var body = makeSheet('courseedit', 'Edit course', c.title);
+  function openCourseSheet(c0) {
+    if (!c0) return;
+    var courseId = c0.id;
+    /* snapshot of what the sheet shows: on save, only fields he
+       actually changed are applied to the CURRENT course object.
+       Applying every field from a stale sheet used to roll back
+       pages/lessons that synced in while the sheet was open. */
+    var snap = {
+      title: c0.title || '', link: c0.link || '',
+      pagesTotal: c0.pagesTotal || '', pagesDone: c0.pagesDone || 0,
+      lessons: courseItems(c0).map(itemTitle).join('\n')
+    };
+    var body = makeSheet('courseedit', 'Edit course', c0.title);
     body.innerHTML =
-      '<div class="field"><label>Name</label><input type="text" id="ceTitle" value="' + esc(c.title) + '"></div>' +
-      '<div class="field"><label>Link</label><input type="url" id="ceLink" value="' + esc(c.link || '') + '"></div>' +
-      (c.type === 'book'
-        ? '<div class="x-grid2"><div class="field"><label>Total pages</label><input type="number" id="cePages" value="' + (c.pagesTotal || '') + '"></div>' +
-          '<div class="field"><label>Pages done</label><input type="number" id="ceDone" value="' + (c.pagesDone || 0) + '"></div></div>'
+      '<div class="field"><label>Name</label><input type="text" id="ceTitle" value="' + esc(c0.title) + '"></div>' +
+      '<div class="field"><label>Link</label><input type="url" id="ceLink" value="' + esc(c0.link || '') + '"></div>' +
+      (c0.type === 'book'
+        ? '<div class="x-grid2"><div class="field"><label>Total pages</label><input type="number" id="cePages" value="' + (c0.pagesTotal || '') + '"></div>' +
+          '<div class="field"><label>Pages done</label><input type="number" id="ceDone" value="' + (c0.pagesDone || 0) + '"></div></div>'
         : '<div class="field"><label>Lessons — one per line</label><textarea id="ceLessons" rows="6">' +
-          esc(courseItems(c).map(itemTitle).join('\n')) + '</textarea></div>') +
+          esc(snap.lessons) + '</textarea></div>') +
       '<button type="button" class="btn wide" id="ceSaveReal">Save course</button>';
     if (window.__openSheet) window.__openSheet('courseedit');
     $('#ceSaveReal').onclick = function () {
-      c.title = $('#ceTitle').value.trim() || c.title;
-      c.link = $('#ceLink').value.trim();
+      var c = findCourse(courseId);
+      if (!c) { closeSheets(); toast('الكورس دا اتمسح'); return; }
+      var title = $('#ceTitle').value.trim();
+      var link = $('#ceLink').value.trim();
+      var metaChanged = false;
+      if (title && title !== snap.title) { c.title = title; metaChanged = true; }
+      if (link !== snap.link) { c.link = link; if (link) c.sub = link; metaChanged = true; }
       if (c.type === 'book') {
-        c.pagesTotal = parseInt($('#cePages').value, 10) || c.pagesTotal;
-        c.pagesDone = parseInt($('#ceDone').value, 10) || 0;
+        var pagesTotal = parseInt($('#cePages').value, 10);
+        var pagesDone = parseInt($('#ceDone').value, 10);
+        if (pagesTotal && pagesTotal !== Number(snap.pagesTotal)) {
+          c.pagesTotal = pagesTotal; metaChanged = true;
+        }
+        if (!isNaN(pagesDone) && pagesDone !== Number(snap.pagesDone)) {
+          c.pagesDone = Math.max(0, pagesDone); touchCoursePages(c);
+        }
       } else {
-        var lines = $('#ceLessons').value.split('\n').map(function (x) { return x.trim(); }).filter(Boolean);
-        if (lines.length) {
-          var old = {};
-          (c.items || []).forEach(function (i) { var t = itemTitle(i); if (t) old[t] = i; });
-          var prev = Array.isArray(c.items) ? c.items : [];
-          c.items = lines.map(function (x, idx) {
-            var o = old[x] || prev[idx] || null;
-            if (o && itemTitle(o) === x) return o;
-            var rec = { id: (o && o.id) || uid('v'), title: x, done: !!(o && o.done),
-              url: (o && (o.url || o.link)) || '', notes: (o && Array.isArray(o.notes)) ? o.notes : [] };
-            if (o && o.doneAt) rec.doneAt = o.doneAt;
-            if (o && o.taskId) rec.taskId = o.taskId;
-            if (o && Number(o.posSec)) rec.posSec = Number(o.posSec);
-            return rec;
-          });
-        } else if (c.link) {
-          playlistRepairTried[c.id] = false;
-          repairCourseLessons(c);
+        var rawLessons = $('#ceLessons').value;
+        var lines = rawLessons.split('\n').map(function (x) { return x.trim(); }).filter(Boolean);
+        if (lines.join('\n') !== snap.lessons) {
+          if (lines.length) {
+            var prev = Array.isArray(c.items) ? c.items : [];
+            var usedPrev = prev.map(function () { return false; });
+            var picked = lines.map(function (x) {
+              var ix = prev.findIndex(function (i, j) {
+                return !usedPrev[j] && itemTitle(i) === x; });
+              if (ix >= 0) { usedPrev[ix] = true; return prev[ix]; }
+              return null;
+            });
+            var keptIds = {};
+            c.items = lines.map(function (x, idx) {
+              var o = picked[idx];
+              if (!o && prev[idx] && !usedPrev[idx] &&
+                  lines.indexOf(itemTitle(prev[idx])) < 0) {
+                /* renamed in place: keep its tick and notes */
+                o = prev[idx]; usedPrev[idx] = true;
+              }
+              if (o && itemTitle(o) === x) { keptIds[o.id] = 1; return o; }
+              var rec = { id: (o && o.id) || uid('v'), title: x, done: !!(o && o.done),
+                url: (o && (o.url || o.link)) || '', notes: (o && Array.isArray(o.notes)) ? o.notes : [] };
+              if (o && o.doneAt) rec.doneAt = o.doneAt;
+              if (o && o.u) rec.u = o.u;
+              if (o && o.taskId) rec.taskId = o.taskId;
+              if (o && o.sub) rec.sub = o.sub;
+              if (o && o.est) rec.est = o.est;
+              if (o && Number(o.posSec)) rec.posSec = Number(o.posSec);
+              keptIds[rec.id] = 1;
+              return rec;
+            });
+            c.itemDel = c.itemDel || {};
+            prev.forEach(function (i) {
+              if (i && i.id && !keptIds[i.id]) c.itemDel[i.id] = now();
+            });
+            touchCourseOrder(c);
+          } else if (c.link) {
+            playlistRepairTried[c.id] = false;
+            repairCourseLessons(c);
+          }
         }
       }
+      if (metaChanged) touchCourseMeta(c);
       stamp(c); save(); renderAll(); closeSheets(); toast('الكورس اتحفظ');
     };
   }
@@ -8952,6 +9376,10 @@
       gradeNote: gradeNote, dueNotes: dueNotes,
       pullPlaylist: pullPlaylist, ensureRotation: ensureRotation,
       courseInfo: courseInfo, coursesOrdered: coursesOrdered,
+      rev: function () { return storeRev; },
+      touchLesson: touchLesson, touchCourseMeta: touchCourseMeta,
+      touchCoursePages: touchCoursePages, touchCourseOrder: touchCourseOrder,
+      stampSetting: stampSetting, mirrorTaskToCourse: mirrorTaskToCourse,
       setQuietHours: function (f, t) { prefs.quietFrom = f; prefs.quietTo = t; prefs.awakeQuietV1 = true; normalizeAwakeQuiet(); savePrefs(); save(); },
       refreshHealth: refreshHealth, bodyState: bodyState,
       learnSession: function (secs, suggested) {
@@ -9181,6 +9609,10 @@
       gradeNote: gradeNote, dueNotes: dueNotes,
       pullPlaylist: pullPlaylist, ensureRotation: ensureRotation,
       courseInfo: courseInfo, coursesOrdered: coursesOrdered,
+      rev: function () { return storeRev; },
+      touchLesson: touchLesson, touchCourseMeta: touchCourseMeta,
+      touchCoursePages: touchCoursePages, touchCourseOrder: touchCourseOrder,
+      stampSetting: stampSetting, mirrorTaskToCourse: mirrorTaskToCourse,
       setQuietHours: function (f, t) { prefs.quietFrom = f; prefs.quietTo = t; prefs.awakeQuietV1 = true; normalizeAwakeQuiet(); savePrefs(); save(); },
       refreshHealth: refreshHealth,
       learnSession: function (secs, suggested) {
