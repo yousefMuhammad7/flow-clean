@@ -153,7 +153,7 @@
   .weekline button.today{background:var(--pond-soft)}
   .weekline button.today small{color:var(--pond)}
   .weekline button.today .node{background:var(--amber)}
-  /* missed + one add button: task / quick capture spring out of it */
+  /* missed + one add button: task / quick capture / new daily tasks spring out of it */
   .missed-add-row{display:flex;align-items:center;gap:10px;margin:14px 2px 8px;position:relative;z-index:30}
   .missed-add-row .zone-btn{flex:1;width:auto;margin:0;min-height:50px}
   .add-fab-wrap{position:relative;flex:0 0 auto}
@@ -168,8 +168,9 @@
   .add-opt small{display:block;font-size:10px;color:var(--faint);font-weight:700;text-align:left}
   .add-fab-wrap.open .add-options{pointer-events:auto}
   .add-fab-wrap.open .add-opt{opacity:1;transform:translateY(0) scale(1)}
-  .add-fab-wrap.open .add-opt:nth-child(1){transition-delay:.05s}
-  .add-fab-wrap.open .add-opt:nth-child(2){transition-delay:0s}
+  .add-fab-wrap.open .add-opt:nth-child(1){transition-delay:.1s}
+  .add-fab-wrap.open .add-opt:nth-child(2){transition-delay:.05s}
+  .add-fab-wrap.open .add-opt:nth-child(3){transition-delay:0s}
   @media (prefers-reduced-motion:reduce){.add-fab,.add-fab .ic,.add-opt{transition:none}}
   /* timeline zones + tasks */
   .zone{display:flex;align-items:center;gap:9px;margin:20px 2px 10px}
@@ -4134,7 +4135,7 @@ html[data-theme^="light"] .qa{--qa-accent:#0b6b58}
       </div>
     </div>
 
-    <!-- missed row + one add button: task / quick capture spring out of it -->
+    <!-- missed row + one add button: task / quick capture / new daily tasks spring out of it -->
     <div class="missed-add-row">
       <button type="button" class="zone-btn" data-collapse="missedWrap" aria-expanded="false">
         <h3>Missed</h3><span id="missedMeta">1 FROM YESTERDAY</span>
@@ -4144,8 +4145,9 @@ html[data-theme^="light"] .qa{--qa-accent:#0b6b58}
         <div class="add-options" id="addOptions" role="menu" aria-hidden="true">
           <button type="button" class="add-opt" role="menuitem" tabindex="-1" data-open-sheet="newtask"><span class="ao-ic"><svg class="ic" aria-hidden="true"><use href="#np-list"/></svg></span><span>Add task<small>Full task, steps and time</small></span></button>
           <button type="button" class="add-opt" role="menuitem" tabindex="-1" data-open-sheet="capture"><span class="ao-ic"><svg class="ic" aria-hidden="true"><use href="#np-mic"/></svg></span><span>Quick capture<small>Speak · screenshot · type</small></span></button>
+          <button type="button" class="add-opt" role="menuitem" tabindex="-1" data-bring-daily id="bringDailyOpt"><span class="ao-ic"><svg class="ic" aria-hidden="true"><use href="#np-sync"/></svg></span><span>Bring new tasks<small id="bringDailyHint">Book · CCNA · MCSA</small></span></button>
         </div>
-        <button type="button" class="add-fab" id="addFab" aria-label="Add — task or quick capture" aria-haspopup="menu" aria-expanded="false" aria-controls="addOptions"><svg class="ic" aria-hidden="true"><use href="#np-plus"/></svg></button>
+        <button type="button" class="add-fab" id="addFab" aria-label="Add — task, quick capture or new daily tasks" aria-haspopup="menu" aria-expanded="false" aria-controls="addOptions"><svg class="ic" aria-hidden="true"><use href="#np-plus"/></svg></button>
       </div>
     </div>
     <div class="collapse" id="missedWrap">
@@ -5419,7 +5421,7 @@ html[data-theme^="light"] .qa{--qa-accent:#0b6b58}
     if (o && window.__wiaBackend && window.__wiaBackend.openAppLog) window.__wiaBackend.openAppLog();
   });
 
-  /* one add button beside Missed: two options spring out of it */
+  /* one add button beside Missed: three options spring out of it */
   var addFabWrap = $('#addFabWrap'), addFab = $('#addFab'), addOptions = $('#addOptions');
   function setAddOpen(open) {
     if (!addFabWrap) return;
@@ -5433,10 +5435,12 @@ html[data-theme^="light"] .qa{--qa-accent:#0b6b58}
       e.stopPropagation();
       setAddOpen(!addFabWrap.classList.contains('open'));
     });
+    /* capture: the Bring-new-tasks handler stops propagation, and
+       the menu must still close when any option is tapped */
     document.addEventListener('click', function (e) {
       if (!addFabWrap.classList.contains('open')) return;
       if (e.target.closest('.add-opt') || !e.target.closest('#addFabWrap')) setAddOpen(false);
-    });
+    }, true);
     document.addEventListener('keydown', function (e) {
       if (e.key === 'Escape' && addFabWrap.classList.contains('open')) { setAddOpen(false); addFab.focus(); }
     });

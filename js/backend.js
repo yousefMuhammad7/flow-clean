@@ -2100,15 +2100,19 @@
     var totallyEmpty = !store.tasks.length && !store.sessions.length &&
       !store.drafts.length && !store.items.courses.length && !store.items.apps.length;
     var openDaily = open.filter(function (t) { return t.src === 'daily-rotation'; }).length;
-    var bringBtn = (store.dailySetAt && openDaily < 3)
-      ? '<button type="button" class="btn wide" data-bring-daily style="margin-top:12px">Bring new tasks</button>'
-      : '';
+    /* Bring new tasks lives as the third option in the + menu
+       (his word 2026-12-21), not as a wide button under the list;
+       its hint says whether a daily slot is actually empty */
+    var bringHint = $('#bringDailyHint');
+    if (bringHint) bringHint.textContent = openDaily >= 3
+      ? 'Daily set complete'
+      : store.dailySetAt ? 'Fills empty daily slots' : 'Book · CCNA · MCSA';
     if (list) list.innerHTML = (open.length
       ? open.map(function (t, i) { return taskRow(t, { now: i === 0 }); }).join('')
       : emptyRow('No tasks for today — capture one above') +
         (totallyEmpty
           ? '<button type="button" class="btn wide" data-import-data style="margin-top:12px">Import my data — عندك ملف بيانات؟ هاته من هنا</button>'
-          : '')) + bringBtn;
+          : ''));
     var doneList = $('#doneList');
     if (doneList) doneList.innerHTML = done.length
       ? done.map(function (t) { return taskRow(t, { timeLabel: t.doneAt ? pad(new Date(t.doneAt).getHours()) + ':' + pad(new Date(t.doneAt).getMinutes()) : 'Done' }); }).join('')
