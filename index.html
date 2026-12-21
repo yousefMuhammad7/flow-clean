@@ -2229,13 +2229,15 @@ html[data-theme^="light"] .qa{--qa-accent:#0b6b58}
   .pf-legend .tap{margin-inline-start:auto;color:var(--faint)}
   /* Study activity: GitHub-style contribution graph — weeks across,
      days down, green intensity by minutes studied that day */
-  .gh-months{position:relative;height:14px;margin:2px 0 5px 30px}
-  .gh-months span{position:absolute;top:0;font-size:9.5px;font-weight:800;
-    color:var(--faint);letter-spacing:.04em;transform:translateX(1px)}
+  .gh-months{position:relative;height:16px;margin:2px 0 6px 32px;
+    font-family:"Manrope",system-ui,sans-serif}
+  .gh-months span{position:absolute;top:0;font-size:11px;font-weight:700;
+    line-height:1.25;color:var(--muted);letter-spacing:0;transform:translateX(1px)}
   .gh-body{display:flex;gap:6px}
-  .gh-dows{display:grid;grid-template-rows:repeat(7,1fr);width:24px;flex:none}
-  .gh-dows span{display:flex;align-items:center;font-size:9px;font-weight:800;
-    color:var(--faint);letter-spacing:.03em}
+  .gh-dows{display:grid;grid-template-rows:repeat(7,1fr);width:26px;flex:none;
+    font-family:"Manrope",system-ui,sans-serif}
+  .gh-dows span{display:flex;align-items:center;font-size:10.5px;font-weight:700;
+    line-height:1.25;color:var(--muted);letter-spacing:0}
   .gh-grid{flex:1;display:grid;grid-auto-flow:column;
     grid-template-rows:repeat(7,1fr);gap:3px}
   .gh-grid button,.gh-grid i{aspect-ratio:1;border-radius:3.5px;min-height:0;padding:0;
@@ -2249,7 +2251,8 @@ html[data-theme^="light"] .qa{--qa-accent:#0b6b58}
   .gh-grid button.today{box-shadow:0 0 0 2px var(--card),0 0 0 3.5px var(--amber)}
   .gh-grid i.future{background:transparent}
   .gh-legend{display:flex;align-items:center;gap:4px;margin-top:11px;
-    font-size:10px;font-weight:700;color:var(--faint)}
+    font-family:"Manrope",system-ui,sans-serif;
+    font-size:11px;font-weight:600;line-height:1.3;color:var(--muted);letter-spacing:0}
   .gh-legend i{width:10px;height:10px;border-radius:3px;display:inline-block}
   .gh-legend .l0{background:color-mix(in srgb,var(--pond2) 7%,var(--soft))}
   .gh-legend .l1{background:color-mix(in srgb,var(--pond2) 34%,var(--card))}
@@ -2266,18 +2269,17 @@ html[data-theme^="light"] .qa{--qa-accent:#0b6b58}
     box-shadow:inset 0 2px 6px rgba(23,53,43,.10),inset 0 -1px 0 rgba(255,255,255,.35)}
   #setBubbleSide::before,#bubbleSide::before{content:"";position:absolute;top:4px;left:4px;
     width:38px;height:38px;border-radius:50%;z-index:1;
-    background:
-      radial-gradient(circle 2.6px at 13px 15px,#16241e 98%,transparent),
-      radial-gradient(circle 2.6px at 25px 15px,#16241e 98%,transparent),
-      radial-gradient(ellipse 8.5px 5.5px at 19px 23px,#f07f13 98%,transparent),
-      radial-gradient(circle at 32% 26%,#ffffff,#fdf6ea 72%);
-    border:2px solid #16241e;
+    background-color:#fdf6ea;
+    background-image:url("assets/duck/bubble/pond-standing.png");
+    background-repeat:no-repeat;background-size:104px 104px;
+    background-position:-68px -9px;
+    border:1.5px solid #0f4a3e;
     box-shadow:0 4px 10px rgba(23,53,43,.28),0 1px 2px rgba(23,53,43,.2);
     transition:transform 460ms cubic-bezier(.34,1.45,.5,1)}
   #setBubbleSide:has(button.on[data-bside="right"])::before,
   #bubbleSide:has(button.on[data-bside="right"])::before{transform:translateX(92px) rotate(8deg)}
   #setBubbleSide:has(button.on[data-bside="left"])::before,
-  #bubbleSide:has(button.on[data-bside="left"])::before{transform:translateX(0) rotate(-8deg)}
+  #bubbleSide:has(button.on[data-bside="left"])::before{transform:translateX(0) rotate(8deg) scaleX(-1)}
   #setBubbleSide.seg button,#bubbleSide.seg button{position:relative;z-index:2;background:transparent;border:0;box-shadow:none;min-height:0;flex:1;height:38px;
     display:flex;align-items:center;font-size:11.5px;font-weight:800;letter-spacing:.02em;
     color:var(--faint);transition:color 200ms var(--ease),opacity 200ms var(--ease)}
