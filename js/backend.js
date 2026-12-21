@@ -2085,6 +2085,11 @@
     }
     return '<div class="' + rowCls + '" data-task-row="' + t.id + '"><span class="rail"><i></i></span>' + card + '</div>';
   }
+  function missedEmptyRow() {
+    return '<div class="missed-clear"><span class="mc-ic" aria-hidden="true">' +
+      '<svg class="ic"><use href="#np-check"/></svg></span>' +
+      '<span><h4>All clear</h4><p>Nothing is waiting from yesterday.</p></span></div>';
+  }
   function emptyRow(text) {
     return '<div class="trow"><span class="rail"><i></i></span>' +
       '<div class="task future"><div class="grow"><h4>' + esc(text) + '</h4>' +
@@ -2121,7 +2126,7 @@
     var missedList = $('#missedList');
     if (missedList) missedList.innerHTML = missed.length
       ? missed.map(function (t) { return taskRow(t, { missed: true, timeLabel: fmtDay(t.date).split(' ')[0] }); }).join('')
-      : emptyRow('All clear — nothing missed');
+      : missedEmptyRow();
     var tomList = $('#tomList');
     if (tomList) tomList.innerHTML = tom.length
       ? tom.map(function (t) { return taskRow(t, { future: true, timeLabel: fmtDay(tomorrow).split(' ')[0] }); }).join('')
@@ -2131,7 +2136,20 @@
     if (tc) tc.textContent = done.length + ' OF ' + total + ' DONE';
     window.paintSegBar(done.length, total);
     var dm = $('#doneMeta'); if (dm) dm.textContent = done.length + ' DONE TODAY';
-    var mm = $('#missedMeta'); if (mm) mm.textContent = missed.length ? missed.length + ' MISSED' : 'ALL CLEAR';
+    var mm = $('#missedMeta');
+    if (mm) {
+      mm.textContent = missed.length ? missed.length + ' MISSED' : 'ALL CLEAR';
+      mm.dataset.state = missed.length ? 'missed' : 'clear';
+    }
+    var missedRow = document.querySelector('.missed-add-row');
+    if (missedRow) missedRow.dataset.state = missed.length ? 'missed' : 'clear';
+    var missedWrap = $('#missedWrap');
+    if (missedWrap) {
+      missedWrap.classList.toggle('is-clear', !missed.length);
+      missedWrap.classList.toggle('has-missed', !!missed.length);
+    }
+    var missedBulk = $('#missedBulk');
+    if (missedBulk) missedBulk.hidden = !missed.length;
     var tm = $('#tomMeta');
     if (tm) {
       var est = tom.reduce(function (a, t) { return a + (Number(t.est) || 0); }, 0);
