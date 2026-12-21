@@ -6434,6 +6434,16 @@
          he chose to shield (distraction) and stays silent over
          study apps. His shield picks are the source of truth. */
       distractPkgs: shieldPackages(),
+      /* Rescue session (bubble learns from his reaction, 2026-12-21):
+         if he stays distracted the orb offers ONE short rescue
+         session on the current task — a quarter of the suggested
+         length, never under 10 or over 15 minutes. */
+      rescueMins: Math.max(10, Math.min(15,
+        Math.round(suggestedMin() / 4 / 5) * 5)),
+      /* smart do-not-disturb: his quiet hours travel to the bubble
+         so it dims itself and never pulses while he sleeps */
+      quietFrom: prefs.quietFrom || '05:00',
+      quietTo: prefs.quietTo || '16:00',
       studyPkgs: ['com.google.android.youtube', 'com.udemy.android',
         'org.coursera.android', 'org.khanacademy.android',
         'com.duolingo', 'com.ichi2.anki', 'com.adobe.reader',
@@ -6503,6 +6513,44 @@
           bringDailyTasks(); /* saves, renders and toasts itself */
         } else if (kind === 'voice-note') {
           if (text) { addDraft(text, 'Later', ''); changed = true; }
+        } else if (kind === 'course-link') {
+          /* copied playlist/course link pasted in the bubble */
+          if (text) { addCourseFromLink(text, ''); changed = true; }
+        } else if (kind === 'link-draft') {
+          if (text) { addDraft(text, 'Later', text); changed = true; }
+        } else if (kind === 'translate-note') {
+          /* copied word from the bubble: translate it and file it
+             as a Daily note so it enters review like his other
+             notes. Arabic <-> English by what he copied. */
+          if (text) {
+            var word = text.trim().slice(0, 120);
+            var isAr = /[\u0600-\u06FF]/.test(word);
+            var pair = isAr ? 'ar|en' : 'en|ar';
+            fetch('https://api.mymemory.translated.net/get?q=' +
+              encodeURIComponent(word) + '&langpair=' + pair)
+              .then(function (r) { return r.json(); })
+              .then(function (j) {
+                var tr = j && j.responseData &&
+                  j.responseData.translatedText;
+                addDailyNote(word + ': ' + (tr || ''));
+                save(); renderAll();
+                toast(tr ? 'اترجمت واتضافت للنوتات ✓'
+                  : 'اتضافت للنوتات من غير ترجمة');
+              }).catch(function () {
+                addDailyNote(word);
+                save(); renderAll();
+                toast('مفيش نت للترجمة — اتضافت الكلمة للنوتات');
+              });
+          }
+        } else if (kind === 'photo-draft') {
+          /* copied image pasted in the bubble (2026-12-21): lands in
+             Drafts with the photo on the draft itself, same shape as
+             a photo picked in-app, so it syncs like the others */
+          var ph = (n && typeof n.photo === 'string') ? n.photo : '';
+          if (/^data:image\//.test(ph) && ph.length < 3000000) {
+            var pd2 = addDraft(text || 'صورة من البابل', 'Later', '');
+            pd2.photo = ph; pd2.photoU = stampNow(); changed = true;
+          } else if (text) { addDraft(text, 'Later', ''); changed = true; }
         } else if (kind === 'task') { addTaskSilent({ title: text }); changed = true; }
         else if (kind === 'daily') { addDailyNote(text); changed = true; }
         else if (kind === 'reply' || kind === 'session-native') {
