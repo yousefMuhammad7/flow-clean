@@ -8751,6 +8751,7 @@
       scheduleNotifications: scheduleNotifications, taskOrder: taskOrder,
       handleOpenRoute: handleOpenRoute, qaQuestionHtml: qaQuestionHtml, qaAnswerHtml: qaAnswerHtml,
       gradeNote: gradeNote, dueNotes: dueNotes,
+      pullPlaylist: pullPlaylist, ensureRotation: ensureRotation,
       setQuietHours: function (f, t) { prefs.quietFrom = f; prefs.quietTo = t; prefs.awakeQuietV1 = true; normalizeAwakeQuiet(); savePrefs(); save(); },
       refreshHealth: refreshHealth, bodyState: bodyState,
       learnSession: function (secs, suggested) {
@@ -8973,6 +8974,7 @@
       scheduleNotifications: scheduleNotifications, taskOrder: taskOrder,
       handleOpenRoute: handleOpenRoute, qaQuestionHtml: qaQuestionHtml, qaAnswerHtml: qaAnswerHtml,
       gradeNote: gradeNote, dueNotes: dueNotes,
+      pullPlaylist: pullPlaylist, ensureRotation: ensureRotation,
       setQuietHours: function (f, t) { prefs.quietFrom = f; prefs.quietTo = t; prefs.awakeQuietV1 = true; normalizeAwakeQuiet(); savePrefs(); save(); },
       refreshHealth: refreshHealth,
       learnSession: function (secs, suggested) {

@@ -8988,7 +8988,10 @@ html[data-theme^="light"] .qa{--qa-accent:#0b6b58}
   document.addEventListener('contextmenu', function (e) {
     if (!e.target.closest('input, textarea')) e.preventDefault();
   });
-  document.addEventListener('dragstart', function (e) { e.preventDefault(); });
+  document.addEventListener('dragstart', function (e) {
+    /* desktop lesson rows reorder by drag — let those through */
+    if (e.target.closest && e.target.closest('[data-dlesson-row]')) return;
+    e.preventDefault(); });
   function nativeInputs(scope) {
     (scope || document).querySelectorAll('input, textarea').forEach(function (f) {
       f.setAttribute('autocomplete', 'off');

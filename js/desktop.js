@@ -17,6 +17,7 @@
   var appF = { status: 'All', type: 'All', via: 'All', q: '' }, appPage = 1;
   var courseF = { state: 'All', q: '' }, coursePage = 1, refocusQ = '';
   var openSubs = {}, menuId = null, detailId = null, draftDetailId = null, editId = null,
+      courseDetailId = null, courseEditId = null, courseDelId = null, coursePulling = false,
       editDraft = null, confirmDelId = null;
   /* Focus side columns (Tasks left, duck/courses right) collapse to a
      slim rail and reopen — Yousef asked 2026-12-20. Choice persists. */
@@ -42,6 +43,50 @@
   function S() { return B().store(); }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
     return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+
+  /* Icon glyphs as SVG, never text characters: a ✓/▶/‹ typed in a
+     font sits on the font's baseline, so it lands off-centre in its
+     circle and the offset changes with the font — the repeated
+     "icon not in the middle of the circle" bug (2026-12-21). An
+     SVG box centres exactly in a grid/flex button, every time. */
+  var DICONS = {
+    check: '<path d="M4.5 12.5l5 5L19.5 6.5"/>',
+    play: '<path d="M9 6.2v11.6L18.5 12z" fill="currentColor" stroke="none"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    x: '<path d="M6 6l12 12M18 6L6 18"/>',
+    chevL: '<path d="M14.5 5.5L8 12l6.5 6.5"/>',
+    chevR: '<path d="M9.5 5.5L16 12l-6.5 6.5"/>',
+    chevD: '<path d="M5.5 9.5L12 16l6.5-6.5"/>',
+    dots: '<circle cx="12" cy="5.5" r="1.7" fill="currentColor" stroke="none"/>' +
+      '<circle cx="12" cy="12" r="1.7" fill="currentColor" stroke="none"/>' +
+      '<circle cx="12" cy="18.5" r="1.7" fill="currentColor" stroke="none"/>',
+    grip: '<circle cx="9" cy="6" r="1.6" fill="currentColor" stroke="none"/>' +
+      '<circle cx="15" cy="6" r="1.6" fill="currentColor" stroke="none"/>' +
+      '<circle cx="9" cy="12" r="1.6" fill="currentColor" stroke="none"/>' +
+      '<circle cx="15" cy="12" r="1.6" fill="currentColor" stroke="none"/>' +
+      '<circle cx="9" cy="18" r="1.6" fill="currentColor" stroke="none"/>' +
+      '<circle cx="15" cy="18" r="1.6" fill="currentColor" stroke="none"/>',
+    reset: '<path d="M4.8 9.5a7.8 7.8 0 1 1-.9 4.6"/><path d="M4.5 4.5v5h5"/>',
+    skip: '<path d="M6 6.2v11.6L15 12z" fill="currentColor" stroke="none"/>' +
+      '<path d="M17.5 6.5v11"/>',
+    pip: '<rect x="3.5" y="5" width="17" height="14" rx="2.5"/>' +
+      '<rect x="12" y="12" width="6" height="4.5" rx="1" fill="currentColor" stroke="none"/>',
+    move: '<path d="M4.5 5v5.5a4 4 0 0 0 4 4H17"/><path d="M13.5 11L17.2 14.5 13.5 18"/>',
+    pencil: '<path d="M4.5 19.5l1-3.8L16.8 4.4a2.1 2.1 0 0 1 3 3L8.5 18.7z"/>' +
+      '<path d="M14.8 6.4l2.8 2.8"/>',
+    trash: '<path d="M4.5 6.5h15M9.5 6V4.5h5V6M6.5 6.5l1 13h9l1-13"/>' +
+      '<path d="M10 10.5v5M14 10.5v5"/>',
+    key: '<circle cx="8" cy="15.5" r="4.5"/><path d="M11.3 12.2L20 3.5M16.5 7l3 3M13.8 9.7l2.4 2.4"/>',
+    search: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>',
+    pull: '<path d="M12 4v10.5M7.5 10.5L12 15l4.5-4.5"/><path d="M4.5 19.5h15"/>',
+    book: '<path d="M5 4.5h13a1.5 1.5 0 0 1 1.5 1.5v13.5H6.5A1.5 1.5 0 0 1 5 18z"/>' +
+      '<path d="M5 18a1.5 1.5 0 0 1 1.5-1.5h13"/>'
+  };
+  function dic(name, size) {
+    return '<svg class="dic" width="' + (size || 16) + '" height="' + (size || 16) +
+      '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" ' +
+      'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      (DICONS[name] || '') + '</svg>'; }
   function pad(n) { return (n < 10 ? '0' : '') + n; }
   function dayKeyOf(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
   function todayKey() {
@@ -1598,6 +1643,79 @@
     'html.wia-desktop #wiaDesktop .d-coursecard .d-course{background:none;border:0;padding:0;box-shadow:none}',
     'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-jobcard .chip{' +
     'background:rgba(245,197,24,.13);border:1px solid rgba(245,197,24,.24);color:#ffd94d}',
+    /* centred icons: SVG glyphs in exact-centre buttons (2026-12-21) */
+    '#wiaDesktop .dic{display:block;flex:none}',
+    '#wiaDesktop .tick,#wiaDesktop .stick,#wiaDesktop .d-plus,#wiaDesktop .d-icon,',
+    '#wiaDesktop .d-coltoggle,#wiaDesktop .d-rail .chev,#wiaDesktop .pop-x,',
+    '#wiaDesktop .pop-ico,#wiaDesktop .play,#wiaDesktop .d-menubtn,#wiaDesktop .d-subx,',
+    '#wiaDesktop .d-ltick,#wiaDesktop .d-lbtn{padding:0;line-height:0}',
+    '#wiaDesktop .d-stepsbtn{display:inline-flex;align-items:center;gap:4px;line-height:1}',
+    '#wiaDesktop .d-stepsbtn i{display:inline-flex;transition:transform .25s}',
+    '#wiaDesktop .d-stepsbtn.open i{transform:rotate(180deg)}',
+    '#wiaDesktop .d-search .dic{color:var(--faint)}',
+    /* courses interactive (2026-12-21): open / add / edit / pull / drag */
+    '#wiaDesktop .d-coursecard{cursor:pointer;transition:transform .18s,border-color .18s}',
+    '#wiaDesktop .d-coursecard:hover{transform:translateY(-2px)}',
+    '#wiaDesktop .d-coursecard .meta button{cursor:pointer}',
+    '#wiaDesktop .d-newcourse{background:#17806f;border:1px solid #17806f;color:#fff;',
+    'border-radius:99px;padding:7px 15px;font-weight:800;font-size:12.5px;',
+    'box-shadow:0 4px 12px rgba(23,128,111,.28);display:inline-flex;align-items:center;gap:6px}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-newcourse{',
+    'background:#f5c518;border-color:#f5c518;color:#221a00}',
+    '#wiaDesktop .d-cdetail{max-width:860px;margin:0 auto}',
+    '#wiaDesktop .d-chead{display:flex;align-items:center;gap:13px;margin:2px 4px 13px}',
+    '#wiaDesktop .d-cback{width:36px;height:36px;border-radius:50%;flex:none;display:grid;',
+    'place-items:center;background:var(--card);border:1px solid var(--line);color:var(--ink)}',
+    '#wiaDesktop .d-chead h1{font-size:22px;line-height:1.2;margin:0}',
+    '#wiaDesktop .d-chead .sub{color:var(--muted);font-weight:700;font-size:12.5px;margin-top:3px}',
+    '#wiaDesktop .d-cring{margin-left:auto;width:56px;height:56px;border-radius:50%;flex:none;',
+    '#wiaDesktop .d-cring span{width:44px;height:44px;border-radius:50%;background:var(--sheet);display:grid;place-items:center;font-size:13px}',
+    'display:grid;place-items:center;font-weight:900;font-size:14px;color:var(--ink)}',
+    '#wiaDesktop .d-ctools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px}',
+    '#wiaDesktop .d-ctools .grow{flex:1}',
+    '#wiaDesktop .d-dailytog{display:inline-flex;align-items:center;gap:8px;font-weight:800;',
+    'font-size:12.5px;color:var(--muted)}',
+    '#wiaDesktop .d-dailytog .tog{width:44px;height:25px;border-radius:99px;position:relative;',
+    'background:var(--soft2);border:1px solid var(--line);transition:background .2s;flex:none}',
+    '#wiaDesktop .d-dailytog .tog::after{content:"";position:absolute;top:2px;left:2px;',
+    'width:19px;height:19px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.3);transition:left .2s}',
+    '#wiaDesktop .d-dailytog .tog.on{background:#17806f}',
+    '#wiaDesktop .d-dailytog .tog.on::after{left:21px}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-dailytog .tog.on{background:#f5c518}',
+    '#wiaDesktop .d-lessons{max-height:calc(100vh - 330px);min-height:180px;overflow-y:auto;',
+    'padding-right:2px}',
+    '#wiaDesktop .d-lesson{display:flex;align-items:center;gap:11px;padding:9px 8px;',
+    'border-bottom:1px solid var(--line);border-radius:10px}',
+    '#wiaDesktop .d-lesson:last-child{border-bottom:0}',
+    '#wiaDesktop .d-lesson.next{background:var(--amber-soft)}',
+    '#wiaDesktop .d-lesson.dragging{opacity:.45}',
+    '#wiaDesktop .d-lesson.dragover{box-shadow:inset 0 2px 0 var(--amber)}',
+    '#wiaDesktop .d-grip{color:var(--faint);cursor:grab;display:grid;place-items:center;',
+    'width:20px;height:30px;flex:none}',
+    '#wiaDesktop .d-ltick{width:23px;height:23px;border-radius:50%;flex:none;display:grid;',
+    'place-items:center;border:2px solid var(--checkline);background:transparent;color:transparent}',
+    '#wiaDesktop .d-lesson.done .d-ltick{background:#17806f;border-color:#17806f;color:#fff}',
+    'html.wia-desktop[data-dtheme="charcoal"] #wiaDesktop .d-lesson.done .d-ltick{',
+    'background:#f5c518;border-color:#f5c518;color:#221a00}',
+    '#wiaDesktop .d-ltick:hover{border-color:#17806f;color:#17806f}',
+    '#wiaDesktop .d-lesson .lt{flex:1;min-width:0;font-weight:700;font-size:13.5px;line-height:1.4}',
+    '#wiaDesktop .d-lesson.done .lt{color:var(--muted);text-decoration:line-through}',
+    '#wiaDesktop .d-lesson .lstate{display:block;font-size:10px;font-weight:800;',
+    'letter-spacing:.06em;color:var(--faint);margin-top:1px}',
+    '#wiaDesktop .d-lesson.next .lstate{color:var(--amber)}',
+    '#wiaDesktop .d-lbtn{width:30px;height:30px;border-radius:10px;flex:none;display:grid;',
+    'place-items:center;color:var(--muted);background:var(--soft)}',
+    '#wiaDesktop .d-lbtn:hover{color:var(--amber)}',
+    '#wiaDesktop .d-cform .field{margin-top:13px}',
+    '#wiaDesktop .d-cform label{display:block;font-size:10.5px;font-weight:800;',
+    'color:var(--faint);text-transform:uppercase;letter-spacing:.09em;margin:0 0 7px 4px}',
+    '#wiaDesktop .d-cform input[type=text],#wiaDesktop .d-cform input[type=url],',
+    '#wiaDesktop .d-cform input[type=number],#wiaDesktop .d-cform textarea{width:100%;',
+    'box-sizing:border-box;padding:11px 13px;font-size:14px}',
+    '#wiaDesktop .d-checkrow{display:flex;align-items:center;gap:9px;margin-top:15px;',
+    'font-weight:800;font-size:13px;color:var(--muted);cursor:pointer}',
+    '#wiaDesktop .d-booklog{display:flex;gap:8px;align-items:center;margin-top:12px}',
+    '#wiaDesktop .d-booklog input{width:150px;padding:10px 12px}',
   ].join('\n');
 
   /* ── pieces ── */
@@ -1653,10 +1771,10 @@
       subs.map(function (x) {
         return '<div class="d-subitem' + (x.done ? ' done' : '') + '">' +
           '<button class="stick" data-sub-tick="' + t.id + '|' + x.id +
-          '" aria-label="Toggle step">' + (x.done ? '✓' : '') + '</button>' +
+          '" aria-label="Toggle step">' + dic('check', 11) + '</button>' +
           '<span class="st" data-sub-tick="' + t.id + '|' + x.id + '">' + esc(x.title) + '</span>' +
           (removable ? '<button class="d-subx" data-sub-del="' + t.id + '|' + x.id +
-            '" title="Remove step">✕</button>' : '') + '</div>';
+            '" title="Remove step">' + dic('x', 11) + '</button>' : '') + '</div>';
       }).join(''); }
   function subAddHtml(t) {
     return '<div class="d-subadd"><input type="text" data-sub-input="' + t.id +
@@ -1687,7 +1805,7 @@
       (active ? ' active' : '') + '">' +
       '<button class="tick" data-tick="' + t.id + '" aria-label="' +
         (t.done ? 'Reopen task' : 'Mark done') + '" title="' +
-        (t.done ? 'Done — tap to reopen' : 'Mark done') + '">✓</button>' +
+        (t.done ? 'Done — tap to reopen' : 'Mark done') + '">' + dic('check', 12) + '</button>' +
       '<span class="t" data-details="' + t.id + '" title="Task details"><bdi>' + esc(t.title) + '</bdi>' +
         (meta.length ? '<span class="meta">' + meta.map(function (m) {
           return '<bdi>' + esc(m) + '</bdi>'; }).join(' · ') + '</span>' : '') +
@@ -1695,11 +1813,11 @@
       '<button class="d-stepsbtn' + (subs.length && subsDone === subs.length ? ' all' : '') +
         (subOpen ? ' open' : '') + '" data-steps-toggle="' + t.id +
         '" aria-expanded="' + subOpen + '">' +
-        (subs.length ? subsDone + '/' + subs.length : 'Steps') + ' <i>▾</i></button>' +
+        (subs.length ? subsDone + '/' + subs.length : 'Steps') + ' <i>' + dic('chevD', 12) + '</i></button>' +
       (opts.missed
-        ? '<button class="play" data-today="' + t.id + '" title="Move to today">↪</button>'
-        : t.done ? '' : '<button class="play" data-play="' + t.id + '" title="Start focus">▶</button>') +
-      '<button class="d-menubtn" data-menu="' + t.id + '" aria-label="Task options">⋮</button>' +
+        ? '<button class="play" data-today="' + t.id + '" title="Move to today">' + dic('move', 15) + '</button>'
+        : t.done ? '' : '<button class="play" data-play="' + t.id + '" title="Start focus">' + dic('play', 13) + '</button>') +
+      '<button class="d-menubtn" data-menu="' + t.id + '" aria-label="Task options">' + dic('dots', 15) + '</button>' +
       menu + '</div>' +
       (subOpen ? '<div class="d-subpanel">' + subItemsHtml(t, true) + subAddHtml(t) + '</div>' : '') +
       '</div>';
@@ -1763,8 +1881,8 @@
     }).join('');
     var leftCard = '<div class="d-sidewrap left">' +
       '<div class="d-card"><h2>Tasks<span class="d-headactions">' +
-      '<button class="d-coltoggle" data-coltoggle="left" title="Hide tasks column" aria-label="Hide tasks column">‹</button>' +
-      '<button class="d-plus" data-add-task title="Add task">+</button></span></h2>' +
+      '<button class="d-coltoggle" data-coltoggle="left" title="Hide tasks column" aria-label="Hide tasks column">' + dic('chevL', 15) + '</button>' +
+      '<button class="d-plus" data-add-task title="Add task" aria-label="Add task">' + dic('plus', 16) + '</button></span></h2>' +
         (tasks.length ? tasks.slice().sort(function (a, b) {
             /* his three slot tasks first, done ones last */
             return ((a.done ? 2 : a.src === 'daily-rotation' ? 0 : 1) -
@@ -1790,10 +1908,10 @@
                   : 'Time to focus — <b><bdi>' + esc(open[0].title) + '</bdi></b>')
           : mode === 'short' ? 'Short break — breathe, water, look away'
                              : 'Long break — you earned it') + '</p>' +
-        '<div class="d-startrow"><button class="d-icon" data-reset title="Reset">↺</button>' +
+        '<div class="d-startrow"><button class="d-icon" data-reset title="Reset" aria-label="Reset">' + dic('reset', 17) + '</button>' +
           '<button class="d-start" data-start>' + (running ? 'PAUSE' : 'START') + '</button>' +
-          '<button class="d-icon" data-skip title="Skip">⏭</button>' +
-          '<button class="d-icon" data-pip title="Mini timer on top of everything">⧉</button></div>' +
+          '<button class="d-icon" data-skip title="Skip" aria-label="Skip">' + dic('skip', 17) + '</button>' +
+          '<button class="d-icon" data-pip title="Mini timer on top of everything" aria-label="Mini timer">' + dic('pip', 17) + '</button></div>' +
         '<div class="d-dots">' + [0, 1, 2, 3].map(function (i) {
             return '<i class="' + (i < Math.min(4, sessionsToday) ? 'done' : '') + '"></i>'; }).join('') +
           '<span>' + sessionsToday + ' sessions today</span></div>' +
@@ -1804,7 +1922,7 @@
         timeline() + '</div>';
     var rightCard = '<div class="d-sidewrap right">' +
       '<div class="d-card"><div class="d-sidehead">' +
-      '<button class="d-coltoggle" data-coltoggle="right" title="Hide duck and courses column" aria-label="Hide duck and courses column">›</button></div>' +
+      '<button class="d-coltoggle" data-coltoggle="right" title="Hide duck and courses column" aria-label="Hide duck and courses column">' + dic('chevR', 15) + '</button></div>' +
       '<div class="d-duck"><img src="assets/duck/img-8475a96100.png" alt="">' +
         '<div><div class="ar">' + (studied >= goal ? 'خلصت هدف النهاردة'
           : 'يلا بينا، سيشن واحدة وتقرب من هدفك') + '</div>' +
@@ -1820,13 +1938,13 @@
         '</span><span class="lbl">' + label + '</span></button>'; }
     return greeting() + '<div class="d-focus' +
         (focusCols.left ? '' : ' lclosed') + (focusCols.right ? '' : ' rclosed') + '">' +
-      (focusCols.left ? leftCard : rail('left', 'Tasks', '›')) +
+      (focusCols.left ? leftCard : rail('left', 'Tasks', dic('chevR', 15))) +
       heroCard +
-      (focusCols.right ? rightCard : rail('right', 'Duck · Courses', '‹')) +
+      (focusCols.right ? rightCard : rail('right', 'Duck · Courses', dic('chevL', 15))) +
       '</div>' +
       '<div class="d-keys"><span><b>Space</b> start / pause</span><span><b>1–7</b> pages</span>' +
       '<span><b>S</b> statistics</span>' +
-      '<span>⧉ mini window = the only browser way to stay on top of other tabs/apps</span></div>';
+      '<span>Mini window = the only browser way to stay on top of other tabs/apps</span></div>';
   }
   function pageTasks() {
     var tasks = todayTasks(), missed = missedTasks();
@@ -1849,7 +1967,7 @@
       '<span><b>' + missed.length + '</b> missed</span></div></div>' +
       '<div class="d-grid2 d-taskspage">' +
       '<div class="d-card"><h2>Today' +
-      '<button class="d-plus" data-add-task title="Add task">+</button></h2>' +
+      '<button class="d-plus" data-add-task title="Add task" aria-label="Add task">' + dic('plus', 16) + '</button></h2>' +
       weekStrip() +
       '<div class="d-dayprog"><i style="width:' + pct + '%"></i></div>' +
       '<div class="d-goalmeta"><span>' + done.length + ' of ' + tasks.length +
@@ -1895,7 +2013,189 @@
       (cur === val ? 'on' : '') + '">' + esc(label) +
       '<span class="cnt">' + count + '</span></button>';
   }
+
+  /* ── courses: open / add / edit / pull / drag (2026-12-21) ──
+     The desktop Courses page was read-only: cards did not open and
+     there was no add, edit or playlist pull — all of which the
+     phone has. Same store, same rules as the phone. */
+  function findCourseD(id) {
+    return S().items.courses.filter(function (c) { return c.id === id; })[0] || null; }
+  function courseItemsD(c) {
+    return (Array.isArray(c && c.items) ? c.items : [])
+      .filter(function (i) { return i && (i.title || i.name); }); }
+  function lessonTitleD(i) { return (i && (i.title || i.name)) || ''; }
+  function pullCourse(c) {
+    if (!c || coursePulling) return;
+    if (!/[?&]list=[\w-]+/.test(c.link || '')) {
+      toast('الكورس دا مالوش لينك بلاي ليست يتسحب منه'); return; }
+    if (!B().pullPlaylist) { toast('السحب مش متاح دلوقتي'); return; }
+    coursePulling = true; render();
+    B().pullPlaylist(c).then(function (ok) {
+      coursePulling = false; render();
+      toast(ok ? 'اتسحبت ' + courseItemsD(c).length + ' دروس بالترتيب'
+               : 'معرفناش نسحب الدروس، جرّب تاني');
+    }).catch(function () {
+      coursePulling = false; render(); toast('معرفناش نسحب الدروس، جرّب تاني'); }); }
+  function courseDetailHtml(c) {
+    var p = coursePct(c), items = courseItemsD(c), isBook = c.type === 'book';
+    var nextId = p.nextItem ? p.nextItem.id : null;
+    var counts = isBook ? (c.pagesDone || 0) + ' / ' + (c.pagesTotal || '?') + ' pages'
+      : p.done + ' of ' + p.total + ' lessons done';
+    var tools = '<div class="d-ctools">' +
+      '<span class="d-dailytog">Daily<button class="tog' +
+      (c.dailyTrack != null ? ' on' : '') + '" data-dcourse-daily aria-label="Toggle Daily rotation"></button></span>' +
+      (p.next ? '<button class="d-ghostbtn" data-dcourse-resume>Resume</button>' +
+        '<button class="d-ghostbtn" data-dcourse-today="' + c.id + '">+ Add next to today</button>' : '') +
+      (/[?&]list=[\w-]+/.test(c.link || '')
+        ? '<button class="d-ghostbtn" data-dcourse-pull' + (coursePulling ? ' disabled' : '') + '>' +
+          (coursePulling ? 'بيسحب…' : 'اسحب الدروس') + '</button>' : '') +
+      '<span class="grow"></span>' +
+      '<button class="d-ghostbtn" data-dcourse-edit>Edit</button>' +
+      '<button class="d-dangerbtn" data-dcourse-del>Delete</button></div>';
+    var body;
+    if (isBook) {
+      body = '<div class="d-card"><p class="d-empty" style="text-align:left;padding:4px 2px">' +
+        'Page ' + (c.pagesDone || 0) + ' of ' + (c.pagesTotal || '?') +
+        ' · pace ' + (c.bookPace || 8) + ' pages/day</p>' +
+        '<div class="d-booklog"><input type="number" min="1" id="dBookPages" ' +
+        'placeholder="Pages read now…" aria-label="Pages read">' +
+        '<button class="d-ghostbtn" data-dbook-log>Log pages</button></div></div>';
+    } else if (items.length) {
+      body = '<div class="d-card"><div class="d-lessons">' + items.map(function (item) {
+        var url = item.url || item.link || '';
+        return '<div class="d-lesson' + (item.done ? ' done' : '') +
+          (item.id === nextId ? ' next' : '') + '" draggable="true" data-dlesson-row="' +
+          item.id + '" title="اسحب عشان ترتّب">' +
+          '<span class="d-grip" aria-hidden="true">' + dic('grip', 15) + '</span>' +
+          '<button class="d-ltick" data-dlesson-tick="' + item.id + '" aria-label="' +
+          (item.done ? 'Reopen lesson' : 'Mark lesson done') + '">' + dic('check', 12) + '</button>' +
+          '<span class="lt"><bdi>' + esc(lessonTitleD(item)) + '</bdi>' +
+          '<span class="lstate">' + (item.done ? 'DONE' : item.id === nextId ? 'NEXT UP' : '') +
+          '</span></span>' +
+          (url ? '<button class="d-lbtn" data-dlesson-open="' + item.id +
+            '" title="Open video" aria-label="Open video">' + dic('play', 13) + '</button>' : '') +
+          (!item.done ? '<button class="d-lbtn" data-dlesson-today="' + item.id +
+            '" title="Add to today" aria-label="Add lesson to today">' + dic('plus', 14) + '</button>' : '') +
+          '</div>'; }).join('') + '</div></div>';
+    } else {
+      body = '<div class="d-card"><div class="d-empty">No lessons yet — ' +
+        (/[?&]list=[\w-]+/.test(c.link || '')
+          ? 'اسحب الدروس من البلاي ليست فوق.'
+          : 'Edit وضيف الدروس يدوي أو حط لينك بلاي ليست.') + '</div></div>';
+    }
+    return '<div class="d-cdetail"><div class="d-chead">' +
+      '<button class="d-cback" data-dcourse-back aria-label="Back to courses">' +
+      dic('chevL', 17) + '</button>' +
+      '<div><h1><bdi>' + esc(c.title) + '</bdi></h1><div class="sub">' + counts +
+      (p.next ? ' · Next: <bdi>' + esc(p.next) + '</bdi>' : '') + '</div></div>' +
+      '<span class="d-cring" style="background:conic-gradient(var(--amber) ' +
+      p.pct + '%, var(--soft2) 0)"><span>' + p.pct + '%</span></span></div>' +
+      tools + body + '</div>';
+  }
+  function courseFormOverlay() {
+    if (!courseEditId) return '';
+    var c = courseEditId === 'new' ? null : findCourseD(courseEditId);
+    if (courseEditId !== 'new' && !c) { courseEditId = null; return ''; }
+    var isBook = c && c.type === 'book';
+    return '<div class="d-overlay on" data-dcourse-ov><div class="d-popup wide d-cform" ' +
+      'role="dialog" aria-label="' + (c ? 'Edit course' : 'Add course') + '">' +
+      '<div class="pop-head"><span class="pop-ico">' + dic(c ? 'pencil' : 'plus', 17) + '</span>' +
+      '<div><h3>' + (c ? 'Edit course' : 'Add a track') + '</h3>' +
+      '<div class="pop-sub">Link, manual or book — it lands ready to resume.</div></div>' +
+      '<button class="pop-x" data-dcourse-form-close title="Close">' + dic('x', 13) + '</button></div>' +
+      '<div class="field"><label>Name</label><input type="text" id="dCourseName" value="' +
+      esc(c ? c.title : '') + '" placeholder="Course or book name"></div>' +
+      '<div class="field"><label>Playlist / course link</label>' +
+      '<input type="url" id="dCourseLink" value="' + esc(c ? (c.link || '') : '') +
+      '" placeholder="Paste a YouTube playlist link to pull its lessons"></div>' +
+      (isBook
+        ? '<div class="d-popgrid2"><div class="field"><label>Total pages</label>' +
+          '<input type="number" id="dCoursePages" value="' + (c.pagesTotal || '') + '"></div>' +
+          '<div class="field"><label>Pages done</label>' +
+          '<input type="number" id="dCourseDone" value="' + (c.pagesDone || 0) + '"></div></div>'
+        : '<div class="field"><label>Lessons — one per line (or leave empty to pull from the link)</label>' +
+          '<textarea id="dCourseLessons" rows="6" placeholder="Lesson titles, one per line">' +
+          esc(c ? courseItemsD(c).map(lessonTitleD).join('\n') : '') + '</textarea></div>' +
+          '<div class="field"><label>Book instead? Total pages</label>' +
+          '<input type="number" id="dCoursePages" value="" placeholder="Only for a book track"></div>') +
+      '<label class="d-checkrow"><input type="checkbox" id="dCourseDaily"' +
+      (c && c.dailyTrack != null ? ' checked' : '') + '> في دوران Daily</label>' +
+      '<button class="save wide" data-dcourse-save style="margin-top:16px">' +
+      (c ? 'Save course' : 'Add course') + '</button></div></div>';
+  }
+  function courseDelOverlay() {
+    var c = courseDelId ? findCourseD(courseDelId) : null;
+    if (!c) return '';
+    return '<div class="d-overlay on" data-dcourse-ov style="z-index:96">' +
+      '<div class="d-popup" role="dialog" aria-label="Delete course">' +
+      '<div class="pop-head"><span class="pop-ico">' + dic('trash', 17) + '</span>' +
+      '<div><h3>Delete this course?</h3><div class="pop-sub">هيتمسح من الموبايل كمان بعد السينك</div></div>' +
+      '<button class="pop-x" data-dcourse-del-no title="Close">' + dic('x', 13) + '</button></div>' +
+      '<p class="d-tvnote">' + esc(c.title) + '</p>' +
+      '<div class="d-popactions"><span class="grow"></span>' +
+      '<button class="d-ghostbtn" data-dcourse-del-no>Cancel</button>' +
+      '<button class="d-dangerbtn solid" data-dcourse-del-yes>Delete</button></div></div></div>';
+  }
+  function saveCourseForm() {
+    var name = (root.querySelector('#dCourseName').value || '').trim();
+    var link = (root.querySelector('#dCourseLink').value || '').trim();
+    var dailyOn = root.querySelector('#dCourseDaily').checked;
+    var pagesEl = root.querySelector('#dCoursePages');
+    var pages = pagesEl ? parseInt(pagesEl.value, 10) : NaN;
+    var lessonsEl = root.querySelector('#dCourseLessons');
+    var lines = lessonsEl ? lessonsEl.value.split('\n')
+      .map(function (x) { return x.trim(); }).filter(Boolean) : [];
+    if (!name && !link) { toast('حط اسم الكورس أو اللينك الأول'); return; }
+    var c = courseEditId === 'new' ? null : findCourseD(courseEditId);
+    var isNew = !c, oldLink = c ? (c.link || '') : '';
+    if (isNew) {
+      c = stamp({ id: uid('c'), title: name || 'New course', sub: link,
+        status: 'active', progress: 0, type: 'video', link: link, items: [],
+        created: Date.now() });
+      S().items.courses.unshift(c);
+    } else {
+      c.title = name || c.title; c.link = link; if (link) c.sub = link;
+    }
+    if (c.type === 'book' || (isNew && pages && !lines.length && !link)) {
+      c.type = 'book';
+      if (pages) c.pagesTotal = pages;
+      var doneEl = root.querySelector('#dCourseDone');
+      if (doneEl) c.pagesDone = Math.max(0, parseInt(doneEl.value, 10) || 0);
+      if (c.pagesDone == null) c.pagesDone = 0;
+      if (!c.bookPace) c.bookPace = 8;
+    } else if (lines.length) {
+      var old = {};
+      (c.items || []).forEach(function (i) { var t = lessonTitleD(i); if (t) old[t] = i; });
+      var prev = Array.isArray(c.items) ? c.items : [];
+      c.items = lines.map(function (x, idx) {
+        var o = old[x] || prev[idx] || null;
+        if (o && lessonTitleD(o) === x) return o;
+        var rec = { id: (o && o.id) || uid('v'), title: x, done: !!(o && o.done),
+          url: (o && (o.url || o.link)) || '', notes: (o && Array.isArray(o.notes)) ? o.notes : [] };
+        if (o && o.doneAt) rec.doneAt = o.doneAt;
+        if (o && o.taskId) rec.taskId = o.taskId;
+        if (o && Number(o.posSec)) rec.posSec = Number(o.posSec);
+        return rec; });
+    }
+    if (dailyOn && c.dailyTrack == null) {
+      var maxT = Math.max.apply(null, S().items.courses.map(function (x) {
+        return x.dailyTrack == null ? -1 : x.dailyTrack; }).concat([-1]));
+      c.dailyTrack = maxT + 1;
+    } else if (!dailyOn) c.dailyTrack = null;
+    stamp(c);
+    if (B().ensureRotation) B().ensureRotation();
+    courseEditId = null; courseDetailId = c.id;
+    save(); render();
+    toast(isNew ? 'الكورس نزل في Tracks' : 'الكورس اتحفظ');
+    if (c.type !== 'book' && /[?&]list=[\w-]+/.test(link) &&
+        (isNew || link !== oldLink || !courseItemsD(c).length)) pullCourse(c);
+  }
   function pageCourses() {
+    if (courseDetailId) {
+      var dc = findCourseD(courseDetailId);
+      if (dc) return courseDetailHtml(dc);
+      courseDetailId = null;
+    }
     var all = S().items.courses.slice();
     function stateOf(c) { var p = coursePct(c);
       if (p.total && p.pct >= 100) return 'Finished';
@@ -1918,9 +2218,11 @@
     return '<div class="d-pagehead"><div><h1>Courses</h1>' +
       '<div class="sub">' + all.length + ' courses · ' +
       all.filter(function (c) { return c.dailyTrack != null; }).length +
-      ' in Daily rotation</div></div></div>' +
+      ' in Daily rotation</div></div>' +
+      '<div class="counts"><button class="d-newcourse" data-dcourse-add>' +
+      dic('plus', 14) + 'Add a track</button></div></div>' +
       '<div class="d-fbar"><div class="d-frow">' +
-      '<label class="d-search">⌕<input id="dCourseQ" type="text" placeholder="Search courses…" value="' +
+      '<label class="d-search">' + dic('search', 15) + '<input id="dCourseQ" type="text" placeholder="Search courses…" value="' +
       esc(courseF.q) + '"></label>' +
       states.map(function (st) {
         var n = st === 'All' ? all.length
@@ -1935,8 +2237,9 @@
           : p.total ? p.done + ' / ' + p.total + ' lessons' : 'No lessons yet';
         var next = isBook ? (p.pct >= 100 ? ''
             : 'Next: page ' + ((c.pagesDone || 0) + 1))
-          : (p.next ? 'Next: ' + p.next : (p.total ? '' : 'Add lessons in the app to start'));
-        return '<div class="d-note d-coursecard"><span class="cat">' +
+          : (p.next ? 'Next: ' + p.next : (p.total ? '' : 'Open to add or pull lessons'));
+        return '<div class="d-note d-coursecard" data-dcourse-open="' + c.id +
+          '" role="button" tabindex="0" title="Open course"><span class="cat">' +
           esc(c.tag || (isBook ? 'Book' : 'Course')) + '</span>' +
           '<h3>' + esc(c.title) + '</h3>' +
           '<div class="d-course" style="margin-top:4px"><div class="row"><span class="nm">' +
@@ -1944,7 +2247,7 @@
           '<div class="bar"><i style="width:' + p.pct + '%"></i></div>' +
           (next ? '<div class="next" title="' + esc(next) + '"><bdi>' + esc(next) + '</bdi></div>' : '') + '</div>' +
           '<div class="meta"><span>' + stateOf(c) + '</span>' +
-          (p.next ? '<button data-course-today="' + c.id + '">+ Add next to today</button>' : '') +
+          (p.next ? '<button data-dcourse-today="' + c.id + '">+ Add next to today</button>' : '') +
           '</div></div>'; }).join('') + '</div>'
         : '<div class="d-card"><div class="d-empty">' +
           (all.length ? 'Nothing matches these filters' : 'No courses yet') + '</div></div>') +
@@ -2047,7 +2350,7 @@
       ' active · ' + rejected + ' rejected' +
       (needs ? ' · ' + needs + ' need you' : '') + '</div></div></div>' +
       '<div class="d-fbar"><div class="d-frow">' +
-      '<label class="d-search">⌕<input id="dAppQ" type="text" placeholder="Search role or company…" value="' +
+      '<label class="d-search">' + dic('search', 15) + '<input id="dAppQ" type="text" placeholder="Search role or company…" value="' +
       esc(appF.q) + '"></label>' +
       '<span class="flab" style="width:auto">Via</span>' +
       '<select id="dAppVia" class="d-viaselect' + (appF.via !== 'All' ? ' on' : '') +
@@ -2305,9 +2608,9 @@
     var when = (t.date || todayKey()) + (t.time ? ' · ' + t.time : '');
     function stat(v, l) { return '<div class="d-tvstat"><b>' + esc(v) + '</b><span>' + l + '</span></div>'; }
     return '<div class="d-overlay on" data-task-ov><div class="d-popup wide" role="dialog" aria-label="Task details">' +
-      '<div class="pop-head"><span class="pop-ico">✓</span>' +
+      '<div class="pop-head"><span class="pop-ico">' + dic('check', 18) + '</span>' +
       '<div><h3>Task details</h3><div class="pop-sub">' + esc(t.tag || 'General') + ' · ' + esc(when) + '</div></div>' +
-      '<button class="pop-x" data-xclose title="Close">✕</button></div>' +
+      '<button class="pop-x" data-xclose title="Close">' + dic('x', 13) + '</button></div>' +
       '<h4 class="d-tvtitle">' + esc(t.title) + '</h4>' +
       '<div class="d-tvchips"><span class="solid">' + status + '</span>' +
       '<span>' + esc(t.tag || 'General') + '</span>' +
@@ -2338,10 +2641,10 @@
     var d = draftDetailId ? S().drafts.filter(function (x) { return x.id === draftDetailId; })[0] : null;
     if (!d) return '';
     return '<div class="d-overlay on" data-draft-ov><div class="d-popup wide" role="dialog" aria-label="Draft">' +
-      '<div class="pop-head"><span class="pop-ico">✎</span>' +
+      '<div class="pop-head"><span class="pop-ico">' + dic('pencil', 17) + '</span>' +
       '<div><h3>Draft</h3><div class="pop-sub">' + esc(d.cat || 'Later') +
       (d.at ? ' · ' + new Date(d.at).toLocaleDateString() : '') + '</div></div>' +
-      '<button class="pop-x" data-draft-close title="Close">✕</button></div>' +
+      '<button class="pop-x" data-draft-close title="Close">' + dic('x', 13) + '</button></div>' +
       '<h4 class="d-tvtitle">' + esc(d.name || d.note || '') + '</h4>' +
       (d.img ? '<img src="' + d.img + '" alt="" class="d-draftimg">' : '') +
       (d.note && d.note !== d.name ? '<p class="d-tvnote">' + esc(d.note) + '</p>' : '') +
@@ -2375,10 +2678,10 @@
     function field(label, inner) {
       return '<div class="field"><label>' + label + '</label>' + inner + '</div>'; }
     return '<div class="d-overlay on" data-task-ov><div class="d-popup wide" role="dialog" aria-label="Edit task">' +
-      '<div class="pop-head"><span class="pop-ico">✎</span>' +
+      '<div class="pop-head"><span class="pop-ico">' + dic('pencil', 17) + '</span>' +
       '<div><h3>Edit task</h3><div class="pop-sub">' + esc(t.tag || 'General') + ' · ' +
         esc(t.date || todayKey()) + (t.time ? ' · ' + esc(t.time) : '') + '</div></div>' +
-      '<button class="pop-x" data-xclose title="Close">✕</button></div>' +
+      '<button class="pop-x" data-xclose title="Close">' + dic('x', 13) + '</button></div>' +
       field('Title', '<input type="text" id="dEditTitle" data-efield="title" value="' + esc(d.title) + '">') +
       '<div class="field"><label>Steps</label>' +
       '<div class="d-subpanel" style="margin:0">' + subItemsHtml(t, true) + subAddHtml(t) + '</div></div>' +
@@ -2407,9 +2710,9 @@
     if (!t) return '';
     return '<div class="d-overlay on" data-task-ov style="z-index:96">' +
       '<div class="d-popup" role="dialog" aria-label="Delete task">' +
-      '<div class="pop-head"><span class="pop-ico">🗑</span>' +
+      '<div class="pop-head"><span class="pop-ico">' + dic('trash', 17) + '</span>' +
       '<div><h3>Delete this task?</h3><div class="pop-sub">هيتمسح من الموبايل كمان بعد السينك</div></div>' +
-      '<button class="pop-x" data-xclose title="Close">✕</button></div>' +
+      '<button class="pop-x" data-xclose title="Close">' + dic('x', 13) + '</button></div>' +
       '<p class="d-tvnote">' + esc(t.title) + '</p>' +
       '<div class="d-popactions"><span class="grow"></span>' +
       '<button class="d-ghostbtn" data-xclose>Cancel</button>' +
@@ -2504,9 +2807,9 @@
       '<main class="d-main">' +
       '<section class="d-page">' + RENDER[page]() + '</section></main>' +
       '<div class="d-overlay" id="dOverlay"><div class="d-popup" role="dialog" aria-label="Add task">' +
-      '<div class="pop-head"><span class="pop-ico">+</span>' +
+      '<div class="pop-head"><span class="pop-ico">' + dic('plus', 18) + '</span>' +
       '<div><h3 id="dPopTitle">New task</h3><div class="pop-sub" id="dPopSub">One clear next step.</div></div>' +
-      '<button class="pop-x" data-pop-close title="Close">✕</button></div>' +
+      '<button class="pop-x" data-pop-close title="Close">' + dic('x', 13) + '</button></div>' +
       '<input type="text" id="dPopInput" placeholder="What are we doing? — CCNA بكرة 9 works too">' +
       '<div class="pop-grid" id="dPopGrid">' +
       '<div><label>Track</label><div class="seg" id="dTrackRow">' +
@@ -2524,9 +2827,9 @@
       '<button class="cancel" data-pop-close>Cancel</button>' +
       '<button class="save" id="dPopSave">Add task</button></div></div></div>' +
       '<div class="d-overlay" id="dSyncOverlay"><div class="d-popup" role="dialog" aria-label="Sync key">' +
-      '<div class="pop-head"><span class="pop-ico">🔑</span>' +
+      '<div class="pop-head"><span class="pop-ico">' + dic('key', 17) + '</span>' +
       '<div><h3>Sync with your phone</h3><div class="pop-sub">اربط اللاب بالموبايل يا يوسف</div></div>' +
-      '<button class="pop-x" data-sync-close title="Close">✕</button></div>' +
+      '<button class="pop-x" data-sync-close title="Close">' + dic('x', 13) + '</button></div>' +
       '<div class="sync-steps" dir="rtl">من الموبايل: الإعدادات ← <b>Sync key</b>، انسخ المفتاح والصقه هنا. ' +
       'نفس المفتاح على الجهازين، وخليه سرّي.</div>' +
       '<input type="text" id="dSyncInput" dir="ltr" placeholder="Paste your sync key here" value="' +
@@ -2537,6 +2840,7 @@
       '<p class="sync-status">' + esc(B().syncStatus ? B().syncStatus() : '') + '</p>' +
       '</div></div>' +
       detailOverlay() + draftOverlay() + editOverlay() + confirmOverlay() +
+      courseFormOverlay() + courseDelOverlay() +
       '<div class="d-toast"></div>';
     bind();
     /* render() rebuilds the DOM, so new nodes would be born already
@@ -2617,7 +2921,8 @@
 
   function bind() {
     root.querySelectorAll('[data-page]').forEach(function (b) {
-      b.onclick = function () { page = b.dataset.page; render(); window.scrollTo(0, 0); }; });
+      b.onclick = function () { page = b.dataset.page; courseDetailId = null;
+        render(); window.scrollTo(0, 0); }; });
     root.querySelectorAll('[data-tick]').forEach(function (b) { b.onclick = function () {
       var t = findTask(b.dataset.tick);
       if (t) setDone(t, !t.done); }; });
@@ -2782,8 +3087,8 @@
       S().drafts = S().drafts.filter(function (x) { return x.id !== id; });
       if (!S().ddel) S().ddel = {}; S().ddel[id] = Date.now();
       draftDetailId = null; save(); render(); toast('اتمسح الدرافت'); }; });
-    root.querySelectorAll('[data-course-today]').forEach(function (b) { b.onclick = function () {
-      var c = S().items.courses.filter(function (x) { return x.id === b.dataset.courseToday; })[0];
+    root.querySelectorAll('[data-dcourse-today]').forEach(function (b) { b.onclick = function () {
+      var c = S().items.courses.filter(function (x) { return x.id === b.dataset.dcourseToday; })[0];
       if (!c) return; var p = coursePct(c); if (!p.next) return;
       S().tasks.push(stamp({ id: uid('t'), title: c.title + ' — ' + p.next, tag: c.title,
         date: todayKey(), notes: '', done: false, doneDate: null, subs: [], prio: 'medium',
@@ -2791,6 +3096,136 @@
         trackCourseId: c.id, trackItemId: (p.nextItem && p.nextItem.id) || '',
         created: Date.now() }));
       save(); page = 'tasks'; render(); toast('اتضافت لمهام النهاردة'); }; });
+    root.querySelectorAll('[data-dcourse-open]').forEach(function (card) {
+      function openIt() { courseDetailId = card.dataset.dcourseOpen; render(); window.scrollTo(0, 0); }
+      card.onclick = function (e) {
+        if (e.target.closest('button,a')) return; openIt(); };
+      card.onkeydown = function (e) {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openIt(); } }; });
+    root.querySelectorAll('[data-dcourse-add]').forEach(function (b) { b.onclick = function () {
+      courseEditId = 'new'; render();
+      setTimeout(function () { var i = root.querySelector('#dCourseName');
+        if (i) i.focus(); }, 60); }; });
+    root.querySelectorAll('[data-dcourse-back]').forEach(function (b) { b.onclick = function () {
+      courseDetailId = null; render(); window.scrollTo(0, 0); }; });
+    root.querySelectorAll('[data-dcourse-edit]').forEach(function (b) { b.onclick = function () {
+      courseEditId = courseDetailId; render();
+      setTimeout(function () { var i = root.querySelector('#dCourseName');
+        if (i) i.focus(); }, 60); }; });
+    root.querySelectorAll('[data-dcourse-form-close]').forEach(function (b) { b.onclick = function () {
+      courseEditId = null; render(); }; });
+    root.querySelectorAll('[data-dcourse-ov]').forEach(function (ov) {
+      ov.addEventListener('click', function (e) {
+        if (e.target !== ov) return;
+        courseEditId = null; courseDelId = null; render(); }); });
+    root.querySelectorAll('[data-dcourse-save]').forEach(function (b) { b.onclick = saveCourseForm; });
+    root.querySelectorAll('[data-dcourse-pull]').forEach(function (b) { b.onclick = function () {
+      pullCourse(findCourseD(courseDetailId)); }; });
+    root.querySelectorAll('[data-dcourse-daily]').forEach(function (b) { b.onclick = function () {
+      var c = findCourseD(courseDetailId); if (!c) return;
+      if (c.dailyTrack != null) c.dailyTrack = null;
+      else {
+        var maxT = Math.max.apply(null, S().items.courses.map(function (x) {
+          return x.dailyTrack == null ? -1 : x.dailyTrack; }).concat([-1]));
+        c.dailyTrack = maxT + 1; }
+      stamp(c);
+      if (B().ensureRotation) B().ensureRotation();
+      save(); render();
+      toast(c.dailyTrack != null ? 'دخل دوران Daily' : 'خرج من دوران Daily'); }; });
+    root.querySelectorAll('[data-dcourse-del]').forEach(function (b) { b.onclick = function () {
+      courseDelId = courseDetailId; render(); }; });
+    root.querySelectorAll('[data-dcourse-del-no]').forEach(function (b) { b.onclick = function () {
+      courseDelId = null; render(); }; });
+    root.querySelectorAll('[data-dcourse-del-yes]').forEach(function (b) { b.onclick = function () {
+      var id = courseDelId; if (!id) return;
+      S().items.courses = S().items.courses.filter(function (x) { return x.id !== id; });
+      if (!S().cdel) S().cdel = {}; S().cdel[id] = Date.now();
+      courseDelId = null; courseDetailId = null;
+      save(); render(); toast('اتمسح الكورس'); }; });
+    root.querySelectorAll('[data-dlesson-tick]').forEach(function (b) { b.onclick = function () {
+      var c = findCourseD(courseDetailId); if (!c) return;
+      var item = (c.items || []).filter(function (i) { return i.id === b.dataset.dlessonTick; })[0];
+      if (!item) return;
+      item.done = !item.done; item.doneAt = item.done ? Date.now() : null;
+      stamp(c);
+      var linked = S().tasks.filter(function (t) { return t.trackItemId === item.id; })[0];
+      if (linked) {
+        linked.done = item.done;
+        linked.doneDate = item.done ? todayKey() : null;
+        linked.doneAt = item.done ? Date.now() : null;
+        stamp(linked); }
+      save(); render();
+      toast(item.done ? 'الدرس خلص — والتاسك اتزامنت' : 'رجعنا الدرس'); }; });
+    root.querySelectorAll('[data-dlesson-open]').forEach(function (b) { b.onclick = function () {
+      var c = findCourseD(courseDetailId); if (!c) return;
+      var item = (c.items || []).filter(function (i) { return i.id === b.dataset.dlessonOpen; })[0];
+      var url = item && (item.url || item.link);
+      if (url && /^https?:\/\//.test(url)) {
+        if (item.posSec) url += (url.indexOf('?') >= 0 ? '&' : '?') + 't=' + item.posSec;
+        window.open(url, '_blank');
+      } else toast('الدرس دا مالوش لينك فيديو محفوظ'); }; });
+    root.querySelectorAll('[data-dlesson-today]').forEach(function (b) { b.onclick = function () {
+      var c = findCourseD(courseDetailId); if (!c) return;
+      var item = (c.items || []).filter(function (i) { return i.id === b.dataset.dlessonToday; })[0];
+      if (!item) return;
+      if (S().tasks.some(function (t) { return t.trackItemId === item.id && !t.done; })) {
+        toast('هي أصلًا في تاسكات النهاردة'); return; }
+      S().tasks.push(stamp({ id: uid('t'),
+        title: c.title + ' — ' + lessonTitleD(item), tag: c.title,
+        date: todayKey(), notes: '', done: false, doneDate: null, subs: [],
+        prio: 'medium', est: 45, kind: '', link: item.url || '', time: '',
+        remind: '', repeat: 'never', trackCourseId: c.id, trackItemId: item.id,
+        created: Date.now() }));
+      save(); render(); toast('نزلت في تاسكات النهاردة'); }; });
+    root.querySelectorAll('[data-dcourse-resume]').forEach(function (b) { b.onclick = function () {
+      var c = findCourseD(courseDetailId); if (!c) return;
+      var p = coursePct(c), next = p.nextItem;
+      var linked = next && S().tasks.filter(function (t) {
+        return t.trackItemId === next.id && !t.done; })[0];
+      page = 'focus';
+      startFocus(linked || { id: '', title: c.title + (p.next ? ' — ' + p.next : '') },
+        sessionMin());
+      var url = next && (next.url || next.link);
+      if (url) window.open(url + (next.posSec
+        ? (url.indexOf('?') >= 0 ? '&' : '?') + 't=' + next.posSec : ''), '_blank'); }; });
+    root.querySelectorAll('[data-dbook-log]').forEach(function (b) { b.onclick = function () {
+      var c = findCourseD(courseDetailId); if (!c) return;
+      var input = root.querySelector('#dBookPages');
+      var pages = parseInt(input && input.value, 10);
+      if (!pages) { toast('اكتب قريت كام صفحة'); return; }
+      c.pagesDone = Math.min(c.pagesTotal || 99999, (c.pagesDone || 0) + pages);
+      c.pageLog = c.pageLog || []; c.pageLog.push({ at: Date.now(), pages: pages });
+      stamp(c); save(); render(); toast('اتسجلت ' + pages + ' صفحة'); }; });
+    /* drag lessons to reorder — course order is the turn order */
+    var dragLessonId = null;
+    root.querySelectorAll('[data-dlesson-row]').forEach(function (row) {
+      row.addEventListener('dragstart', function (e) {
+        dragLessonId = row.dataset.dlessonRow;
+        row.classList.add('dragging');
+        if (e.dataTransfer) { e.dataTransfer.effectAllowed = 'move';
+          try { e.dataTransfer.setData('text/plain', dragLessonId); } catch (err) {} } });
+      row.addEventListener('dragend', function () {
+        dragLessonId = null;
+        root.querySelectorAll('.d-lesson').forEach(function (r) {
+          r.classList.remove('dragging', 'dragover'); }); });
+      row.addEventListener('dragover', function (e) {
+        if (!dragLessonId || dragLessonId === row.dataset.dlessonRow) return;
+        e.preventDefault();
+        root.querySelectorAll('.d-lesson.dragover').forEach(function (r) {
+          if (r !== row) r.classList.remove('dragover'); });
+        row.classList.add('dragover'); });
+      row.addEventListener('drop', function (e) {
+        e.preventDefault();
+        var c = findCourseD(courseDetailId);
+        if (!c || !dragLessonId) return;
+        var items = c.items || [];
+        var from = items.findIndex(function (i) { return i.id === dragLessonId; });
+        var to = items.findIndex(function (i) { return i.id === row.dataset.dlessonRow; });
+        dragLessonId = null;
+        if (from < 0 || to < 0 || from === to) { render(); return; }
+        var moved = items.splice(from, 1)[0];
+        items.splice(to, 0, moved);
+        stamp(c); save(); render(); toast('اترتّبت الدروس'); }); });
     root.querySelectorAll('[data-range]').forEach(function (b) {
       b.onclick = function () { statsRange = b.dataset.range; render(); }; });
     root.querySelectorAll('[data-f]').forEach(function (b) {
@@ -2998,9 +3433,9 @@
           '<div class="clock" id="pClock">--:--</div>' +
           '<div class="task" id="pTask"></div></div>' +
         '<div class="prog"><i id="pProg"></i></div>' +
-        '<div class="row"><button class="ghost" id="pReset" title="Reset">↺</button>' +
+        '<div class="row"><button class="ghost" id="pReset" title="Reset" aria-label="Reset">' + dic('reset', 16) + '</button>' +
           '<button class="toggle" id="pToggle">START</button>' +
-          '<button class="ghost" id="pSkip" title="Skip">⏭</button></div></div>';
+          '<button class="ghost" id="pSkip" title="Skip" aria-label="Skip">' + dic('skip', 16) + '</button></div></div>';
       var draw = function () {
         if (!pipWin || pipWin.closed) return;
         var live = S().live, left, total, running, state, task;
@@ -3047,7 +3482,7 @@
     var curLiveU = Number(S().liveU) || 0;
     if (curLiveU !== lastLiveU) {
       var ov0 = root.querySelector('#dOverlay');
-      var popup0 = detailId || editId || confirmDelId ||
+      var popup0 = detailId || editId || confirmDelId || courseEditId || courseDelId ||
         (ov0 && ov0.classList && ov0.classList.contains('on'));
       if (!popup0) render();
     }
@@ -3062,7 +3497,7 @@
       try { B().syncNow().then(function () {
         var afterU = Number(S().liveU) || 0;
         var ov = root.querySelector('#dOverlay');
-        var popupOpen = detailId || editId || confirmDelId ||
+        var popupOpen = detailId || editId || confirmDelId || courseEditId || courseDelId ||
           (ov && ov.classList && ov.classList.contains('on'));
         if (afterU !== beforeU && afterU !== lastLiveU && !popupOpen) render();
         lastLiveU = afterU;
@@ -3089,6 +3524,8 @@
     if (!root) return;
     if (e.key === 'Escape') { closePop(); closeSyncPop();
       if (confirmDelId) confirmDelId = null;
+      else if (courseDelId) courseDelId = null;
+      else if (courseEditId) courseEditId = null;
       else if (detailId || editId) { detailId = null; editId = null; editDraft = null; }
       else if (menuId) menuId = null;
       render(); return; }
