@@ -6444,6 +6444,50 @@
          so it dims itself and never pulses while he sleeps */
       quietFrom: prefs.quietFrom || '05:00',
       quietTo: prefs.quietTo || '16:00',
+      /* the bubble reads his day (2026-12-21): one summary line,
+         no raw sleep/score numbers, no justification list */
+      dayRead: (function () {
+        var pct = goal > 0 ? studied / goal : 0;
+        var due = dueNotes().length;
+        if (menuState === 'finished')
+          return 'يومك اتقفل صح — الباقي بونص على مهلك.';
+        if (pct >= 0.85) return 'قربت تخلّص هدف النهاردة، خطوة واحدة وتقفل اليوم.';
+        if (store.live && !store.live.paused && pct >= 0.4)
+          return 'يومك ماشي في سكته، كمّل السيشن دي وانت قريب.';
+        if (badDay()) return 'النهاردة يوم خفيف بطبيعته، خطوة صغيرة تكفي.';
+        if (due >= 5) return 'في كلمات ونوتات مستنية مراجعة، دي أسرع مكسب دلوقتي.';
+        if (follow > 0) return 'في متابعة شغل مستنياك، وبعدها يومك يفضى للمذاكرة.';
+        if (studied === 0) return 'اليوم لسه في أوله، أول سيشن هي اللي بتفتح الباب.';
+        return 'ذاكرت جزء من يومك، واللي جاي على قد طاقتك.';
+      })(),
+      /* word memory: translated words waiting in Daily review */
+      wordDue: dailyItems().filter(function (d) {
+        return d.src === 'bubble-word' && d.sr && d.sr.due <= todayKey();
+      }).length,
+      wordNext: (function () {
+        var w = dailyItems().filter(function (d) {
+          return d.src === 'bubble-word';
+        }).sort(function (a, b) {
+          return String((a.sr || {}).due || '') <
+            String((b.sr || {}).due || '') ? -1 : 1;
+        })[0];
+        return w ? w.title : '';
+      })(),
+      /* careful distraction-risk inputs (background only, never
+         shown as a number or an accusation): how deep into the
+         session/day he is and whether today is a light day. The
+         native side blends this with his own episode history and
+         only ever adjusts pulse/rescue timing gently. */
+      riskLevel: (function () {
+        var r = 0.25;
+        if (store.live && store.live.totalMs > 0)
+          r += 0.35 * Math.min(1, liveElapsedSecs() * 1000 / store.live.totalMs);
+        if (goal > 0 && studied / goal > 0.8) r += 0.15;
+        if (badDay()) r += 0.15;
+        var hr = new Date().getHours();
+        if (hr >= 1 && hr < 5) r += 0.15;
+        return Math.max(0, Math.min(1, Math.round(r * 100) / 100));
+      })(),
       studyPkgs: ['com.google.android.youtube', 'com.udemy.android',
         'org.coursera.android', 'org.khanacademy.android',
         'com.duolingo', 'com.ichi2.anki', 'com.adobe.reader',
@@ -6532,14 +6576,45 @@
               .then(function (j) {
                 var tr = j && j.responseData &&
                   j.responseData.translatedText;
-                addDailyNote(word + ': ' + (tr || ''));
+                /* word memory (2026-12-21): the same word never
+                   duplicates — it refreshes and re-enters review
+                   tomorrow; a usage example rides along when the
+                   translator offers one */
+                var example = '';
+                var matches = (j && j.matches) || [];
+                for (var mi = 0; mi < matches.length; mi++) {
+                  var seg = matches[mi] && matches[mi].segment;
+                  if (seg && seg.length > word.length + 8) {
+                    example = seg; break;
+                  }
+                }
+                var existing = dailyItems().filter(function (d) {
+                  return d.src === 'bubble-word' &&
+                    String(d.title || '').toLowerCase() ===
+                      word.toLowerCase();
+                })[0];
+                if (existing) {
+                  existing.body = word + ': ' + (tr || '');
+                  existing.en = { term: word, def: tr || '',
+                    points: [], example: example };
+                  existing.sr = existing.sr || { interval: 1, ease: 2.5,
+                    reps: 0, lapses: 0, reviews: 0, last: '' };
+                  existing.sr.due = addDays(todayKey(), 1);
+                  stamp(existing);
+                } else {
+                  var wn = addDailyNote(word + ': ' + (tr || ''));
+                  wn.src = 'bubble-word';
+                  wn.en = { term: word, def: tr || '',
+                    points: [], example: example };
+                }
                 save(); renderAll();
-                toast(tr ? 'اترجمت واتضافت للنوتات ✓'
-                  : 'اتضافت للنوتات من غير ترجمة');
+                toast(tr ? 'اترجمت ودخلت ذاكرة الكلمات ✓'
+                  : 'اتضافت لذاكرة الكلمات من غير ترجمة');
               }).catch(function () {
-                addDailyNote(word);
+                var wn2 = addDailyNote(word);
+                wn2.src = 'bubble-word';
                 save(); renderAll();
-                toast('مفيش نت للترجمة — اتضافت الكلمة للنوتات');
+                toast('مفيش نت للترجمة — اتضافت الكلمة لذاكرة الكلمات');
               });
           }
         } else if (kind === 'photo-draft') {
@@ -6551,7 +6626,11 @@
             var pd2 = addDraft(text || 'صورة من البابل', 'Later', '');
             pd2.photo = ph; pd2.photoU = stampNow(); changed = true;
           } else if (text) { addDraft(text, 'Later', ''); changed = true; }
-        } else if (kind === 'task') { addTaskSilent({ title: text }); changed = true; }
+        } else if (kind === 'task') {
+          var linkInText = (text.match(/https?:\/\/[^\s]+/) || [''])[0];
+          addTaskSilent({ title: text, link: linkInText });
+          changed = true;
+        }
         else if (kind === 'daily') { addDailyNote(text); changed = true; }
         else if (kind === 'reply' || kind === 'session-native') {
           /* plan replies / native sessions are adopted by their own
@@ -6581,9 +6660,14 @@
     var t = stamp({
       id: uid('t'), title: fields.title, tag: fields.tag || 'General', date: fields.date || todayKey(),
       notes: '', done: false, doneDate: null, subs: [], prio: 'medium', est: 25,
-      repeat: 'never', created: now()
+      repeat: 'never', created: now(), link: fields.link || ''
     });
-    store.tasks.push(t); return t;
+    store.tasks.push(t);
+    /* auto-link (2026-12-21): a copied lesson title or video link
+       that unambiguously names a course lesson links itself, so
+       finishing the task finishes the lesson and vice versa */
+    try { linkTaskToCourse(t); } catch (e) { }
+    return t;
   }
   function addDraft(text, cat, link) {
     var d = stamp({
