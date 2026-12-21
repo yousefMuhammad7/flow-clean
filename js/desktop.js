@@ -92,14 +92,17 @@
   function pad(n) { return (n < 10 ? '0' : '') + n; }
   function dayKeyOf(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
   function todayKey() {
-    /* same 06:00 day boundary as the phone: his day rolls when
-       he goes to sleep, so laptop and phone agree on today */
+    /* task day, same 06:00 boundary as the phone: tasks drop when
+       he goes to sleep, so laptop and phone agree on task today.
+       The day counter is separate: natural midnight to midnight
+       (2026-12-21 «التاسكات حاجة واليوم حاجة كوقت») */
     var d = new Date(), raw = (S().settings || {}).dayStartHour;
     var h = raw == null || raw === '' ? 6 : Number(raw);
     if (isNaN(h)) h = 6;
     if (d.getHours() < h) d.setDate(d.getDate() - 1);
     return dayKeyOf(d);
   }
+  function calendarTodayKey() { return dayKeyOf(new Date()); }
   function addDays(key, n) { var p = key.split('-');
     return dayKeyOf(new Date(+p[0], +p[1] - 1, +p[2] + n)); }
   function fmtMin(m) { m = Math.max(0, Math.round(m));
@@ -130,10 +133,43 @@
     return Math.max(0, Math.floor((end - l.startedAt - (l.pausedAccum || 0)) / 1000)); }
   function liveLeft() { var l = S().live; if (!l) return 0;
     return Math.max(0, Math.round(l.totalMs / 1000) - liveElapsed()); }
+  /* studied time belongs to the natural calendar day it happened
+     in, split at midnight — same attribution as the phone, so the
+     counter resets at 00:00 on both screens, never at 06:00 */
+  function overlapSecs(startMs, endMs, key) {
+    var p = key.split('-');
+    var dayStart = new Date(+p[0], +p[1] - 1, +p[2]).getTime();
+    var lo = Math.max(startMs, dayStart), hi = Math.min(endMs, dayStart + 864e5);
+    return hi > lo ? Math.floor((hi - lo) / 1000) : 0;
+  }
+  function sessionSecsOn(s, key) {
+    var secs = Number(s.secs) || 0;
+    if (!secs) return 0;
+    if (s.manual || !s.start) return s.date === key ? secs : 0;
+    return overlapSecs(Number(s.start), Math.min(Number(s.start) + secs * 1000, Date.now()), key);
+  }
+  function sessionCalendarKeys(s) {
+    if (s.manual || !s.start) return s.date ? [s.date] : [];
+    var secs = Number(s.secs) || 0;
+    if (!secs) return s.date ? [s.date] : [];
+    var keys = [], cursor = new Date(Number(s.start));
+    var end = Number(s.start) + secs * 1000;
+    while (cursor.getTime() < end && keys.length < 8) {
+      keys.push(dayKeyOf(cursor));
+      cursor = new Date(cursor.getFullYear(), cursor.getMonth(), cursor.getDate() + 1);
+    }
+    return keys;
+  }
   function studiedSecsOn(key) { var t = 0;
-    S().sessions.forEach(function (s) { if (s.date === key) t += Number(s.secs) || 0; });
-    if (S().live && key === todayKey()) t += liveElapsed();
+    S().sessions.forEach(function (s) { t += sessionSecsOn(s, key); });
+    if (S().live) {
+      var end = S().live.paused ? S().live.pausedAt : Date.now();
+      t += overlapSecs(end - liveElapsed() * 1000, end, key);
+    }
     return t; }
+  function sessionsOn(key) {
+    return S().sessions.filter(function (s) { return sessionSecsOn(s, key) > 0; }).length;
+  }
   function dayDone(key) { return studiedSecsOn(key) > 0; }
   /* top-bar pill (Yousef 2026-12-21): where the session timer sat,
      show how much he has studied today instead. studiedSecsOn
@@ -142,9 +178,9 @@
      with the session's time banked in. */
   function studiedTodayPill() {
     return '<span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 2h4M12 6v4l3 2"/><circle cx="12" cy="14" r="8"/></svg></span>' +
-      fmtMin(Math.floor(studiedSecsOn(todayKey()) / 60)) +
+      fmtMin(Math.floor(studiedSecsOn(calendarTodayKey()) / 60)) +
       '<span class="today">today</span>'; }
-  function streak() { var n = 0, key = todayKey();
+  function streak() { var n = 0, key = calendarTodayKey();
     if (!dayDone(key) && (S().frozen || []).indexOf(key) < 0) key = addDays(key, -1);
     for (var i = 0; i < 3650; i++) {
       if (dayDone(key) || (S().frozen || []).indexOf(key) >= 0) { n++; key = addDays(key, -1); }
@@ -222,9 +258,22 @@
       S().live = null; save(); render(); return; }
     var secs = liveElapsed();
     if (secs >= 20 && !S().sessions.some(function (x) {
-      return x.id === 's-' + l.id; }))
-      S().sessions.push(stamp({ id: 's-' + l.id, taskId: l.taskId || '',
-      date: todayKey(), start: l.startedAt, secs: secs, manual: false }));
+      return x.id === 's-' + l.id; })) {
+      /* split at midnight: studied time is the natural day's,
+         even though the task day rolls at 06:00 */
+      var remaining = secs, cursor = new Date(l.startedAt), idx = 0;
+      while (remaining > 0 && idx <= 4) {
+        var boundary = new Date(cursor.getFullYear(), cursor.getMonth(),
+          cursor.getDate() + 1, 0, 0, 0);
+        var chunk = Math.min(remaining, Math.max(1,
+          Math.floor((boundary.getTime() - cursor.getTime()) / 1000)));
+        S().sessions.push(stamp({ id: 's-' + l.id + (idx ? '-' + idx : ''),
+          taskId: l.taskId || '', date: dayKeyOf(cursor),
+          start: cursor.getTime(), secs: chunk, manual: false }));
+        remaining -= chunk; idx++;
+        cursor = new Date(cursor.getTime() + chunk * 1000);
+      }
+    }
     S().lastEnd = { at: Date.now(), secs: secs, plannedMs: l.totalMs || 0,
       natural: !!natural, title: l.title || '', taskId: l.taskId || '' };
     S().liveEnded = S().liveEnded || {};
@@ -238,7 +287,7 @@
     if (natural) { laptopNotify('خلصت السيشن', 'خلصت، خد بريك براحتك');
       /* the break starts by itself: it used to sit paused until he
          pressed Start again, so the break-over ping never fired */
-      setBreak(S().sessions.filter(function (s) { return s.date === todayKey(); }).length >= 4 ? 'long' : 'short', true); }
+      setBreak(sessionsOn(calendarTodayKey()) >= 4 ? 'long' : 'short', true); }
     armComeback(secs, natural);
     render(); }
   /* Post-session come-back ping on the laptop, mirroring the phone
@@ -248,7 +297,7 @@
      cancels it. */
   function armComeback(secs, natural) {
     handledLastEnd = (S().lastEnd && S().lastEnd.at) || handledLastEnd;
-    var studied = Math.floor(studiedSecsOn(todayKey()) / 60);
+    var studied = Math.floor(studiedSecsOn(calendarTodayKey()) / 60);
     if (studied >= goalMin() || secs < 60) { clearComeback(); return; }
     var breakMin = Number((S().settings || {}).shortBreakMin) || 5;
     var delayMin = natural ? breakMin + 15 : (secs < 300 ? 5 : secs >= 2700 ? 25 : 10);
@@ -271,7 +320,7 @@
     if (Date.now() < comebackAt) return;
     var leAt = comebackFor;
     clearComeback();
-    var studied = Math.floor(studiedSecsOn(todayKey()) / 60);
+    var studied = Math.floor(studiedSecsOn(calendarTodayKey()) / 60);
     if (studied >= goalMin()) return;
     if (leAt && Date.now() - leAt > 2 * 3600000) return; /* stale */
     laptopNotify('تعالى نكمّل', 'فاضل ' + Math.max(0, goalMin() - studied) +
@@ -1963,7 +2012,7 @@
       '</div>';
   }
   function weekStrip() {
-    var today = todayKey(), dow = new Date(today + 'T12:00').getDay();
+    var today = calendarTodayKey(), dow = new Date(today + 'T12:00').getDay();
     var start = addDays(today, -((dow + 1) % 7)); /* week starts Saturday */
     var names = ['Sat', 'Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri'], out = '<div class="d-week">';
     for (var i = 0; i < 7; i++) { var k = addDays(start, i);
@@ -1977,8 +2026,8 @@
     return '<div class="d-greet" dir="rtl"><b>' + title + '</b></div>';
   }
   function timeline() {
-    var today = todayKey(), segs = '';
-    S().sessions.filter(function (s) { return s.date === today && s.start; }).forEach(function (s) {
+    var today = calendarTodayKey(), segs = '';
+    S().sessions.filter(function (s) { return s.start && sessionSecsOn(s, today) > 0; }).forEach(function (s) {
       var d = new Date(s.start), from = d.getHours() * 60 + d.getMinutes();
       var left = Math.max(0, Math.min(100, (from - 480) / 840 * 100));
       var w = Math.max(1.5, (Number(s.secs) || 0) / 60 / 840 * 100);
@@ -2009,8 +2058,8 @@
     var clock = mode === 'focus' ? (live ? liveLeft() : sessionMin() * 60) : breakLeft;
     var total = mode === 'focus' ? (live ? live.totalMs / 1000 : sessionMin() * 60) : breakTotal;
     var running = mode === 'focus' ? !!(live && !live.paused) : breakRunning;
-    var studied = Math.floor(studiedSecsOn(todayKey()) / 60), goal = goalMin();
-    var sessionsToday = S().sessions.filter(function (s) { return s.date === todayKey(); }).length;
+    var studied = Math.floor(studiedSecsOn(calendarTodayKey()) / 60), goal = goalMin();
+    var sessionsToday = sessionsOn(calendarTodayKey());
     var estFinish = '';
     if (open.length) { var mins = open.length * sessionMin();
       var end = new Date(Date.now() + mins * 60000);
@@ -2033,6 +2082,7 @@
             (tasks.length > 3 ? '<button class="d-more" data-page="tasks">+' +
               (tasks.length - 3) + ' more in Tasks</button>' : '')
           : '<div class="d-empty">No tasks today yet</div>') +
+        bringBtn() +
         weekStrip() + estFinish + '</div>' + '</div>';
     var heroCard =
       '<div class="d-hero' + (Date.now() - justStartedAt < 1200 ? ' just-started' : '') + '"><div class="prog" style="transform:scaleX(' +
@@ -2087,6 +2137,19 @@
       '<span><b>S</b> statistics</span>' +
       '<span>Mini window = the only browser way to stay on top of other tabs/apps</span></div>';
   }
+  /* «هات تاسكات جديدة» (trial mechanism 2026-12-21): shown when
+     a daily slot is empty; fills only empty slots via backend */
+  function bringBtn() {
+    var st = S();
+    var openDaily = (st.tasks || []).filter(function (t) {
+      return t.src === 'daily-rotation' && !t.done && t.date <= todayKey();
+    }).length;
+    if (!st.dailySetAt || openDaily >= 3) return '';
+    return '<button type="button" class="d-bring" data-bring-daily ' +
+      'style="width:100%;margin-top:10px;padding:9px;border-radius:10px;' +
+      'border:1px solid var(--line);background:var(--card);color:var(--ink);' +
+      'font:inherit;font-size:13px;cursor:pointer">هات تاسكات جديدة</button>';
+  }
   function pageTasks() {
     var tasks = todayTasks(), missed = missedTasks();
     var done = tasks.filter(function (t) { return t.done; });
@@ -2095,8 +2158,8 @@
     var tom = S().tasks.filter(function (t) {
       return t.date === tomorrow && !t.done && !t.parked; });
     var pct = tasks.length ? Math.round(done.length / tasks.length * 100) : 0;
-    var studied = Math.floor(studiedSecsOn(todayKey()) / 60);
-    var dateLabel = new Date(todayKey() + 'T12:00').toLocaleDateString('en-GB',
+    var studied = Math.floor(studiedSecsOn(calendarTodayKey()) / 60);
+    var dateLabel = new Date(calendarTodayKey() + 'T12:00').toLocaleDateString('en-GB',
       { weekday: 'long', day: 'numeric', month: 'long' });
     function sec(label, n) {
       return '<div class="d-sec">' + label + '<span class="n">' + n + '</span></div>'; }
@@ -2117,6 +2180,7 @@
       (open.length ? '<div class="d-tasklist2">' +
           open.map(function (t, i) { return taskRow(t, i === 0); }).join('') + '</div>'
         : '<div class="d-empty">Nothing open today — clean slate</div>') +
+      bringBtn() +
       sec('Done today', done.length) +
       (done.length ? '<div class="d-tasklist2">' +
           done.map(function (t) { return taskRow(t, false); }).join('') + '</div>'
@@ -2611,7 +2675,7 @@
       pagerHtml('apps', appPage, pages, list.length, per);
   }
   function pageDaily() {
-    var today = todayKey(), studied = Math.floor(studiedSecsOn(today) / 60);
+    var today = todayKey(), studied = Math.floor(studiedSecsOn(calendarTodayKey()) / 60);
     var piles = { Due: 0, Weak: 0, Learning: 0, Mastered: 0 };
     S().items.daily.forEach(function (d) { var sr = d.sr || {};
       if (!sr.due || sr.due <= today) piles.Due++;
@@ -2621,7 +2685,7 @@
     var rot = S().items.courses.filter(function (c) { return c.dailyTrack != null; });
     var rotTasks = S().tasks.filter(function (t) { return t.date === today && t.src === 'daily-rotation'; });
     var goal = goalMin();
-    var sessionsToday = S().sessions.filter(function (s) { return s.date === today; }).length;
+    var sessionsToday = sessionsOn(calendarTodayKey());
     var dueNotes = S().items.daily.filter(function (d) {
         var sr = d.sr || {}; return !sr.due || sr.due <= today; })
       .sort(function (a, b) {
@@ -2686,14 +2750,27 @@
   }
   function pageStats() {
     var byDay = {};
-    S().sessions.forEach(function (s) { byDay[s.date] = (byDay[s.date] || 0) + (Number(s.secs) || 0); });
-    if (S().live) byDay[todayKey()] = (byDay[todayKey()] || 0) + liveElapsed();
+    S().sessions.forEach(function (s) {
+      sessionCalendarKeys(s).forEach(function (k) {
+        byDay[k] = (byDay[k] || 0) + sessionSecsOn(s, k);
+      });
+    });
+    if (S().live) {
+      var liveEnd = S().live.paused ? S().live.pausedAt : Date.now();
+      var liveFrom = liveEnd - liveElapsed() * 1000;
+      var lc = new Date(liveFrom);
+      while (lc.getTime() < liveEnd) {
+        var lk = dayKeyOf(lc);
+        byDay[lk] = (byDay[lk] || 0) + overlapSecs(liveFrom, liveEnd, lk);
+        lc = new Date(lc.getFullYear(), lc.getMonth(), lc.getDate() + 1);
+      }
+    }
     var days = Object.keys(byDay).filter(function (k) { return byDay[k] > 0; });
     var totalSecs = days.reduce(function (a, k) { return a + byDay[k]; }, 0);
     /* focus per day, switchable range */
     var vals = [], labels = [], whens = [];
     if (statsRange === 'week') {
-      for (var i = 6; i >= 0; i--) { var k = addDays(todayKey(), -i);
+      for (var i = 6; i >= 0; i--) { var k = addDays(calendarTodayKey(), -i);
         vals.push(Math.round((byDay[k] || 0) / 60));
         labels.push(['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date(k + 'T12:00').getDay()]);
         whens.push(k); }
@@ -2705,7 +2782,7 @@
         labels.push(['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getMonth()]);
         whens.push(mk); }
     } else {
-      for (var j = 29; j >= 0; j--) { var kk = addDays(todayKey(), -j);
+      for (var j = 29; j >= 0; j--) { var kk = addDays(calendarTodayKey(), -j);
         vals.push(Math.round((byDay[kk] || 0) / 60));
         labels.push(j % 5 === 0 || j === 0 ? String(+kk.slice(8)) : ''); whens.push(kk); }
     }
@@ -2713,9 +2790,9 @@
     /* weekday strength, last 12 weeks */
     var wd = [0, 0, 0, 0, 0, 0, 0], wdDays = [0, 0, 0, 0, 0, 0, 0],
         wdNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-    var wdFrom = addDays(todayKey(), -83);
+    var wdFrom = addDays(calendarTodayKey(), -83);
     Object.keys(byDay).forEach(function (k) {
-      if (k < wdFrom || k > todayKey() || !(byDay[k] > 0)) return;
+      if (k < wdFrom || k > calendarTodayKey() || !(byDay[k] > 0)) return;
       var di = new Date(k + 'T12:00').getDay();
       wd[di] += byDay[k] / 60; wdDays[di]++; });
     var wdMax = Math.max.apply(null, wd.concat([1]));
@@ -2736,10 +2813,10 @@
     var longest = sess.length ? Math.max.apply(null, sess.map(function (s) { return Number(s.secs) / 60; })) : 0;
     /* consistency heatmap + summary so the card is not mostly void */
     var heatActive = 0, heatMins = 0, heatBest = 0;
-    for (var h3 = 83; h3 >= 0; h3--) { var hm = (byDay[addDays(todayKey(), -h3)] || 0) / 60;
+    for (var h3 = 83; h3 >= 0; h3--) { var hm = (byDay[addDays(calendarTodayKey(), -h3)] || 0) / 60;
       if (hm > 0) { heatActive++; heatMins += hm; if (hm > heatBest) heatBest = hm; } }
     var heat = '';
-    for (var h2 = 83; h2 >= 0; h2--) { var hk = addDays(todayKey(), -h2);
+    for (var h2 = 83; h2 >= 0; h2--) { var hk = addDays(calendarTodayKey(), -h2);
       var mins = (byDay[hk] || 0) / 60;
       var lvl = mins === 0 ? '' : mins < 30 ? 'l1' : mins < 90 ? 'l2' : 'l3';
       heat += '<i class="' + lvl + '" title="' + hk + ' · ' + fmtMin(mins) + '"></i>'; }
@@ -3312,6 +3389,10 @@
       saveDtheme(); applyDtheme(); render(); };
     root.querySelectorAll('[data-add-task]').forEach(function (b) {
       b.onclick = function () { openPop('task'); }; });
+    root.querySelectorAll('[data-bring-daily]').forEach(function (b) {
+      b.onclick = function () {
+        if (B().bringDailyTasks) B().bringDailyTasks();
+        render(); }; });
     root.querySelectorAll('[data-add-draft]').forEach(function (b) {
       b.onclick = function () { openPop('draft'); }; });
     root.querySelectorAll('[data-pop-close]').forEach(function (b) { b.onclick = closePop; });

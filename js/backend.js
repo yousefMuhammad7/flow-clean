@@ -82,12 +82,17 @@
   }
   function guard(name, fn) { try { return fn(); } catch (e) { logErr(name, e); } }
 
-  /* ── dates: his day rolls at 06:00, when he goes to sleep
-     (his words 2026-12-20: «أنا بنام 6 الصبح فينزلي وقتها عشان
-     أصحى ألاقيها»). So the whole wake period — afternoon through
-     05:59 — is one logical day, and the new day's tasks drop at
-     06:00 while he sleeps, ready when he wakes in the afternoon.
-     settings.dayStartHour can still override the hour. ── */
+  /* ── dates: two separate days, his words 2026-12-21: «التاسكات
+     حاجة واليوم حاجة كوقت» and the natural day is midnight to
+     midnight. So the TASK day still rolls at 06:00, when he goes
+     to sleep («أنا بنام 6 الصبح فينزلي وقتها عشان أصحى ألاقيها»):
+     the new day's tasks drop at 06:00 while he sleeps, ready when
+     he wakes in the afternoon, and task dates / Daily due dates /
+     rotation keep that boundary (todayKey). But the DAY COUNTER —
+     studied today, the daily goal, streak, statistics — runs on
+     the natural calendar day, 00:00 to 00:00 (calendarTodayKey),
+     so it resets at midnight, never at 06:00.
+     settings.dayStartHour can still override the task hour. ── */
   function pad(n) { return (n < 10 ? '0' : '') + n; }
   function dayKeyOf(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
   function dayStartHour() {
@@ -101,6 +106,8 @@
     if (d.getHours() < dayStartHour()) d.setDate(d.getDate() - 1);
     return dayKeyOf(d);
   }
+  /* natural calendar today, midnight to midnight: the day counter */
+  function calendarTodayKey() { return dayKeyOf(new Date()); }
   /* Logical (06:00-rollover) day of an arbitrary moment. Comparing
      dayKeyOf(le.at) === todayKey() silently failed for every session
      ending between midnight and 06:00 — his main studying hours —
@@ -696,16 +703,58 @@
     stampSetting(k);
   }
 
-  /* ── derived day state ── */
+  /* ── derived day state ──
+     Studied time belongs to the natural calendar day it actually
+     happened in: a session's [start, start+secs) interval is split
+     at midnight, so studying 23:30–00:30 counts half on each day
+     and the counter resets at 00:00, not 06:00. Old rows stored
+     under the 06:00 logical date still land right because their
+     start timestamp is real. Manual rows keep the day he picked. */
+  function overlapSecs(startMs, endMs, key) {
+    var p = key.split('-');
+    var dayStart = new Date(+p[0], +p[1] - 1, +p[2]).getTime();
+    var lo = Math.max(startMs, dayStart), hi = Math.min(endMs, dayStart + 864e5);
+    return hi > lo ? Math.floor((hi - lo) / 1000) : 0;
+  }
+  function sessionSecsOn(s, key) {
+    var secs = Number(s.secs) || 0;
+    if (!secs) return 0;
+    if (s.manual || !s.start) return s.date === key ? secs : 0;
+    return overlapSecs(Number(s.start), Math.min(Number(s.start) + secs * 1000, now()), key);
+  }
+  function sessionCalendarKeys(s) {
+    if (s.manual || !s.start) return s.date ? [s.date] : [];
+    var secs = Number(s.secs) || 0;
+    if (!secs) return s.date ? [s.date] : [];
+    var keys = [], cursor = new Date(Number(s.start));
+    var end = Number(s.start) + secs * 1000;
+    while (cursor.getTime() < end && keys.length < 8) {
+      keys.push(dayKeyOf(cursor));
+      cursor = new Date(cursor.getFullYear(), cursor.getMonth(), cursor.getDate() + 1);
+    }
+    return keys;
+  }
   function studiedSecsOn(key) {
     var total = 0;
-    store.sessions.forEach(function (s) { if (s.date === key) total += Number(s.secs) || 0; });
-    if (store.live && key === todayKey()) total += liveElapsedSecs();
+    store.sessions.forEach(function (s) { total += sessionSecsOn(s, key); });
+    if (store.live) {
+      var end = store.live.paused ? store.live.pausedAt : now();
+      total += overlapSecs(end - liveElapsedSecs() * 1000, end, key);
+    }
     return total;
   }
   function studiedMinOn(key) { return Math.floor(studiedSecsOn(key) / 60); }
+  /* wake-period studied time for the background assistant only:
+     its suggestion/learning day is his wake period (task day),
+     even though the counter he sees is the calendar day */
+  function studiedLogicalMinOn(key) {
+    var total = 0;
+    store.sessions.forEach(function (s) { if (s.date === key) total += Number(s.secs) || 0; });
+    if (store.live && key === todayKey()) total += liveElapsedSecs();
+    return Math.floor(total / 60);
+  }
   function dayState(key) {
-    var today = todayKey();
+    var today = calendarTodayKey();
     if (key > today) {
       return store.tasks.some(function (t) { return t.date === key && !t.done; }) ? 'planned' : 'future';
     }
@@ -715,7 +764,7 @@
     return 'missed';
   }
   function streak() {
-    var today = todayKey(), n = 0, key = today;
+    var today = calendarTodayKey(), n = 0, key = today;
     if (dayState(key) !== 'done' && dayState(key) !== 'frozen') key = addDays(key, -1);
     for (var i = 0; i < 3650; i++) {
       var st = dayState(key);
@@ -924,7 +973,7 @@
     return healthRefresh.inFlight;
   }
   function mood() {
-    var studied = studiedMinOn(todayKey());
+    var studied = studiedMinOn(calendarTodayKey());
     if (studied >= goalMin()) return 'goal';
     var sl = sleepMin();
     var hour = new Date().getHours();
@@ -996,8 +1045,8 @@
     var perHour = (steps !== null && awakeH && awakeH >= 1) ? steps / awakeH : null;
     var sedentary = perHour !== null && awakeH >= 3 && perHour < 250 && gym.wakeMins < 20;
     var active = (perHour !== null && perHour > 700) || (steps !== null && steps > 6000);
-    var yStudy = studiedMinOn(addDays(todayKey(), -1));
-    var tStudy = studiedMinOn(todayKey());
+    var yStudy = studiedLogicalMinOn(addDays(todayKey(), -1));
+    var tStudy = studiedLogicalMinOn(todayKey());
     var heavyYesterday = yStudy >= Math.max(120, goalMin());
     var lightYesterday = yStudy < 30;
     var gymRecent = gym.recentMins >= 30;
@@ -1073,7 +1122,7 @@
     if (light) return 60;
     var good = bs.gymBoost || bs.push || (es !== null && es >= 70) ||
       (sl !== null && sl >= 420 && (es === null || es >= 60));
-    var y2 = studiedMinOn(addDays(todayKey(), -2));
+    var y2 = studiedLogicalMinOn(addDays(todayKey(), -2));
     var target = goalMin();
     if (good && bs.yStudy >= 100 && y2 >= 100) {
       target = Math.max(target, 180);
@@ -1086,7 +1135,7 @@
   }
   function dayPlanLine() {
     var bs = bodyState(), target = suggestedDayMin(), t = bs.tStudy;
-    var y2 = studiedMinOn(addDays(todayKey(), -2));
+    var y2 = studiedLogicalMinOn(addDays(todayKey(), -2));
     var gymBit = bs.gymBoost
       ? 'جيم امبارح ونومك عوّضه، فطاقتك النهاردة في صالحك. ' : '';
     if (target <= 45)
@@ -1110,7 +1159,7 @@
   }
   function analyzeSuggestion() {
     var sl = sleepMin(), es = energyScore();
-    var studied = studiedMinOn(todayKey()), goal = goalMin();
+    var studied = studiedLogicalMinOn(todayKey()), goal = goalMin();
     var bs = bodyState();
     var key = [sl, es, studied, goal, new Date().getHours(),
       health && health.at, store.sessions.length, bs.gym.recentMins,
@@ -1178,7 +1227,7 @@
        week gets room to breathe — from his own sessions only */
     var mins7 = 0, minsPrev7 = 0;
     for (var ti = 0; ti < 14; ti++) {
-      var tm = studiedMinOn(addDays(todayKey(), -ti));
+      var tm = studiedLogicalMinOn(addDays(todayKey(), -ti));
       if (ti < 7) mins7 += tm; else minsPrev7 += tm;
     }
     if (minsPrev7 >= 60) {
@@ -1346,7 +1395,7 @@
     var days = prefs.assistDay || {}, changed = false;
     Object.keys(days).forEach(function (k) {
       var d = days[k];
-      var actual = studiedMinOn(k);
+      var actual = studiedLogicalMinOn(k);
       if (d.actual !== actual) { d.actual = actual; changed = true; }
       if (k < todayKey() && d.suggestedDay > 0 && !d.closed) {
         d.ratio = Math.round(actual / d.suggestedDay * 100) / 100;
@@ -1489,7 +1538,7 @@
   /* ════════════════ RENDER: header, duck card, week ════════════════ */
   var MOOD_LABEL = { sleepy: 'Sleepy duck', steady: 'Steady duck', focused: 'Focused duck', goal: 'Goal hit', tired: 'Tired duck' };
   function renderHeader() {
-    var today = todayKey();
+    var today = calendarTodayKey();
     var eyebrow = $('.tasks-head .eyebrow');
     if (eyebrow) {
       var spans = $$('span', eyebrow);
@@ -1525,7 +1574,7 @@
       var lines = SAY[m] || SAY.steady;
       say.textContent = lines[new Date().getDate() % lines.length];
     }
-    var studied = studiedMinOn(todayKey()), goal = goalMin();
+    var studied = studiedMinOn(calendarTodayKey()), goal = goalMin();
     var top = $('.cc-studied-top b'); if (top) top.textContent = fmtMin(studied);
     var fill = $('[data-goal-fill]');
     /* the card proposes how much to study today — sleep/energy/score
@@ -1598,7 +1647,7 @@
       long: est >= 45 };
   }
   function assistantCandidates() {
-    var out = [], studied = studiedMinOn(todayKey()), goal = Math.max(effectiveGoalMin(), suggestedDayMin());
+    var out = [], studied = studiedMinOn(calendarTodayKey()), goal = Math.max(effectiveGoalMin(), suggestedDayMin());
     var info = lightDayInfo(), mins = suggestedMin();
     /* follow-up whose day has come (overdue first) */
     var follows = followUpsDue().slice().sort(function (a, b) {
@@ -1741,7 +1790,7 @@
   var weekSelKey = null, weekSwipeAt = 0;
   function renderWeek() {
     var wrap = $('[data-week]'); if (!wrap) return;
-    var today = todayKey();
+    var today = calendarTodayKey();
     if (!weekSelKey) weekSelKey = today;
     var sel = weekSelKey;
     var sp = sel.split('-');
@@ -1780,7 +1829,7 @@
         var dx = e.clientX - sx, dy = e.clientY - sy;
         if (Math.abs(dx) < 48 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
         weekSwipeAt = Date.now();
-        weekSelKey = addDays(weekSelKey || todayKey(), dx < 0 ? 7 : -7);
+        weekSelKey = addDays(weekSelKey || calendarTodayKey(), dx < 0 ? 7 : -7);
         var w = $('[data-week]');
         if (w) { w.classList.remove('slide-next', 'slide-prev'); void w.offsetWidth; w.classList.add(dx < 0 ? 'slide-next' : 'slide-prev'); }
         renderWeek();
@@ -1790,7 +1839,7 @@
   }
   function renderCalendar() {
     var grid = $('#calGrid'); if (!grid) return;
-    var today = todayKey(), p = today.split('-');
+    var today = calendarTodayKey(), p = today.split('-');
     var year = +p[0], month = +p[1] - 1;
     var first = new Date(year, month, 1);
     var blanks = (first.getDay() + 1) % 7;
@@ -1810,7 +1859,7 @@
     var names = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
     if (title) title.textContent = names[month] + ' ' + year;
     var info = $('#calInfo');
-    if (info) info.textContent = fmtDay(today) + ' — today · ' + fmtMin(studiedMinOn(today)) + ' studied so far';
+    if (info) info.textContent = fmtDay(today) + ' — today · ' + fmtMin(studiedMinOn(calendarTodayKey())) + ' studied so far';
   }
 
   /* ════════════════ CALENDAR PAGE (big, full screen) ════════════════
@@ -1822,13 +1871,13 @@
   var CAL_MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
   var CAL_STATE_LABEL = { done: 'Done', today: 'Today', frozen: 'Frozen', planned: 'Planned', missed: 'Rest', future: 'Rest' };
   function calMonthBase() {
-    var p = todayKey().split('-');
+    var p = calendarTodayKey().split('-');
     return new Date(+p[0], +p[1] - 1 + calMonthOffset, 1);
   }
   function calDayDetailHtml(key) {
-    var st = dayState(key), today = todayKey();
+    var st = dayState(key), today = calendarTodayKey();
     var studied = studiedMinOn(key);
-    var sessions = store.sessions.filter(function (x) { return x.date === key; })
+    var sessions = store.sessions.filter(function (x) { return sessionSecsOn(x, key) > 0; })
       .sort(function (a, b) { return (a.start || 0) - (b.start || 0); });
     var tasks = store.tasks.filter(function (t) {
       return !t.parked && (t.date === key || t.doneDate === key);
@@ -1866,7 +1915,7 @@
     if (!calPageOpen) { if (el) el.remove(); return; }
     if (!el) { el = document.createElement('div'); el.id = 'calPage'; document.body.appendChild(el); }
     var keepScroll = el.scrollTop;
-    var today = todayKey();
+    var today = calendarTodayKey();
     if (!calSelKey) calSelKey = today;
     var base = calMonthBase(), year = base.getFullYear(), month = base.getMonth();
     var blanks = (base.getDay() + 1) % 7; /* week starts Saturday */
@@ -1908,8 +1957,8 @@
   }
   function openCalendarPage(selKey) {
     calPageOpen = true;
-    calSelKey = selKey || todayKey();
-    var tp = todayKey().split('-'), sp = calSelKey.split('-');
+    calSelKey = selKey || calendarTodayKey();
+    var tp = calendarTodayKey().split('-'), sp = calSelKey.split('-');
     calMonthOffset = (+sp[0] - +tp[0]) * 12 + (+sp[1] - +tp[1]);
     renderCalendarPage();
     var el = document.getElementById('calPage');
@@ -2050,12 +2099,16 @@
     var list = $('#taskList');
     var totallyEmpty = !store.tasks.length && !store.sessions.length &&
       !store.drafts.length && !store.items.courses.length && !store.items.apps.length;
-    if (list) list.innerHTML = open.length
+    var openDaily = open.filter(function (t) { return t.src === 'daily-rotation'; }).length;
+    var bringBtn = (store.dailySetAt && openDaily < 3)
+      ? '<button type="button" class="btn wide" data-bring-daily style="margin-top:12px">هات تاسكات جديدة</button>'
+      : '';
+    if (list) list.innerHTML = (open.length
       ? open.map(function (t, i) { return taskRow(t, { now: i === 0 }); }).join('')
       : emptyRow('No tasks for today — capture one above') +
         (totallyEmpty
           ? '<button type="button" class="btn wide" data-import-data style="margin-top:12px">Import my data — عندك ملف بيانات؟ هاته من هنا</button>'
-          : '');
+          : '')) + bringBtn;
     var doneList = $('#doneList');
     if (doneList) doneList.innerHTML = done.length
       ? done.map(function (t) { return taskRow(t, { timeLabel: t.doneAt ? pad(new Date(t.doneAt).getHours()) + ':' + pad(new Date(t.doneAt).getMinutes()) : 'Done' }); }).join('')
@@ -3762,7 +3815,7 @@
     var now = new Date();
     var clock = $('#sbClock'), date = $('#sbDate');
     if (clock) clock.textContent = pad(now.getHours()) + ':' + pad(now.getMinutes());
-    if (date) date.textContent = fmtDay(todayKey());
+    if (date) date.textContent = fmtDay(calendarTodayKey());
     var open = openTasksOn(todayKey()).sort(taskOrder);
     var next = $('#sbNext');
     if (next) next.textContent = open.length ? open[0].title : 'All clear — rest, ya Yousef';
@@ -3793,7 +3846,7 @@
         sess.classList.remove('live');
       }
     }
-    var studied = studiedMinOn(todayKey()), goal = effectiveGoalMin();
+    var studied = studiedMinOn(calendarTodayKey()), goal = effectiveGoalMin();
     var gt = $('#sbGoalText'), gf = $('#sbGoalFill');
     if (gt) gt.textContent = studied >= goal
       ? fmtMin(studied) + ' · goal hit'
@@ -3833,7 +3886,7 @@
     guard('socManual', ensureSocManual);
     var today = todayKey();
     var head = $('[data-screen="daily"] .eyebrow');
-    if (head) head.textContent = fmtDay(today);
+    if (head) head.textContent = fmtDay(calendarTodayKey());
     var sl = sleepMin();
     var verdictSub = $$('[data-screen="daily"] .verdict p, [data-screen="daily"] .verdict-sub')[0];
     var watchPill = $('[data-screen="daily"] .dv-watch');
@@ -3843,7 +3896,7 @@
     }
     var moodToday = (settings().moodByDay || {})[today];
     var vt = $('#verdictTitle'), vx = $('#verdictText');
-    var studied = studiedMinOn(today);
+    var studied = studiedMinOn(calendarTodayKey());
     if (vt && vx && !moodToday) {
       if (studied >= goalMin()) { vt.textContent = 'Goal hit.'; vx.textContent = fmtMin(studied) + ' studied. Rest is bonus.'; }
       else if (lightDayInfo().rough) { vt.textContent = 'Rough sleep.'; vx.textContent = '15m keeps the streak.'; }
@@ -4117,24 +4170,30 @@
   }
   /* Today's tasks: exactly THREE, from his three agreed sources
      (his words 2026-12-20: «اتفقنا إن هما من 3 مصادر من الكورسات
-     الكتاب و CCNA و MCSA», then «ولو خلصت تاسك منهم والباقي لا
-     تاني يوم ينزل التاسك الجديد من اللي خلصته والاتنين التانيين
-     يثبتوا», then «اعملها بشكل ذكي بالله عليك»).
-     So the slots are FIXED — one Book (Effective Threat
-     Investigation), one CCNA, one MCSA — never a smart pick among
-     whatever is marked, and no other course takes a slot. An
-     unfinished task simply stays (same task, rolled to today);
-     only the source he finished advances to its next item, and
-     only tomorrow — finishing one today does not spawn another
-     today. Tomorrow starts at 06:00, when he goes to sleep
-     («تنزل لما أنام» / «أنا بنام 6 الصبح فينزلي وقتها عشان أصحى
-     ألاقيها»), so the new task is already waiting when he wakes.
-     The smart part is the sizing and order against his
-     state: the three share the day's analysed minutes by weight,
-     light/recovery/gym days shrink every slice and put the
-     lightest first, push days give the heavy one room and put it
-     first, and a task stuck rolling for days shrinks to a small
-     step instead of looming. Manual tasks are never touched. */
+     الكتاب و CCNA و MCSA»). The slots are FIXED — one Book
+     (Effective Threat Investigation), one CCNA, one MCSA — never
+     a smart pick among whatever is marked, and no other course
+     takes a slot.
+     Mechanism, re-tuned with him 2026-12-21 (a 2-3 day trial, to
+     adjust again if it does not feel right): the set is HIS to
+     refill. His scenario: 3 daily tasks (Book/MCSA/CCNA), he
+     finishes MCSA and CCNA, adds two Network course tasks and
+     finishes them, only the Book is left — he sleeps, wakes, and
+     simply continues the Book. Nothing new drops by itself at
+     06:00 or on waking: a finished slot is NOT refilled
+     automatically. If he finishes the Book too, he asks for new
+     tasks («هات تاسكات جديدة» button) and only then the missing
+     slots advance to their next items. If he does not finish it,
+     it stays his task, rolled to today, until he manually brings
+     new tasks — bringing them fills only the empty slots and
+     never duplicates or replaces the one still open. Extra
+     course tasks he adds himself (Network etc.) are manual and
+     never touched. The first set ever still drops automatically
+     so a fresh start is not empty.
+     Sizing/order stay smart against his state: the open slots
+     share the day's analysed minutes by weight, light days
+     shrink and put the lightest first, push days give the heavy
+     one room, and a task stuck rolling for days shrinks. */
   function rotationSlot(c) {
     var title = String((c && c.title) || '');
     if (/ccna/i.test(title)) return 'ccna';
@@ -4143,7 +4202,13 @@
         (c && c.type === 'book') || (c && c.id === 'socm-book-eti')) return 'book';
     return null;
   }
-  function ensureRotation() {
+  function ensureRotation(opts) {
+    var manualBring = !!(opts && opts.manual);
+    /* captured before any creation: an existing set (even from
+       before this mechanism) means refills are manual only */
+    var hadDailySet = !!store.dailySetAt || store.tasks.some(function (t) {
+      return t.src === 'daily-rotation';
+    });
     var today = todayKey();
     var all = courses().filter(function (c) { return coursePct(c) < 100; });
     /* one course per slot: his own marked course wins, then his own
@@ -4247,8 +4312,11 @@
         var mine = store.tasks.filter(function (t) {
           return t.src === 'daily-rotation' && t.trackCourseId === c.id;
         });
+        /* open today row wins over a done one: after a manual
+           bring, the new open task must survive later automatic
+           passes beside today's finished history */
         var todayTask = mine.filter(function (t) { return t.date === today; })
-          .sort(function (a, b) { return (b.done ? 1 : 0) - (a.done ? 1 : 0) ||
+          .sort(function (a, b) { return (a.done ? 1 : 0) - (b.done ? 1 : 0) ||
             (a.created || 0) - (b.created || 0); })[0] || null;
         var openOld = mine.filter(function (t) { return !t.done && t.date < today; })
           .sort(function (a, b) { return (a.created || 0) - (b.created || 0); })[0] || null;
@@ -4263,7 +4331,11 @@
           ? c.title + ' — pages ' + ((c.pagesDone || 0) + 1) + '–' +
             Math.min(c.pagesTotal || 9999, (c.pagesDone || 0) + (c.bookPace || 8))
           : item && itemTitle(item) ? c.title + ' — ' + itemTitle(item) : null;
-        var task = todayTask || openOld;
+        /* manual bring after finishing today's slot task (he
+           finished the Book too and asks for new tasks) creates
+           the next item the same day; automatic passes never do */
+        var task = (manualBring && todayTask && todayTask.done && !openOld)
+          ? null : (todayTask || openOld);
         var load = contentLoad({ title: (task && task.title) || title || c.title,
           tag: c.title, est: (task && task.est) || (item && Number(item.est)) || 25 });
         var stuckDays = openOld && openOld.date ? daysAgo(openOld.date) || 0 : 0;
@@ -4312,6 +4384,10 @@
         return;
       }
       if (!x.title) return;
+      /* no automatic refill: a finished slot stays empty until he
+         manually brings new tasks; only the first set ever drops
+         by itself */
+      if (!manualBring && hadDailySet) return;
       store.tasks.push(stamp({
         id: 'rot-' + x.c.id + '-' + (x.item ? x.item.id : 'p' + ((x.c.pagesDone || 0) + 1)),
         title: x.title, tag: x.c.title, date: today, notes: '',
@@ -4321,7 +4397,29 @@
       }));
       changed = true;
     });
+    /* a set exists once any daily task has ever landed; from then
+       on refills are manual only (trial mechanism 2026-12-21) */
+    if (!store.dailySetAt && store.tasks.some(function (t) {
+      return t.src === 'daily-rotation';
+    })) { store.dailySetAt = now(); changed = true; }
     if (changed) save();
+    return changed;
+  }
+  /* «هات تاسكات جديدة»: fill only the empty slots (finished or
+     missing) with their next items; the still-open one (his Book
+     in the scenario) stays exactly as it is */
+  function bringDailyTasks() {
+    var before = store.tasks.filter(function (t) {
+      return t.src === 'daily-rotation' && !t.done;
+    }).length;
+    ensureRotation({ manual: true });
+    var after = store.tasks.filter(function (t) {
+      return t.src === 'daily-rotation' && !t.done;
+    }).length;
+    save(); renderAll();
+    toast(after > before ? 'نزلت تاسكات جديدة — بالتوفيق'
+      : 'التاسكات اليومية كاملة، مفيش حاجة ناقصة');
+    return after - before;
   }
 
   /* ════════════════ SOC Field Manual → Daily ════════════════
@@ -4421,9 +4519,12 @@
   /* ════════════════ RENDER: profile + settings values ════════════════ */
   function achievements() {
     var totalMin = store.sessions.reduce(function (a, s) { return a + (Number(s.secs) || 0); }, 0) / 60;
-    var goalDays = {};
-    store.sessions.forEach(function (s) { if (s.date) goalDays[s.date] = (goalDays[s.date] || 0) + (Number(s.secs) || 0) / 60; });
-    var goalHit = Object.keys(goalDays).filter(function (k) { return goalDays[k] >= goalMin(); }).length;
+    var goalDayKeys = {};
+    store.sessions.forEach(function (s) {
+      sessionCalendarKeys(s).forEach(function (k) { goalDayKeys[k] = 1; });
+    });
+    var goalHit = Object.keys(goalDayKeys)
+      .filter(function (k) { return studiedMinOn(k) >= goalMin(); }).length;
     return [
       { name: '21-day streak', cur: streak(), target: 21, unit: 'days', tier: 'Gold' },
       { name: 'Goal hit 7 days', cur: goalHit, target: 7, unit: 'days', tier: 'Gold' },
@@ -4455,12 +4556,14 @@
         var sl2 = sleepMin();
         el.textContent = sl2 !== null ? 'Sleep analysed in the background' + (badDay() ? ' — light day, in Daily' : ' — good day, in Daily') : 'Sleep syncs from your watch, in Daily';
       } else if (/^This month .* vs last/.test(t)) {
-        var mk = todayKey().slice(0, 7);
+        var mk = calendarTodayKey().slice(0, 7);
         var lastD = new Date(); lastD.setMonth(lastD.getMonth() - 1);
         var lk = lastD.getFullYear() + '-' + pad(lastD.getMonth() + 1);
         var sum = function (prefix) {
-          return Math.floor(store.sessions.filter(function (x) { return (x.date || '').indexOf(prefix) === 0; })
-            .reduce(function (a, x) { return a + (Number(x.secs) || 0); }, 0) / 60);
+          var pp = prefix.split('-'), dim = new Date(+pp[0], +pp[1], 0).getDate(), tot = 0;
+          for (var dd = 1; dd <= dim; dd++)
+            tot += studiedSecsOn(prefix + '-' + pad(dd));
+          return Math.floor(tot / 60);
         };
         el.textContent = 'This month ' + fmtMin(sum(mk)) + ' vs last ' + fmtMin(sum(lk));
       }
@@ -4508,12 +4611,17 @@
     renderWatchState();
   }
   function monthStudiedMin(prefix) {
-    return Math.floor(store.sessions.filter(function (x) { return (x.date || '').indexOf(prefix) === 0; })
-      .reduce(function (a, x) { return a + (Number(x.secs) || 0); }, 0) / 60);
+    var pp = prefix.split('-'), dim = new Date(+pp[0], +pp[1], 0).getDate(), tot = 0;
+    for (var dd = 1; dd <= dim; dd++) tot += studiedSecsOn(prefix + '-' + pad(dd));
+    return Math.floor(tot / 60);
   }
   function longestStreak() {
     var set = {};
-    store.sessions.forEach(function (x) { if (x.date && (Number(x.secs) || 0) > 0) set[x.date] = 1; });
+    store.sessions.forEach(function (x) {
+      sessionCalendarKeys(x).forEach(function (k) {
+        if (sessionSecsOn(x, k) > 0) set[k] = 1;
+      });
+    });
     (store.frozen || []).forEach(function (k) { set[k] = 1; });
     var best = 0;
     Object.keys(set).forEach(function (k) {
@@ -4526,7 +4634,7 @@
   }
   function goalHitLast7() {
     var hit = 0;
-    for (var i = 0; i < 7; i++) if (studiedMinOn(addDays(todayKey(), -i)) >= goalMin()) hit++;
+    for (var i = 0; i < 7; i++) if (studiedMinOn(addDays(calendarTodayKey(), -i)) >= goalMin()) hit++;
     return hit;
   }
   function hourLabel(h) {
@@ -4560,7 +4668,7 @@
       } else if (h.textContent.trim() === 'Weekly review' && p) {
         var lastD = new Date(); lastD.setMonth(lastD.getMonth() - 1);
         var lk = lastD.getFullYear() + '-' + pad(lastD.getMonth() + 1);
-        p.textContent = 'This month ' + fmtMin(monthStudiedMin(todayKey().slice(0, 7))) +
+        p.textContent = 'This month ' + fmtMin(monthStudiedMin(calendarTodayKey().slice(0, 7))) +
           ' vs last ' + fmtMin(monthStudiedMin(lk));
       }
     });
@@ -4570,10 +4678,9 @@
     var nowD = new Date(), y = nowD.getFullYear(), m = nowD.getMonth();
     var prefix = y + '-' + pad(m + 1);
     var studied = {};
-    store.sessions.forEach(function (x) {
-      if (x.date && x.date.indexOf(prefix) === 0 && (Number(x.secs) || 0) > 0)
-        studied[+x.date.slice(8, 10)] = 1;
-    });
+    var dim2 = new Date(y, m + 1, 0).getDate();
+    for (var dd2 = 1; dd2 <= dim2; dd2++)
+      if (studiedSecsOn(prefix + '-' + pad(dd2)) > 0) studied[dd2] = 1;
     var sec = grid.closest('.rows');
     var head = sec && sec.previousElementSibling;
     if (head) {
@@ -4796,11 +4903,11 @@
     });
     var due = dueNotes();
     if (due.length) items.push({ id: 'due-' + today, title: 'مراجعة النهاردة', body: due.length + ' نوت مستنية في Daily', go: 'daily', open: '#/daily?section=review' });
-    if (studiedMinOn(today) === 0 && new Date().getHours() >= 12) {
+    if (studiedMinOn(calendarTodayKey()) === 0 && new Date().getHours() >= 12) {
       items.push({ id: 'start-' + today, title: 'لسه ما بدأتش', body: 'سيشن ' + suggestedMin() + ' دقيقة تحفظ الستريك ' + streak() + ' يوم', go: 'tasks', open: '#/focus' });
     }
-    if (studiedMinOn(today) >= goalMin()) {
-      items.push({ id: 'goal-' + today, title: 'هدف النهاردة خلص', body: fmtMin(studiedMinOn(today)) + ' مذاكرة — عاش', go: 'profile', open: '#/profile' });
+    if (studiedMinOn(calendarTodayKey()) >= goalMin()) {
+      items.push({ id: 'goal-' + today, title: 'هدف النهاردة خلص', body: fmtMin(studiedMinOn(calendarTodayKey())) + ' مذاكرة — عاش', go: 'profile', open: '#/profile' });
     }
     return items;
   }
@@ -4941,14 +5048,12 @@
       var cursor = new Date(live.startedAt + g.from * 1000);
       var guardN = 0;
       while (remaining > 0 && guardN++ <= 4) {
-        var key = dayKeyOf(cursor.getHours() < dayStartHour()
-          ? new Date(cursor.getTime() - 864e5) : cursor);
-        /* before 06:00 the boundary is today at 06:00, after it
-           tomorrow at 06:00 — a session crossing his sleep time
-           splits there, not at midnight */
+        var key = dayKeyOf(cursor);
+        /* studied time splits at midnight, the natural day boundary
+           (2026-12-21: «اليوم حاجة كوقت» من 12 لـ 12) — the 06:00
+           boundary is for tasks only, never for the day counter */
         var boundary = new Date(cursor.getFullYear(), cursor.getMonth(),
-          cursor.getDate() + (cursor.getHours() < dayStartHour() ? 0 : 1),
-          dayStartHour(), 0, 0);
+          cursor.getDate() + 1, 0, 0, 0);
         var untilBoundary = Math.floor((boundary.getTime() - cursor.getTime()) / 1000);
         var chunk = Math.min(remaining, Math.max(1, untilBoundary));
         store.sessions.push(stamp({
@@ -4959,9 +5064,9 @@
         cursor = new Date(cursor.getTime() + chunk * 1000);
       }
     });
-    if (studiedMinOn(todayKey()) >= goalMin() && store.goalDay !== todayKey()) {
-      store.goalDay = todayKey(); store.goalAt = now();
-      store.goalMins = studiedMinOn(todayKey()); store.goalBy = live.title || '';
+    if (studiedMinOn(calendarTodayKey()) >= goalMin() && store.goalDay !== calendarTodayKey()) {
+      store.goalDay = calendarTodayKey(); store.goalAt = now();
+      store.goalMins = studiedMinOn(calendarTodayKey()); store.goalBy = live.title || '';
     }
   }
   function nativeFocusStart(fresh) {
@@ -5394,7 +5499,7 @@
     var reactiveIds = [7310, 7311, 7312, 7313, 7314, 7315, 7316];
     var reactive = [];
     if (masterOn) {
-      var rStudied = studiedMinOn(today), rGoal = effectiveGoalMin();
+      var rStudied = studiedMinOn(calendarTodayKey()), rGoal = effectiveGoalMin();
       var rLeft = Math.max(0, rGoal - rStudied);
       var rNext = nextTask();
       function rAdd(id, title, body, atMs, open, leAt) {
@@ -5518,7 +5623,7 @@
       var morningAt = (prefs.morningAt && prefs.morningAt !== '09:30') ? prefs.morningAt : '16:00';
       for (var m = 0; m < 7; m++) {
         var mKey = addDays(today, m);
-        if (m === 0 && studiedMinOn(today) > 0) continue;
+        if (m === 0 && studiedMinOn(calendarTodayKey()) > 0) continue;
         var mWhen = atTime(mKey, morningAt);
         if (inQuiet(mWhen)) continue;
         var mBody, mOpen = '#/tasks';
@@ -5543,7 +5648,7 @@
        schedule time and the list recomputes on every save/open, so
        the next hours always carry the freshest picture. */
     if (masterOn) {
-      var hStudied = studiedMinOn(today), hGoal = effectiveGoalMin();
+      var hStudied = studiedMinOn(calendarTodayKey()), hGoal = effectiveGoalMin();
       var hLeft = Math.max(0, hGoal - hStudied);
       var hNext = nextTask(), hStreak = streak();
       var hSleep = sleepMin(), hTired = hSleep !== null && hSleep < 360;
@@ -5680,7 +5785,7 @@
       var dailyAt = prefs.dailyReminderAt || '21:00';
       for (var i = 0; i < 1; i++) {
         var key = addDays(today, i);
-        if (i === 0 && studiedMinOn(today) >= goalMin()) continue;
+        if (i === 0 && studiedMinOn(calendarTodayKey()) >= goalMin()) continue;
         var when = atTime(key, dailyAt);
         var dailyLines = [
           'لسه اليوم مفتوح — سيشن صغيرة كده وتتحسب، والستريك ' + streak() + ' يوم يبقى في أمان',
@@ -5703,7 +5808,7 @@
         var wKey = addDays(today, wi);
         var wWhen = atTime(wKey, windAt);
         if (inQuiet(wWhen)) continue;
-        var wLeft = Math.max(0, effectiveGoalMin() - studiedMinOn(today));
+        var wLeft = Math.max(0, effectiveGoalMin() - studiedMinOn(calendarTodayKey()));
         push(7470 + wi, 'قربنا ننام',
           (wLeft > 0 ? 'فاضل ' + wLeft + ' دقيقة على هدف النهاردة — سيشن صغيرة وتقفل اليوم على مهلك. '
                      : 'هدف النهاردة خلص — اقفل اليوم على مهلك. ') +
@@ -5765,7 +5870,7 @@
       });
     }
     /* session nudge at his learned real focus hour */
-    if (masterOn && studiedMinOn(today) === 0) {
+    if (masterOn && studiedMinOn(calendarTodayKey()) === 0) {
       var bh3 = bestFocusHour();
       if (bh3 !== null && (bh3 >= 16 || bh3 <= 5)) {
         var bw = atTime(bh3 <= 5 && new Date(now()).getHours() >= 16 ? addDays(today, 1) : today,
@@ -6087,21 +6192,22 @@
     var open = openTasksOn(today), done = doneTasksOn(today);
     var nt = nextTask();
     var summary = {
-      date: today, done: done.length, total: open.length + done.length,
+      date: calendarTodayKey(), done: done.length, total: open.length + done.length,
       next: nt ? nt.title : '', nextId: nt ? nt.id : '',
       queue: open.slice().sort(taskOrder).slice(0, 8).map(function (t) { return { id: t.id, title: t.title, sub: [t.tag, t.time].filter(Boolean).join(' · ') }; }),
       dailyDue: dueNotes().length, at: now(), mood: mood(),
       theme: document.documentElement.dataset.theme || 'pond',
-      studied: studiedMinOn(today), goal: effectiveGoalMin(), streak: streak(),
+      studied: studiedMinOn(calendarTodayKey()), goal: effectiveGoalMin(), streak: streak(),
       freezes: freezesLeft(), sleepMin: sleepMin() || 0, sessionMin: sessionMin(),
       week: (function () {
-        var tp = today.split('-'), td = new Date(+tp[0], +tp[1] - 1, +tp[2]);
-        var sat = addDays(today, -((td.getDay() + 1) % 7)), out = [];
+        var calToday = calendarTodayKey();
+        var tp = calToday.split('-'), td = new Date(+tp[0], +tp[1] - 1, +tp[2]);
+        var sat = addDays(calToday, -((td.getDay() + 1) % 7)), out = [];
         for (var i = 0; i < 7; i++) {
           var key = addDays(sat, i), kp = key.split('-');
           var kd = new Date(+kp[0], +kp[1] - 1, +kp[2]);
           out.push({ dow: DOW[kd.getDay()], day: kd.getDate(),
-                     state: dayState(key), today: key === today });
+                     state: dayState(key), today: key === calToday });
         }
         return out;
       })(),
@@ -6240,7 +6346,7 @@
   function bubbleContext(nt) {
     var open = openTasksOn(todayKey()).slice().sort(taskOrder);
     var weak = weakestNote();
-    var studied = studiedMinOn(todayKey()), goal = goalMin();
+    var studied = studiedMinOn(calendarTodayKey()), goal = goalMin();
     var sl = sleepMin(), es = energyScore();
     var follow = followUpsDue().length, missed = missedTasks().length;
     var done = doneTasksOn(todayKey()).length;
@@ -6283,7 +6389,7 @@
       next: open[1] ? open[1].title : (followUpsDue().length ? 'متابعة شغل مستنية' : ''),
       night: weak ? 'أضعف نوت: ' + (weak.title || 'مراجعة') : 'مراجعة خفيفة وسطر اليوم',
       mins: suggestedMin(),
-      studied: studiedMinOn(todayKey()), goal: goalMin(), streak: streak(),
+      studied: studiedMinOn(calendarTodayKey()), goal: goalMin(), streak: streak(),
       tasks: open.slice(0, 5).map(function (t) { return { id: t.id, title: t.title, done: !!t.done }; }),
       follows: followUpsDue().slice(0, 5).map(function (a) { return { id: a.id, title: a.title || '' }; }),
       weak: weak ? { id: weak.id, title: weak.title || weak.en || '', body: weak.body || weak.ar || '', due: dueNotes().length } : null,
@@ -6307,7 +6413,7 @@
     if (store.live && !store.live.paused) return 'sitting';
     var sl = sleepMin(), hour = new Date().getHours();
     if ((sl !== null && sl < 300) || hour >= 23) return 'sleepy';
-    if (studiedMinOn(todayKey()) >= goalMin()) return 'happy';
+    if (studiedMinOn(calendarTodayKey()) >= goalMin()) return 'happy';
     if (followUpsDue().length || missedTasks().length) return 'tilt';
     return 'idle';
   }
@@ -6448,6 +6554,7 @@
     d.courseAlias = store.courseAlias || {};
     d.serverBackups = store.serverBackups || [];
     d.dayStart6V1 = store.dayStart6V1 || 0;
+    d.dailySetAt = store.dailySetAt || 0;
     d.socRotOff = store.socRotOff || 0;
     d.threeSrcMarked = store.threeSrcMarked || 0;
     d.freezes = freezesLeft(); d.frzAwarded = Number(store.frzAwarded) || 0;
@@ -7083,6 +7190,8 @@
       }
     });
     if (remote.dayStart6V1) store.dayStart6V1 = remote.dayStart6V1;
+    if (remote.dailySetAt) store.dailySetAt =
+      Math.max(Number(store.dailySetAt) || 0, Number(remote.dailySetAt) || 0);
     if (remote.socRotOff) store.socRotOff = remote.socRotOff;
     if (remote.threeSrcMarked) store.threeSrcMarked = remote.threeSrcMarked;
     /* freezes merge as union/max: whole-block LWW by a stamp
@@ -7144,7 +7253,7 @@
         return x.id === 's-' + dropLive.id;
       })) {
         store.sessions.push({ id: 's-' + dropLive.id,
-          taskId: dropLive.taskId || '', date: todayKey(),
+          taskId: dropLive.taskId || '', date: dayKeyOf(new Date(dropLive.startedAt)),
           start: dropLive.startedAt, secs: dropSecs, manual: false,
           u: stampNow() });
       }
@@ -7636,8 +7745,8 @@
       tz: (Intl.DateTimeFormat().resolvedOptions().timeZone) || 'Africa/Cairo',
       eveningAt: prefs.dailyReminderAt || '21:00',
       weeklyAt: prefs.weeklyAt || '21:45',
-      lastLoggedDay: studiedMinOn(todayKey()) > 0 ? todayKey() : null,
-      studiedTodayMin: studiedMinOn(todayKey()),
+      lastLoggedDay: studiedMinOn(calendarTodayKey()) > 0 ? calendarTodayKey() : null,
+      studiedTodayMin: studiedMinOn(calendarTodayKey()),
       goalMin: goalMin(), streak: streak(),
       k: localStorage.getItem('wia.v3.flowkey') || ''
     };
@@ -7786,7 +7895,7 @@
     return hp || mp || 'لسه بنبدأ';
   }
   function shareDayImage(mode) {
-    var studied = studiedMinOn(todayKey());
+    var studied = studiedMinOn(calendarTodayKey());
     var goal = goalMin();
     var cs = getComputedStyle(document.documentElement);
     function v(name, fallback) {
@@ -7862,7 +7971,7 @@
       ctx.fillText(arabicDuration(studied), W / 2, 1148);
       ctx.font = '600 34px Cairo, sans-serif';
       ctx.fillStyle = 'rgba(255,255,255,.72)';
-      var sub = fmtDay(todayKey()) + ' · goal ' + fmtMin(goal) +
+      var sub = fmtDay(calendarTodayKey()) + ' · goal ' + fmtMin(goal) +
         (studied >= goal ? ' · goal hit' : ' · ' + fmtMin(goal - studied) + ' left');
       ctx.fillText(sub, W / 2, 1216);
       ctx.font = '800 36px Manrope, sans-serif';
@@ -8228,7 +8337,7 @@
     guard('phoneReport', function () { refreshPhoneReport(false); });
   }
   function renderBubbleNumbers() {
-    var studied = studiedMinOn(todayKey()), goal = goalMin();
+    var studied = studiedMinOn(calendarTodayKey()), goal = goalMin();
     $$('*').forEach(function (el) {
       if (el.children.length) return;
       var t = el.textContent.trim();
@@ -8273,11 +8382,11 @@
       (138.2 * (1 - (total ? done.length / total : 0))).toFixed(1);
     var wd = $('#widgetDate');
     if (wd) {
-      var dp = today.split('-'), dd = new Date(+dp[0], +dp[1] - 1, +dp[2]);
+      var dp = calendarTodayKey().split('-'), dd = new Date(+dp[0], +dp[1] - 1, +dp[2]);
       var mon = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
       wd.textContent = DOW[dd.getDay()] + ' ' + dd.getDate() + ' ' + mon[dd.getMonth()];
     }
-    var studied = studiedMinOn(today), goal = effectiveGoalMin();
+    var studied = studiedMinOn(calendarTodayKey()), goal = effectiveGoalMin();
     var wx = $('#widgetExtraTop');
     if (wx) wx.innerHTML = '<span><b>' + fmtMin(studied) + '</b> studied today</span><span>' +
       (studied >= goal ? 'goal hit' : fmtMin(goal - studied) + ' to the ' + fmtMin(goal) + ' goal') + '</span>';
@@ -8293,14 +8402,15 @@
     }
     var ww = $('#widgetWeek');
     if (ww) {
-      var tp2 = today.split('-'), td2 = new Date(+tp2[0], +tp2[1] - 1, +tp2[2]);
-      var sat2 = addDays(today, -((td2.getDay() + 1) % 7)), html = '';
+      var calToday2 = calendarTodayKey();
+      var tp2 = calToday2.split('-'), td2 = new Date(+tp2[0], +tp2[1] - 1, +tp2[2]);
+      var sat2 = addDays(calToday2, -((td2.getDay() + 1) % 7)), html = '';
       for (var i = 0; i < 7; i++) {
         var key = addDays(sat2, i), kp = key.split('-');
         var kd = new Date(+kp[0], +kp[1] - 1, +kp[2]), st = dayState(key);
-        html += '<span class="ww-day' + (key === today ? ' today' : '') + '"><small>' +
+        html += '<span class="ww-day' + (key === calToday2 ? ' today' : '') + '"><small>' +
           DOW[kd.getDay()] + '</small><b>' + kd.getDate() + '</b><i' +
-          (st === 'done' || st === 'frozen' || key === today ? '' : ' style="background:var(--soft2)"') +
+          (st === 'done' || st === 'frozen' || key === calToday2 ? '' : ' style="background:var(--soft2)"') +
           '></i></span>';
       }
       ww.innerHTML = html;
@@ -8436,6 +8546,9 @@
       if (t) setTaskDone(t, el.dataset.setDone
         ? el.dataset.setDone === '1' : !t.done);
       return;
+    }
+    if ((el = e.target.closest('[data-bring-daily]'))) {
+      stop(); bringDailyTasks(); return;
     }
     if ((el = e.target.closest('[data-carry-task]'))) {
       stop(); var ct = findTask(el.dataset.carryTask);
@@ -10031,20 +10144,24 @@
   }
   function openSessionSheet() {
     var byDay = {};
-    store.sessions.forEach(function (x) { (byDay[x.date] = byDay[x.date] || []).push(x); });
+    store.sessions.forEach(function (x) {
+      sessionCalendarKeys(x).forEach(function (k) {
+        if (sessionSecsOn(x, k) > 0) (byDay[k] = byDay[k] || []).push(x);
+      });
+    });
     var days = Object.keys(byDay).sort().reverse().slice(0, 14);
     var body = makeSheet('sessions', 'Session history', 'Every session logged — add one you did off-app.');
     body.innerHTML =
       '<div class="x-grid2"><div class="field"><label>Minutes</label><input type="number" id="msMins" min="1" placeholder="25"></div>' +
-      '<div class="field"><label>Day</label><input type="date" id="msDate" value="' + todayKey() + '"></div></div>' +
+      '<div class="field"><label>Day</label><input type="date" id="msDate" value="' + calendarTodayKey() + '"></div></div>' +
       '<button type="button" class="btn wide" id="msAdd">Add session</button>' +
       days.map(function (day) {
-        var total = byDay[day].reduce(function (a, x) { return a + (Number(x.secs) || 0); }, 0);
+        var total = byDay[day].reduce(function (a, x) { return a + sessionSecsOn(x, day); }, 0);
         return '<div class="field"><label>' + fmtDay(day) + ' · ' + fmtMin(total / 60) + '</label>' +
           byDay[day].map(function (x) {
             var t = findTask(x.taskId);
             return '<div class="row"><span class="grow"><h4>' + esc(t ? t.title : 'Free focus') + '</h4><p>' +
-              fmtMin((x.secs || 0) / 60) + (x.manual ? ' · manual' : '') + '</p></span>' +
+              fmtMin(sessionSecsOn(x, day) / 60) + (x.manual ? ' · manual' : '') + '</p></span>' +
               '<button type="button" class="mini" data-del-session="' + x.id + '">Delete</button></div>';
           }).join('') + '</div>';
       }).join('') || '<p class="small-note">No sessions yet — your first one lands here.</p>';
@@ -10053,7 +10170,7 @@
       var mins = parseInt($('#msMins').value, 10);
       if (!mins) { toast('اكتب كام دقيقة'); return; }
       store.sessions.push(stamp({
-        id: uid('s'), taskId: '', date: $('#msDate').value || todayKey(),
+        id: uid('s'), taskId: '', date: $('#msDate').value || calendarTodayKey(),
         start: now(), secs: mins * 60, manual: true
       }));
       save(); renderAll(); openSessionSheet(); toast('اتسجلت السيشن');
@@ -10080,7 +10197,7 @@
     if (window.__openSheet) window.__openSheet('achievements');
   }
   function weeklyReportData() {
-    var today = todayKey();
+    var today = calendarTodayKey();
     function span(from, to) {
       var mins = 0, tasks = 0, goalDays = 0, bestDay = '', bestMins = 0;
       for (var i = from; i <= to; i++) {
@@ -10115,7 +10232,7 @@
       .forEach(function (k) { delete store.weeklyReviews[k]; });
   }
   function openWeeklySheet() {
-    var today = todayKey();
+    var today = calendarTodayKey();
     var weekMins = 0, best = 0, doneCount = 0;
     for (var i = 0; i < 7; i++) {
       var key = addDays(today, -i);
@@ -10579,7 +10696,7 @@
     var nearest = ach.filter(function (a) { return a.cur < a.target; })[0] || ach[0] || null;
     var nt = nextTask();
     return {
-      studied: studiedMinOn(todayKey()), goal: effectiveGoalMin(),
+      studied: studiedMinOn(calendarTodayKey()), goal: effectiveGoalMin(),
       streak: streak(), freezes: freezesLeft(), sleepMin: null,
       sessions: store.sessions.length, next: nt ? nt.title : '',
       earned: ach.filter(function (a) { return a.cur >= a.target; }).length,
@@ -10611,6 +10728,7 @@
       handleOpenRoute: handleOpenRoute, qaQuestionHtml: qaQuestionHtml, qaAnswerHtml: qaAnswerHtml,
       gradeNote: gradeNote, dueNotes: dueNotes,
       pullPlaylist: pullPlaylist, ensureRotation: ensureRotation,
+      bringDailyTasks: bringDailyTasks,
       courseInfo: courseInfo, coursesOrdered: coursesOrdered,
       resolveCourseId: resolveCourseId, courseIdForLink: courseIdForLink,
       subscribePush: subscribeServerPush, weeklyReport: weeklyReportData,
@@ -10837,9 +10955,10 @@
         if (extra && extra.open) handleOpenRoute(extra.open);
       });
     });
-    /* day rollover at 06:00, when he goes to sleep: the new
-       day's tasks drop then, ready for when he wakes */
-    var lastDay = todayKey(), syncTicks = 0;
+    /* task-day rollover at 06:00, when he goes to sleep: the new
+       day's tasks drop then, ready for when he wakes. The day
+       counter rolls separately at midnight (natural day). */
+    var lastDay = todayKey(), lastCalendarDay = calendarTodayKey(), syncTicks = 0;
     /* while a session is live, check the other device every few
        seconds: pausing on the desktop must stop the phone timer
        promptly, not on the next minute tick. liveCheck skips the
@@ -10859,6 +10978,12 @@
         lastDay = todayKey();
         ensureRotation(); ensureRepeats(); ensureTomorrowPlan(); renderAll(); scheduleNotifications(); guard('widgetDay', writeWidgetSummary);
       }
+      if (calendarTodayKey() !== lastCalendarDay) {
+        /* midnight: studied-today / goal / streak start the new
+           natural day; tasks keep their 06:00 day untouched */
+        lastCalendarDay = calendarTodayKey();
+        renderAll(); scheduleNotifications(); guard('widgetMidnight', writeWidgetSummary);
+      }
       if (store.live) { renderFocusUI(); if (syncTicks % 2 === 0) guard('widgetLive', writeWidgetSummary); }
       syncShield();
     }, 30000);
@@ -10877,6 +11002,7 @@
       handleOpenRoute: handleOpenRoute, qaQuestionHtml: qaQuestionHtml, qaAnswerHtml: qaAnswerHtml,
       gradeNote: gradeNote, dueNotes: dueNotes,
       pullPlaylist: pullPlaylist, ensureRotation: ensureRotation,
+      bringDailyTasks: bringDailyTasks,
       courseInfo: courseInfo, coursesOrdered: coursesOrdered,
       resolveCourseId: resolveCourseId, courseIdForLink: courseIdForLink,
       subscribePush: subscribeServerPush, weeklyReport: weeklyReportData,

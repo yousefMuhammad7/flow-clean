@@ -1,5 +1,5 @@
 {
- "version": "2.3.174",
+ "version": "2.3.175",
  "minNativeVersionCode": 237,
  "files": [
   {
@@ -189,13 +189,13 @@
   },
   {
    "path": "js/backend.js",
-   "sha256": "44769f94ede359fea200e4153c15000e1554d2651e093f0ff4b6b7fd89fc01de",
-   "size": 587984
+   "sha256": "f6fd277e8e7e26fc8e195b0f0e4e8dce8752d85fb7914beb14b08844deaedf49",
+   "size": 594491
   },
   {
    "path": "js/desktop.js",
-   "sha256": "45b33375800080a2c97f9830a468b97e535dcdfbd90c92e4a54427aae32bad6a",
-   "size": 269568
+   "sha256": "7e5310f8b5a8df11d314cd71777a711eb3f93f650ef9a828683a57688afbf823",
+   "size": 273191
   },
   {
    "path": "js/soc-manual.js",
@@ -204,7 +204,7 @@
   },
   {
    "path": "js/version.js",
-   "sha256": "aaff85b3f817c3b623f45f6db6b135266eb185600eafdec55e8559ce8aaff587",
+   "sha256": "d1a1e71f964d5b513523170feced6d17bb492dd8f2d6dfc97b4e07591c861c46",
    "size": 449
   }
  ]
