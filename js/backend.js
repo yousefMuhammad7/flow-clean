@@ -6365,8 +6365,7 @@
       why = 'سيشن ' + suggestedMin() + ' دقيقة ومراجعة واحدة ويكفي.';
     } else if (sl !== null && sl < 360) {
       say = 'نومك قليل، فمش هنضغط النهاردة.';
-      why = 'نمت ' + fmtMin(sl) + (es !== null ? ' وطاقتك ' + es : '') +
-        ' — سيشن قصيرة على قدك.';
+      why = 'سيشن قصيرة على قدك النهاردة.';
     } else if (follow > 0) {
       say = 'في متابعة شغل مستنية ردك، دي وقتها.';
       why = follow + ' متابعة مستنية، ولسه فاضل ' +
@@ -6379,11 +6378,10 @@
       why = 'فاضل ' + fmtMin(Math.max(0, goal - studied)) + ' على هدف النهاردة.';
     } else {
       say = 'يومك لسه في أوله، نبدأ بسيشن محترمة؟';
-      why = 'اقترحت ' + suggestedMin() + ' دقيقة على قد طاقة النهاردة' +
-        (es !== null ? ' (طاقتك ' + es + ')' : '') + '.';
+      why = 'اقترحت ' + suggestedMin() + ' دقيقة على قد النهاردة.';
     }
     return {
-      say: say, why: why, energy: es, sleep: sl,
+      say: say, why: why, doneCount: done, openCount: open.length,
       now: store.live ? store.live.title : (nt ? nt.title : ''),
       nowTaskId: store.live ? (store.live.taskId || '') : (nt ? nt.id : ''),
       next: open[1] ? open[1].title : (followUpsDue().length ? 'متابعة شغل مستنية' : ''),
