@@ -183,21 +183,21 @@
       device: 'web', assistSuggested: assistSuggested,
       devId: localStorage.getItem('wia.devid') || '' };
     freeFocus = !task;
-    S().liveU = Date.now(); notified5 = false; notifiedFor = ''; mode = 'focus'; breakRunning = false; breakEndsAt = 0; persistBreak(); clearComeback(); justStartedAt = Date.now();
+    S().liveU = Math.max(Date.now(), (Number(S().liveU) || 0) + 1); notified5 = false; notifiedFor = ''; mode = 'focus'; breakRunning = false; breakEndsAt = 0; persistBreak(); clearComeback(); justStartedAt = Date.now();
     save(); pushSync(); render();
   }
   function pauseResume() { var l = S().live; if (!l) return;
     if (l.paused) { l.pausedAccum = (l.pausedAccum || 0) + (Date.now() - l.pausedAt);
       l.paused = false; l.pausedAt = 0; justStartedAt = Date.now(); }
     else { l.paused = true; l.pausedAt = Date.now(); }
-    S().liveU = Date.now(); save(); pushSync(); render(); }
+    S().liveU = Math.max(Date.now(), (Number(S().liveU) || 0) + 1); save(); pushSync(); render(); }
   function endFocus(natural) { var l = S().live; if (!l) return;
     var secs = liveElapsed();
     if (secs >= 20) S().sessions.push(stamp({ id: 's-' + l.id, taskId: l.taskId || '',
       date: todayKey(), start: l.startedAt, secs: secs, manual: false }));
     S().lastEnd = { at: Date.now(), secs: secs, plannedMs: l.totalMs || 0,
       natural: !!natural, title: l.title || '', taskId: l.taskId || '' };
-    S().live = null; S().liveU = Date.now(); freeFocus = true; save(); pushSync();
+    S().live = null; S().liveU = Math.max(Date.now(), (Number(S().liveU) || 0) + 1); freeFocus = true; save(); pushSync();
     /* every desktop session teaches too: equal, over or under the
        suggestion, the backend re-tunes from his own history */
     try { if (B() && B().learnSession)
@@ -3435,7 +3435,7 @@
          never shrink it below what already passed */
       var elapsed = liveElapsed();
       l.totalMs = Math.max(mins * 60000, (elapsed + 60) * 1000);
-      S().liveU = Date.now();
+      S().liveU = Math.max(Date.now(), (Number(S().liveU) || 0) + 1);
       notified5 = liveLeft() <= 300;
       save(); pushSync(); render();
       toast('السيشن بقت ' + mins + ' دقيقة — فاضل ' + fmtClock(liveLeft()));
@@ -3620,9 +3620,11 @@
       var ov0 = root.querySelector('#dOverlay');
       var popup0 = detailId || editId || confirmDelId || courseEditId || courseDelId ||
         (ov0 && ov0.classList && ov0.classList.contains('on'));
-      if (!popup0) render();
+      /* only consume the change once it actually rendered: a popup
+         used to swallow it, leaving the PAUSE/START button stale
+         against a timer that had already flipped on the phone */
+      if (!popup0) { render(); lastLiveU = curLiveU; }
     }
-    lastLiveU = curLiveU;
     /* studied-today pill refreshes every tick, so a pause (here or
        from the phone) banks the session into the number at once,
        even while a popup holds the full render back */
@@ -3635,9 +3637,24 @@
         var ov = root.querySelector('#dOverlay');
         var popupOpen = detailId || editId || confirmDelId || courseEditId || courseDelId ||
           (ov && ov.classList && ov.classList.contains('on'));
-        if (afterU !== beforeU && afterU !== lastLiveU && !popupOpen) render();
-        lastLiveU = afterU;
+        if (afterU !== beforeU && afterU !== lastLiveU && !popupOpen) {
+          render(); lastLiveU = afterU;
+        }
       }); } catch (e) {} }
+    /* button + clock follow the live state every tick, whatever
+       render last painted: timer running with a PAUSE-labelled
+       button (or the reverse) cannot survive one second */
+    var startBtn0 = root.querySelector('[data-start]');
+    if (startBtn0) {
+      var wantLabel = mode !== 'focus'
+        ? (breakRunning ? 'PAUSE' : 'START')
+        : (S().live && !S().live.paused ? 'PAUSE' : 'START');
+      if (startBtn0.textContent !== wantLabel) startBtn0.textContent = wantLabel;
+    }
+    if (mode === 'focus' && S().live) {
+      var clock0 = root.querySelector('#dClock');
+      if (clock0) clock0.textContent = fmtClock(liveLeft());
+    }
     armLiveTimers();
     /* a session ended on the phone syncs lastEnd here: arm the
        laptop come-back ping for it too */

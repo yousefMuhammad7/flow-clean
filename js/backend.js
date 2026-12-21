@@ -4424,6 +4424,19 @@
     return Math.max(0, Math.round(store.live.totalMs / 1000) - liveElapsedSecs());
   }
   var focusTick = 0;
+  /* liveU must beat the other device's last liveU even when this
+     clock runs behind theirs, or a pause/resume is silently
+     rejected by the merge and the two timers disagree. */
+  function touchLive() {
+    store.liveU = Math.max(now(), (Number(store.liveU) || 0) + 1);
+  }
+  /* Timer changes post to the cloud immediately, not on save()'s
+     2.6s debounce: that delay plus the other device's poll was
+     the 'not instant' gap he felt between the two timers. */
+  function syncLiveNow() {
+    flushSave();
+    guard('syncLiveNow', function () { syncNow(); });
+  }
   function startFocus(task, mins) {
     mins = Math.max(1, Math.round(mins || suggestedMin()));
     recordSuggestionChoice(mins);
@@ -4433,8 +4446,8 @@
       segments: [], segStartElapsed: 0, doneTaskIds: [],
       device: isNative() ? 'android' : 'web', devId: localStorage.getItem('wia.devid') || ''
     };
-    store.liveU = now();
-    save(); renderAll();
+    touchLive();
+    save(); syncLiveNow(); renderAll();
     guard('breakCancel', function(){ cancelOneNative(7301); });
     guard('notifsNow', scheduleNotifications);
     nativeFocusStart(true);
@@ -4445,14 +4458,14 @@
   }
   function pauseFocus() {
     if (!store.live || store.live.paused) return;
-    store.live.paused = true; store.live.pausedAt = now(); store.liveU = now();
-    save(); nativeFocusAction('pause'); syncShield(true); renderFocusUI(); renderAll(); pushBubblePlan(); guard('notifsNow', scheduleNotifications);
+    store.live.paused = true; store.live.pausedAt = now(); touchLive();
+    save(); syncLiveNow(); nativeFocusAction('pause'); syncShield(true); renderFocusUI(); renderAll(); pushBubblePlan(); guard('notifsNow', scheduleNotifications);
   }
   function resumeFocus() {
     if (!store.live || !store.live.paused) return;
     store.live.pausedAccum = (store.live.pausedAccum || 0) + (now() - store.live.pausedAt);
-    store.live.paused = false; store.live.pausedAt = 0; store.liveU = now();
-    save(); nativeFocusAction('resume'); syncShield(true); renderFocusUI(); renderAll(); pushBubblePlan(); guard('breakCancel', function(){ cancelOneNative(7301); }); guard('notifsNow', scheduleNotifications);
+    store.live.paused = false; store.live.pausedAt = 0; touchLive();
+    save(); syncLiveNow(); nativeFocusAction('resume'); syncShield(true); renderFocusUI(); renderAll(); pushBubblePlan(); guard('breakCancel', function(){ cancelOneNative(7301); }); guard('notifsNow', scheduleNotifications);
   }
   /* one session state everywhere: app, notification, float and watch
      all drive the same native FocusService pause/resume actions */
@@ -4473,11 +4486,11 @@
       at: now(), secs: secs, plannedMs: live.totalMs || 0,
       natural: !!natural, title: live.title || '', taskId: live.taskId || ''
     };
-    store.live = null; store.liveU = now();
+    store.live = null; touchLive();
     var fl = capPlugin('FocusLive');
     if (fl) guard('focusStop', function () { fl.stop(); });
     syncShield(true);
-    save(); renderAll(); guard('notifsNow', scheduleNotifications);
+    save(); syncLiveNow(); renderAll(); guard('notifsNow', scheduleNotifications);
     if (secs >= 60) showQualitySheet(live, secs, natural);
     else toast(natural ? 'خلصت السيشن — عاش' : 'وقّفنا السيشن');
   }
@@ -4577,7 +4590,7 @@
           store.live.paused = false; store.live.pausedAt = 0; changed = true;
         }
         if (changed) {
-          store.liveU = now(); save(); renderFocusUI(); renderAll(); pushBubblePlan();
+          touchLive(); save(); syncLiveNow(); renderFocusUI(); renderAll(); pushBubblePlan();
         } else if (typeof r.svcPaused === 'boolean'
             && r.svcPaused !== !!store.live.paused) {
           /* stale native timer: push the store state (e.g. paused
@@ -4610,11 +4623,17 @@
     if (wrap) wrap.classList.add('on');
     document.body.classList.add('focusing');
     renderFocusUI();
-    clearTimeout(focusTick);
+    ensureFocusTick();
+  }
+  var focusTicking = false;
+  function ensureFocusTick() {
+    if (focusTicking) return;
+    focusTicking = true;
     (function tick() {
-      if (!store.live) return;
+      if (!store.live) { focusTicking = false; return; }
       renderFocusUI();
       if (!store.live.paused && liveLeftSecs() <= 0) {
+        focusTicking = false;
         endFocus(true);
         breakSheet();
         return;
@@ -4627,7 +4646,6 @@
     var wrap = $('#focusScreen');
     if (wrap) wrap.classList.remove('on');
     document.body.classList.remove('focusing');
-    if (!store.live) clearTimeout(focusTick);
   }
   var lastFocusLabel = '', lastStepsSig = '';
 
@@ -4662,8 +4680,8 @@
     live.taskId = task ? task.id : '';
     live.title = task ? task.title : 'Free focus';
     live.segStartElapsed = liveElapsedSecs();
-    store.liveU = now();
-    save(); nativeFocusSync(); renderFocusUI(); renderAll(); pushBubblePlan();
+    touchLive();
+    save(); syncLiveNow(); nativeFocusSync(); renderFocusUI(); renderAll(); pushBubblePlan();
   }
   function finishFocusTaskAndNext() {
     var live = store.live; if (!live) return;
@@ -6094,7 +6112,11 @@
         var remoteDoc = remote && remote.doc ? remote.doc
           : (remote && remote.kind === 'flow' ? remote : null);
         if (opts && opts.liveCheck && remoteDoc
-            && (Number(remoteDoc.liveU) || 0) <= (Number(store.liveU) || 0)) {
+            && (Number(remoteDoc.liveU) || 0) === (Number(store.liveU) || 0)) {
+          /* equal: in step. Cloud BEHIND local (a racing post from
+             the other device clobbered our pause) falls through to
+             the full merge + re-post, repairing the cloud within
+             one poll instead of leaving the timers disagreeing */
           /* fast live-session check, nothing newer on the other
              device: skip the merge + full re-post (the normal
              minute tick still carries everything else) */
@@ -6116,7 +6138,7 @@
         if (liveAfter !== liveBefore) {
           /* session started/paused/ended on the laptop lands here:
              mirror it into the native timer + notification */
-          if (store.live && !settleExpiredLive()) nativeFocusSync();
+          if (store.live && !settleExpiredLive()) { nativeFocusSync(); ensureFocusTick(); }
           else if (!store.live) { var fl2 = capPlugin('FocusLive');
             if (fl2 && fl2.stop) guard('focusStopSync', function () { fl2.stop(); }); }
           renderFocusUI(); pushBubblePlan();
@@ -7388,8 +7410,8 @@
     if ((el = e.target.closest('#focusPlus5'))) {
       stop();
       if (store.live) {
-        store.live.totalMs += 5 * 60000; store.liveU = now();
-        save(); nativeFocusSync(); renderFocusUI(); toast('زودنا ٥ دقايق');
+        store.live.totalMs += 5 * 60000; touchLive();
+        save(); syncLiveNow(); nativeFocusSync(); renderFocusUI(); toast('زودنا ٥ دقايق');
       }
       return;
     }
@@ -9072,10 +9094,10 @@
        merge/re-post when the cloud live state is not newer. Not
        gated on visibility — the phone timer runs in background. */
     setInterval(function () {
-      if (store.live) guard('syncLive', function () {
+      if (store.live || !document.hidden) guard('syncLive', function () {
         syncNow({ liveCheck: true });
       });
-    }, 5000);
+    }, 2500);
     setInterval(function () {
       if (++syncTicks % 2 === 0 && !document.hidden) guard('syncTick', syncNow);
       /* app left open across his afternoon wake-up: pull the new
