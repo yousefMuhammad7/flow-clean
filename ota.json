@@ -1,5 +1,5 @@
 {
- "version": "2.3.192",
+ "version": "2.3.193",
  "minNativeVersionCode": 237,
  "files": [
   {
@@ -204,7 +204,7 @@
   },
   {
    "path": "js/version.js",
-   "sha256": "a70fed947df020b3ccfb034fb35e0deb738fe4c043c39bb637d2736d07ea4267",
+   "sha256": "166ed0325efebf2bce5b1ecbfa09c43b9b5578847f81171fb9cf9c7316d7b10b",
    "size": 449
   }
  ]
