@@ -2160,7 +2160,8 @@
      there was no add, edit or playlist pull — all of which the
      phone has. Same store, same rules as the phone. */
   function findCourseD(id) {
-    return S().items.courses.filter(function (c) { return c.id === id; })[0] || null; }
+    var rid = B().resolveCourseId ? B().resolveCourseId(id) : id;
+    return S().items.courses.filter(function (c) { return c.id === rid; })[0] || null; }
   function courseItemsD(c) {
     /* same lesson test as the phone (title/name/t/text) */
     return (Array.isArray(c && c.items) ? c.items : [])
@@ -2309,11 +2310,16 @@
     var snap = courseEditSnap || {};
     var metaChanged = false;
     if (isNew) {
-      c = stamp({ id: uid('c'), title: name || 'New course', sub: link,
+      /* same playlist = same course id as the phone, so adding it
+         here can never create the empty twin again */
+      var detId = B().courseIdForLink ? B().courseIdForLink(link) : '';
+      var existing = detId ? findCourseD(detId) : null;
+      if (existing) { c = existing; isNew = false; }
+      else c = stamp({ id: detId || uid('c'), title: name || 'New course', sub: link,
         status: 'active', progress: 0, type: 'video', link: link, items: [],
         created: Date.now() });
-      S().items.courses.unshift(c);
-      metaChanged = true;
+      if (!existing) { S().items.courses.unshift(c); metaChanged = true; }
+      else if (name && name !== c.title) { c.title = name; metaChanged = true; }
     } else {
       if (name && name !== snap.title) { c.title = name; metaChanged = true; }
       if (link !== snap.link) {

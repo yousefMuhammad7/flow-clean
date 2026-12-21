@@ -302,7 +302,7 @@
       tasks: [], sessions: [], drafts: [],
       items: { apps: [], courses: [], daily: [], drafts: [] },
       settings: { theme: 'dark', focusTheme: 'duck', goalMin: 45, sessionMin: 45, dayGoalMin: 120, shortBreakMin: 5, longBreakMin: 15, dayStartHour: 6 },
-      setU: {}, del: {}, sdel: {}, ddel: {}, adel: {}, cdel: {}, dydel: {},
+      setU: {}, del: {}, sdel: {}, ddel: {}, adel: {}, cdel: {}, dydel: {}, courseAlias: {},
       live: null, liveU: 0, liveEnded: {},
       freezes: 0, frozen: [], frzAwarded: 0, frzU: 0, frzRun: 0, frzRunDay: '', frzSettled: '', frzLog: [],
       goalDay: '', goalAt: 0, goalMins: 0, goalBy: '',
@@ -320,6 +320,7 @@
     ['apps', 'courses', 'daily', 'drafts'].forEach(function (k) { if (!Array.isArray(base.items[k])) base.items[k] = []; });
     ['tasks', 'sessions', 'drafts'].forEach(function (k) { if (!Array.isArray(base[k])) base[k] = []; });
     if (!base.settings || typeof base.settings !== 'object') base.settings = {};
+    if (!base.courseAlias || typeof base.courseAlias !== 'object') base.courseAlias = {};
     /* one-time: move his day boundary from midnight to 06:00, when
        he sleeps, so new tasks drop then and he wakes to them. The
        setU stamp makes the 06:00 boundary win sync over a device
@@ -2764,6 +2765,7 @@
   function renderCourseDetail() {
     var el = document.getElementById('courseDetail');
     if (!detailCourseId) { if (el) el.remove(); return; }
+    detailCourseId = resolveCourseId(detailCourseId);
     var c = findCourse(detailCourseId);
     if (!c) { detailCourseId = null; if (el) el.remove(); return; }
     if (!el) {
@@ -2783,8 +2785,11 @@
     el.scrollTop = el._keepScroll || 0;
   }
   function openCourseDetail(id) {
-    detailCourseId = id;
+    detailCourseId = resolveCourseId(id);
     renderCourseDetail();
+    /* the server doc is the truth; opening a course pulls it so
+       progress ticked on the laptop is here before he reads it */
+    guard('courseOpenSync', function () { syncNow({ liveCheck: true }); });
     var el = document.getElementById('courseDetail');
     if (el) el.scrollTop = 0;
   }
@@ -6214,6 +6219,7 @@
       d.settings[k] = settings()[k];
       d.setU[k] = Number((store.setU || {})[k]) || 0;
     });
+    d.courseAlias = store.courseAlias || {};
     d.dayStart6V1 = store.dayStart6V1 || 0;
     d.socRotOff = store.socRotOff || 0;
     d.threeSrcMarked = store.threeSrcMarked || 0;
@@ -6436,6 +6442,26 @@
     var m = String((c && (c.link || c.sub)) || '').match(/[?&]list=([\w-]+)/);
     return m ? m[1] : '';
   }
+  function resolveCourseId(id) {
+    var alias = (store && store.courseAlias) || {}, seen = {}, cur = id;
+    while (cur && alias[cur] && alias[cur] !== cur && !seen[cur]) {
+      seen[cur] = 1; cur = alias[cur];
+    }
+    return cur;
+  }
+  /* one playlist = one course id, on every device, forever:
+     random ids per add were how the same course became two */
+  function courseIdForLink(link) {
+    var m = String(link || '').match(/[?&]list=([\w-]+)/);
+    if (!m) return '';
+    var h1 = 5381, h2 = 52711;
+    for (var i = 0; i < m[1].length; i++) {
+      var ch = m[1].charCodeAt(i);
+      h1 = (((h1 << 5) + h1 + ch) | 0);
+      h2 = (((h2 << 5) + h2) ^ ch);
+    }
+    return 'c-pl-' + (h1 >>> 0).toString(36) + (h2 >>> 0).toString(36);
+  }
   function sameCourse(a, b) {
     if (!a || !b || a.id === b.id) return false;
     if (a.type === 'book' || b.type === 'book') {
@@ -6476,6 +6502,17 @@
           merged.dailyTrack = drop.dailyTrack;
         list[i] = merged;
         list.splice(j, 1);
+        /* alias, not just a tombstone: a device still holding the
+           dropped copy (or an old build that re-posts it with a
+           newer stamp) must fold its ticks into the kept course
+           instead of resurrecting an empty twin — his Networks
+           course was 6/42 on the laptop and 0/42 on the phone
+           after the fold (2026-12-21) */
+        base.courseAlias = base.courseAlias || {};
+        base.courseAlias[drop.id] = keep.id;
+        Object.keys(base.courseAlias).forEach(function (k) {
+          if (base.courseAlias[k] === drop.id) base.courseAlias[k] = keep.id;
+        });
         base.cdel = base.cdel || {};
         base.cdel[drop.id] = Math.max(Number(base.cdel[drop.id]) || 0, now());
         (base.tasks || []).forEach(function (t) {
@@ -6676,6 +6713,10 @@
     var byId = {}, order = [];
     function put(x) {
       if (!x || typeof x !== 'object') return;
+      if (name === 'courses' && x.id) {
+        var resolved = resolveCourseId(x.id);
+        if (resolved && resolved !== x.id) { x = cloneJson(x); x.id = resolved; }
+      }
       if (!x.id) {
         /* an id-less row used to vanish on first merge; give it a
            stable id from its content so both devices agree */
@@ -6717,6 +6758,12 @@
       });
       try { localStorage.setItem(APPGONE_KEY, JSON.stringify(goneMerged)); } catch (_) {}
     }
+    /* aliases first: they decide which course a copy folds into */
+    store.courseAlias = store.courseAlias || {};
+    Object.keys(remote.courseAlias || {}).forEach(function (k) {
+      var v = remote.courseAlias[k];
+      if (v && v !== k && !store.courseAlias[k]) store.courseAlias[k] = v;
+    });
     SYNC_COLS.forEach(function (pair) {
       var merged = mergeCol(pair[0], colOf(pair[0]), remote[pair[0]], store[pair[1]], remote[pair[1]]);
       if (pair[0] === 'tasks') store.tasks = merged.items;
@@ -7176,10 +7223,41 @@
               flushSave(); renderAll();
               outDoc = syncDoc();
             }
-            return syncRequest(path, 'POST', JSON.stringify(outDoc), key);
+            /* the server doc is the single source of truth and
+               the Worker has no compare-and-swap, so a post is
+               only done when a re-read shows the server holding
+               what we merged. If the other device (or an old
+               build) wrote over us in between, merge its doc in
+               and post again — bounded, so it always settles. */
+            var postAndVerify = function (doc, attempt) {
+              return syncRequest(path, 'POST', JSON.stringify(doc), key)
+                .then(function (res2) {
+                  if (!res2.ok) throw new Error('http ' + res2.status);
+                  return syncRequest(path, 'GET', '', key);
+                })
+                .then(function (res4) {
+                  var held = res4 && res4.ok && res4.data
+                    ? (res4.data.doc || (res4.data.kind === 'flow' ? res4.data : null))
+                    : null;
+                  if (!held) return doc;
+                  var subset = {};
+                  Object.keys(doc).forEach(function (k) {
+                    if (k !== 'at') subset[k] = held[k];
+                  });
+                  if (docSig(subset) === docSig(doc)) return doc;
+                  syncMerge(held);
+                  guard('rotationSync3', ensureRotation);
+                  flushSave(); renderAll();
+                  var merged = syncDoc();
+                  if (attempt >= 3 || docSig(merged) === docSig(held))
+                    return merged;
+                  return postAndVerify(merged, attempt + 1);
+                });
+            };
+            return postAndVerify(outDoc, 1);
           })
-          .then(function (res2) {
-            if (!res2.ok) throw new Error('http ' + res2.status);
+          .then(function (finalDoc) {
+            outDoc = finalDoc;
             lastRemoteSig = docSig(outDoc);
             /* a tap that landed while this post was in flight
                bumped the generation: it is still unposted, and
@@ -7193,6 +7271,18 @@
       .catch(function (e) {
         var err = String(e && e.message || e);
         syncMeta(err);
+        /* a phone that cannot reach the server used to diverge
+           in silence for hours (course 0/42 vs 6/42 on the
+           laptop, 2026-12-21) — say it once, plainly */
+        try {
+          var lastWarn = Number(localStorage.getItem('wia.v3.syncWarnAt')) || 0;
+          if (now() - lastWarn > 30 * 60 * 1000) {
+            localStorage.setItem('wia.v3.syncWarnAt', String(now()));
+            guard('syncWarn', function () {
+              toast('المزامنة مع السيرفر مش واصلة — اللي تعمله هنا هيوصل أول ما النت يرجع');
+            });
+          }
+        } catch (_) {}
         return { ok: false, err: err };
       })
       .then(function (v) {
@@ -7645,8 +7735,18 @@
     });
   }
   function addCourseFromLink(link, name) {
+    var detId = courseIdForLink(link);
+    var existing = detId ? findCourse(detId) : null;
+    if (!existing && detId) existing = courses().filter(function (x) {
+      return courseListId(x) && courseListId(x) === courseListId({ link: link });
+    })[0];
+    if (existing) {
+      detailCourseId = existing.id;
+      pullPlaylist(existing);
+      return existing;
+    }
     var c = stamp({
-      id: uid('c'), title: name || prettifyLink(link), sub: link, status: 'active',
+      id: detId || uid('c'), title: name || prettifyLink(link), sub: link, status: 'active',
       progress: 0, type: 'video', link: link, items: [], created: now()
     });
     store.items.courses.unshift(c);
@@ -7821,7 +7921,7 @@
   /* ════════════════ event wiring (capture: backend wins) ════════════════ */
   function findTask(id) { return store.tasks.filter(function (t) { return t.id === id; })[0]; }
   function findApp(id) { return apps().filter(function (a) { return a.id === id; })[0]; }
-  function findCourse(id) { return courses().filter(function (c) { return c.id === id; })[0]; }
+  function findCourse(id) { var rid = resolveCourseId(id); return courses().filter(function (c) { return c.id === rid; })[0]; }
   function findDraft(id) { return drafts().filter(function (d) { return d.id === id; })[0]; }
   function segValue(sel) {
     var el = $(sel + ' .on, ' + sel + ' .on-v');
@@ -8932,14 +9032,16 @@
       });
       store.items.courses.unshift(course);
     } else if (manualName || manualLessons) {
-      course = stamp({
-        id: uid('c'), title: manualName || 'New course', sub: '', status: 'active', progress: 0,
+      var detId2 = courseIdForLink(link);
+      course = detId2 ? findCourse(detId2) : null;
+      if (!course) course = stamp({
+        id: detId2 || uid('c'), title: manualName || 'New course', sub: '', status: 'active', progress: 0,
         type: 'video', link: link,
         items: manualLessons.split('\n').map(function (s) { return s.trim(); }).filter(Boolean)
           .map(function (s) { return { id: uid('v'), title: s, done: false, notes: [] }; }),
         created: now()
       });
-      store.items.courses.unshift(course);
+      if (courses().indexOf(course) < 0) store.items.courses.unshift(course);
     } else if (link) {
       var nameEl = $('#linkName');
       course = addCourseFromLink(link, nameEl ? nameEl.value.trim() : '');
@@ -10083,6 +10185,7 @@
       gradeNote: gradeNote, dueNotes: dueNotes,
       pullPlaylist: pullPlaylist, ensureRotation: ensureRotation,
       courseInfo: courseInfo, coursesOrdered: coursesOrdered,
+      resolveCourseId: resolveCourseId, courseIdForLink: courseIdForLink,
       rev: function () { return storeRev; },
       touchLesson: touchLesson, touchCourseMeta: touchCourseMeta,
       touchCoursePages: touchCoursePages, touchCourseOrder: touchCourseOrder,
