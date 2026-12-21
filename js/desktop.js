@@ -2758,6 +2758,21 @@
       '<div class="d-stat"><b>' + (days.length ? fmtMin(totalSecs / 60 / days.length) : '0m') +
       '</b><span>average per active day</span></div></div>' +
       '<div class="d-statgrid">' +
+      (function () {
+        if (!B().weeklyReport) return '';
+        var r = B().weeklyReport();
+        var delta = r.deltaPct === null ? 'first tracked week'
+          : (r.deltaPct >= 0 ? '+' : '') + r.deltaPct + '% vs last week';
+        return '<div class="d-chartcard"><h2>This week</h2>' +
+          '<div class="why">Your weekly report — saved on the server every day.</div>' +
+          '<div class="d-minis">' +
+          '<span><b>' + fmtMin(r.mins) + '</b> studied · ' + delta + '</span>' +
+          '<span><b>' + r.sessions + '</b> sessions</span>' +
+          '<span><b>' + r.tasks + '</b> tasks done</span>' +
+          '<span><b>' + r.goalDays + '</b> goal days</span>' +
+          (r.bestMins ? '<span><b>' + fmtMin(r.bestMins) + '</b> best day</span>' : '') +
+          '</div></div>';
+      })() +
       '<div class="d-chartcard"><h2>Focus per day' +
       '<span class="d-seg">' + ['week', 'month', 'year'].map(function (r) {
         return '<button data-range="' + r + '" class="' + (statsRange === r ? 'on' : '') + '">' +
@@ -3644,6 +3659,7 @@
     if (!('Notification' in window)) { toast('المتصفح ده مش بيدعم إشعارات اللاب'); return; }
     if (Notification.permission === 'default') {
       Notification.requestPermission().then(function (p) {
+        if (p === 'granted' && B().subscribePush) B().subscribePush();
         toast(p === 'granted' ? 'إشعارات اللاب اشتغلت — هنناديك لما السيشن تخلص'
           : 'الإشعارات مقفولة — اسمح بيها من قفل العنوان فوق عشان نناديك بعد السيشن');
         render();
@@ -3651,7 +3667,10 @@
     } else if (Notification.permission === 'denied') {
       toast('إشعارات اللاب مقفولة من المتصفح — افتح قفل العنوان فوق واسمح بالإشعارات');
       render();
-    } else { toast('إشعارات اللاب شغالة'); render(); }
+    } else {
+      if (B().subscribePush) B().subscribePush();
+      toast('إشعارات اللاب شغالة'); render();
+    }
   }
   var pipWin = null, pipTimer = null;
   /* ONE mini timer only: the Document PiP window. An in-page circle

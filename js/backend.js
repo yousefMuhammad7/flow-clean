@@ -308,7 +308,7 @@
       goalDay: '', goalAt: 0, goalMins: 0, goalBy: '',
       lastEnd: null,
       distractions: [], qualityRatings: [], phoneReports: [], weeklyReviews: {},
-      achievements: { earned: {} }, milestones: { seen: {} }
+      achievements: { earned: {} }, milestones: { seen: {} }, serverBackups: []
     };
   }
   function normalize(s) {
@@ -588,7 +588,7 @@
   var saveTimer = 0, syncTimer = 0, notifTimer = 0;
   function scheduleSyncSoon() {
     clearTimeout(syncTimer);
-    syncTimer = setTimeout(function () { guard('sync', syncNow); }, 350);
+    syncTimer = setTimeout(function () { guard('sync', syncNow); }, 150);
   }
   function save() {
     /* persist NOW, not in 250ms, and post in 350ms, not 2.6s:
@@ -653,6 +653,14 @@
   window.addEventListener('pagehide', function(){ flushSave(); guard('notifsHide', scheduleNotifications); });
   window.addEventListener('beforeunload', function(){ flushSave(); });
   window.addEventListener('online', function(){ guard('syncOnline', syncNow); });
+  window.addEventListener('focus', function(){ guard('syncFocus', function(){ syncNow({ liveCheck: true }); }); });
+  window.addEventListener('pageshow', function(){ guard('syncShow', function(){ syncNow({ liveCheck: true }); }); });
+  if ('serviceWorker' in navigator && navigator.serviceWorker.addEventListener) {
+    navigator.serviceWorker.addEventListener('message', function (e) {
+      if (e.data && e.data.type === 'wia-sync')
+        guard('syncPush', function(){ syncNow({ liveCheck: true }); });
+    });
+  }
   document.addEventListener('visibilitychange', function () {
     if (document.hidden) { flushSave(); if (syncDirty) guard('syncHide', syncNow); }
     else {
@@ -1166,6 +1174,39 @@
     add(15, studied >= goal ? 0.35 : 1 - 0.65 * (studied / goal),
       studied >= goal ? 'هدف النهاردة خلص، دي بونص خفيفة'
         : studied > 0 ? 'ذاكرت ' + fmtMin(studied) + ' وفاضل ' + fmtMin(goal - studied) + ' على الهدف' : '');
+    /* weekly trend: a falling week gets a gentle push, a rising
+       week gets room to breathe — from his own sessions only */
+    var mins7 = 0, minsPrev7 = 0;
+    for (var ti = 0; ti < 14; ti++) {
+      var tm = studiedMinOn(addDays(todayKey(), -ti));
+      if (ti < 7) mins7 += tm; else minsPrev7 += tm;
+    }
+    if (minsPrev7 >= 60) {
+      var trend = mins7 / minsPrev7;
+      if (trend < 0.7) add(10, 0.85, 'الأسبوع ده أهدى من اللي فات، فبنعوّض بخطوة ثابتة');
+      else if (trend > 1.4) add(10, 0.45, 'أسبوعك طالع بقوة، فبنحافظ على الإيقاع من غير حرق');
+    }
+    /* distraction rate: many breaks per session lately = shorter,
+       cleaner sessions work better for him right now */
+    var recentSess = store.sessions.filter(function (x) {
+      return x.date >= addDays(todayKey(), -7);
+    }).length;
+    var recentDistr = (store.distractions || []).filter(function (x) {
+      return x.at && x.at >= now() - 7 * 864e5;
+    }).length;
+    if (recentSess >= 4 && recentDistr / recentSess > 1.5)
+      add(10, 0.35, 'التشتيت زاد الفترة دي، فسيشن أقصر وأنضف');
+    /* a rotation course untouched for days pulls the suggestion up
+       a notch so it comes back into his week */
+    var staleRot = courses().some(function (c) {
+      if (c.dailyTrack == null || coursePct(c) >= 100) return false;
+      var last = 0;
+      (c.items || []).forEach(function (i) {
+        if (i && i.doneAt) last = Math.max(last, Number(i.doneAt) || 0);
+      });
+      return last && now() - last > 3 * 864e5;
+    });
+    if (staleRot) add(8, 0.8, 'في كورس في الدوران واقف بقاله أيام، نرجّعه للصورة');
     var readiness = weights ? Math.round(parts.reduce(function (a, b) { return a + b; }, 0) / weights * 100) : 60;
     /* anchor: fixed base scaled by readiness only — the suggested
        minutes come from sleep/energy analysis, never set by hand */
@@ -2877,7 +2918,7 @@
       reader.onload = function () {
         var img = new Image();
         img.onload = function () {
-          var max = 1280, w = img.naturalWidth, h = img.naturalHeight;
+          var max = 1024, w = img.naturalWidth, h = img.naturalHeight;
           var scale = Math.min(1, max / Math.max(w, h));
           var cv = document.createElement('canvas');
           cv.width = Math.max(1, Math.round(w * scale));
@@ -2885,7 +2926,11 @@
           var ctx = cv.getContext('2d');
           ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
           ctx.drawImage(img, 0, 0, cv.width, cv.height);
-          cb(cv.toDataURL('image/jpeg', 0.82), file.name);
+          var url = cv.toDataURL('image/jpeg', 0.78);
+          /* photos ride the server doc now: keep each one light
+             enough that sync stays fast on both devices */
+          if (url.length > 700000) url = cv.toDataURL('image/jpeg', 0.6);
+          cb(url, file.name);
         };
         img.onerror = function () { toast('الصورة ما اتفتحتش — جرّب صورة تانية'); };
         img.src = reader.result;
@@ -4422,6 +4467,22 @@
     });
     renderWatchState();
     renderShieldLine();
+    guard('serverBackupRow', function () {
+      if (document.getElementById('serverBackupRow')) return;
+      var rows = $$('[data-screen="settings"] .row');
+      var anchor = rows.filter(function (r) {
+        var h = r.querySelector('h4');
+        return h && h.textContent.trim() === 'Backup & export';
+      })[0];
+      if (!anchor || !anchor.parentNode) return;
+      var row = document.createElement('div');
+      row.className = 'row'; row.id = 'serverBackupRow';
+      var n = (store.serverBackups || []).length;
+      row.innerHTML = '<span class="grow"><h4>Server backups</h4><p>' +
+        (n ? n + ' dated copies on the server' : 'Daily dated copy on the server') +
+        '</p></span><span class="pill">7 days</span>';
+      anchor.parentNode.insertBefore(row, anchor.nextSibling);
+    });
     var goalVal = $('#setGoalVal');
     if (goalVal) goalVal.textContent = fmtMin(goalMin()) + ' · ' + sessionMin() + 'm';
     var breakVal = $('#breakVal');
@@ -6220,6 +6281,7 @@
       d.setU[k] = Number((store.setU || {})[k]) || 0;
     });
     d.courseAlias = store.courseAlias || {};
+    d.serverBackups = store.serverBackups || [];
     d.dayStart6V1 = store.dayStart6V1 || 0;
     d.socRotOff = store.socRotOff || 0;
     d.threeSrcMarked = store.threeSrcMarked || 0;
@@ -6679,6 +6741,13 @@
     if (lp !== rp) out.pinned = !!(rp > lp ? remote : local).pinned;
     out.pinU = Math.max(lp, rp) || undefined;
     if (!out.pinU) delete out.pinU;
+    var lph = Number(local.photoU) || 0, rph = Number(remote.photoU) || 0;
+    if (lph !== rph) {
+      var phSrc = rph > lph ? remote : local;
+      out.photo = phSrc.photo || ''; out.src = phSrc.src || null;
+    }
+    out.photoU = Math.max(lph, rph) || undefined;
+    if (!out.photoU) delete out.photoU;
     var la = Number(local.archU) || 0, ra = Number(remote.archU) || 0;
     if (la !== ra) out.archivedAt = (ra > la ? remote : local).archivedAt || null;
     out.archU = Math.max(la, ra) || undefined;
@@ -6758,6 +6827,16 @@
       });
       try { localStorage.setItem(APPGONE_KEY, JSON.stringify(goneMerged)); } catch (_) {}
     }
+    /* dated server backups union by day, newest snapshot wins */
+    var bkByDate = {};
+    [].concat(store.serverBackups || [], remote.serverBackups || [])
+      .forEach(function (b) {
+        if (!b || !b.date) return;
+        if (!bkByDate[b.date] || (Number(b.at) || 0) > (Number(bkByDate[b.date].at) || 0))
+          bkByDate[b.date] = b;
+      });
+    store.serverBackups = Object.keys(bkByDate).sort()
+      .map(function (d) { return bkByDate[d]; }).slice(-7);
     /* aliases first: they decide which course a copy folds into */
     store.courseAlias = store.courseAlias || {};
     Object.keys(remote.courseAlias || {}).forEach(function (k) {
@@ -7140,6 +7219,52 @@
     }
     return s.length + ':' + h1 + ':' + h2;
   }
+  /* dated backup riding the server doc: one snapshot per logical
+     day, last 7 kept, core data only (draft photo bytes stay in
+     the live doc, not duplicated into every snapshot) */
+  function coreSnapshot() {
+    var d = syncDoc();
+    delete d.serverBackups; delete d.prefs; delete d.prefsU; delete d.prefsKeyU;
+    d.drafts = (d.drafts || []).map(function (x) {
+      var c = cloneJson(x);
+      if (c.photo) { c.hasPhoto = true; c.photo = ''; }
+      return c;
+    });
+    return d;
+  }
+  function ensureServerBackup() {
+    var today = todayKey();
+    store.serverBackups = store.serverBackups || [];
+    if (store.serverBackups.some(function (b) { return b.date === today; })) return false;
+    if (!store.tasks.length && !courses().length && !store.sessions.length) return false;
+    store.serverBackups.push({ date: today, at: now(), doc: coreSnapshot() });
+    store.serverBackups = store.serverBackups.slice(-7);
+    return true;
+  }
+  function restoreServerBackup(date) {
+    var b = (store.serverBackups || []).filter(function (x) { return x.date === date; })[0];
+    if (!b || !b.doc) { toast('الباك أب دا مش موجود'); return; }
+    syncMerge(cloneJson(b.doc));
+    guard('rotationRestore', ensureRotation);
+    save(); renderAll();
+    toast('رجعنا بيانات ' + date + ' ودمجناها مع الحالي');
+  }
+  function openServerBackupsSheet() {
+    var list = (store.serverBackups || []).slice().reverse();
+    var body = makeSheet('serverbackups', 'Server backups',
+      'نسخة بتاريخ كل يوم على السيرفر — آخر ٧ أيام.');
+    body.innerHTML = list.length ? list.map(function (b) {
+      var n = ((b.doc && b.doc.courses) || []).length;
+      var t = ((b.doc && b.doc.tasks) || []).length;
+      return '<div class="row"><span class="grow"><h4>' + esc(b.date) + '</h4><p>' +
+        n + ' courses · ' + t + ' tasks</p></span>' +
+        '<button type="button" class="mini" data-restore-backup="' + esc(b.date) + '">Restore</button></div>';
+    }).join('') : '<p class="small-note">لسه مفيش باك أب على السيرفر — أول نسخة هتتاخد مع أول مزامنة النهاردة.</p>';
+    body.querySelectorAll('[data-restore-backup]').forEach(function (btn) {
+      btn.onclick = function () { restoreServerBackup(btn.dataset.restoreBackup); closeSheets(); };
+    });
+    if (window.__openSheet) window.__openSheet('serverbackups');
+  }
   function syncNow(opts) {
     var key = localStorage.getItem('wia.v3.flowkey');
     if (!key) return Promise.resolve({ ok: false, err: 'nokey' });
@@ -7202,6 +7327,8 @@
           syncDirty = false;
           syncMeta(''); return { ok: true };
         }
+        if (ensureServerBackup()) { syncDirty = true; syncDirtyGen++; flushSave(); }
+        snapshotWeeklyReport();
         var outDoc = syncDoc();
         if (!syncDirty && hasDoc && docSig(outDoc) === docSig(remoteDoc)) {
           lastRemoteSig = docSig(remoteDoc);
@@ -7265,6 +7392,7 @@
                the next fast poll carries it */
             if (syncDirtyGen === genAtPost) syncDirty = false;
             syncMeta('');
+            guard('pushPing', pingServerPush);
             return { ok: true };
           });
       })
@@ -7297,6 +7425,74 @@
         return v;
       });
   }
+  /* server notifications: the Worker already carries VAPID keys;
+     what was missing is this device subscribing and keeping the
+     server fed with facts (tz, evening time, last logged day) so
+     its cron can nudge him even with the app closed */
+  function urlB64ToBytes(s) {
+    var pad = '='.repeat((4 - s.length % 4) % 4);
+    var raw = atob((s + pad).replace(/-/g, '+').replace(/_/g, '/'));
+    var out = new Uint8Array(raw.length);
+    for (var i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+    return out;
+  }
+  function pushFacts(extra) {
+    var facts = {
+      tz: (Intl.DateTimeFormat().resolvedOptions().timeZone) || 'Africa/Cairo',
+      eveningAt: prefs.dailyReminderAt || '21:00',
+      weeklyAt: prefs.weeklyAt || '21:45',
+      lastLoggedDay: studiedMinOn(todayKey()) > 0 ? todayKey() : null,
+      studiedTodayMin: studiedMinOn(todayKey()),
+      goalMin: goalMin(), streak: streak(),
+      k: localStorage.getItem('wia.v3.flowkey') || ''
+    };
+    Object.keys(extra || {}).forEach(function (k) { facts[k] = extra[k]; });
+    return facts;
+  }
+  function subscribeServerPush() {
+    if (isNative() || !('serviceWorker' in navigator) || !('PushManager' in window))
+      return Promise.resolve(false);
+    if (!('Notification' in window) || Notification.permission !== 'granted')
+      return Promise.resolve(false);
+    return navigator.serviceWorker.ready.then(function (reg) {
+      if (!reg.pushManager) return false;
+      return reg.pushManager.getSubscription().then(function (existing) {
+        if (existing) return existing;
+        return fetch(SYNC_API + '/vapid').then(function (r) { return r.json(); })
+          .then(function (v) {
+            return reg.pushManager.subscribe({
+              userVisibleOnly: true,
+              applicationServerKey: urlB64ToBytes(v.publicKey)
+            });
+          });
+      }).then(function (sub) {
+        return fetch(SYNC_API + '/subscribe', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(pushFacts({
+            subscription: sub.toJSON ? sub.toJSON() : sub }))
+        }).then(function () {
+          prefs.pushSubscribedAt = now(); savePrefs();
+          return true;
+        });
+      });
+    }).catch(function () { return false; });
+  }
+  function pingServerPush() {
+    if (isNative() || !('serviceWorker' in navigator)) return;
+    if (prefs.pushPingAt && now() - prefs.pushPingAt < 6 * 3600000) return;
+    navigator.serviceWorker.ready.then(function (reg) {
+      if (!reg.pushManager) return;
+      return reg.pushManager.getSubscription().then(function (sub) {
+        if (!sub) { subscribeServerPush(); return; }
+        prefs.pushPingAt = now(); savePrefs();
+        return fetch(SYNC_API + '/ping', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(pushFacts({ endpoint: sub.endpoint }))
+        }).catch(function () {});
+      });
+    }).catch(function () {});
+  }
+
   /* ════════════════ in-app date picker ════════════════
      The native Android date dialog renders huge and white with
      unreadable text over the dark theme, so every input[type=date]
@@ -8862,6 +9058,7 @@
       var h4 = row.querySelector('h4');
       var label = h4 ? h4.textContent.trim() : '';
       if (label === 'Backup & export') { stop(); downloadBackup(); return; }
+      if (label === 'Server backups') { stop(); openServerBackupsSheet(); return; }
       if (label === 'Sync key') { stop(); openSyncSheet(); return; }
       if (label === 'Import my data' || label === 'Restore backup') { stop(); pickRestoreFile(); return; }
       if (label === 'Archive' || label === 'Archived drafts') { stop(); openArchiveSheet(); return; }
@@ -9564,7 +9761,7 @@
       var pick = function () {
         pickDraftPhoto(function (dataUrl) {
           curDraft();
-          d.photo = dataUrl; d.src = null;
+          d.photo = dataUrl; d.src = null; d.photoU = stampNow();
           stamp(d); save(); renderDrafts(); paintPhoto();
           toast('اتحفظت الصورة في الدرافت');
         });
@@ -9573,7 +9770,7 @@
       if (ch) ch.onclick = pick;
       if (rm) rm.onclick = function () {
         curDraft();
-        d.photo = ''; d.src = null;
+        d.photo = ''; d.src = null; d.photoU = stampNow();
         stamp(d); save(); renderDrafts(); paintPhoto();
         toast('اتشالت الصورة');
       };
@@ -9695,6 +9892,41 @@
       }).join('');
     if (window.__openSheet) window.__openSheet('achievements');
   }
+  function weeklyReportData() {
+    var today = todayKey();
+    function span(from, to) {
+      var mins = 0, tasks = 0, goalDays = 0, bestDay = '', bestMins = 0;
+      for (var i = from; i <= to; i++) {
+        var key = addDays(today, -i);
+        var m = studiedMinOn(key);
+        mins += m; tasks += doneTasksOn(key).length;
+        if (m >= goalMin()) goalDays++;
+        if (m > bestMins) { bestMins = m; bestDay = key; }
+      }
+      var sessions = store.sessions.filter(function (x) {
+        return x.date >= addDays(today, -to) && x.date <= addDays(today, -from);
+      }).length;
+      return { mins: mins, tasks: tasks, sessions: sessions,
+        goalDays: goalDays, bestDay: bestDay, bestMins: bestMins };
+    }
+    var cur = span(0, 6), prev = span(7, 13);
+    cur.prevMins = prev.mins;
+    cur.deltaPct = prev.mins > 0
+      ? Math.round((cur.mins - prev.mins) / prev.mins * 100) : null;
+    cur.streak = streak();
+    return cur;
+  }
+  function snapshotWeeklyReport() {
+    var today = todayKey();
+    store.weeklyReviews = store.weeklyReviews || {};
+    var cur = store.weeklyReviews[today];
+    if (cur && now() - (Number(cur.at) || 0) < 6 * 3600000) return;
+    var r = weeklyReportData();
+    r.at = now();
+    store.weeklyReviews[today] = r;
+    Object.keys(store.weeklyReviews).sort().slice(0, -12)
+      .forEach(function (k) { delete store.weeklyReviews[k]; });
+  }
   function openWeeklySheet() {
     var today = todayKey();
     var weekMins = 0, best = 0, doneCount = 0;
@@ -9714,7 +9946,14 @@
       '<div class="x-stat"><b>' + fmtMin(best) + '</b><span>best session</span></div>' +
       '<div class="x-stat"><b>' + doneCount + '</b><span>tasks done</span></div></div>' +
       '<p class="small-note" dir="rtl" lang="ar">أسبوعك في سطرين: ذاكرت ' + fmtMin(weekMins) +
-      ' والستريك ' + streak() + ' يوم. أحسن سيشن ' + fmtMin(best) + ' — كمّل كده.</p>';
+      ' والستريك ' + streak() + ' يوم. أحسن سيشن ' + fmtMin(best) + ' — كمّل كده.</p>' +
+      (function () {
+        var r = weeklyReportData();
+        var delta = r.deltaPct === null ? ''
+          : ' (' + (r.deltaPct >= 0 ? '+' : '') + r.deltaPct + '% عن الأسبوع اللي فات)';
+        return '<p class="small-note" dir="rtl" lang="ar">' + r.sessions +
+          ' سيشن، ' + r.goalDays + ' أيام حققت الهدف' + delta + '.</p>';
+      })();
     if (window.__openSheet) window.__openSheet('weekly');
   }
   function openCourseSheet(c0) {
@@ -9951,10 +10190,10 @@
           cap.ocr({ data: reader.result }).then(function (r) {
             var i = $('#captureText');
             if (r && r.text && r.text.trim()) { if (i) i.value = r.text.trim(); toast('طلعنا النص من السكرين شوت'); }
-            else { var sd = addDraft('Screenshot — ' + file.name, 'Later'); sd.photo = reader.result; save(); renderAll(); toast('النص ما طلعش — اتحفظت الصورة كدرافت'); }
+            else { var sd = addDraft('Screenshot — ' + file.name, 'Later'); sd.photo = reader.result; sd.photoU = stampNow(); save(); renderAll(); toast('النص ما طلعش — اتحفظت الصورة كدرافت'); }
           }).catch(function () { toast('السكرين شوت ما اتقرتش'); });
         } else {
-          var pd = addDraft('Screenshot — ' + file.name, 'Later'); pd.photo = reader.result;
+          var pd = addDraft('Screenshot — ' + file.name, 'Later'); pd.photo = reader.result; pd.photoU = stampNow();
           save(); renderAll(); toast('اتحفظت الصورة في الدرافتس');
         }
       };
@@ -10186,6 +10425,8 @@
       pullPlaylist: pullPlaylist, ensureRotation: ensureRotation,
       courseInfo: courseInfo, coursesOrdered: coursesOrdered,
       resolveCourseId: resolveCourseId, courseIdForLink: courseIdForLink,
+      subscribePush: subscribeServerPush, weeklyReport: weeklyReportData,
+      serverBackups: function () { return store.serverBackups || []; },
       rev: function () { return storeRev; },
       touchLesson: touchLesson, touchCourseMeta: touchCourseMeta,
       touchCoursePages: touchCoursePages, touchCourseOrder: touchCourseOrder,
@@ -10273,7 +10514,9 @@
          bundle folder natively, and a shell cache could serve the
          old files over the new bundle. */
       if (!isNative() && 'serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
-        navigator.serviceWorker.register('sw.js').catch(function () {});
+        navigator.serviceWorker.register('sw.js')
+          .then(function () { guard('pushSub', subscribeServerPush); })
+          .catch(function () {});
       }
       if (/[?&]shared=1/.test(location.search) && 'caches' in window) {
         caches.open('wia-share-in').then(function (cache) {
@@ -10414,7 +10657,7 @@
       if (store.live || !document.hidden) guard('syncLive', function () {
         syncNow({ liveCheck: true });
       });
-    }, 2500);
+    }, 1200);
     setInterval(function () {
       if (++syncTicks % 2 === 0 && !document.hidden) guard('syncTick', syncNow);
       /* app left open across his afternoon wake-up: pull the new
@@ -10443,6 +10686,9 @@
       gradeNote: gradeNote, dueNotes: dueNotes,
       pullPlaylist: pullPlaylist, ensureRotation: ensureRotation,
       courseInfo: courseInfo, coursesOrdered: coursesOrdered,
+      resolveCourseId: resolveCourseId, courseIdForLink: courseIdForLink,
+      subscribePush: subscribeServerPush, weeklyReport: weeklyReportData,
+      serverBackups: function () { return store.serverBackups || []; },
       rev: function () { return storeRev; },
       touchLesson: touchLesson, touchCourseMeta: touchCourseMeta,
       touchCoursePages: touchCoursePages, touchCourseOrder: touchCourseOrder,

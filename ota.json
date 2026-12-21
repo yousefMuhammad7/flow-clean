@@ -1,5 +1,5 @@
 {
- "version": "2.3.171",
+ "version": "2.3.172",
  "minNativeVersionCode": 237,
  "files": [
   {
@@ -24,8 +24,8 @@
   },
   {
    "path": "sw.js",
-   "sha256": "5d9d2dc534982170fe1579dcc2622a76a92394face17ed6be2f15b906ed03af2",
-   "size": 3189
+   "sha256": "7b50f59fab63592e09c50a3cd2ca5351870a19b5ebd7360716196a8b86219247",
+   "size": 5097
   },
   {
    "path": "assets/duck/img-008991bbf6.webp",
@@ -189,13 +189,13 @@
   },
   {
    "path": "js/backend.js",
-   "sha256": "b3ebe264b132f7931c1d5157c4f51671d7746419c3abbfcdbd845c6b952edabb",
-   "size": 567949
+   "sha256": "63fb346e5b517c26a8b17e4e1be4e9a445f7eb19646e80e182d12f1c06092827",
+   "size": 580111
   },
   {
    "path": "js/desktop.js",
-   "sha256": "3f748f45b4a64c7464c21a72a176762ef8bda1c25941b8fe34255c75159d5df3",
-   "size": 268188
+   "sha256": "e02290582c1748a7def1ca70f5936d9de7ac67a11b1169e097e516120c6eb62d",
+   "size": 269142
   },
   {
    "path": "js/soc-manual.js",
@@ -204,7 +204,7 @@
   },
   {
    "path": "js/version.js",
-   "sha256": "fc8c618694a8a9f7909fc6f3fd8b1fa0a30f924bbb50b6405726b8085a5ee05f",
+   "sha256": "43827c156a0cdcf305d48d4e8eda4d451ce196d39cf1f60732b7d6110f2c743b",
    "size": 449
   }
  ]
