@@ -7265,14 +7265,94 @@
     });
     if (window.__openSheet) window.__openSheet('serverbackups');
   }
+  function deviceId() {
+    var id = '';
+    try { id = localStorage.getItem('wia.v3.deviceId') || ''; } catch (_) {}
+    if (!id) {
+      id = 'dev-' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+      try { localStorage.setItem('wia.v3.deviceId', id); } catch (_) {}
+    }
+    return id;
+  }
+  /* delta patch: only what changed since the server doc we just
+     merged. A stale device therefore cannot even send the fields
+     it did not touch — the server merges the patch into its doc
+     (same sticky/per-part rules) inside a Durable Object, so two
+     devices posting at once are serialised, never clobbering. */
+  function diffPatch(local, base) {
+    base = base || {};
+    var patch = { patch: 1, baseVer: Number(base.ver) || 0, dev: deviceId(),
+      cols: {}, dels: {}, order: {}, set: {} };
+    var colNames = {};
+    SYNC_COLS.forEach(function (pair) {
+      colNames[pair[0]] = 1; colNames[pair[1]] = 1;
+      var baseById = {};
+      (base[pair[0]] || []).forEach(function (x) { if (x && x.id) baseById[x.id] = x; });
+      var changed = (local[pair[0]] || []).filter(function (x) {
+        return x && x.id && JSON.stringify(x) !== JSON.stringify(baseById[x.id]);
+      });
+      if (changed.length) patch.cols[pair[0]] = changed;
+      var localOrder = (local[pair[0]] || []).map(function (x) { return x && x.id; }).join('|');
+      var baseOrder = (base[pair[0]] || []).map(function (x) { return x && x.id; }).join('|');
+      if (localOrder !== baseOrder)
+        patch.order[pair[0]] = (local[pair[0]] || []).map(function (x) { return x && x.id; }).filter(Boolean);
+      var delChanged = {};
+      Object.keys(local[pair[1]] || {}).forEach(function (id) {
+        if ((local[pair[1]][id] || 0) !== ((base[pair[1]] || {})[id] || 0))
+          delChanged[id] = local[pair[1]][id];
+      });
+      if (Object.keys(delChanged).length) patch.dels[pair[1]] = delChanged;
+    });
+    Object.keys(local).forEach(function (k) {
+      if (colNames[k] || k === 'at' || k === 'ver') return;
+      if (JSON.stringify(local[k]) !== JSON.stringify(base[k])) patch.set[k] = local[k];
+    });
+    patch.empty = !Object.keys(patch.cols).length && !Object.keys(patch.dels).length
+      && !Object.keys(patch.order).length && !Object.keys(patch.set).length;
+    return patch;
+  }
+  /* instant push: the server broadcasts every accepted change over
+     a WebSocket; the other device pulls at once instead of waiting
+     for the poll (the poll stays as a fallback for a dead socket) */
+  var syncSocket = null, syncSocketKey = '', syncSocketTimer = 0;
+  function connectSyncSocket() {
+    var key = '';
+    try { key = localStorage.getItem('wia.v3.flowkey') || ''; } catch (_) {}
+    if (!key || typeof WebSocket === 'undefined') return;
+    if (syncSocket && syncSocketKey === key
+        && (syncSocket.readyState === 0 || syncSocket.readyState === 1)) return;
+    syncSocketKey = key;
+    try {
+      var ws = new WebSocket(SYNC_API.replace(/^http/, 'ws')
+        + '/sync/ws?k=' + encodeURIComponent(key)
+        + '&dev=' + encodeURIComponent(deviceId()));
+      syncSocket = ws;
+      ws.onmessage = function (e) {
+        var m = null;
+        try { m = JSON.parse(e.data); } catch (_) {}
+        if (m && m.type === 'sync')
+          guard('syncWs', function () { syncNow({ liveCheck: true }); });
+      };
+      ws.onclose = function () {
+        if (syncSocket === ws) syncSocket = null;
+        clearTimeout(syncSocketTimer);
+        syncSocketTimer = setTimeout(function () {
+          guard('syncWsReconnect', connectSyncSocket);
+        }, 5000);
+      };
+      ws.onerror = function () { try { ws.close(); } catch (_) {} };
+      var ping = setInterval(function () {
+        if (ws.readyState !== 1) { clearInterval(ping); return; }
+        try { ws.send(JSON.stringify({ type: 'ping' })); } catch (_) {}
+      }, 30000);
+    } catch (_) { syncSocket = null; }
+  }
   function syncNow(opts) {
     var key = localStorage.getItem('wia.v3.flowkey');
     if (!key) return Promise.resolve({ ok: false, err: 'nokey' });
+    guard('syncWsConnect', connectSyncSocket);
     if (syncing && now() - syncStartedAt > 25000) syncing = false;
     if (syncing) {
-      /* a pause pressed while a sync was already in flight used to
-         be dropped as 'busy' and only rode the next minute tick —
-         queue one more pass so the newest live state always posts */
       syncAgain = true;
       if (!opts || !opts.liveCheck) syncAgainFull = true;
       return Promise.resolve({ ok: false, err: 'busy' });
@@ -7280,6 +7360,19 @@
     if (!navigator.onLine) return Promise.resolve({ ok: false, err: 'offline' });
     syncing = true; syncStartedAt = now();
     var path = '/sync?k=' + encodeURIComponent(key);
+    function applyRemote(doc) {
+      var liveBefore = store.live ? store.live.id + ':' + (store.liveU || 0) : '';
+      syncMerge(doc);
+      guard('rotationSync', ensureRotation);
+      flushSave(); renderAll(); guard('widgetSync', writeWidgetSummary); guard('notifsSync', scheduleNotifications);
+      var liveAfter = store.live ? store.live.id + ':' + (store.liveU || 0) : '';
+      if (liveAfter !== liveBefore) {
+        if (store.live && !settleExpiredLive()) { nativeFocusSync(); ensureFocusTick(); }
+        else if (!store.live) { var fl2 = capPlugin('FocusLive');
+          if (fl2 && fl2.stop) guard('focusStopSync', function () { fl2.stop(); }); }
+        renderFocusUI(); pushBubblePlan();
+      }
+    }
     return syncRequest(path, 'GET', '', key)
       .then(function (res) {
         if (!res.ok) throw new Error('http ' + res.status);
@@ -7288,40 +7381,13 @@
           : (remote && remote.kind === 'flow' ? remote : null);
         if (opts && opts.liveCheck && remoteDoc && !syncDirty
             && docSig(remoteDoc) === lastRemoteSig) {
-          /* Fast poll, cloud byte-for-byte the doc we last merged
-             or posted and nothing local waiting: skip. The old
-             check compared only liveU, so course progress (or any
-             change) arriving while the session stood still was
-             skipped until the minute tick — and a racing post
-             that clobbered the cloud changes the fingerprint, so
-             it still falls through and self-heals in one poll. */
           return { ok: true, liveCheck: true };
         }
         var hasDoc = !!remoteDoc;
         var localEmpty = !store.tasks.length && !store.sessions.length
           && !courses().length && !store.drafts.length
           && !store.items.apps.length && !store.items.daily.length;
-        var liveBefore = store.live ? store.live.id + ':' + (store.liveU || 0) : '';
-        if (remote && remote.doc) syncMerge(remote.doc);
-        else if (remote && remote.kind === 'flow') syncMerge(remote);
-        /* the merge can hand back a duplicate slot row the other
-           device had not cleaned yet (his desktop screenshot
-           2026-12-21: 4 tasks, CCNA twice, after the phone was
-           already fixed) — dedupe again before rendering or
-           posting, or this device resurrects it for both */
-        guard('rotationSync', ensureRotation);
-        flushSave(); renderAll(); guard('widgetSync', writeWidgetSummary); guard('notifsSync', scheduleNotifications);
-        var liveAfter = store.live ? store.live.id + ':' + (store.liveU || 0) : '';
-        if (liveAfter !== liveBefore) {
-          /* session started/paused/ended on the laptop lands here:
-             mirror it into the native timer + notification */
-          if (store.live && !settleExpiredLive()) { nativeFocusSync(); ensureFocusTick(); }
-          else if (!store.live) { var fl2 = capPlugin('FocusLive');
-            if (fl2 && fl2.stop) guard('focusStopSync', function () { fl2.stop(); }); }
-          renderFocusUI(); pushBubblePlan();
-        }
-        /* fresh empty phone + existing cloud doc: pull only, never
-           overwrite the cloud with the empty local store */
+        if (remoteDoc) applyRemote(remoteDoc);
         if (localEmpty && hasDoc && !syncDirtyGen) {
           lastRemoteSig = docSig(remoteDoc);
           syncDirty = false;
@@ -7330,66 +7396,32 @@
         if (ensureServerBackup()) { syncDirty = true; syncDirtyGen++; flushSave(); }
         snapshotWeeklyReport();
         var outDoc = syncDoc();
-        if (!syncDirty && hasDoc && docSig(outDoc) === docSig(remoteDoc)) {
-          lastRemoteSig = docSig(remoteDoc);
+        var patch = diffPatch(outDoc, remoteDoc || {});
+        if (patch.empty) {
+          lastRemoteSig = docSig(remoteDoc || outDoc);
+          syncDirty = false;
           syncMeta(''); return { ok: true };
         }
         var genAtPost = syncDirtyGen;
-        /* no compare-and-swap on the Worker, so re-read right
-           before writing: if the other device posted while we
-           merged, merge that in too instead of writing over it */
-        return syncRequest(path, 'GET', '', key)
-          .then(function (res3) {
-            var doc3 = res3 && res3.ok && res3.data
-              ? (res3.data.doc || (res3.data.kind === 'flow' ? res3.data : null))
-              : null;
-            if (doc3 && doc3 !== remoteDoc
-                && docSig(doc3) !== docSig(remoteDoc)) {
-              syncMerge(doc3);
-              guard('rotationSync2', ensureRotation);
-              flushSave(); renderAll();
-              outDoc = syncDoc();
+        delete patch.empty;
+        return syncRequest(path, 'POST', JSON.stringify(patch), key)
+          .then(function (res2) {
+            if (!res2.ok && (res2.status === 400 || res2.status === 404 || res2.status === 405)) {
+              /* an older Worker without patch support: full doc,
+                 which the server still merges rather than replaces */
+              return syncRequest(path, 'POST', JSON.stringify(outDoc), key);
             }
-            /* the server doc is the single source of truth and
-               the Worker has no compare-and-swap, so a post is
-               only done when a re-read shows the server holding
-               what we merged. If the other device (or an old
-               build) wrote over us in between, merge its doc in
-               and post again — bounded, so it always settles. */
-            var postAndVerify = function (doc, attempt) {
-              return syncRequest(path, 'POST', JSON.stringify(doc), key)
-                .then(function (res2) {
-                  if (!res2.ok) throw new Error('http ' + res2.status);
-                  return syncRequest(path, 'GET', '', key);
-                })
-                .then(function (res4) {
-                  var held = res4 && res4.ok && res4.data
-                    ? (res4.data.doc || (res4.data.kind === 'flow' ? res4.data : null))
-                    : null;
-                  if (!held) return doc;
-                  var subset = {};
-                  Object.keys(doc).forEach(function (k) {
-                    if (k !== 'at') subset[k] = held[k];
-                  });
-                  if (docSig(subset) === docSig(doc)) return doc;
-                  syncMerge(held);
-                  guard('rotationSync3', ensureRotation);
-                  flushSave(); renderAll();
-                  var merged = syncDoc();
-                  if (attempt >= 3 || docSig(merged) === docSig(held))
-                    return merged;
-                  return postAndVerify(merged, attempt + 1);
-                });
-            };
-            return postAndVerify(outDoc, 1);
+            return res2;
           })
-          .then(function (finalDoc) {
-            outDoc = finalDoc;
-            lastRemoteSig = docSig(outDoc);
-            /* a tap that landed while this post was in flight
-               bumped the generation: it is still unposted, and
-               its own scheduled sync (queued as syncAgain) or
-               the next fast poll carries it */
+          .then(function (res2) {
+            if (!res2.ok) throw new Error('http ' + res2.status);
+            var held = res2.data && res2.data.doc ? res2.data.doc : null;
+            if (held) {
+              /* the server's merged doc is the truth: adopt anything
+                 the other device landed while we were posting */
+              if (docSig(held) !== docSig(outDoc)) applyRemote(held);
+              lastRemoteSig = docSig(held);
+            }
             if (syncDirtyGen === genAtPost) syncDirty = false;
             syncMeta('');
             guard('pushPing', pingServerPush);
@@ -7399,9 +7431,6 @@
       .catch(function (e) {
         var err = String(e && e.message || e);
         syncMeta(err);
-        /* a phone that cannot reach the server used to diverge
-           in silence for hours (course 0/42 vs 6/42 on the
-           laptop, 2026-12-21) — say it once, plainly */
         try {
           var lastWarn = Number(localStorage.getItem('wia.v3.syncWarnAt')) || 0;
           if (now() - lastWarn > 30 * 60 * 1000) {
