@@ -1842,7 +1842,9 @@
     var c = S().items.courses.filter(function (x) { return x.id === t.trackCourseId; })[0];
     if (!c || !c.items) return;
     var item = c.items.filter(function (i) { return i.id === t.trackItemId; })[0];
-    if (item) { item.done = !!t.done; item.doneAt = t.done ? Date.now() : null; touchLesson(c, item); } }
+    if (item) { item.done = !!t.done; item.doneAt = t.done ? Date.now() : null;
+      if (t.done) delete item.undoneAt; else item.undoneAt = Date.now();
+      touchLesson(c, item); } }
   function rollRepeat(t) {
     if (!t.repeat || t.repeat === 'never') return;
     var step = t.repeat === 'weekly' ? 7 : t.repeat === 'every3' ? 3 : 1;
@@ -2327,6 +2329,7 @@
         var rec = { id: (o && o.id) || uid('v'), title: x, done: !!(o && o.done),
           url: (o && (o.url || o.link)) || '', notes: (o && Array.isArray(o.notes)) ? o.notes : [] };
         if (o && o.doneAt) rec.doneAt = o.doneAt;
+        if (o && o.undoneAt) rec.undoneAt = o.undoneAt;
         if (o && o.u) rec.u = o.u;
         if (o && o.taskId) rec.taskId = o.taskId;
         if (o && o.sub) rec.sub = o.sub;
@@ -3317,6 +3320,7 @@
       var item = (c.items || []).filter(function (i) { return i.id === b.dataset.dlessonTick; })[0];
       if (!item) return;
       item.done = !item.done; item.doneAt = item.done ? Date.now() : null;
+      if (item.done) delete item.undoneAt; else item.undoneAt = Date.now();
       touchLesson(c, item);
       var linked = S().tasks.filter(function (t) { return t.trackItemId === item.id; })[0];
       if (linked) {

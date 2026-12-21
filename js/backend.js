@@ -343,6 +343,7 @@
         return i;
       });
     });
+    guard('dedupeCourses', function () { dedupeCourses(base); });
     /* repair course tasks already saved as "Course — undefined":
        rebuild from the linked lesson, else the course's next lesson */
     base.tasks.forEach(function (t) {
@@ -1960,7 +1961,9 @@
     }
     if (!c.items) return;
     var item = c.items.filter(function (i) { return i.id === t.trackItemId; })[0];
-    if (item) { item.done = !!t.done; item.doneAt = t.done ? now() : null; touchLesson(c, item); }
+    if (item) { item.done = !!t.done; item.doneAt = t.done ? now() : null;
+      if (t.done) delete item.undoneAt; else item.undoneAt = now();
+      touchLesson(c, item); }
   }
   function setTaskDone(t, done) {
     t.done = !!done;
@@ -6074,7 +6077,12 @@
     return out;
   }
   function lessonStamp(i) {
-    return Math.max(Number(i && i.u) || 0, Number(i && i.doneAt) || 0);
+    return Math.max(Number(i && i.u) || 0, Number(i && i.doneAt) || 0,
+      Number(i && i.undoneAt) || 0);
+  }
+  function lessonVid(i) {
+    var m = String((i && (i.url || i.link)) || '').match(/[?&]v=([\w-]+)/);
+    return m ? m[1] : '';
   }
   function normLesson(i) {
     if (typeof i === 'string') return { title: i, done: false, notes: [] };
@@ -6085,19 +6093,32 @@
     var sa = lessonStamp(a), sb = lessonStamp(b);
     var newer = sb > sa ? b : a, older = sb > sa ? a : b;
     var out = cloneJson(newer);
-    if (sa === sb) {
-      /* no usable stamps (progress saved before per-lesson stamps
-         existed): a finished lesson stays finished — a stale copy
-         must never un-tick his progress */
-      out.done = !!(a.done || b.done);
-      out.doneAt = out.done
-        ? (Math.max(Number(a.doneAt) || 0, Number(b.doneAt) || 0) || null) : null;
-      out.posSec = Math.max(Number(a.posSec) || 0, Number(b.posSec) || 0);
+    /* A finished lesson stays finished. The only thing that may
+       un-tick it is an explicit un-tick (undoneAt) newer than the
+       tick itself — never a copy that merely carries a newer
+       stamp from some other touch (a note, a playlist pull, an
+       edit on the stale device). His Networks course showed
+       0/42 on the laptop while the phone had the ticks
+       (2026-12-21): the laptop copy was newer, so last-write-wins
+       per lesson erased progress the phone had already saved. */
+    var doneAt = Math.max(a.done ? Number(a.doneAt) || 0 : 0,
+      b.done ? Number(b.doneAt) || 0 : 0);
+    var undoneAt = Math.max(Number(a.undoneAt) || 0,
+      Number(b.undoneAt) || 0);
+    if ((a.done || b.done) && undoneAt <= doneAt) {
+      out.done = true;
+      out.doneAt = doneAt || null;
+      delete out.undoneAt;
+    } else if (undoneAt > doneAt) {
+      out.done = false;
+      out.doneAt = null;
+      out.undoneAt = undoneAt;
     } else {
-      out.done = !!newer.done;
-      out.doneAt = out.done ? (Number(newer.doneAt) || null) : null;
-      if (!Number(out.posSec)) out.posSec = Number(older.posSec) || 0;
+      out.done = false;
+      out.doneAt = null;
+      delete out.undoneAt;
     }
+    out.posSec = Math.max(Number(a.posSec) || 0, Number(b.posSec) || 0);
     if (!out.posSec) delete out.posSec;
     ['url', 'link', 'sub', 'est', 'taskId'].forEach(function (k) {
       if (!out[k] && older[k]) out[k] = older[k];
@@ -6141,6 +6162,9 @@
       var ix = -1;
       if (item.id) ix = otherItems.findIndex(function (x, i) {
         return !used[i] && x.id === item.id; });
+      var vid = lessonVid(item);
+      if (ix < 0 && vid) ix = otherItems.findIndex(function (x, i) {
+        return !used[i] && lessonVid(x) === vid; });
       if (ix < 0 && itemTitle(item)) ix = otherItems.findIndex(function (x, i) {
         return !used[i] && itemTitle(x) === itemTitle(item); });
       if (ix < 0) return null;
@@ -6156,9 +6180,22 @@
     otherItems.forEach(function (item, i) {
       if (!used[i] && itemTitle(item)) items.push(cloneJson(item));
     });
-    items = items.filter(function (item) {
+    /* the same lesson twice in one copy (pulled again under a new
+       id while the ticked copy sat elsewhere) folds into one,
+       keeping the tick */
+    var folded = [], foldAt = {};
+    items.forEach(function (item) {
+      var k = lessonVid(item) ? 'v:' + lessonVid(item)
+        : 't:' + itemTitle(item).toLowerCase();
+      if (foldAt[k] === undefined) { foldAt[k] = folded.length; folded.push(item); }
+      else folded[foldAt[k]] = mergeLesson(folded[foldAt[k]], item);
+    });
+    items = folded.filter(function (item) {
       var delAt = item.id ? Number(itemDel[item.id]) || 0 : 0;
-      return !(delAt && delAt >= lessonStamp(item));
+      /* a playlist pull used to tombstone the ticked copy when its
+         title no longer matched; progress is never deleted by a
+         tombstone, only an un-ticked lesson can be removed */
+      return item.done || !(delAt && delAt >= lessonStamp(item));
     });
     out.items = items;
     out.itemDel = itemDel;
@@ -6186,6 +6223,68 @@
       out.metaU || 0, out.pagesU || 0, out.orderU || 0,
       items.reduce(function (m, i) { return Math.max(m, lessonStamp(i)); }, 0));
     return out;
+  }
+  /* The same course added twice — once on the phone, once on the
+     laptop, or pulled again as a new track — is two entities with
+     two ids, so ticks saved on one copy never show on the other
+     (his Networks course: done on the phone, 0/42 on the laptop,
+     2026-12-21). Fold copies of the same playlist (or same title
+     with the same lessons) into one, keeping every tick, and
+     tombstone the folded id so the other device drops it too. */
+  function courseListId(c) {
+    var m = String((c && (c.link || c.sub)) || '').match(/[?&]list=([\w-]+)/);
+    return m ? m[1] : '';
+  }
+  function sameCourse(a, b) {
+    if (!a || !b || a.id === b.id) return false;
+    if (a.type === 'book' || b.type === 'book') return false;
+    var la = courseListId(a), lb = courseListId(b);
+    if (la && lb) return la === lb;
+    var ta = String(a.title || '').trim().toLowerCase();
+    var tb = String(b.title || '').trim().toLowerCase();
+    if (!ta || ta !== tb) return false;
+    var titles = function (c) {
+      var set = {};
+      (Array.isArray(c.items) ? c.items : []).forEach(function (i) {
+        var t = itemTitle(i).toLowerCase(); if (t) set[t] = 1;
+      });
+      return set;
+    };
+    var sa = titles(a), sb = titles(b);
+    var ka = Object.keys(sa), kb = Object.keys(sb);
+    if (Math.min(ka.length, kb.length) < 3) return false;
+    var shared = ka.filter(function (t) { return sb[t]; }).length;
+    return shared >= Math.ceil(Math.min(ka.length, kb.length) * 0.8);
+  }
+  function dedupeCourses(base) {
+    var list = base.items.courses, changed = false;
+    for (var i = 0; i < list.length; i++) {
+      for (var j = list.length - 1; j > i; j--) {
+        if (!sameCourse(list[i], list[j])) continue;
+        var keep = list[i], drop = list[j];
+        var merged = mergeCourse(keep, drop);
+        merged.id = keep.id;
+        /* the copy he actually uses keeps its place and rotation */
+        if (keep.dailyTrack == null && drop.dailyTrack != null)
+          merged.dailyTrack = drop.dailyTrack;
+        list[i] = merged;
+        list.splice(j, 1);
+        base.cdel = base.cdel || {};
+        base.cdel[drop.id] = Math.max(Number(base.cdel[drop.id]) || 0, now());
+        (base.tasks || []).forEach(function (t) {
+          if (t.trackCourseId !== drop.id) return;
+          t.trackCourseId = keep.id;
+          var oldItem = (drop.items || []).filter(function (x) {
+            return x && x.id === t.trackItemId; })[0];
+          var newItem = oldItem && (merged.items || []).filter(function (x) {
+            return itemTitle(x) === itemTitle(oldItem)
+              || (lessonVid(x) && lessonVid(x) === lessonVid(oldItem)); })[0];
+          if (newItem) t.trackItemId = newItem.id;
+        });
+        changed = true;
+      }
+    }
+    return changed;
   }
   function mergeTask(local, remote) {
     var newer = (Number(remote.u) || 0) > (Number(local.u) || 0) ? remote : local;
@@ -7000,6 +7099,7 @@
             url: url || (old && (old.url || old.link)) || '',
             notes: (old && Array.isArray(old.notes)) ? old.notes : [] };
           if (old && old.doneAt) rec.doneAt = old.doneAt;
+          if (old && old.undoneAt) rec.undoneAt = old.undoneAt;
           if (old && old.u) rec.u = old.u;
           if (old && old.taskId) rec.taskId = old.taskId;
           if (old && old.sub) rec.sub = old.sub;
@@ -7010,7 +7110,7 @@
         });
         course.itemDel = course.itemDel || {};
         prevItems.forEach(function (i) {
-          if (i && i.id && !keptIds[i.id]) course.itemDel[i.id] = now();
+          if (i && i.id && !keptIds[i.id] && !i.done) course.itemDel[i.id] = now();
         });
         if (data.title && (!course.title || /course$/.test(course.title))) {
           course.title = data.title; touchCourseMeta(course);
@@ -7457,6 +7557,7 @@
       var item = course && (course.items || []).filter(function (i) { return i.id === lp[1]; })[0];
       if (item) {
         item.done = !item.done; item.doneAt = item.done ? now() : null;
+        if (item.done) delete item.undoneAt; else item.undoneAt = now();
         touchLesson(course, item);
         var linked = store.tasks.filter(function (t) { return t.trackItemId === item.id; })[0];
         if (linked) {
@@ -8974,6 +9075,7 @@
               var rec = { id: (o && o.id) || uid('v'), title: x, done: !!(o && o.done),
                 url: (o && (o.url || o.link)) || '', notes: (o && Array.isArray(o.notes)) ? o.notes : [] };
               if (o && o.doneAt) rec.doneAt = o.doneAt;
+              if (o && o.undoneAt) rec.undoneAt = o.undoneAt;
               if (o && o.u) rec.u = o.u;
               if (o && o.taskId) rec.taskId = o.taskId;
               if (o && o.sub) rec.sub = o.sub;
