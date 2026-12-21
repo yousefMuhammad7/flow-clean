@@ -6549,9 +6549,13 @@
       if (!t.done && t.src === 'daily-rotation' && t.trackCourseId)
         openSlotSet[t.trackCourseId] = 1;
     });
-    var emptySlots = Object.keys(slotSet).filter(function (s) {
+    var emptySlotKeys = Object.keys(slotSet).filter(function (s) {
       return !slotSet[s].some(function (id) { return openSlotSet[id]; });
-    }).length;
+    });
+    var emptySlots = emptySlotKeys.length;
+    var emptySlotNames = emptySlotKeys.map(function (k) {
+      return k === 'book' ? 'Book' : k.toUpperCase();
+    }).join(', ');
     /* Day trace: today's sessions as [startMin, durMin] on the
        calendar day (12-to-12 counter), clipped to today, so the
        bubble can draw his day as a heartbeat line. */
@@ -6577,7 +6581,7 @@
     return {
       say: say, why: why, doneCount: done, openCount: open.length,
       state: menuState,
-      canNew: emptySlots > 0, emptySlots: emptySlots,
+      canNew: emptySlots > 0, emptySlots: emptySlots, emptySlotNames: emptySlotNames,
       elapsedMin: store.live ? Math.floor(liveElapsedSecs() / 60) : 0,
       totalMin: store.live ? Math.round(store.live.totalMs / 60000) : 0,
       trace: trace.slice(-40),
@@ -6654,7 +6658,7 @@
       tasks: open.slice(0, 5).map(function (t) { return { id: t.id, title: t.title, done: !!t.done }; }),
       follows: followUpsDue().slice(0, 5).map(function (a) { return { id: a.id, title: a.title || '' }; }),
       weak: weak ? { id: weak.id, title: weak.title || weak.en || '', body: weak.body || weak.ar || '', due: dueNotes().length } : null,
-      live: store.live ? { title: store.live.title, leftMin: Math.ceil(liveLeftSecs() / 60), paused: !!store.live.paused } : null
+      live: store.live ? { title: store.live.title, leftMin: Math.ceil(liveLeftSecs() / 60), leftSecs: Math.max(0, Math.round(liveLeftSecs())), paused: !!store.live.paused } : null
     };
   }
   function pushBubblePlan() {
@@ -6830,7 +6834,14 @@
           changed = true;
         }
         else if (kind === 'daily') { addDailyNote(text); changed = true; }
-        else if (kind === 'session-native') {
+        else if (kind === 'session-cancel') {
+          /* Undo on the arc toast: the just-started bubble session
+             is cancelled for real, not only its notification */
+          var cancelAt = Number(text) || 0;
+          if (store.live && Math.abs((store.live.startedAt || 0) - cancelAt) < 15000) {
+            store.live = null; touchLive(); changed = true;
+          }
+        } else if (kind === 'session-native') {
           /* a session started from the bubble (incl. rescue) is
              ADOPTED as the real live session — timer, recording,
              sync and shield all follow it, never a fake countdown
