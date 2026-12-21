@@ -6380,8 +6380,64 @@
       say = 'يومك لسه في أوله، نبدأ بسيشن محترمة؟';
       why = 'اقترحت ' + suggestedMin() + ' دقيقة على قد النهاردة.';
     }
+    /* Menu state drives the bubble menu order (Yousef 2026-12-21:
+       the menu changes with his state — running hero is pause,
+       paused hero is continue, finished hero is new tasks). */
+    var menuState = store.live
+      ? (store.live.paused ? 'paused' : 'running')
+      : (open.length ? 'idle' : 'finished');
+    /* «هات تاسكات جديدة» is real only when a daily slot is empty:
+       fewer open rotation tasks than the slots that exist. */
+    var slotSet = {}, openSlotSet = {};
+    courses().forEach(function (c) {
+      var s = rotationSlot(c);
+      if (s && coursePct(c) < 100) (slotSet[s] = slotSet[s] || []).push(c.id);
+    });
+    store.tasks.forEach(function (t) {
+      if (!t.done && t.src === 'daily-rotation' && t.trackCourseId)
+        openSlotSet[t.trackCourseId] = 1;
+    });
+    var emptySlots = Object.keys(slotSet).filter(function (s) {
+      return !slotSet[s].some(function (id) { return openSlotSet[id]; });
+    }).length;
+    /* Day trace: today's sessions as [startMin, durMin] on the
+       calendar day (12-to-12 counter), clipped to today, so the
+       bubble can draw his day as a heartbeat line. */
+    var dayStart = new Date(); dayStart.setHours(0, 0, 0, 0);
+    var trace = [];
+    store.sessions.forEach(function (s) {
+      var st = Number(s.start) || 0, secs = Number(s.secs) || 0;
+      if (!st || !secs) return;
+      var a = Math.max(st, dayStart.getTime());
+      var b = Math.min(st + secs * 1000, dayStart.getTime() + 86400000);
+      if (b > a) trace.push([Math.round((a - dayStart.getTime()) / 60000),
+        Math.max(1, Math.round((b - a) / 60000))]);
+    });
+    if (store.live && liveElapsedSecs() > 0) {
+      var liveEnd = store.live.paused ? store.live.pausedAt : now();
+      var liveStart = liveEnd - liveElapsedSecs() * 1000;
+      var la = Math.max(liveStart, dayStart.getTime());
+      if (liveEnd > la) trace.push([
+        Math.round((la - dayStart.getTime()) / 60000),
+        Math.max(1, Math.round((liveEnd - la) / 60000))]);
+    }
+    trace.sort(function (x, y) { return x[0] - y[0]; });
     return {
       say: say, why: why, doneCount: done, openCount: open.length,
+      state: menuState,
+      canNew: emptySlots > 0, emptySlots: emptySlots,
+      elapsedMin: store.live ? Math.floor(liveElapsedSecs() / 60) : 0,
+      totalMin: store.live ? Math.round(store.live.totalMs / 60000) : 0,
+      trace: trace.slice(-40),
+      nowMin: Math.floor((now() - dayStart.getTime()) / 60000),
+      /* Context awareness: the bubble pulses gently over the apps
+         he chose to shield (distraction) and stays silent over
+         study apps. His shield picks are the source of truth. */
+      distractPkgs: shieldPackages(),
+      studyPkgs: ['com.google.android.youtube', 'com.udemy.android',
+        'org.coursera.android', 'org.khanacademy.android',
+        'com.duolingo', 'com.ichi2.anki', 'com.adobe.reader',
+        'org.mozilla.firefox', 'com.microsoft.office.word'],
       now: store.live ? store.live.title : (nt ? nt.title : ''),
       nowTaskId: store.live ? (store.live.taskId || '') : (nt ? nt.id : ''),
       next: open[1] ? open[1].title : (followUpsDue().length ? 'متابعة شغل مستنية' : ''),
@@ -6441,6 +6497,12 @@
             var note = dailyItems().filter(function (d) { return d.id === g.id; })[0];
             if (note) { gradeNote(note, g.ok ? 'good' : 'again'); changed = true; }
           } catch (e) { }
+        } else if (kind === 'new-tasks') {
+          /* bubble «هات تاسكات جديدة» (tap or voice): fill only the
+             empty daily slots, same as the in-app button */
+          bringDailyTasks(); /* saves, renders and toasts itself */
+        } else if (kind === 'voice-note') {
+          if (text) { addDraft(text, 'Later', ''); changed = true; }
         } else if (kind === 'task') { addTaskSilent({ title: text }); changed = true; }
         else if (kind === 'daily') { addDailyNote(text); changed = true; }
         else if (kind === 'reply' || kind === 'session-native') {
