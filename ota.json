@@ -1,5 +1,5 @@
 {
- "version": "2.3.188",
+ "version": "2.3.189",
  "minNativeVersionCode": 237,
  "files": [
   {
@@ -14,8 +14,8 @@
   },
   {
    "path": "index.html",
-   "sha256": "8a4e7ff3d96361f518a00993861dd5287cb000358b227e8ca33d9971004bd8c2",
-   "size": 746216
+   "sha256": "7d72a37d3b9ea5b70daf79581be8d79942205b046a91f57ecca1f61f6a6f42f2",
+   "size": 749635
   },
   {
    "path": "manifest.json",
@@ -189,8 +189,8 @@
   },
   {
    "path": "js/backend.js",
-   "sha256": "db2f67f1466fced20175cd9e6d921904a50f115cd8efe7956ffb85d7d589563a",
-   "size": 610750
+   "sha256": "aa1fa84a86349b41da3201cc566fa73b94b170be0df6045e790533e1d6af9696",
+   "size": 611609
   },
   {
    "path": "js/desktop.js",
@@ -204,7 +204,7 @@
   },
   {
    "path": "js/version.js",
-   "sha256": "0233a1fbab4f3225d6ca18486d9601f80ac059f6e7b6388b965238490d4ab8ba",
+   "sha256": "6c8cfc3438c0322e8543b2ddf478aac8f76522cc20ec2b3d828858a278ea667e",
    "size": 449
   }
  ]
