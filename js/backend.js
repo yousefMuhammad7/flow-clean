@@ -2101,7 +2101,7 @@
       !store.drafts.length && !store.items.courses.length && !store.items.apps.length;
     var openDaily = open.filter(function (t) { return t.src === 'daily-rotation'; }).length;
     var bringBtn = (store.dailySetAt && openDaily < 3)
-      ? '<button type="button" class="btn wide" data-bring-daily style="margin-top:12px">هات تاسكات جديدة</button>'
+      ? '<button type="button" class="btn wide" data-bring-daily style="margin-top:12px">Bring new tasks</button>'
       : '';
     if (list) list.innerHTML = (open.length
       ? open.map(function (t, i) { return taskRow(t, { now: i === 0 }); }).join('')
@@ -4417,8 +4417,8 @@
       return t.src === 'daily-rotation' && !t.done;
     }).length;
     save(); renderAll();
-    toast(after > before ? 'نزلت تاسكات جديدة — بالتوفيق'
-      : 'التاسكات اليومية كاملة، مفيش حاجة ناقصة');
+    toast(after > before ? 'New tasks are in — good luck'
+      : 'Daily tasks are complete, nothing missing');
     return after - before;
   }
 
@@ -6352,33 +6352,33 @@
     var done = doneTasksOn(todayKey()).length;
     var say, why;
     if (store.live && !store.live.paused) {
-      say = 'السيشن شغالة وأنا بعدّ معاك، كمّل.';
-      why = 'فاضل ' + Math.ceil(liveLeftSecs() / 60) + ' دقيقة على «' + store.live.title + '».';
+      say = 'Session is running and I am counting with you — keep going.';
+      why = Math.ceil(liveLeftSecs() / 60) + ' min left on "' + store.live.title + '".';
     } else if (store.live && store.live.paused) {
-      say = 'واقفين مؤقتًا، نرجع نكمل؟';
-      why = 'فاضل ' + Math.ceil(liveLeftSecs() / 60) + ' دقيقة ونخلص السيشن.';
+      say = 'Paused for now — shall we get back to it?';
+      why = Math.ceil(liveLeftSecs() / 60) + ' min left to finish the session.';
     } else if (studied >= goal) {
-      say = 'هدف النهاردة خلص، الباقي بونص.';
-      why = 'ذاكرت ' + fmtMin(studied) + ' واليوم اتحسب خلاص.';
+      say = 'Today\'s goal is done — the rest is bonus.';
+      why = 'You studied ' + fmtMin(studied) + ' and the day already counts.';
     } else if (badDay()) {
-      say = 'النهاردة خفيف، ومفيش ذنب.';
-      why = 'سيشن ' + suggestedMin() + ' دقيقة ومراجعة واحدة ويكفي.';
+      say = 'Today is a light day, and that is fine.';
+      why = 'A ' + suggestedMin() + '-minute session and one review is enough.';
     } else if (sl !== null && sl < 360) {
-      say = 'نومك قليل، فمش هنضغط النهاردة.';
-      why = 'سيشن قصيرة على قدك النهاردة.';
+      say = 'Sleep was short, so no pressure today.';
+      why = 'A short session that fits today.';
     } else if (follow > 0) {
-      say = 'في متابعة شغل مستنية ردك، دي وقتها.';
-      why = follow + ' متابعة مستنية، ولسه فاضل ' +
-        fmtMin(Math.max(0, goal - studied)) + ' على هدف النهاردة.';
+      say = 'A job follow-up is waiting for your reply — this is its moment.';
+      why = follow + ' follow-up waiting, and ' +
+        fmtMin(Math.max(0, goal - studied)) + ' left on today\'s goal.';
     } else if (missed > 0) {
-      say = 'في حاجة فاتتك ومستنياك، ما نسينهاش.';
-      why = missed + ' مهمة فاتت — نبدأ بأهم واحدة فيهم.';
+      say = 'Something slipped and is waiting — not forgotten.';
+      why = missed + ' missed task(s) — start with the most important one.';
     } else if (done > 0) {
-      say = 'حلو، بدأت وخلصت ' + done + '، كمّل على مهلك.';
-      why = 'فاضل ' + fmtMin(Math.max(0, goal - studied)) + ' على هدف النهاردة.';
+      say = 'Nice, you finished ' + done + ' — keep going at your pace.';
+      why = fmtMin(Math.max(0, goal - studied)) + ' left on today\'s goal.';
     } else {
-      say = 'يومك لسه في أوله، نبدأ بسيشن محترمة؟';
-      why = 'اقترحت ' + suggestedMin() + ' دقيقة على قد النهاردة.';
+      say = 'Your day is just starting — begin with a solid session?';
+      why = 'Suggested ' + suggestedMin() + ' minutes for today.';
     }
     /* Menu state drives the bubble menu order (Yousef 2026-12-21:
        the menu changes with his state — running hero is pause,
@@ -6450,15 +6450,15 @@
         var pct = goal > 0 ? studied / goal : 0;
         var due = dueNotes().length;
         if (menuState === 'finished')
-          return 'يومك اتقفل صح — الباقي بونص على مهلك.';
-        if (pct >= 0.85) return 'قربت تخلّص هدف النهاردة، خطوة واحدة وتقفل اليوم.';
+          return 'Your day closed right — the rest is easy bonus.';
+        if (pct >= 0.85) return 'Almost at today\'s goal — one more step closes the day.';
         if (store.live && !store.live.paused && pct >= 0.4)
-          return 'يومك ماشي في سكته، كمّل السيشن دي وانت قريب.';
-        if (badDay()) return 'النهاردة يوم خفيف بطبيعته، خطوة صغيرة تكفي.';
-        if (due >= 5) return 'في كلمات ونوتات مستنية مراجعة، دي أسرع مكسب دلوقتي.';
-        if (follow > 0) return 'في متابعة شغل مستنياك، وبعدها يومك يفضى للمذاكرة.';
-        if (studied === 0) return 'اليوم لسه في أوله، أول سيشن هي اللي بتفتح الباب.';
-        return 'ذاكرت جزء من يومك، واللي جاي على قد طاقتك.';
+          return 'Your day is on track — finish this session and you are close.';
+        if (badDay()) return 'Today is naturally light — a small step is enough.';
+        if (due >= 5) return 'Words and notes are waiting for review — the fastest win now.';
+        if (follow > 0) return 'A job follow-up is waiting, then your day is clear for studying.';
+        if (studied === 0) return 'The day is just starting — the first session opens the door.';
+        return 'You studied part of your day — what is next fits your energy.';
       })(),
       /* word memory: translated words waiting in Daily review */
       wordDue: dailyItems().filter(function (d) {
@@ -6494,9 +6494,9 @@
         'org.mozilla.firefox', 'com.microsoft.office.word'],
       now: store.live ? store.live.title : (nt ? nt.title : ''),
       nowTaskId: store.live ? (store.live.taskId || '') : (nt ? nt.id : ''),
-      next: open[1] ? open[1].title : (followUpsDue().length ? 'متابعة شغل مستنية' : ''),
+      next: open[1] ? open[1].title : (followUpsDue().length ? 'Job follow-up waiting' : ''),
       nextTaskId: open[1] ? open[1].id : '',
-      night: weak ? 'أضعف نوت: ' + (weak.title || 'مراجعة') : 'مراجعة خفيفة وسطر اليوم',
+      night: weak ? 'Weakest note: ' + (weak.title || 'Review') : 'Light review and the day line',
       mins: suggestedMin(),
       studied: studiedMinOn(calendarTodayKey()), goal: goalMin(), streak: streak(),
       tasks: open.slice(0, 5).map(function (t) { return { id: t.id, title: t.title, done: !!t.done }; }),
@@ -6511,7 +6511,7 @@
     var nt = nextTask();
     guard('bubblePlan', function () {
       bubble.setPlan({
-        title: nt ? nt.title : 'مراجعة خفيفة',
+        title: nt ? nt.title : 'Light review',
         mins: suggestedMin(), reaction: bubbleReaction(),
         theme: document.documentElement.dataset.theme || 'pond',
         context: JSON.stringify(bubbleContext(nt))

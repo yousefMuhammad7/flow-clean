@@ -2148,7 +2148,7 @@
     return '<button type="button" class="d-bring" data-bring-daily ' +
       'style="width:100%;margin-top:10px;padding:9px;border-radius:10px;' +
       'border:1px solid var(--line);background:var(--card);color:var(--ink);' +
-      'font:inherit;font-size:13px;cursor:pointer">هات تاسكات جديدة</button>';
+      'font:inherit;font-size:13px;cursor:pointer">Bring new tasks</button>';
   }
   function pageTasks() {
     var tasks = todayTasks(), missed = missedTasks();
