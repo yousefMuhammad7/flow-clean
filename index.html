@@ -2168,24 +2168,63 @@ html[data-theme^="light"] .qa{--qa-accent:#0b6b58}
   .pf-overview .x-stat+.x-stat{border-inline-start:1px solid var(--line)}
   .pf-overview .x-stat b{font-size:16px;display:flex;align-items:center;justify-content:center;gap:4px}
   .pf-overview .x-stat b .ic{width:15px;height:15px}
-  .pf-overview .rows{background:transparent;border:0;box-shadow:none;padding:0;
-    border-top:1px solid var(--line);border-radius:0;margin-top:2px!important}
-  .pf-overview .row{padding:12px 2px}
+  /* Next lesson + Weekly review live in one soft panel inside the
+     progress card — part of the card, not two rows pasted under it */
+  .pf-overview{padding-bottom:14px}
+  .pf-overview .rows.pf-next{background:var(--soft);border:1px solid var(--line);
+    box-shadow:none;border-radius:18px;padding:4px 14px;margin-top:12px!important}
+  .pf-overview .pf-next .row{padding:12px 0;gap:12px}
+  .pf-overview .pf-next .row+.row{border-top:1px solid var(--line)}
+  .pf-overview .pf-next .ri{width:38px;height:38px;border-radius:50%;background:var(--card);
+    box-shadow:0 1px 4px rgba(23,53,43,.08)}
+  .pf-overview .pf-next .ri .ic{width:18px;height:18px}
+  .pf-next-eyebrow{display:block;font-size:9px;font-weight:800;letter-spacing:.09em;
+    text-transform:uppercase;color:var(--pond2);margin-bottom:2px}
+  .pf-overview .pf-next h4{font-size:13.5px;line-height:1.35;display:-webkit-box;
+    -webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .pf-overview .pf-next p{font-size:11.5px;margin-top:2px;white-space:nowrap;
+    overflow:hidden;text-overflow:ellipsis}
+  .pf-overview .pf-next .chev{width:15px;height:15px;color:var(--faint);flex:none}
+  .pf-next-bar{display:block;height:5px;border-radius:99px;background:var(--soft2);
+    margin-top:8px;overflow:hidden}
+  .pf-next-bar i{display:block;height:100%;width:0;border-radius:99px;background:var(--pond2);
+    transition:width 600ms var(--ease)}
+  .pf-week-bars{display:grid;gap:4px;margin-top:8px}
+  .pf-week-bars i{display:block;height:5px;border-radius:99px;background:var(--soft2);
+    position:relative;overflow:hidden}
+  .pf-week-bars i b{position:absolute;inset:0 auto 0 0;width:0;border-radius:99px;
+    background:var(--amber);transition:width 600ms var(--ease)}
+  .pf-week-bars i.last b{background:var(--faint)}
   /* month */
-  .pf-month{padding:14px 16px 12px}
-  .pf-dows{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:2px}
-  .pf-dows span{text-align:center;font-size:9.5px;font-weight:800;color:var(--faint);letter-spacing:.03em}
-  [data-screen="profile"] .month-grid{margin-top:6px}
-  [data-screen="profile"] .month-grid button{position:relative;border-radius:11px;min-height:36px}
-  [data-screen="profile"] .month-grid button.has::after{content:"";position:absolute;bottom:5px;
-    width:4px;height:4px;border-radius:50%;background:var(--pond2)}
-  [data-screen="profile"] .month-grid button.today{box-shadow:0 6px 16px var(--amber-glow)}
-  [data-screen="profile"] .month-grid button.today::after{background:var(--amber-ink)}
-  .pf-legend{display:flex;align-items:center;gap:14px;margin-top:12px;padding-top:11px;
+  .pf-month-sec span{background:var(--soft);color:var(--muted);padding:4px 9px;
+    border-radius:99px;font-size:10px;font-weight:800;letter-spacing:.05em}
+  .pf-month{padding:16px 16px 13px}
+  .pf-dows{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;margin-top:2px}
+  .pf-dows span{text-align:center;font-size:9.5px;font-weight:800;color:var(--faint);
+    letter-spacing:.06em;text-transform:uppercase;padding-bottom:2px}
+  .pf-dows span:first-child,.pf-dows span:last-child{color:var(--amber-deep)}
+  [data-screen="profile"] .month-grid{margin-top:6px;gap:5px}
+  [data-screen="profile"] .month-grid button{position:relative;border-radius:12px;
+    min-height:42px;font-size:12px;color:var(--muted);background:transparent;
+    transition:transform 120ms var(--ease),background 160ms var(--ease)}
+  [data-screen="profile"] .month-grid button:active{transform:scale(.93)}
+  [data-screen="profile"] .month-grid button.future{color:var(--faint);opacity:.55}
+  [data-screen="profile"] .month-grid button.has{background:var(--pond-soft);
+    color:var(--onpond-soft);font-weight:800}
+  /* consecutive studied days read as one run, not separate tiles */
+  [data-screen="profile"] .month-grid button.has.run-mid{border-radius:5px}
+  [data-screen="profile"] .month-grid button.has.run-start{border-radius:12px 5px 5px 12px}
+  [data-screen="profile"] .month-grid button.has.run-end{border-radius:5px 12px 12px 5px}
+  [data-screen="profile"] .month-grid button.has::after{content:"";position:absolute;bottom:6px;
+    width:5px;height:5px;border-radius:50%;background:var(--pond2)}
+  [data-screen="profile"] .month-grid button.today{background:var(--pond);color:#fff;
+    box-shadow:0 8px 18px var(--pond-glow,rgba(23,53,43,.28))}
+  [data-screen="profile"] .month-grid button.today::after{background:#fff}
+  .pf-legend{display:flex;align-items:center;gap:14px;margin-top:13px;padding-top:11px;
     border-top:1px solid var(--line);font-size:10.5px;font-weight:700;color:var(--muted);flex-wrap:wrap}
   .pf-legend i{width:8px;height:8px;border-radius:50%;display:inline-block;margin-inline-end:5px;vertical-align:0}
   .pf-legend .lg-done{background:var(--pond2)}
-  .pf-legend .lg-today{background:var(--amber)}
+  .pf-legend .lg-today{background:var(--pond)}
   .pf-legend .lg-rest{background:var(--soft2)}
   .pf-legend .tap{margin-inline-start:auto;color:var(--faint)}
   /* achievements — one spacing rhythm: the count sits beside the
@@ -8221,12 +8260,18 @@ html[data-theme^="light"] .qa{--qa-accent:#0b6b58}
       '<button type="button" class="x-stat" data-pstat="longest"><b><svg class="ic" style="color:var(--amber-deep)" aria-hidden="true"><use href="#np-flame"/></svg>0</b><span>longest streak</span></button>' +
       '<button type="button" class="x-stat" data-pstat="goalpct"><b><svg class="ic" aria-hidden="true"><use href="#np-target"/></svg>0%</b><span>goal days</span></button>' +
       '<button type="button" class="x-stat" data-pstat="besthour"><b><svg class="ic" style="color:var(--amber-deep)" aria-hidden="true"><use href="#np-sun"/></svg>—</b><span>best hour</span></button></div>' +
-      '<div class="rows">' +
-      rowBtn('book', 'Next: add a course', 'Your next lesson lands here once a course is in.', '', 'pond') +
-      rowBtn('sun', 'Weekly review', 'This month 0m vs last 0m', '', 'hot') + '</div>';
+      '<div class="rows pf-next">' +
+      '<button type="button" class="row" data-xrow="Next: add a course"><span class="ri pond"><svg class="ic" aria-hidden="true"><use href="#np-book"/></svg></span>' +
+      '<span class="grow"><span class="pf-next-eyebrow">Next lesson</span><h4>Next: add a course</h4><p>Your next lesson lands here once a course is in.</p>' +
+      '<span class="pf-next-bar"><i></i></span></span>' +
+      '<svg class="ic chev" aria-hidden="true"><use href="#np-chev"/></svg></button>' +
+      '<button type="button" class="row" data-xrow="Weekly review"><span class="ri hot"><svg class="ic" aria-hidden="true"><use href="#np-sun"/></svg></span>' +
+      '<span class="grow"><h4>Weekly review</h4><p>This month 0m vs last 0m</p>' +
+      '<span class="pf-week-bars"><i class="cur"><b></b></i><i class="last"><b></b></i></span></span>' +
+      '<svg class="ic chev" aria-hidden="true"><use href="#np-chev"/></svg></button></div>';
     profile.querySelector('.stats').after(extra);
     var monthSec = document.createElement('div');
-    monthSec.innerHTML = '<div class="sec"><h3>Month activity</h3><span>0 DAYS STUDIED</span></div>' +
+    monthSec.innerHTML = '<div class="sec pf-month-sec"><h3>Month activity</h3><span>0 DAYS STUDIED</span></div>' +
       '<div class="rows pf-month"><div class="pf-dows" aria-hidden="true"><span>Sa</span><span>Su</span><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span></div>' +
       '<div class="month-grid" id="profileMonth"></div>' +
       '<div class="pf-legend"><span><i class="lg-done"></i>Done</span><span><i class="lg-today"></i>Today</span><span><i class="lg-rest"></i>Rest</span><span class="tap">Tap a day for its sessions</span></div></div>';

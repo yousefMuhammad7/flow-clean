@@ -4667,14 +4667,22 @@
       var h = row.querySelector('h4'), p = row.querySelector('p'); if (!h) return;
       if (/^Next:/.test(h.textContent) || h.dataset.realNext) {
         h.dataset.realNext = '1';
-        h.textContent = next ? 'Next: ' + courseNext(next).replace(/^Next: /, '') : 'Next: add a course';
+        h.textContent = next ? courseNext(next).replace(/^Next: /, '') : 'Add a course';
         if (p) p.textContent = next ? next.title + ' · ' + coursePct(next) + '% done'
           : 'Your next lesson lands here once a course is in.';
+        var bar = row.querySelector('.pf-next-bar i');
+        if (bar) bar.style.width = (next ? coursePct(next) : 0) + '%';
       } else if (h.textContent.trim() === 'Weekly review' && p) {
         var lastD = new Date(); lastD.setMonth(lastD.getMonth() - 1);
         var lk = lastD.getFullYear() + '-' + pad(lastD.getMonth() + 1);
-        p.textContent = 'This month ' + fmtMin(monthStudiedMin(calendarTodayKey().slice(0, 7))) +
-          ' vs last ' + fmtMin(monthStudiedMin(lk));
+        var curMin = monthStudiedMin(calendarTodayKey().slice(0, 7));
+        var lastMin = monthStudiedMin(lk);
+        p.textContent = 'This month ' + fmtMin(curMin) + ' vs last ' + fmtMin(lastMin);
+        var peak = Math.max(curMin, lastMin, 1);
+        var curBar = row.querySelector('.pf-week-bars .cur b');
+        var lastBar = row.querySelector('.pf-week-bars .last b');
+        if (curBar) curBar.style.width = Math.round(curMin / peak * 100) + '%';
+        if (lastBar) lastBar.style.width = Math.round(lastMin / peak * 100) + '%';
       }
     });
   }
@@ -4697,8 +4705,18 @@
     var daysIn = new Date(y, m + 1, 0).getDate(), html = '';
     for (var b = 0; b < blanks; b++) html += '<span></span>';
     for (var d = 1; d <= daysIn; d++) {
-      html += '<button type="button" class="' + (studied[d] ? 'has' : '') +
-        (d === nowD.getDate() ? ' today' : '') + '" data-pday="' + d + '">' + d + '</button>';
+      var cls = '';
+      if (studied[d]) {
+        cls = 'has';
+        /* consecutive studied days join into one run */
+        var prev = !!studied[d - 1], nxt = !!studied[d + 1];
+        if (prev && nxt) cls += ' run-mid';
+        else if (nxt) cls += ' run-start';
+        else if (prev) cls += ' run-end';
+      }
+      if (d === nowD.getDate()) cls += ' today';
+      else if (d > nowD.getDate()) cls += ' future';
+      html += '<button type="button" class="' + cls.trim() + '" data-pday="' + d + '">' + d + '</button>';
     }
     grid.innerHTML = html;
   }
