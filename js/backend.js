@@ -2080,30 +2080,189 @@
       tm.textContent = tom.length + (tom.length === 1 ? ' TASK' : ' TASKS') + (est ? ' · ' + fmtMin(est).toUpperCase() : '');
     }
   }
+  /* ── task ⇄ course auto-link (his pick 2026-12-21, option 3) ──
+     One central link, both directions, every surface: finishing a
+     lesson finishes every task linked to it, finishing a linked
+     task finishes the lesson (and its sibling tasks), and a task
+     that plainly names a course lesson — by course+lesson title,
+     tag, or the lesson's video link — is linked automatically
+     when the match is unambiguous. Books count too: a pages task
+     advances the book, and logging pages past a task's range
+     finishes that task. Explicit un-ticks always win over older
+     done stamps, so reconcile can never resurrect what he undid. */
+  function normLinkText(v) {
+    return String(v || '').toLowerCase()
+      .replace(/[\u2014\u2013]/g, '-')
+      .replace(/[^a-z0-9\u0600-\u06FF]+/g, ' ')
+      .replace(/\s+/g, ' ').trim();
+  }
+  function videoIdOf(url) {
+    var m = String(url || '').match(/(?:v=|youtu\.be\/|shorts\/)([\w-]{6,})/);
+    return m ? m[1] : '';
+  }
+  function bookRangeOf(t) {
+    var m = String((t && t.title) || '')
+      .match(/pages?\s+(\d+)\s*(?:\u2013|\u2014|-|\.\.|to)\s*(\d+)/i);
+    return m ? { from: +m[1], to: +m[2] } : null;
+  }
+  function linkTaskToCourse(t) {
+    if (!t) return null;
+    var title = normLinkText(t.title), tag = normLinkText(t.tag);
+    var vid = videoIdOf(t.link);
+    var found = [];
+    courses().forEach(function (c) {
+      if (!c) return;
+      var resolved = t.trackCourseId ? resolveCourseId(t.trackCourseId) : '';
+      var courseNamed = (resolved && resolved === c.id) ||
+        (tag && tag === normLinkText(c.title)) ||
+        (title && normLinkText(c.title) &&
+          title.indexOf(normLinkText(c.title)) === 0);
+      (c.items || []).forEach(function (item) {
+        if (!item || typeof item !== 'object') return;
+        var lt = normLinkText(itemTitle(item));
+        var byId = t.trackItemId && item.id === t.trackItemId &&
+          (!resolved || resolved === c.id);
+        var byVideo = vid && vid === videoIdOf(item.url || item.link);
+        var byTitle = lt && title && (title === lt ||
+          (courseNamed && title.indexOf(lt) >= 0) ||
+          (tag && normLinkText(c.title).indexOf(tag) >= 0 &&
+            title.indexOf(lt) >= 0));
+        if (byId || byVideo || byTitle)
+          found.push({ course: c, item: item, strong: !!(byId || byVideo) });
+      });
+      if (c.type === 'book' && courseNamed && (bookRangeOf(t) || resolved === c.id))
+        found.push({ course: c, item: null, strong: resolved === c.id });
+    });
+    var strong = found.filter(function (f) { return f.strong; });
+    var pool = strong.length ? strong : found;
+    /* dedupe same course+lesson, then require one clear winner */
+    var uniq = {}, list = [];
+    pool.forEach(function (f) {
+      var k = f.course.id + '|' + (f.item ? f.item.id : '');
+      if (!uniq[k]) { uniq[k] = 1; list.push(f); }
+    });
+    if (list.length !== 1) return null;
+    var hit = list[0], changed = false;
+    if (t.trackCourseId !== hit.course.id) { t.trackCourseId = hit.course.id; changed = true; }
+    var itemId = hit.item ? hit.item.id : '';
+    if ((t.trackItemId || '') !== itemId) { t.trackItemId = itemId; changed = true; }
+    if (changed) stamp(t);
+    return hit;
+  }
+  function linkedTasksFor(c, item) {
+    return store.tasks.filter(function (t) {
+      return t && resolveCourseId(t.trackCourseId) === c.id &&
+        t.trackItemId === item.id && !(t.date && t.date > todayKey());
+    });
+  }
+  function applyLinkedTaskState(t, done, at) {
+    if (!!t.done === !!done) return false;
+    t.done = !!done;
+    t.doneDate = done ? todayKey() : null;
+    t.doneAt = done ? (at || stampNow()) : null;
+    if (done) delete t.undoneAt; else t.undoneAt = at || stampNow();
+    t.u = Math.max(Number(t.u) || 0, Number(at) || 0) || stampNow();
+    if (done && t.repeat && t.repeat !== 'never') rollRepeat(t);
+    return true;
+  }
+  function mirrorLessonToTasks(c, item) {
+    var changed = false;
+    linkedTasksFor(c, item).forEach(function (t) {
+      if (applyLinkedTaskState(t, !!item.done,
+        item.done ? item.doneAt : item.undoneAt)) changed = true;
+    });
+    return changed;
+  }
+  function setLessonDone(c, item, done) {
+    if (!c || !item) return false;
+    item.done = !!done;
+    item.doneAt = done ? stampNow() : null;
+    if (done) delete item.undoneAt; else item.undoneAt = stampNow();
+    touchLesson(c, item);
+    mirrorLessonToTasks(c, item);
+    return true;
+  }
+  function mirrorBookTask(t, c) {
+    var range = bookRangeOf(t);
+    if (t.done && !t.bookAdvanced) {
+      t.bookPagesFrom = c.pagesDone || 0;
+      c.pagesDone = Math.min(c.pagesTotal || 99999, range
+        ? Math.max(c.pagesDone || 0, range.to)
+        : (c.pagesDone || 0) + (c.bookPace || 8));
+      t.bookAdvanced = 1; touchCoursePages(c);
+    } else if (!t.done && t.bookAdvanced) {
+      c.pagesDone = Math.max(0, t.bookPagesFrom != null
+        ? Math.min(c.pagesDone || 0, t.bookPagesFrom)
+        : (c.pagesDone || 0) - (c.bookPace || 8));
+      t.bookAdvanced = 0; touchCoursePages(c);
+    }
+  }
   function mirrorTaskToCourse(t) {
-    if (!t.trackCourseId) return;
-    var c = courses().filter(function (x) { return x.id === t.trackCourseId; })[0];
-    if (!c) return;
-    /* a pages-only book task advances the book when finished, so
-       tomorrow's Book task is the next pages, not the same ones */
-    if (!t.trackItemId) {
-      if (c.type === 'book' && t.src === 'daily-rotation') {
-        if (t.done && !t.bookAdvanced) {
-          c.pagesDone = Math.min(c.pagesTotal || 99999,
-            (c.pagesDone || 0) + (c.bookPace || 8));
-          t.bookAdvanced = 1; touchCoursePages(c);
-        } else if (!t.done && t.bookAdvanced) {
-          c.pagesDone = Math.max(0, (c.pagesDone || 0) - (c.bookPace || 8));
-          t.bookAdvanced = 0; touchCoursePages(c);
-        }
-      }
+    var hit = linkTaskToCourse(t);
+    if (!hit) return;
+    var c = hit.course, item = hit.item;
+    if (!item) {
+      if (c.type === 'book') mirrorBookTask(t, c);
       return;
     }
-    if (!c.items) return;
-    var item = c.items.filter(function (i) { return i.id === t.trackItemId; })[0];
-    if (item) { item.done = !!t.done; item.doneAt = t.done ? now() : null;
-      if (t.done) delete item.undoneAt; else item.undoneAt = now();
-      touchLesson(c, item); }
+    if (!!item.done !== !!t.done) setLessonDone(c, item, !!t.done);
+    else mirrorLessonToTasks(c, item);
+  }
+  /* Heal mismatches however they arrived (sync merge, old builds,
+     widget/bubble, a tick on the other device): auto-link every
+     task, then per lesson the latest explicit stamp decides —
+     done unless a later explicit un-tick says otherwise. */
+  function reconcileTaskCourseLinks() {
+    var changed = false;
+    store.tasks.forEach(function (t) {
+      var before = (t.trackCourseId || '') + '|' + (t.trackItemId || '');
+      linkTaskToCourse(t);
+      if (before !== (t.trackCourseId || '') + '|' + (t.trackItemId || ''))
+        changed = true;
+    });
+    courses().forEach(function (c) {
+      (c.items || []).forEach(function (item) {
+        if (!item || typeof item !== 'object') return;
+        var linked = linkedTasksFor(c, item);
+        if (!linked.length) return;
+        var doneAt = item.done ? (Number(item.doneAt) || 0) : 0;
+        var undoneAt = !item.done ? (Number(item.undoneAt) || 0) : 0;
+        linked.forEach(function (t) {
+          if (t.done) doneAt = Math.max(doneAt, Number(t.doneAt) || 0);
+          else undoneAt = Math.max(undoneAt, Number(t.undoneAt) || 0);
+        });
+        var anyDone = !!item.done || linked.some(function (t) { return t.done; });
+        var want = anyDone && doneAt >= undoneAt;
+        if (!!item.done !== want) {
+          item.done = want;
+          item.doneAt = want ? (doneAt || stampNow()) : null;
+          if (want) delete item.undoneAt;
+          else item.undoneAt = undoneAt || stampNow();
+          item.u = Math.max(Number(item.u) || 0, doneAt, undoneAt);
+          stamp(c); changed = true;
+        }
+        linked.forEach(function (t) {
+          if (applyLinkedTaskState(t, want,
+            want ? (doneAt || null) : (undoneAt || null))) changed = true;
+        });
+      });
+      if (c.type === 'book') {
+        store.tasks.forEach(function (t) {
+          if (resolveCourseId(t.trackCourseId) !== c.id || t.trackItemId) return;
+          var range = bookRangeOf(t);
+          if (!range) return;
+          if (!t.done && (c.pagesDone || 0) >= range.to &&
+              !(t.undoneAt && (Number(t.undoneAt) || 0) > (Number(c.pagesU) || 0))) {
+            t.bookAdvanced = 1;
+            if (applyLinkedTaskState(t, true, Number(c.pagesU) || null))
+              changed = true;
+          } else if (t.done && !t.bookAdvanced) {
+            mirrorBookTask(t, c); changed = true;
+          }
+        });
+      }
+    });
+    return changed;
   }
   function setTaskDone(t, done) {
     t.done = !!done;
@@ -2215,6 +2374,12 @@
       created: now()
     });
     store.tasks.push(t);
+    /* auto-link on creation: naming a course lesson (or carrying
+       its video link) is enough, and the new task adopts the
+       lesson's done state instead of disagreeing with it */
+    var hit = linkTaskToCourse(t);
+    if (hit && hit.item && hit.item.done)
+      applyLinkedTaskState(t, true, hit.item.doneAt);
     save(); renderAll();
     return t;
   }
@@ -7167,6 +7332,7 @@
       }
     }
     store = normalize(store);
+    reconcileTaskCourseLinks();
     storeRev++;
   }
   /* Transport: the sync Worker only sends CORS headers for the web
@@ -8479,16 +8645,7 @@
       var course = findCourse(lp[0]);
       var item = course && (course.items || []).filter(function (i) { return i.id === lp[1]; })[0];
       if (item) {
-        item.done = !item.done; item.doneAt = item.done ? now() : null;
-        if (item.done) delete item.undoneAt; else item.undoneAt = now();
-        touchLesson(course, item);
-        var linked = store.tasks.filter(function (t) { return t.trackItemId === item.id; })[0];
-        if (linked) {
-          linked.done = item.done; linked.doneDate = item.done ? todayKey() : null;
-          linked.doneAt = item.done ? now() : null;
-          if (item.done) rollRepeat(linked);
-          stamp(linked);
-        }
+        setLessonDone(course, item, !item.done);
         save(); renderAll();
         toast(item.done ? 'الدرس خلص — والتاسك اتزامنت' : 'رجعنا الدرس');
       }
@@ -8556,6 +8713,7 @@
       if (!pages) { toast('اكتب قريت كام صفحة'); return; }
       if (c5) {
         c5.pagesDone = Math.min(c5.pagesTotal || 99999, (c5.pagesDone || 0) + pages);
+        reconcileTaskCourseLinks();
         c5.pageLog = c5.pageLog || []; c5.pageLog.push({ at: now(), pages: pages });
         touchCoursePages(c5); save(); renderAll(); toast('اتسجلت ' + pages + ' صفحة');
       }
@@ -10024,6 +10182,7 @@
         }
         if (!isNaN(pagesDone) && pagesDone !== Number(snap.pagesDone)) {
           c.pagesDone = Math.max(0, pagesDone); touchCoursePages(c);
+        reconcileTaskCourseLinks();
         }
       } else {
         var rawLessons = $('#ceLessons').value;
@@ -10476,7 +10635,9 @@
         savePrefs(); save(); },
       setPref: function (k, v) { prefs[k] = v; savePrefs(); },
       getPref: function (k) { return prefs[k]; },
-      mirrorTaskToCourse: mirrorTaskToCourse,
+      mirrorTaskToCourse: mirrorTaskToCourse, setLessonDone: setLessonDone,
+      linkTaskToCourse: linkTaskToCourse,
+      reconcileTaskCourseLinks: reconcileTaskCourseLinks,
       setQuietHours: function (f, t) { prefs.quietFrom = f; prefs.quietTo = t; prefs.awakeQuietV1 = true; normalizeAwakeQuiet(); savePrefs(); save(); },
       refreshHealth: refreshHealth, bodyState: bodyState,
       learnSession: function (secs, suggested) {
@@ -10493,6 +10654,8 @@
       },
       version: (window.FLOW_VERSION || {}).app || ''
     };
+    guard('taskCourseLink', function () {
+      if (reconcileTaskCourseLinks()) save(); });
     guard('socManual', ensureSocManual);
     guard('rotation', dropSeededRotation);
     guard('rotation', ensureRotation);
@@ -10738,7 +10901,9 @@
         savePrefs(); save(); },
       setPref: function (k, v) { prefs[k] = v; savePrefs(); },
       getPref: function (k) { return prefs[k]; },
-      mirrorTaskToCourse: mirrorTaskToCourse,
+      mirrorTaskToCourse: mirrorTaskToCourse, setLessonDone: setLessonDone,
+      linkTaskToCourse: linkTaskToCourse,
+      reconcileTaskCourseLinks: reconcileTaskCourseLinks,
       setQuietHours: function (f, t) { prefs.quietFrom = f; prefs.quietTo = t; prefs.awakeQuietV1 = true; normalizeAwakeQuiet(); savePrefs(); save(); },
       refreshHealth: refreshHealth,
       learnSession: function (secs, suggested) {

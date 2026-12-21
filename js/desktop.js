@@ -3185,6 +3185,8 @@
         est: parsed.est || popEst * sessionMin(),
         kind: '', link: '', repeat: 'never',
         trackCourseId: '', trackItemId: '', created: Date.now() }));
+      /* naming a course lesson links the task to it automatically */
+      if (B().reconcileTaskCourseLinks) B().reconcileTaskCourseLinks();
     }
     save(); render();
   }
@@ -3436,17 +3438,22 @@
       var c = findCourseD(courseDetailId); if (!c) return;
       var item = (c.items || []).filter(function (i) { return i.id === b.dataset.dlessonTick; })[0];
       if (!item) return;
-      item.done = b.dataset.setDone === '1'; item.doneAt = item.done ? stampNow() : null;
-      if (item.done) delete item.undoneAt; else item.undoneAt = stampNow();
-      touchLesson(c, item);
-      var linked = S().tasks.filter(function (t) { return t.trackItemId === item.id; })[0];
-      if (linked) {
-        linked.done = item.done;
-        linked.doneDate = item.done ? todayKey() : null;
-        linked.doneAt = item.done ? stampNow() : null;
-        if (item.done) delete linked.undoneAt;
-        else linked.undoneAt = stampNow();
-        stamp(linked); }
+      /* central link: every task on this lesson follows it */
+      if (B().setLessonDone) B().setLessonDone(c, item, b.dataset.setDone === '1');
+      else {
+        item.done = b.dataset.setDone === '1';
+        item.doneAt = item.done ? stampNow() : null;
+        if (item.done) delete item.undoneAt; else item.undoneAt = stampNow();
+        touchLesson(c, item);
+        S().tasks.filter(function (t) { return t.trackItemId === item.id; })
+          .forEach(function (linked) {
+            linked.done = item.done;
+            linked.doneDate = item.done ? todayKey() : null;
+            linked.doneAt = item.done ? stampNow() : null;
+            if (item.done) delete linked.undoneAt;
+            else linked.undoneAt = stampNow();
+            stamp(linked); });
+      }
       save(); render();
       toast(item.done ? 'الدرس خلص — والتاسك اتزامنت' : 'رجعنا الدرس'); }; });
     root.querySelectorAll('[data-dlesson-open]').forEach(function (b) { b.onclick = function () {
@@ -3487,6 +3494,7 @@
       var pages = parseInt(input && input.value, 10);
       if (!pages || pages < 1) { toast('اكتب قريت كام صفحة'); return; }
       c.pagesDone = Math.min(c.pagesTotal || 99999, (c.pagesDone || 0) + pages);
+      if (B().reconcileTaskCourseLinks) B().reconcileTaskCourseLinks();
       c.pageLog = c.pageLog || []; c.pageLog.push({ at: Date.now(), pages: pages });
       touchPages(c); save(); render(); toast('اتسجلت ' + pages + ' صفحة'); }; });
     /* drag lessons to reorder — course order is the turn order */
