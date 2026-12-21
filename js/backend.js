@@ -4659,13 +4659,19 @@
     store.live.paused = false; store.live.pausedAt = 0; touchLive();
     save(); syncLiveNow(); nativeFocusAction('resume'); syncShield(true); renderFocusUI(); renderAll(); pushBubblePlan(); guard('breakCancel', function(){ cancelOneNative(7301); }); guard('notifsNow', scheduleNotifications);
   }
-  /* one session state everywhere: app, notification, float and watch
-     all drive the same native FocusService pause/resume actions */
-  function nativeFocusAction(action) {
-    var fl = capPlugin('FocusLive'); if (!fl) return;
-    if (fl[action]) guard('focus' + action, function () { fl[action](); });
-    else nativeFocusSync();
-  }
+  /* one session state everywhere, and the store is its only source
+     of truth. App pause/resume must NOT delegate to the native
+     pause/resume actions: those recompute the remaining time from
+     the service's own endsAt/pauseLeft, which a sync-adopted pause
+     (paused on the desktop, mirrored here via start{paused:true})
+     never updated — so resuming in the app revived the stale
+     pauseLeft from an earlier pause and the notification counted
+     38:08 while the focus screen said 17:15 (his screenshots
+     2026-12-21 03:48). Re-anchoring the service from the store on
+     every transition makes the two numbers the same by construction.
+     Notification/float/watch taps still drive the native actions;
+     consumeNativeFocusAction adopts them and re-anchors after. */
+  function nativeFocusAction(action) { nativeFocusSync(); }
   function endFocus(natural) {
     var live = store.live; if (!live) return;
     var secs = liveElapsedSecs();
@@ -4733,8 +4739,14 @@
     guard('focusLive', function () {
       fl.start({
         totalMs: store.live.totalMs, endsAt: now() + leftMs,
-        title: store.live.title, body: 'فاضل ' + Math.ceil(leftMs / 60000) + ' دقيقة',
-        paused: !!store.live.paused, fresh: !!fresh,
+        /* body is the session title, never a minutes count: the
+           countdown title already says the time left, and a static
+           'فاضل N دقيقة' body went stale beside it (19 next to
+           38:08 in his screenshot) */
+        title: store.live.title, body: store.live.title,
+        paused: !!store.live.paused,
+        pausedAt: store.live.paused ? (store.live.pausedAt || now()) : 0,
+        fresh: !!fresh,
         breakMin: Number(settings().shortBreakMin) || 5,
         smartNotif: prefs.smartNotif !== false,
         breakReminder: prefs['toggle:Break reminder'] !== false
@@ -4743,10 +4755,18 @@
   }
   function nativeFocusSync() { nativeFocusStart(); }
   function consumeNativeFocusAction() {
-    var fl = capPlugin('FocusLive'); if (!fl) return;
+    var fl = capPlugin('FocusLive'); if (!fl || !store.live) return;
+    var snapId = store.live.id, snapU = Number(store.liveU) || 0;
     guard('consumeAction', function () {
       fl.consumeAction().then(function (r) {
         if (!r || !store.live) return;
+        if (store.live.id !== snapId || (Number(store.liveU) || 0) !== snapU) {
+          /* the session changed in the app while this read was in
+             flight; applying its stale native snapshot could flip
+             the newer state back — re-read instead */
+          consumeNativeFocusAction();
+          return;
+        }
         if (r.action === 'end' || r.action === 'stop') { endFocus(false); return; }
         /* adopt the native final state, whatever sequence of
            pause/resume happened on notification/float/watch */
@@ -4785,11 +4805,26 @@
         }
         if (changed) {
           touchLive(); save(); syncLiveNow(); renderFocusUI(); renderAll(); pushBubblePlan();
+          /* re-anchor the service on the adopted state so its
+             endsAt/pauseLeft can never carry a pre-adoption value */
+          nativeFocusSync();
         } else if (typeof r.svcPaused === 'boolean'
             && r.svcPaused !== !!store.live.paused) {
           /* stale native timer: push the store state (e.g. paused
              on the desktop) into it instead of adopting its state */
           nativeFocusSync();
+        } else {
+          /* same paused state is not enough: the service can hold a
+             different endsAt than the screen (stale pauseLeft revived
+             on resume — 38:08 in the notification vs 17:15 on screen,
+             2026-12-21). Compare endsAt itself and re-anchor on drift. */
+          /* running only: while paused the service's endsAt is the
+             frozen now+left from when it was anchored, so it is
+             expected to fall behind wall-clock; the paused display
+             is just 'paused' and resume re-anchors from the store */
+          if (!r.svcEndsAt || (!store.live.paused &&
+              Math.abs(r.svcEndsAt - (now() + liveLeftSecs() * 1000)) > 2500))
+            nativeFocusSync();
         }
         if (fl.clearAction) fl.clearAction();
       }).catch(function () {});
@@ -4819,13 +4854,18 @@
     renderFocusUI();
     ensureFocusTick();
   }
-  var focusTicking = false;
+  var focusTicking = false, focusTickN = 0;
   function ensureFocusTick() {
     if (focusTicking) return;
     focusTicking = true;
     (function tick() {
       if (!store.live) { focusTicking = false; return; }
       renderFocusUI();
+      /* every ~15s, reconcile the native timer against the store:
+         adopts a notification/float/watch tap whose listener event
+         was missed, and re-anchors the service if its endsAt has
+         drifted from the screen's remaining time */
+      if (++focusTickN % 15 === 0) consumeNativeFocusAction();
       if (!store.live.paused && liveLeftSecs() <= 0) {
         focusTicking = false;
         endFocus(true);
