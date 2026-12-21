@@ -13,6 +13,8 @@
   var MQ = window.matchMedia('(min-width: 1100px)');
   var root = null, page = 'focus', tickTimer = null, notified5 = false;
   var mode = 'focus', breakLeft = 0, breakTotal = 0, breakRunning = false;
+  var breakEndsAt = 0, comebackAt = 0, comebackFor = 0;
+  var liveTimers = { sig: '', warn: 0, end: 0 }, notifiedFor = '', handledLastEnd = 0;
   var draftCat = 'All', statsRange = 'month', dailySelId = null, dailyFlipped = false, justStartedAt = 0, wasRunning = false;
   var appF = { status: 'All', type: 'All', via: 'All', q: '' }, appPage = 1;
   var courseF = { state: 'All', q: '' }, coursePage = 1, refocusQ = '';
@@ -181,7 +183,7 @@
       device: 'web', assistSuggested: assistSuggested,
       devId: localStorage.getItem('wia.devid') || '' };
     freeFocus = !task;
-    S().liveU = Date.now(); notified5 = false; mode = 'focus'; justStartedAt = Date.now();
+    S().liveU = Date.now(); notified5 = false; notifiedFor = ''; mode = 'focus'; breakRunning = false; breakEndsAt = 0; persistBreak(); clearComeback(); justStartedAt = Date.now();
     save(); pushSync(); render();
   }
   function pauseResume() { var l = S().live; if (!l) return;
@@ -200,14 +202,112 @@
        suggestion, the backend re-tunes from his own history */
     try { if (B() && B().learnSession)
       B().learnSession(secs, l.assistSuggested || (l.totalMs || 0) / 60000); } catch (e) {}
+    clearLiveTimers();
     if (natural) { laptopNotify('خلصت السيشن', 'خلصت، خد بريك براحتك');
-      setBreak(S().sessions.filter(function (s) { return s.date === todayKey(); }).length >= 4 ? 'long' : 'short'); }
+      /* the break starts by itself: it used to sit paused until he
+         pressed Start again, so the break-over ping never fired */
+      setBreak(S().sessions.filter(function (s) { return s.date === todayKey(); }).length >= 4 ? 'long' : 'short', true); }
+    armComeback(secs, natural);
     render(); }
-  function setBreak(m) { mode = m;
+  /* Post-session come-back ping on the laptop, mirroring the phone
+     reactive rules: stopped early -> +10m (aborted -> +5m), finished
+     properly -> break + 15m, only while today's goal is still open.
+     Persisted so a tab reload does not lose it; starting a session
+     cancels it. */
+  function armComeback(secs, natural) {
+    handledLastEnd = (S().lastEnd && S().lastEnd.at) || handledLastEnd;
+    var studied = Math.floor(studiedSecsOn(todayKey()) / 60);
+    if (studied >= goalMin() || secs < 60) { clearComeback(); return; }
+    var breakMin = Number((S().settings || {}).shortBreakMin) || 5;
+    var delayMin = natural ? breakMin + 15 : (secs < 300 ? 5 : secs >= 2700 ? 25 : 10);
+    comebackFor = (S().lastEnd && S().lastEnd.at) || Date.now();
+    handledLastEnd = comebackFor;
+    comebackAt = comebackFor + delayMin * 60000;
+    if (comebackAt <= Date.now() + 30000) {
+      if (Date.now() - comebackFor > 2 * 3600000) { clearComeback(); return; }
+      comebackAt = Date.now() + 2 * 60000; /* catch up once */
+    }
+    try { localStorage.setItem('wia.desktop.comeback',
+      JSON.stringify({ at: comebackAt, leAt: comebackFor })); } catch (e) {}
+  }
+  function clearComeback() {
+    comebackAt = 0; comebackFor = 0;
+    try { localStorage.removeItem('wia.desktop.comeback'); } catch (e) {}
+  }
+  function checkComeback() {
+    if (!comebackAt || S().live) return;
+    if (Date.now() < comebackAt) return;
+    var leAt = comebackFor;
+    clearComeback();
+    var studied = Math.floor(studiedSecsOn(todayKey()) / 60);
+    if (studied >= goalMin()) return;
+    if (leAt && Date.now() - leAt > 2 * 3600000) return; /* stale */
+    laptopNotify('تعالى نكمّل', 'فاضل ' + Math.max(0, goalMin() - studied) +
+      ' دقيقة على هدف النهاردة — سيشن صغيرة وتقرّب');
+  }
+  function clearLiveTimers() {
+    clearTimeout(liveTimers.warn); clearTimeout(liveTimers.end);
+    liveTimers = { sig: '', warn: 0, end: 0 };
+  }
+  /* Arm real timeouts for the 5-minute warning and the session end:
+     a hidden tab's 1s interval is throttled to once a minute, so
+     tick-only checks fired late (and the exact left===300 second
+     was skipped entirely). */
+  function armLiveTimers() {
+    var l = S().live;
+    if (!l || l.paused) { clearLiveTimers(); return; }
+    var endsAt = Date.now() + liveLeft() * 1000;
+    var sig = l.id + ':' + Math.round(endsAt / 1000);
+    if (sig === liveTimers.sig) return;
+    clearLiveTimers();
+    liveTimers.sig = sig;
+    var warnIn = endsAt - 300000 - Date.now();
+    if (l.totalMs > 300000 && warnIn > 0) {
+      liveTimers.warn = setTimeout(function () {
+        if (S().live && !S().live.paused && notifiedFor !== S().live.id) {
+          notifiedFor = S().live.id; notified5 = true;
+          laptopNotify('فاضل خمس دقايق', 'التايمر قرب يخلص، كمّل على مهلك');
+        }
+      }, warnIn);
+    }
+    liveTimers.end = setTimeout(function () {
+      if (S().live && !S().live.paused && liveLeft() <= 0) endFocus(true);
+      else tick();
+    }, Math.max(0, endsAt - Date.now()) + 50);
+  }
+  function setBreak(m, autoStart) { mode = m;
     breakTotal = breakLeft = ((m === 'long'
       ? Number((S().settings || {}).longBreakMin) || 15
       : Number((S().settings || {}).shortBreakMin) || 5) * 60);
-    breakRunning = false; render(); }
+    breakRunning = !!autoStart;
+    breakEndsAt = autoStart ? Date.now() + breakLeft * 1000 : 0;
+    persistBreak(); render(); }
+  function persistBreak() {
+    try {
+      if (mode !== 'focus' && breakRunning && breakEndsAt)
+        localStorage.setItem('wia.desktop.break', JSON.stringify(
+          { mode: mode, endsAt: breakEndsAt, total: breakTotal }));
+      else localStorage.removeItem('wia.desktop.break');
+    } catch (e) {}
+  }
+  function restoreBreak() {
+    try {
+      var b = JSON.parse(localStorage.getItem('wia.desktop.break') || 'null');
+      if (b && b.endsAt) {
+        if (b.endsAt > Date.now()) {
+          mode = b.mode === 'long' ? 'long' : 'short';
+          breakTotal = b.total || 300;
+          breakEndsAt = b.endsAt; breakRunning = true;
+          breakLeft = Math.ceil((breakEndsAt - Date.now()) / 1000);
+        } else if (Date.now() - b.endsAt < 30 * 60000) {
+          localStorage.removeItem('wia.desktop.break');
+          laptopNotify('البريك خلص', 'يلا نكمل');
+        } else localStorage.removeItem('wia.desktop.break');
+      }
+      var c = JSON.parse(localStorage.getItem('wia.desktop.comeback') || 'null');
+      if (c && c.at) { comebackAt = c.at; comebackFor = c.leAt || 0; }
+    } catch (e) {}
+  }
   function laptopNotify(title, body) {
     toast(title + ' — ' + body);
     if ('Notification' in window && Notification.permission === 'granted') {
@@ -284,7 +384,7 @@
     '.d-hero{position:relative;text-align:center;overflow:hidden;background:var(--herocard);',
     ' border:1px solid var(--line);border-radius:19px;padding:20px 24px;box-shadow:var(--shadow-lg);',
     ' transition:transform .9s cubic-bezier(.22,1,.36,1),box-shadow .9s}',
-    '.d-hero .prog{position:absolute;top:0;left:0;height:4px;background:var(--amber);transition:width .5s linear}',
+    '.d-hero .prog{position:absolute;top:0;left:0;width:100%;height:4px;background:var(--amber);transform-origin:0 50%;will-change:transform}',
     '.d-modes{display:inline-flex;background:rgba(0,0,0,.22);border-radius:99px;padding:4px;gap:2px}',
     '.d-modes button{padding:6px 15px;border-radius:99px;font-weight:800;font-size:13.5px;color:var(--onpond-soft)}',
     '.d-modes button.on{background:rgba(255,255,255,.16);color:#fff}',
@@ -1894,8 +1994,8 @@
           : '<div class="d-empty">No tasks today yet</div>') +
         weekStrip() + estFinish + '</div>' + '</div>';
     var heroCard =
-      '<div class="d-hero' + (Date.now() - justStartedAt < 1200 ? ' just-started' : '') + '"><div class="prog" style="width:' +
-        (total ? Math.min(100, (total - clock) / total * 100) : 0) + '%"></div>' +
+      '<div class="d-hero' + (Date.now() - justStartedAt < 1200 ? ' just-started' : '') + '"><div class="prog" style="transform:scaleX(' +
+        (total ? Math.min(1, Math.max(0, (total - clock) / total)) : 0) + ')"></div>' +
         '<div class="d-modes">' +
           ['focus', 'short', 'long'].map(function (m) {
             return '<button data-mode="' + m + '" class="' + (mode === m ? 'on' : '') + '">' +
@@ -3260,7 +3360,7 @@
     if (refocusQ) { var rq = root.querySelector(refocusQ); refocusQ = '';
       if (rq) { rq.focus(); rq.setSelectionRange(rq.value.length, rq.value.length); } }
     root.querySelectorAll('[data-mode]').forEach(function (b) { b.onclick = function () {
-      if (b.dataset.mode === 'focus') { mode = 'focus'; breakRunning = false; render(); }
+      if (b.dataset.mode === 'focus') { mode = 'focus'; breakRunning = false; breakEndsAt = 0; persistBreak(); render(); }
       else setBreak(b.dataset.mode); }; });
     root.querySelectorAll('[data-dur]').forEach(function (b) { b.onclick = function () {
       setDuration(+b.dataset.dur); }; });
@@ -3344,10 +3444,14 @@
     if (mode === 'focus') { if (S().live) endFocus(false); else render(); }
     else setBreak(mode); }
   function skipTimer() {
-    if (mode === 'focus') { if (S().live) endFocus(false); setBreak('short'); }
-    else { mode = 'focus'; breakRunning = false; render(); } }
+    if (mode === 'focus') { if (S().live) endFocus(false); setBreak('short', true); }
+    else { mode = 'focus'; breakRunning = false; breakEndsAt = 0; persistBreak(); render(); } }
   function toggleStart() {
-    if (mode !== 'focus') { breakRunning = !breakRunning; if (breakRunning) justStartedAt = Date.now(); render(); return; }
+    if (mode !== 'focus') {
+      breakRunning = !breakRunning;
+      if (breakRunning) { justStartedAt = Date.now(); breakEndsAt = Date.now() + breakLeft * 1000; }
+      else if (breakEndsAt) breakLeft = Math.max(0, Math.ceil((breakEndsAt - Date.now()) / 1000));
+      persistBreak(); render(); return; }
     if (!S().live) {
       var open = todayTasks().filter(function (t) { return !t.done; });
       startFocus(freeFocus ? null : (open[0] || null), sessionMin());
@@ -3357,8 +3461,15 @@
   function enableNotify() {
     if (!('Notification' in window)) { toast('المتصفح ده مش بيدعم إشعارات اللاب'); return; }
     if (Notification.permission === 'default') {
-      Notification.requestPermission().then(function () { render(); });
-    } else render();
+      Notification.requestPermission().then(function (p) {
+        toast(p === 'granted' ? 'إشعارات اللاب اشتغلت — هنناديك لما السيشن تخلص'
+          : 'الإشعارات مقفولة — اسمح بيها من قفل العنوان فوق عشان نناديك بعد السيشن');
+        render();
+      });
+    } else if (Notification.permission === 'denied') {
+      toast('إشعارات اللاب مقفولة من المتصفح — افتح قفل العنوان فوق واسمح بالإشعارات');
+      render();
+    } else { toast('إشعارات اللاب شغالة'); render(); }
   }
   var pipWin = null, pipTimer = null;
   /* ONE mini timer only: the Document PiP window. An in-page circle
@@ -3473,6 +3584,31 @@
   }
 
   var tickCount = 0, lastLiveU = 0;
+  /* Live progress bar: painted every animation frame from
+     millisecond elapsed time, so it glides with the session
+     instead of jumping on the 1s tick / 20s sync render.
+     scaleX (compositor-only) keeps it smooth and cheap. */
+  function paintProg() {
+    requestAnimationFrame(paintProg);
+    paintProgOnce();
+  }
+  function paintProgOnce() {
+    if (!root || document.hidden) return;
+    var bar = root.querySelector('.d-hero .prog');
+    if (!bar) return;
+    var pct = null, l = S().live;
+    if (mode === 'focus' && l && l.totalMs) {
+      var end = l.paused && l.pausedAt ? l.pausedAt : Date.now();
+      pct = (end - l.startedAt - (l.pausedAccum || 0)) / l.totalMs;
+    } else if (mode !== 'focus' && breakTotal) {
+      pct = breakRunning && breakEndsAt
+        ? 1 - (breakEndsAt - Date.now()) / (breakTotal * 1000)
+        : 1 - breakLeft / breakTotal;
+    }
+    if (pct === null) return;
+    pct = Math.min(1, Math.max(0, pct));
+    bar.style.transform = 'scaleX(' + pct + ')';
+  }
   function tick() {
     if (!root) return;
     tickCount++;
@@ -3502,21 +3638,37 @@
         if (afterU !== beforeU && afterU !== lastLiveU && !popupOpen) render();
         lastLiveU = afterU;
       }); } catch (e) {} }
+    armLiveTimers();
+    /* a session ended on the phone syncs lastEnd here: arm the
+       laptop come-back ping for it too */
+    var le = S().lastEnd;
+    if (le && le.at && le.at > handledLastEnd && !S().live) {
+      handledLastEnd = le.at;
+      armComeback(le.secs || 0, !!le.natural);
+    }
+    checkComeback();
     if (mode === 'focus' && S().live && !S().live.paused) {
       var left = liveLeft();
-      if (left === 300 && S().live.totalMs > 300000 && !notified5) {
-        notified5 = true;
+      if (left <= 300 && left > 0 && S().live.totalMs > 300000 &&
+          notifiedFor !== S().live.id) {
+        notifiedFor = S().live.id; notified5 = true;
         laptopNotify('فاضل خمس دقايق', 'التايمر قرب يخلص، كمّل على مهلك'); }
       if (left <= 0) { endFocus(true); return; }
       var c = root.querySelector('#dClock'); if (c) c.textContent = fmtClock(left);
+      paintProgOnce();
       var pill = root.querySelector('.d-ic.timer');
       if (pill) pill.innerHTML = studiedTodayPill();
       document.title = fmtClock(left) + " · Where I'm At";
     } else if (mode !== 'focus' && breakRunning) {
-      breakLeft--;
-      if (breakLeft <= 0) { breakRunning = false; mode = 'focus';
+      /* timestamp, not decrement: a hidden tab ticks once a minute,
+         so counting down per tick stretched a 5m break to hours */
+      breakLeft = breakEndsAt
+        ? Math.ceil((breakEndsAt - Date.now()) / 1000) : breakLeft - 1;
+      if (breakLeft <= 0) { breakRunning = false; mode = 'focus'; breakEndsAt = 0;
+        persistBreak();
         laptopNotify('البريك خلص', 'يلا نكمل'); render(); return; }
       var c2 = root.querySelector('#dClock'); if (c2) c2.textContent = fmtClock(breakLeft);
+      paintProgOnce();
     }
   }
 
@@ -3545,8 +3697,11 @@
     document.body.appendChild(root);
     document.documentElement.classList.add('wia-desktop');
     applyDtheme();
+    restoreBreak();
+    handledLastEnd = (S().lastEnd && S().lastEnd.at) || 0;
     render();
     tickTimer = setInterval(tick, 1000);
+    requestAnimationFrame(paintProg);
     /* pull the phone's latest state on open and whenever the tab
        regains focus; save() pushes our changes back the same way */
     try { B().syncNow(); } catch (e) {}
@@ -3564,7 +3719,7 @@
   }
   function check() { if (MQ.matches) activate(); else deactivate(); }
   document.addEventListener('visibilitychange', function () {
-    if (!document.hidden && root && B()) { B().syncNow(); setTimeout(render, 1800); } });
+    if (!document.hidden && root && B()) { B().syncNow(); tick(); setTimeout(render, 1800); } });
   if (MQ.addEventListener) MQ.addEventListener('change', check);
   /* backend boots on DOMContentLoaded; wait for it */
   var tries = 0;

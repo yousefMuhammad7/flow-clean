@@ -101,6 +101,15 @@
     if (d.getHours() < dayStartHour()) d.setDate(d.getDate() - 1);
     return dayKeyOf(d);
   }
+  /* Logical (06:00-rollover) day of an arbitrary moment. Comparing
+     dayKeyOf(le.at) === todayKey() silently failed for every session
+     ending between midnight and 06:00 — his main studying hours —
+     so no come-back ping was ever armed after midnight. */
+  function logicalDayKeyOf(d) {
+    var x = new Date(d.getTime());
+    if (x.getHours() < dayStartHour()) x.setDate(x.getDate() - 1);
+    return dayKeyOf(x);
+  }
   function addDays(key, n) {
     var p = key.split('-'); var d = new Date(+p[0], +p[1] - 1, +p[2] + n);
     return dayKeyOf(d);
@@ -376,7 +385,8 @@
   var SYNC_PREF_KEYS = ['name', 'role', 'line', 'pvTheme', 'haptics',
     'smartHeadsUp', 'smartNotif', 'quietFrom', 'quietTo',
     'dailyReminderAt', 'weeklyAt', 'morningAt', 'energyCheck',
-    'assistLearn', 'assistDay', 'assistRejects', 'tomorrowPlan'];
+    'assistLearn', 'assistDay', 'assistRejects', 'tomorrowPlan',
+    'shieldOn', 'shieldApps'];
   function syncPrefsSnapshot() {
     var out = {};
     SYNC_PREF_KEYS.forEach(function (k) {
@@ -2634,7 +2644,7 @@
   function draftWhen(d) {
     var at = d.at || d.u || d.created;
     if (!at) return '';
-    var key = dayKeyOf(new Date(at));
+    var key = logicalDayKeyOf(new Date(at));
     if (key === todayKey()) return 'TODAY ' + pad(new Date(at).getHours()) + ':' + pad(new Date(at).getMinutes());
     if (key === addDays(todayKey(), -1)) return 'YESTERDAY';
     return fmtDay(key).slice(4).toUpperCase();
@@ -3990,7 +4000,7 @@
     var drippedToday = dailyItems().filter(function (d) {
       return dripIds[d.id] && d.date === today; }).length +
       Object.keys(tombed).filter(function (id) {
-        return dripIds[id] && dayKeyOf(new Date(tombed[id])) === today; }).length;
+        return dripIds[id] && logicalDayKeyOf(new Date(tombed[id])) === today; }).length;
     if (drippedToday < 3 && dueNotes().length <= 12) {
       var need = 3 - drippedToday;
       for (var di = 0; di < data.drip.length && need > 0; di++) {
@@ -4313,7 +4323,7 @@
       var delta = y && y.granted ? Math.round(((t.secs || 0) - (y.secs || 0)) / 60) : null;
       var top = (t.apps || [])[0];
       var distractToday = (store.distractions || []).filter(function (d) {
-        return d.at && dayKeyOf(new Date(d.at)) === todayKey();
+        return d.at && logicalDayKeyOf(new Date(d.at)) === todayKey();
       }).length;
       body.innerHTML = '<div class="x-grid2">' +
         '<div class="x-stat"><b>' + fmtMin((t.secs || 0) / 60) + '</b><span>screen today' +
@@ -4428,6 +4438,7 @@
     guard('breakCancel', function(){ cancelOneNative(7301); });
     guard('notifsNow', scheduleNotifications);
     nativeFocusStart(true);
+    syncShield(true);
     ensureShieldPerms();
     openFocusUI();
     toast('بدأنا — البطه ماسكة الوقت');
@@ -4435,13 +4446,13 @@
   function pauseFocus() {
     if (!store.live || store.live.paused) return;
     store.live.paused = true; store.live.pausedAt = now(); store.liveU = now();
-    save(); nativeFocusAction('pause'); renderFocusUI(); renderAll(); pushBubblePlan(); guard('notifsNow', scheduleNotifications);
+    save(); nativeFocusAction('pause'); syncShield(true); renderFocusUI(); renderAll(); pushBubblePlan(); guard('notifsNow', scheduleNotifications);
   }
   function resumeFocus() {
     if (!store.live || !store.live.paused) return;
     store.live.pausedAccum = (store.live.pausedAccum || 0) + (now() - store.live.pausedAt);
     store.live.paused = false; store.live.pausedAt = 0; store.liveU = now();
-    save(); nativeFocusAction('resume'); renderFocusUI(); renderAll(); pushBubblePlan(); guard('breakCancel', function(){ cancelOneNative(7301); }); guard('notifsNow', scheduleNotifications);
+    save(); nativeFocusAction('resume'); syncShield(true); renderFocusUI(); renderAll(); pushBubblePlan(); guard('breakCancel', function(){ cancelOneNative(7301); }); guard('notifsNow', scheduleNotifications);
   }
   /* one session state everywhere: app, notification, float and watch
      all drive the same native FocusService pause/resume actions */
@@ -4465,6 +4476,7 @@
     store.live = null; store.liveU = now();
     var fl = capPlugin('FocusLive');
     if (fl) guard('focusStop', function () { fl.stop(); });
+    syncShield(true);
     save(); renderAll(); guard('notifsNow', scheduleNotifications);
     if (secs >= 60) showQualitySheet(live, secs, natural);
     else toast(natural ? 'خلصت السيشن — عاش' : 'وقّفنا السيشن');
@@ -4515,7 +4527,10 @@
       fl.start({
         totalMs: store.live.totalMs, endsAt: now() + leftMs,
         title: store.live.title, body: 'فاضل ' + Math.ceil(leftMs / 60000) + ' دقيقة',
-        paused: !!store.live.paused, fresh: !!fresh
+        paused: !!store.live.paused, fresh: !!fresh,
+        breakMin: Number(settings().shortBreakMin) || 5,
+        smartNotif: prefs.smartNotif !== false,
+        breakReminder: prefs['toggle:Break reminder'] !== false
       });
     });
   }
@@ -4572,6 +4587,23 @@
         if (fl.clearAction) fl.clearAction();
       }).catch(function () {});
     });
+  }
+  /* Session reached its end while the app was closed/backgrounded:
+     the native alarm rang and lifted the shield, but JS never ran
+     endFocus, so the session stayed 'live' forever, uncommitted,
+     and no break / come-back ping was ever armed. Settle it on
+     open/resume/sync-adoption. Native only — desktop settles its
+     own timer in desktop.js. */
+  function settleExpiredLive() {
+    if (!isNative() || !store.live || store.live.paused) return false;
+    if (liveLeftSecs() > 0) return false;
+    var endsAt = store.live.startedAt + store.live.totalMs +
+      (store.live.pausedAccum || 0);
+    endFocus(true);
+    /* break ping only when the end is fresh; hours later the
+       reactive catch-up in scheduleNotifications covers it */
+    if (now() - endsAt < 2 * 60000) breakSheet();
+    return true;
   }
   function openFocusUI() {
     var wrap = $('#focusScreen');
@@ -4882,8 +4914,23 @@
       var rStudied = studiedMinOn(today), rGoal = effectiveGoalMin();
       var rLeft = Math.max(0, rGoal - rStudied);
       var rNext = nextTask();
-      function rAdd(id, title, body, atMs, open) {
-        if (atMs <= now() + 30000) return;
+      function rAdd(id, title, body, atMs, open, leAt) {
+        if (atMs <= now() + 30000) {
+          /* The moment already passed while the app was closed (or
+             the session ended on the other device): catch up once,
+             two minutes out, instead of losing the ping forever.
+             The catch-up time is remembered per session-end so
+             recomputes on every save do not keep pushing it. */
+          if (!leAt || now() - atMs > 2 * 3600000) return;
+          var key = 'reactiveCatchUp' + id;
+          var saved = prefs[key];
+          if (saved && saved.leAt === leAt && saved.at > now() + 5000) atMs = saved.at;
+          else if (saved && saved.leAt === leAt) return; /* already armed/fired */
+          else {
+            atMs = now() + 2 * 60000;
+            prefs[key] = { leAt: leAt, at: atMs }; savePrefs();
+          }
+        }
         if (inQuiet(new Date(atMs))) return;
         reactive.push({ id: id, title: title, body: body, at: atMs, notifyId: 7310,
           open: open || '#/focus' });
@@ -4918,7 +4965,7 @@
           if (lastS) le = { at: lastS.start + (Number(lastS.secs) || 0) * 1000,
             secs: Number(lastS.secs) || 0, plannedMs: 0, natural: false, title: '' };
         }
-        if (le && le.at && dayKeyOf(new Date(le.at)) === today && le.secs >= 60) {
+        if (le && le.at && logicalDayKeyOf(new Date(le.at)) === today && le.secs >= 60) {
           var leMins = Math.round(le.secs / 60);
           var stoppedEarly = !le.natural ||
             (le.plannedMs && le.secs * 1000 < le.plannedMs * 0.85);
@@ -4928,7 +4975,7 @@
           if (le.secs < 300 && !le.natural) {
             /* aborted almost immediately: smaller step, sooner */
             rAdd(7315, 'وقفت بدري ليه؟', 'السيشن وقفت بعد ' + leMins + ' دقايق — صعبة عليك؟ جرّب ٥ دقايق بس على أصغر خطوة' +
-              (rNext ? ' في ' + rNext.title : '') + ' — «' + hadith + '»', le.at + 5 * 60000);
+              (rNext ? ' في ' + rNext.title : '') + ' — «' + hadith + '»', le.at + 5 * 60000, '#/focus', le.at);
           } else if (stoppedEarly) {
             /* his case: short session, closed, goal still open.
                A long session earns a longer rest before the ping. */
@@ -4942,7 +4989,7 @@
                     ' دقيقة على ' + (rNext ? rNext.title : 'أصغر حاجة عندك') + ' وتتحسب'
                   : 'عملت ' + leMins + ' دقيقة ووقفت، وفاضل ' + rLeft + ' على هدفك — تعالى نكمّل سوا' +
                     (rNext ? ' على ' + rNext.title : '') + ' — «' + hadith + '»',
-              le.at + delay * 60000);
+              le.at + delay * 60000, '#/focus', le.at);
             var secondAt = le.at + (delay + 35) * 60000;
             var secondHour = new Date(secondAt).getHours();
             if (secondHour >= 16 || secondHour <= 5) {
@@ -4957,7 +5004,7 @@
             var breakMin = Number(settings().shortBreakMin) || 5;
             rAdd(7314, 'البريك طول شوية',
               'خدت بريكك وزيادة حبتين — فاضل ' + rLeft + ' دقيقة على هدف النهاردة، سيشن ' +
-              suggestedMin() + ' دقيقة ونقرّب سوا', le.at + (breakMin + 15) * 60000);
+              suggestedMin() + ' دقيقة ونقرّب سوا', le.at + (breakMin + 15) * 60000, '#/focus', le.at);
           }
         }
         /* evening last chance: studied something, goal still open —
@@ -5591,6 +5638,16 @@
     return summary;
   }
 
+  function applyShieldPrefs() {
+    var S = window.__settingsState;
+    if (!S) return;
+    if (prefs.shieldOn !== undefined) S.shield = prefs.shieldOn !== false;
+    if (prefs.shieldApps && typeof prefs.shieldApps === 'object')
+      S.shieldApps = Object.assign({}, S.shieldApps, prefs.shieldApps);
+    ['#setShield', '#shieldToggle'].forEach(function (sel) {
+      var el = $(sel); if (el) el.classList.toggle('on', S.shield !== false);
+    });
+  }
   var shieldPermWarned = false;
   function shieldMissing(st) {
     var miss = [];
@@ -5598,30 +5655,69 @@
     if (st && !st.overlayGranted) miss.push('العرض فوق التطبيقات');
     return miss;
   }
-  function syncShield() {
-    var fs = capPlugin('FocusShield');
-    if (!fs || !fs.configure) return;
+  /* Every variant of each app he picked: Facebook Lite and the
+     other TikTok package were missing, so the shield watched a
+     package he does not use and let the real one through. */
+  var SHIELD_PACKAGES = {
+    'Instagram': ['com.instagram.android'],
+    'Facebook': ['com.facebook.katana', 'com.facebook.lite'],
+    'TikTok': ['com.zhiliaoapp.musically', 'com.ss.android.ugc.trill'],
+    'YouTube Shorts': ['com.google.android.youtube'],
+    'YouTube': ['com.google.android.youtube']
+  };
+  function shieldPackages() {
     var S = window.__settingsState || {};
     var apps = S.shieldApps || {};
-    var keys = Object.keys(apps).filter(function (a) { return apps[a]; })
-      .map(function (a) { return a.toLowerCase().replace(' shorts', ''); });
-    if (!keys.length) keys = ['instagram', 'facebook', 'tiktok', 'youtube'];
+    var out = [];
+    Object.keys(apps).forEach(function (a) {
+      if (!apps[a]) return;
+      (SHIELD_PACKAGES[a] || []).forEach(function (pkg) {
+        if (out.indexOf(pkg) < 0) out.push(pkg);
+      });
+    });
+    return out; /* empty stays empty: unpicking every app means none */
+  }
+  var shieldCfgSig = '';
+  function syncShield(force) {
+    var fs = capPlugin('FocusShield');
+    if (!fs || !fs.status) return;
+    var S = window.__settingsState || {};
+    var packages = shieldPackages();
+    var auto = S.shield !== false;
+    var shouldRun = auto && packages.length > 0 && !!store.live &&
+      !store.live.paused && liveLeftSecs() > 0;
     guard('shieldSync', function () {
-      fs.configure({ packages: keys, autoWithFocus: S.shield !== false })
-        .then(function (st) {
-          /* real permission state into the UI — it was simulated
-             'Allowed' before, so the shield failed silently */
-          if (st && S.perms) {
-            S.perms['Usage access'] = !!st.usageGranted;
-            S.perms['Display over apps'] = !!st.overlayGranted;
+      fs.status().then(function (st) {
+        if (st && S.perms) {
+          S.perms['Usage access'] = !!st.usageGranted;
+          S.perms['Display over apps'] = !!st.overlayGranted;
+        }
+        var miss = shieldMissing(st);
+        if (auto && miss.length && !shieldPermWarned) {
+          shieldPermWarned = true;
+          toast('الديستراكشن شيلد مش هيشتغل: ناقص إذن ' + miss.join(' و') + ' — ابدأ سيشن وهنفتحلك مكانه');
+        }
+        if (!miss.length) shieldPermWarned = false;
+        var sig = packages.join(',') + '|' + auto;
+        var configured = (force || sig !== shieldCfgSig) && fs.configure
+          ? fs.configure({ packages: packages, autoWithFocus: auto })
+          : Promise.resolve(st);
+        shieldCfgSig = sig;
+        return configured.then(function (st2) {
+          st = st2 || st;
+          /* Reconcile with the live session right now, not only at
+             the next native start: turning the shield on mid-session
+             (or a session adopted from the laptop) arms it, turning
+             it off / pausing / ending lifts it at once. */
+          if (shouldRun && st && !st.running && !miss.length && fs.start) {
+            return fs.start({ packages: packages,
+              endsAt: now() + liveLeftSecs() * 1000,
+              title: (store.live && store.live.title) || '' });
           }
-          var miss = shieldMissing(st);
-          if (S.shield !== false && miss.length && !shieldPermWarned) {
-            shieldPermWarned = true;
-            toast('الديستراكشن شيلد مش هيشتغل: ناقص إذن ' + miss.join(' و') + ' — ابدأ سيشن وهنفتحلك مكانه');
-          }
-          if (!miss.length) shieldPermWarned = false;
-        }).catch(function () {});
+          if (!shouldRun && st && st.running && fs.stop) return fs.stop();
+          return null;
+        });
+      }).catch(function () {});
     });
   }
   /* On an explicit session start, ask for the missing special access
@@ -5839,6 +5935,7 @@
     d.frzRun = Number(store.frzRun) || 0; d.frzRunDay = store.frzRunDay || '';
     d.frzSettled = store.frzSettled || ''; d.frzLog = (store.frzLog || []).slice(-12);
     d.live = store.live || null; d.liveU = Number(store.liveU) || 0;
+    d.lastEnd = store.lastEnd || null;
     d.goalDay = store.goalDay || ''; d.goalAt = Number(store.goalAt) || 0;
     d.goalMins = Number(store.goalMins) || 0; d.goalBy = store.goalBy || '';
     d.distractions = store.distractions || [];
@@ -5892,6 +5989,12 @@
     if ((Number(remote.liveU) || 0) > (Number(store.liveU) || 0)) {
       store.live = remote.live || null; store.liveU = remote.liveU;
     }
+    /* lastEnd rides sync too: a session ended on the laptop must
+       arm the phone's come-back ping (and vice versa), not vanish */
+    if (remote.lastEnd && remote.lastEnd.at &&
+        (!store.lastEnd || remote.lastEnd.at > (store.lastEnd.at || 0))) {
+      store.lastEnd = remote.lastEnd;
+    }
     if ((Number(remote.goalAt) || 0) > (Number(store.goalAt) || 0)) {
       store.goalDay = remote.goalDay; store.goalAt = remote.goalAt;
       store.goalMins = remote.goalMins; store.goalBy = remote.goalBy;
@@ -5931,6 +6034,7 @@
         localStorage.setItem('wia.v3.prefsU', String(remotePrefsU));
       } catch (_) {}
       lastSyncPrefsJson = JSON.stringify(syncPrefsSnapshot());
+      applyShieldPrefs();
       if (prefs.pvTheme && prefs.pvTheme !== document.documentElement.dataset.theme) {
         var sw = $('#themeSwatches .swatch[data-theme="' + prefs.pvTheme + '"]');
         if (sw) sw.click();
@@ -6012,8 +6116,8 @@
         if (liveAfter !== liveBefore) {
           /* session started/paused/ended on the laptop lands here:
              mirror it into the native timer + notification */
-          if (store.live) nativeFocusSync();
-          else { var fl2 = capPlugin('FocusLive');
+          if (store.live && !settleExpiredLive()) nativeFocusSync();
+          else if (!store.live) { var fl2 = capPlugin('FocusLive');
             if (fl2 && fl2.stop) guard('focusStopSync', function () { fl2.stop(); }); }
           renderFocusUI(); pushBubblePlan();
         }
@@ -7412,6 +7516,24 @@
       renderNotifs(); renderProfile();
       return;
     }
+    if ((el = e.target.closest('#setShield, #shieldToggle'))) {
+      /* shield on/off was never persisted: every restart reset it
+         to on with all apps picked, whatever he had chosen */
+      setTimeout(function () {
+        var S = window.__settingsState || {};
+        prefs.shieldOn = S.shield !== false;
+        savePrefs(); save(); syncShield(true); renderAll();
+      }, 30);
+      return;
+    }
+    if ((el = e.target.closest('[data-s-toggle^="app:"]'))) {
+      setTimeout(function () {
+        var S = window.__settingsState || {};
+        prefs.shieldApps = Object.assign({}, S.shieldApps || {});
+        savePrefs(); save(); syncShield(true);
+      }, 30);
+      return;
+    }
     if ((el = e.target.closest('#setSmart, #notifToggle'))) {
       setTimeout(function () {
         prefs.smartNotif = el.classList.contains('on');
@@ -8749,6 +8871,7 @@
       reminderAt: reminderAt, effectiveRemind: effectiveRemind, parseTaskSentence: parseTaskSentence,
       rollRepeat: rollRepeat, ensureRepeats: ensureRepeats,
       scheduleNotifications: scheduleNotifications, taskOrder: taskOrder,
+      syncShield: syncShield, settleExpiredLive: settleExpiredLive,
       handleOpenRoute: handleOpenRoute, qaQuestionHtml: qaQuestionHtml, qaAnswerHtml: qaAnswerHtml,
       gradeNote: gradeNote, dueNotes: dueNotes,
       pullPlaylist: pullPlaylist, ensureRotation: ensureRotation,
@@ -8793,6 +8916,7 @@
         S.weakest = prefs['toggle:Daily weakest note'] !== false;
         S.quietFrom = prefs.quietFrom || '05:00';
         S.quietTo = prefs.quietTo || '16:00';
+        applyShieldPrefs();
       }
     });
     renderAll();
@@ -8803,6 +8927,7 @@
       .then(function () { writeWidgetSummary(); pushBubblePlan(); $$('#setBubbleSide button, #bubbleSide button').forEach(function (b) { b.classList.toggle('on', b.dataset.bside === (prefs.bubbleSide === 'left' ? 'left' : 'right')); });
       if (prefs.bubbleOn !== false) syncBubbleNative(true, true); });
     consumeNativeFocusAction();
+    guard('settleExpired', settleExpiredLive);
     consumeShareIn();
     guard('sw', function () {
       /* No service worker inside the APK: live updates swap the
@@ -8886,6 +9011,8 @@
           consumeWidgetPending(); consumeBubbleQueue(); consumeNativeFocusAction();
           /* waking up: if 06:00 passed while the app was away, the
              new day's tasks drop now so he finds them ready */
+          guard('settleExpiredResume', settleExpiredLive);
+          guard('shieldResume', function () { syncShield(true); });
           guard('rotationResume', ensureRotation);
           ensureTomorrowPlan();
           guard('widgetResume', writeWidgetSummary);
@@ -8972,6 +9099,7 @@
       reminderAt: reminderAt, effectiveRemind: effectiveRemind, parseTaskSentence: parseTaskSentence,
       rollRepeat: rollRepeat, ensureRepeats: ensureRepeats,
       scheduleNotifications: scheduleNotifications, taskOrder: taskOrder,
+      syncShield: syncShield, settleExpiredLive: settleExpiredLive,
       handleOpenRoute: handleOpenRoute, qaQuestionHtml: qaQuestionHtml, qaAnswerHtml: qaAnswerHtml,
       gradeNote: gradeNote, dueNotes: dueNotes,
       pullPlaylist: pullPlaylist, ensureRotation: ensureRotation,
