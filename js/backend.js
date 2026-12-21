@@ -4537,7 +4537,14 @@
             r.pauseStartedAt > (store.live.pausedAt || 0)) {
           /* resume+pause happened natively: newest pause wins */
           store.live.pausedAt = r.pauseStartedAt; changed = true;
-        } else if (typeof r.svcPaused === 'boolean' && r.svcPaused !== !!store.live.paused) {
+        } else if (typeof r.svcPaused === 'boolean' && r.svcPaused !== !!store.live.paused
+            && (r.action || r.pauseStartedAt || r.nativePausedMs)) {
+          /* only a real notification/float/watch action may flip the
+             store from native state. A bare svcPaused mismatch with
+             no pending action is the stale timer service that had
+             not yet heard about a pause synced from the desktop —
+             adopting it here un-paused the session, stamped a newer
+             liveU and synced 'running' back over the desktop pause */
           if (r.svcPaused) {
             store.live.paused = true;
             store.live.pausedAt = r.pauseStartedAt || now();
@@ -4556,6 +4563,11 @@
         }
         if (changed) {
           store.liveU = now(); save(); renderFocusUI(); renderAll(); pushBubblePlan();
+        } else if (typeof r.svcPaused === 'boolean'
+            && r.svcPaused !== !!store.live.paused) {
+          /* stale native timer: push the store state (e.g. paused
+             on the desktop) into it instead of adopting its state */
+          nativeFocusSync();
         }
         if (fl.clearAction) fl.clearAction();
       }).catch(function () {});
@@ -5956,11 +5968,18 @@
   function syncMeta(err) {
     try { localStorage.setItem('wia.v3.flowsync', JSON.stringify({ at: now(), err: err || '' })); } catch (_) {}
   }
-  var syncing = false;
-  function syncNow() {
+  var syncing = false, syncAgain = false, syncAgainFull = false;
+  function syncNow(opts) {
     var key = localStorage.getItem('wia.v3.flowkey');
     if (!key) return Promise.resolve({ ok: false, err: 'nokey' });
-    if (syncing) return Promise.resolve({ ok: false, err: 'busy' });
+    if (syncing) {
+      /* a pause pressed while a sync was already in flight used to
+         be dropped as 'busy' and only rode the next minute tick —
+         queue one more pass so the newest live state always posts */
+      syncAgain = true;
+      if (!opts || !opts.liveCheck) syncAgainFull = true;
+      return Promise.resolve({ ok: false, err: 'busy' });
+    }
     if (!navigator.onLine) return Promise.resolve({ ok: false, err: 'offline' });
     syncing = true;
     var path = '/sync?k=' + encodeURIComponent(key);
@@ -5968,7 +5987,16 @@
       .then(function (res) {
         if (!res.ok) throw new Error('http ' + res.status);
         var remote = res.data;
-        var hasDoc = !!(remote && (remote.doc || remote.kind === 'flow'));
+        var remoteDoc = remote && remote.doc ? remote.doc
+          : (remote && remote.kind === 'flow' ? remote : null);
+        if (opts && opts.liveCheck && remoteDoc
+            && (Number(remoteDoc.liveU) || 0) <= (Number(store.liveU) || 0)) {
+          /* fast live-session check, nothing newer on the other
+             device: skip the merge + full re-post (the normal
+             minute tick still carries everything else) */
+          return { ok: true, liveCheck: true };
+        }
+        var hasDoc = !!remoteDoc;
         var localEmpty = !store.tasks.length && !store.sessions.length && !courses().length;
         var liveBefore = store.live ? store.live.id + ':' + (store.liveU || 0) : '';
         if (remote && remote.doc) syncMerge(remote.doc);
@@ -6004,7 +6032,17 @@
         syncMeta(err);
         return { ok: false, err: err };
       })
-      .then(function (v) { syncing = false; return v; });
+      .then(function (v) {
+        syncing = false;
+        if (syncAgain) {
+          var full = syncAgainFull;
+          syncAgain = false; syncAgainFull = false;
+          guard('syncAgain', function () {
+            syncNow(full ? null : { liveCheck: true });
+          });
+        }
+        return v;
+      });
   }
   /* ════════════════ in-app date picker ════════════════
      The native Android date dialog renders huge and white with
@@ -8900,6 +8938,16 @@
     /* day rollover at 06:00, when he goes to sleep: the new
        day's tasks drop then, ready for when he wakes */
     var lastDay = todayKey(), syncTicks = 0;
+    /* while a session is live, check the other device every few
+       seconds: pausing on the desktop must stop the phone timer
+       promptly, not on the next minute tick. liveCheck skips the
+       merge/re-post when the cloud live state is not newer. Not
+       gated on visibility — the phone timer runs in background. */
+    setInterval(function () {
+      if (store.live) guard('syncLive', function () {
+        syncNow({ liveCheck: true });
+      });
+    }, 5000);
     setInterval(function () {
       if (++syncTicks % 2 === 0 && !document.hidden) guard('syncTick', syncNow);
       /* app left open across his afternoon wake-up: pull the new

@@ -3030,6 +3030,17 @@
   function tick() {
     if (!root) return;
     tickCount++;
+    /* backend fast-polls the live session every few seconds; if a
+       pause/resume landed from the phone, repaint now instead of
+       waiting for this page's own 20s sync tick */
+    var curLiveU = Number(S().liveU) || 0;
+    if (curLiveU !== lastLiveU) {
+      var ov0 = root.querySelector('#dOverlay');
+      var popup0 = detailId || editId || confirmDelId ||
+        (ov0 && ov0.classList && ov0.classList.contains('on'));
+      if (!popup0) render();
+    }
+    lastLiveU = curLiveU;
     if (tickCount % 20 === 0 && !document.hidden) {
       var beforeU = Number(S().liveU) || 0;
       try { B().syncNow().then(function () {
