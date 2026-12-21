@@ -6385,6 +6385,7 @@
       now: store.live ? store.live.title : (nt ? nt.title : ''),
       nowTaskId: store.live ? (store.live.taskId || '') : (nt ? nt.id : ''),
       next: open[1] ? open[1].title : (followUpsDue().length ? 'متابعة شغل مستنية' : ''),
+      nextTaskId: open[1] ? open[1].id : '',
       night: weak ? 'أضعف نوت: ' + (weak.title || 'مراجعة') : 'مراجعة خفيفة وسطر اليوم',
       mins: suggestedMin(),
       studied: studiedMinOn(calendarTodayKey()), goal: goalMin(), streak: streak(),
