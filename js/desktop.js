@@ -2528,7 +2528,15 @@
           (all.length ? 'Nothing matches these filters' : 'No courses yet') + '</div></div>');
   }
   function pageDrafts() {
-    var cats = ['All', 'Study', 'Buy', 'Later', 'Ideas', 'Career', 'Archived'];
+    var cats = ['All', 'Study', 'Buy', 'Later', 'Ideas', 'Career',
+      'Electronics', 'Medical', 'Hair', 'Vitamins', 'Skin care', 'Gym',
+      'Clothes', 'Shop stock', 'Makeup', 'Perfume', 'Home', 'Money',
+      'Tech', 'Security'];
+    ((S().settings || {}).draftCats || []).forEach(function (c) {
+      if (cats.indexOf(c) < 0) cats.push(c); });
+    S().drafts.forEach(function (d) {
+      if (d.cat && cats.indexOf(d.cat) < 0) cats.push(d.cat); });
+    cats.push('Archived');
     var archived = S().drafts.filter(function (d) { return d.archivedAt; });
     var all = S().drafts.filter(function (d) { return !d.archivedAt; });
     var list = (draftCat === 'Archived' ? archived : all)

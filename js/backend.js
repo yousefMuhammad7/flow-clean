@@ -3118,9 +3118,23 @@
 
   /* ════════════════ RENDER: drafts (vault) ════════════════ */
   var draftFilter = 'All', draftSort = 'pinned';
-  var CAT_ICONS = { Study: 'np-book', Buy: 'np-bag', Later: 'np-bookmark', Ideas: 'np-bulb', Career: 'np-brief' };
+  /* 2026-12-22: he asked for many specialised vault categories
+     (electronics, medical, hair, vitamins...) — the old five stay
+     first so existing drafts keep their place, specialised ones
+     follow, then his own custom categories. */
+  var DRAFT_CATS = ['Study', 'Buy', 'Later', 'Ideas', 'Career',
+    'Electronics', 'Medical', 'Hair', 'Vitamins', 'Skin care', 'Gym',
+    'Clothes', 'Shop stock', 'Makeup', 'Perfume', 'Home', 'Money',
+    'Tech', 'Security'];
+  var CAT_ICONS = { Study: 'np-book', Buy: 'np-bag', Later: 'np-bookmark',
+    Ideas: 'np-bulb', Career: 'np-brief', Electronics: 'np-zap',
+    Medical: 'np-activity', Hair: 'np-sun', Vitamins: 'np-flame',
+    'Skin care': 'np-snow', Gym: 'np-target', Clothes: 'np-bag',
+    'Shop stock': 'np-grid', Makeup: 'np-palette', Perfume: 'np-sun',
+    Home: 'np-bookmark', Money: 'np-award', Tech: 'np-phone',
+    Security: 'np-shield' };
   function draftCats() {
-    var base = ['Study', 'Buy', 'Later', 'Ideas', 'Career'];
+    var base = DRAFT_CATS.slice();
     (settings().draftCats || []).forEach(function (c) { if (base.indexOf(c) < 0) base.push(c); });
     drafts().forEach(function (d) { if (d.cat && base.indexOf(d.cat) < 0) base.push(d.cat); });
     return base;
@@ -3233,10 +3247,56 @@
   }
   function renderDraftFilterChips() {
     var box = $('#draftFilters'); if (!box) return;
+    var live = drafts().filter(function (d) { return !d.archivedAt; });
     var cats = ['All', 'Pinned'].concat(draftCats());
     box.innerHTML = cats.map(function (c) {
-      return '<button type="button" class="chip' + (draftFilter === c ? ' on' : '') + '" data-draft-filter="' + esc(c) + '">' + esc(c) + '</button>';
+      var n = c === 'All' ? live.length
+        : c === 'Pinned' ? live.filter(function (d) { return d.pinned; }).length
+        : live.filter(function (d) { return (d.cat || 'Later') === c; }).length;
+      return '<button type="button" class="chip' + (draftFilter === c ? ' on' : '') +
+        '" data-draft-filter="' + esc(c) + '">' + esc(c) +
+        '<span class="cnt">' + n + '</span></button>';
+    }).join('') +
+      '<button type="button" class="chip" data-draft-newcat>+ New category</button>';
+    renderCaptureCats();
+  }
+  /* quick-capture category chips follow the same list, so a new
+     specialised category is pickable the moment it exists */
+  function renderCaptureCats() {
+    var box = $('#captureCat'); if (!box) return;
+    var sel = box.querySelector('.on-v, .on');
+    var cur = sel ? sel.textContent.trim() : 'Later';
+    box.innerHTML = draftCats().map(function (c) {
+      return '<button type="button" class="chip' + (c === cur ? ' on-v' : '') + '">' + esc(c) + '</button>';
     }).join('');
+  }
+  /* his own category: named once, saved in settings (syncs like
+     every setting), then it behaves like any built-in one */
+  function openNewDraftCatSheet(onDone) {
+    var body = makeSheet('newdraftcat', 'New category',
+      'سمّي التخصص اللي ناقصك — هيظهر في الفلاتر وتصنيف الدرافتس.');
+    body.innerHTML =
+      '<div class="field"><label for="ndcName">Category name</label>' +
+      '<input type="text" id="ndcName" maxlength="24" placeholder="زي: ساعات، عطور، قطع غيار…"></div>' +
+      '<button type="button" class="btn wide" id="ndcAdd" style="margin-top:14px">Add category</button>';
+    if (window.__openSheet) window.__openSheet('newdraftcat');
+    setTimeout(function () { var i = $('#ndcName'); if (i) i.focus(); }, 80);
+    $('#ndcAdd').onclick = function () {
+      var name = ($('#ndcName').value || '').trim().replace(/\s+/g, ' ');
+      if (!name) { toast('سمّي التخصص الأول'); return; }
+      var existing = draftCats().filter(function (c) {
+        return c.toLowerCase() === name.toLowerCase();
+      })[0];
+      if (existing) name = existing;
+      else {
+        settings().draftCats = (settings().draftCats || []).concat([name]);
+        stampSetting('draftCats');
+      }
+      save(); closeSheets();
+      toast('بقى عندك تخصص ' + name);
+      if (onDone) onDone(name);
+      else { draftFilter = name; renderDrafts(); }
+    };
   }
 
   /* ════════════════ RENDER: daily ════════════════ */
@@ -9349,6 +9409,9 @@
       stop(); openPhotoViewer(draftPhoto(findDraft(el.dataset.draftPhoto)));
       return;
     }
+    if ((el = e.target.closest('[data-draft-newcat]'))) {
+      stop(); openNewDraftCatSheet(); return;
+    }
     if ((el = e.target.closest('[data-draft-filter]'))) {
       stop(); draftFilter = el.dataset.draftFilter; renderDrafts();
       return;
@@ -10516,7 +10579,8 @@
       '<div class="chips" id="ddCat" aria-label="Category">' +
       draftCats().map(function (c) {
         return '<button type="button" class="chip' + (d.cat === c ? ' on' : '') + '" data-dd-cat="' + esc(c) + '">' + esc(c) + '</button>';
-      }).join('') + '</div>' +
+      }).join('') +
+      '<button type="button" class="chip" data-dd-newcat>+ New</button></div>' +
       '<button type="button" class="btn wide" id="ddSave">Save</button>' +
       '<div class="dd-actions">' +
       '<button type="button" class="dd-act" id="ddPin">' + (d.pinned ? 'Unpin' : 'Pin') + '</button>' +
@@ -10556,6 +10620,13 @@
     paintPhoto();
     if (window.__openSheet) window.__openSheet('draftdetail');
     body.onclick = function (e) {
+      if (e.target.closest('[data-dd-newcat]')) {
+        openNewDraftCatSheet(function (name) {
+          curDraft(); d.cat = name; stamp(d); save(); renderDrafts();
+          openDraftSheet(d);
+        });
+        return;
+      }
       var c = e.target.closest('[data-dd-cat]');
       if (c) {
         $$('#ddCat button').forEach(function (b) { b.classList.toggle('on', b === c); });
