@@ -4171,6 +4171,57 @@ html[data-theme^="light"] .qa{--qa-accent:#0b6b58}
   .missed-clear h4{margin:0;font-size:13.5px;font-weight:800;letter-spacing:-.01em}
   .missed-clear p{margin:1px 0 0;font-size:11.5px;font-weight:600;color:var(--muted)}
   @media (max-width:374px){#missedWrap{margin-left:0}#missedWrap .bulkbar .mini{font-size:10.5px}}
+
+  /* ══ Drafts filter, redesigned 2026-12-22 ('شكل الفلتر بشع'):
+     no more wall of pills. All/Pinned on top, then quiet grouped
+     rows — icon, name, honest count — empty categories dimmed,
+     the chosen one clearly lit. Same language as Settings. ══ */
+  .vault-overview #draftFilters{display:block;margin:0!important;padding:0;border:0}
+  .vault-overview #draftFilters .df-top{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .vault-overview #draftFilters .df-group{margin-top:11px}
+  #draftFilterWrap .af-row{padding-top:11px}
+  #draftFilterWrap .af-lbl{display:none}
+  .vault-overview #draftFilters .df-glbl{margin:0 2px 5px;font-size:10px;font-weight:800;
+    letter-spacing:.07em;color:var(--faint);text-transform:uppercase}
+  .vault-overview #draftFilters .df-grid{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+  .vault-overview #draftFilters .df-cat{display:flex;align-items:center;gap:8px;
+    width:100%;min-height:38px;padding:5px 10px 5px 6px;border-radius:13px;
+    background:color-mix(in srgb,var(--soft) 55%,transparent);
+    border:1px solid var(--line);box-shadow:none;color:var(--ink2);
+    font-size:12.5px;font-weight:700;text-align:start;white-space:nowrap;
+    transition:background var(--dur-1) var(--ease),border-color var(--dur-1) var(--ease),
+      transform var(--dur-1) var(--ease)}
+  .vault-overview #draftFilters .df-top .df-cat{min-height:42px;font-size:13px;font-weight:800}
+  .vault-overview #draftFilters .df-cat:active{transform:scale(.98)}
+  .vault-overview #draftFilters .df-ic{width:26px;height:26px;flex:none;
+    display:grid;place-items:center;border-radius:50%;
+    background:var(--soft2);color:var(--muted)}
+  .vault-overview #draftFilters .df-ic .ic{width:14px;height:14px}
+  .vault-overview #draftFilters .df-name{flex:1;min-width:0;overflow:hidden;
+    text-overflow:ellipsis}
+  .vault-overview #draftFilters .df-cat .cnt{flex:none;margin:0;opacity:1;
+    font-size:10.5px;font-weight:800;color:var(--faint);
+    font-variant-numeric:tabular-nums}
+  .vault-overview #draftFilters .df-cat.zero{opacity:.52}
+  .vault-overview #draftFilters .df-cat.zero .df-ic{background:transparent;
+    border:1px solid var(--line)}
+  .vault-overview #draftFilters .df-cat.on{background:var(--pond);color:#fff;
+    border-color:var(--pond2);opacity:1;
+    box-shadow:inset 0 0 0 1px var(--pond2),0 6px 16px color-mix(in srgb,var(--pond) 34%,transparent)}
+  .vault-overview #draftFilters .df-cat.on .df-ic{background:rgba(255,255,255,.18);color:#fff}
+  .vault-overview #draftFilters .df-cat.on .cnt{color:rgba(255,255,255,.85)}
+  .vault-overview #draftFilters .df-check{width:13px;height:13px;flex:none;stroke-width:3}
+  .vault-overview #draftFilters .df-new{display:flex;align-items:center;gap:8px;
+    width:100%;min-height:38px;margin-top:11px;padding:6px 10px 6px 7px;
+    border-radius:14px;background:transparent;color:var(--muted);
+    border:1px dashed var(--checkline);box-shadow:none;
+    font-size:12.5px;font-weight:700;text-align:start}
+  .vault-overview #draftFilters .df-new .df-ic{background:transparent;
+    border:1px solid var(--line);color:var(--faint)}
+  .vault-overview #draftFilters .df-new:active{color:var(--pond2);border-color:var(--pond2)}
+  @media (max-width:374px){
+    .vault-overview #draftFilters .df-cat{font-size:11.5px;gap:6px;padding-inline-end:8px}
+    .vault-overview #draftFilters .df-ic{width:25px;height:25px}}
 </style>
 </head>
 <body>
@@ -9012,15 +9063,22 @@ html[data-theme^="light"] .qa{--qa-accent:#0b6b58}
         var n = val === 'All' ? kept : val === 'Pinned' ? pinned
           : drafts.filter(function (d) { return d.cat === val || d.tag === val; }).length;
         chip.dataset.label = val;
-        chip.innerHTML = esc(val) + '<span class="cnt">' + n + '</span>';
+        /* grouped filter rows carry real backend counts — the
+           preview array here must never overwrite them */
+        if (!chip.querySelector('.df-name'))
+          chip.innerHTML = esc(val) + '<span class="cnt">' + n + '</span>';
       });
-      var picked = (draftFilter !== 'All' ? 1 : 0) +
+      /* the grouped rows are rendered by the backend — read the
+         chosen category from the lit row, not this preview scope */
+      var onChip = $('#draftFilters .chip.on');
+      var activeCat = onChip ? (onChip.dataset.label || onChip.dataset.filter || 'All') : draftFilter;
+      var picked = (activeCat !== 'All' ? 1 : 0) +
         (draftSort !== 'Pinned first' ? 1 : 0);
       var badge = $('#draftFilterBadge'), clear = $('#draftFilterClear');
       if (badge) { badge.hidden = !picked; badge.textContent = picked; }
       if (clear) clear.disabled = !picked;
       var sum = $('#draftFilterSum');
-      if (sum) sum.textContent = draftFilter + ' · ' + draftSort;
+      if (sum) sum.textContent = activeCat + ' · ' + draftSort;
     }
     var draftClear = $('#draftFilterClear');
     if (draftClear) draftClear.addEventListener('click', function () {

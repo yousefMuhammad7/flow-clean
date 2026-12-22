@@ -3130,7 +3130,7 @@
     Ideas: 'np-bulb', Career: 'np-brief', Electronics: 'np-zap',
     Medical: 'np-activity', Hair: 'np-sun', Vitamins: 'np-flame',
     'Skin care': 'np-snow', Gym: 'np-target', Clothes: 'np-bag',
-    'Shop stock': 'np-grid', Makeup: 'np-palette', Perfume: 'np-sun',
+    'Shop stock': 'np-grid', Makeup: 'np-palette', Perfume: 'np-bubble',
     Home: 'np-bookmark', Money: 'np-award', Tech: 'np-phone',
     Security: 'np-shield' };
   function draftCats() {
@@ -3245,19 +3245,47 @@
     assertCounts();
     setTimeout(assertCounts, 60);
   }
+  /* 2026-12-22: he called the 19-chip wall ugly ('شكل الفلتر
+     بشع') — the filter is now a calm grouped list: All/Pinned
+     on top, then Essentials / Body & care / Shop & life / his
+     own, each row icon + name + honest count, empty ones quiet. */
+  var DRAFT_GROUPS = [
+    ['Essentials', ['Study', 'Buy', 'Later', 'Ideas', 'Career']],
+    ['Body & care', ['Medical', 'Hair', 'Vitamins', 'Skin care', 'Gym', 'Makeup', 'Perfume']],
+    ['Shop & life', ['Electronics', 'Clothes', 'Shop stock', 'Home', 'Money', 'Tech', 'Security']]
+  ];
   function renderDraftFilterChips() {
     var box = $('#draftFilters'); if (!box) return;
     var live = drafts().filter(function (d) { return !d.archivedAt; });
-    var cats = ['All', 'Pinned'].concat(draftCats());
-    box.innerHTML = cats.map(function (c) {
-      var n = c === 'All' ? live.length
+    function count(c) {
+      return c === 'All' ? live.length
         : c === 'Pinned' ? live.filter(function (d) { return d.pinned; }).length
         : live.filter(function (d) { return (d.cat || 'Later') === c; }).length;
-      return '<button type="button" class="chip' + (draftFilter === c ? ' on' : '') +
-        '" data-draft-filter="' + esc(c) + '">' + esc(c) +
+    }
+    function row(c) {
+      var n = count(c), on = draftFilter === c;
+      var icon = c === 'All' ? 'np-grid' : c === 'Pinned' ? 'np-pin'
+        : (CAT_ICONS[c] || 'np-note');
+      return '<button type="button" class="chip df-cat' + (on ? ' on' : '') +
+        (n === 0 && !on ? ' zero' : '') + '" data-draft-filter="' + esc(c) +
+        '" data-filter="' + esc(c) + '" data-label="' + esc(c) +
+        '" aria-pressed="' + (on ? 'true' : 'false') + '">' +
+        '<span class="df-ic"><svg class="ic" aria-hidden="true"><use href="#' + icon + '"/></svg></span>' +
+        '<span class="df-name">' + esc(c) + '</span>' +
+        (on ? '<svg class="ic df-check" aria-hidden="true"><use href="#np-check"/></svg>' : '') +
         '<span class="cnt">' + n + '</span></button>';
-    }).join('') +
-      '<button type="button" class="chip" data-draft-newcat>+ New category</button>';
+    }
+    var custom = draftCats().filter(function (c) { return DRAFT_CATS.indexOf(c) < 0; });
+    var groups = DRAFT_GROUPS.concat(custom.length ? [['Yours', custom]] : []);
+    box.innerHTML =
+      '<div class="df-top">' + row('All') + row('Pinned') + '</div>' +
+      groups.map(function (g) {
+        return '<div class="df-group"><div class="df-glbl">' + esc(g[0]) + '</div>' +
+          '<div class="df-grid">' + g[1].map(row).join('') + '</div></div>';
+      }).join('') +
+      '<button type="button" class="df-new" data-draft-newcat>' +
+      '<span class="df-ic"><svg class="ic" aria-hidden="true"><use href="#np-plus"/></svg></span>' +
+      '<span class="df-name">New category</span></button>';
     renderCaptureCats();
   }
   /* quick-capture category chips follow the same list, so a new
