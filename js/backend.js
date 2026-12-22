@@ -401,7 +401,7 @@
     'smartHeadsUp', 'smartNotif', 'quietFrom', 'quietTo',
     'dailyReminderAt', 'weeklyAt', 'morningAt', 'energyCheck',
     'assistLearn', 'assistDay', 'assistRejects', 'tomorrowPlan',
-    'shieldOn', 'shieldApps', 'shieldAppsU', 'myTemplates',
+    'shieldOn', 'shieldApps', 'shieldAppsU', 'shieldMode', 'shieldBreak', 'myTemplates',
     'timerWatch', 'planTomorrow'];
   function syncPrefsSnapshot() {
     var out = {};
@@ -6473,6 +6473,9 @@
     if (prefs.shieldOn !== undefined) S.shield = prefs.shieldOn !== false;
     if (prefs.shieldApps && typeof prefs.shieldApps === 'object')
       S.shieldApps = Object.assign({}, S.shieldApps, prefs.shieldApps);
+    if (prefs.shieldMode === 'gentle' || prefs.shieldMode === 'strict')
+      S.shieldMode = prefs.shieldMode;
+    if (prefs.shieldBreak !== undefined) S.shieldBreak = prefs.shieldBreak !== false;
     ['#setShield', '#shieldToggle'].forEach(function (sel) {
       var el = $(sel); if (el) el.classList.toggle('on', S.shield !== false);
     });
@@ -6527,9 +6530,12 @@
           toast('الديستراكشن شيلد مش هيشتغل: ناقص إذن ' + miss.join(' و') + ' — ابدأ سيشن وهنفتحلك مكانه');
         }
         if (!miss.length) shieldPermWarned = false;
-        var sig = packages.join(',') + '|' + auto;
+        var sig = packages.join(',') + '|' + auto + '|' +
+          (S.shieldMode || 'gentle') + '|' + (S.shieldBreak !== false);
         var configured = (force || sig !== shieldCfgSig) && fs.configure
-          ? fs.configure({ packages: packages, autoWithFocus: auto })
+          ? fs.configure({ packages: packages, autoWithFocus: auto,
+              shieldMode: S.shieldMode === 'strict' ? 'strict' : 'gentle',
+              shieldBreak: S.shieldBreak !== false })
           : Promise.resolve(st);
         shieldCfgSig = sig;
         return configured.then(function (st2) {
@@ -9814,6 +9820,15 @@
         var S = window.__settingsState || {};
         prefs.shieldOn = S.shield !== false;
         savePrefs(); save(); syncShield(true); renderAll();
+      }, 30);
+      return;
+    }
+    if ((el = e.target.closest('[data-s-toggle^="shield:"]'))) {
+      setTimeout(function () {
+        var S = window.__settingsState || {};
+        prefs.shieldMode = S.shieldMode === 'strict' ? 'strict' : 'gentle';
+        prefs.shieldBreak = S.shieldBreak !== false;
+        savePrefs(); save(); syncShield(true);
       }, 30);
       return;
     }

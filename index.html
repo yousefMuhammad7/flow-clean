@@ -8626,11 +8626,44 @@ html[data-theme^="light"] .qa{--qa-accent:#0b6b58}
       }
       if (act === 'shieldapps') {
         var body2 = makeSheet('shieldapps', 'Shield apps', 'These pause while the timer runs. Calls and messages never do.');
+        var SS = window.__settingsState || {};
         body2.innerHTML = '<div class="rows" style="margin-top:14px">' +
-          ['Instagram', 'Facebook', 'TikTok', 'YouTube Shorts'].map(function (a) { return toggleRow('shield', a, 'Paused during focus', true, 'pond'); }).join('') + '</div>';
+          ['Instagram', 'Facebook', 'TikTok', 'YouTube Shorts'].map(function (a) {
+            return toggleRowHTML('shield', a, (SS.shieldApps && SS.shieldApps[a] === false)
+              ? 'Free during focus' : 'Paused during focus',
+              !(SS.shieldApps && SS.shieldApps[a] === false), 'app:' + a);
+          }).join('') +
+          toggleRowHTML('moon', 'Warn me first', SS.shieldMode !== 'strict'
+            ? '10 seconds to finish before it covers the app'
+            : 'Covers the app at once', SS.shieldMode !== 'strict', 'shield:gentle') +
+          toggleRowHTML('clock', 'One-minute break', SS.shieldBreak !== false
+            ? 'Once per session, from the shield screen'
+            : 'No break button', SS.shieldBreak !== false, 'shield:break') +
+          '</div><p class="small-note">Calls, messages and chat never pause.</p>';
         body2.addEventListener('click', function (ev) {
-          var tg = ev.target.closest('[data-x-toggle]');
-          if (tg) { var on2 = tg.classList.toggle('on'); toast(tg.dataset.xToggle + (on2 ? ' shielded' : ' free during focus')); }
+          var tg = ev.target.closest('[data-s-toggle]'); if (!tg) return;
+          var SS2 = window.__settingsState || {};
+          if (tg.dataset.sToggle === 'shield:gentle') {
+            SS2.shieldMode = SS2.shieldMode === 'strict' ? 'gentle' : 'strict';
+            tg.classList.toggle('on', SS2.shieldMode !== 'strict');
+            toast(SS2.shieldMode === 'gentle'
+              ? 'الدرع هيحذرك قبل ما يقفل بعشر ثواني'
+              : 'الدرع هيقفل على طول من غير تحذير');
+            return;
+          }
+          if (tg.dataset.sToggle === 'shield:break') {
+            SS2.shieldBreak = SS2.shieldBreak === false;
+            tg.classList.toggle('on', SS2.shieldBreak !== false);
+            toast(SS2.shieldBreak
+              ? 'زرار الدقيقة الواحدة بقى موجود مرة في السيشن'
+              : 'زرار الدقيقة الواحدة اتشال');
+            return;
+          }
+          var a2 = tg.dataset.sToggle.slice(4);
+          SS2.shieldApps = SS2.shieldApps || {};
+          SS2.shieldApps[a2] = SS2.shieldApps[a2] === false;
+          tg.classList.toggle('on', SS2.shieldApps[a2]);
+          toast(a2 + (SS2.shieldApps[a2] ? ' اتقفلت وقت التركيز' : ' بقت حرة وقت التركيز'));
         });
         openSheet('shieldapps');
       }
@@ -9735,6 +9768,7 @@ html[data-theme^="light"] .qa{--qa-accent:#0b6b58}
   var S = {
     shield: true,
     shieldApps: { 'Instagram': true, 'Facebook': true, 'TikTok': true, 'YouTube Shorts': true },
+    shieldMode: 'gentle', shieldBreak: true,
     energy: true, breakReminder: true, breakLen: 5,
     endSound: true, endVibration: true,
     smart: true, dailyReminder: true, dailyTime: '21:00',
@@ -10338,13 +10372,36 @@ html[data-theme^="light"] .qa{--qa-accent:#0b6b58}
         Object.keys(S.shieldApps).map(function (a) {
           return toggleRowHTML('shield', a, S.shieldApps[a] ? 'Paused during focus' : 'Free during focus',
             S.shieldApps[a], 'app:' + a);
-        }).join('') + '</div>' +
+        }).join('') +
+        toggleRowHTML('moon', 'Warn me first', S.shieldMode !== 'strict'
+          ? '10 seconds to finish before it covers the app'
+          : 'Covers the app at once', S.shieldMode !== 'strict', 'shield:gentle') +
+        toggleRowHTML('clock', 'One-minute break', S.shieldBreak !== false
+          ? 'Once per session, from the shield screen'
+          : 'No break button', S.shieldBreak !== false, 'shield:break') +
+        '</div>' +
         '<p class="small-note">' + (S.shield
           ? appsOn().length + ' of 4 paused while the timer runs. Calls and messages never pause.'
           : 'Focus shield itself is off — these picks apply the moment you turn it on.') + '</p>';
     }
     var el = openCustom('shieldapps', 'Shield apps', 'These pause while the timer runs.', html(), function (e) {
       var t = e.target.closest('[data-s-toggle]'); if (!t) return;
+      if (t.dataset.sToggle === 'shield:gentle') {
+        S.shieldMode = S.shieldMode === 'strict' ? 'gentle' : 'strict';
+        el.querySelector('.x-body').innerHTML = html();
+        changed(S.shieldMode === 'gentle'
+          ? 'الدرع هيحذرك قبل ما يقفل بعشر ثواني'
+          : 'الدرع هيقفل على طول من غير تحذير');
+        return;
+      }
+      if (t.dataset.sToggle === 'shield:break') {
+        S.shieldBreak = S.shieldBreak === false;
+        el.querySelector('.x-body').innerHTML = html();
+        changed(S.shieldBreak
+          ? 'زرار الدقيقة الواحدة بقى موجود مرة في السيشن'
+          : 'زرار الدقيقة الواحدة اتشال');
+        return;
+      }
       var a = t.dataset.sToggle.slice(4);
       S.shieldApps[a] = !S.shieldApps[a];
       el.querySelector('.x-body').innerHTML = html();
