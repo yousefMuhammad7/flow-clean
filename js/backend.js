@@ -3278,14 +3278,14 @@
     var custom = draftCats().filter(function (c) { return DRAFT_CATS.indexOf(c) < 0; });
     var groups = DRAFT_GROUPS.concat(custom.length ? [['Yours', custom]] : []);
     box.innerHTML =
-      '<div class="df-top">' + row('All') + row('Pinned') + '</div>' +
+      '<div class="df-top">' + row('All') + row('Pinned') +
+      '<button type="button" class="df-new" data-draft-newcat aria-label="New category">' +
+      '<span class="df-ic"><svg class="ic" aria-hidden="true"><use href="#np-plus"/></svg></span>' +
+      '<span class="df-name">New</span></button></div>' +
       groups.map(function (g) {
         return '<div class="df-group"><div class="df-glbl">' + esc(g[0]) + '</div>' +
           '<div class="df-grid">' + g[1].map(row).join('') + '</div></div>';
-      }).join('') +
-      '<button type="button" class="df-new" data-draft-newcat>' +
-      '<span class="df-ic"><svg class="ic" aria-hidden="true"><use href="#np-plus"/></svg></span>' +
-      '<span class="df-name">New category</span></button>';
+      }).join('');
     renderCaptureCats();
   }
   /* quick-capture category chips follow the same list, so a new
