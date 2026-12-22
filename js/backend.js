@@ -9772,7 +9772,12 @@
       }
       if (act === 'watchsync') {
         stop();
-        var hp = capPlugin('HealthState');
+        var bub2 = capPlugin('DuckBubble');
+    if (bub2 && bub2.status) bub2.status().then(function (r) {
+      if (r && r.shotAccess !== undefined)
+        applyPermState({ 'Screenshot (no dialog)': !!r.shotAccess });
+    }).catch(function () {});
+    var hp = capPlugin('HealthState');
         if (hp && hp.requestHealthPermissions) {
           hp.requestHealthPermissions().then(function () { return refreshHealth(true); })
             .then(function () { renderAll(); toast(sleepMin() ? 'اتزامنت — التحليل شغال في الخلفية' : 'لسه مفيش بيانات نوم'); })
@@ -10885,7 +10890,8 @@
      that. A grant Android still holds can never look revoked just
      because the bundle updated. */
   var PERM_NAMES = ['Notifications', 'Health Connect', 'Usage access',
-    'Display over apps', 'Exact alarms', 'Battery unrestricted'];
+    'Display over apps', 'Exact alarms', 'Battery unrestricted',
+    'Screenshot (no dialog)'];
   function applyPermState(patch) {
     var S = window.__settingsState;
     if (!S || !S.perms || !patch) return;
@@ -11003,6 +11009,39 @@
           : 'من إعدادات أندرويد: التطبيقات ← Where I\'m At ← المنبهات والتذكيرات');
       }).catch(function () { done(false, 'اسمح من إعدادات أندرويد'); });
       else done(false, 'دي على الموبايل بس');
+    } else if (name === 'Screenshot (no dialog)') {
+      /* Optional Accessibility access, his pick 2026-12-22.
+         Explanation FIRST, in simple Arabic + English, and only
+         his tap on the button opens Android Settings. Nothing
+         is requested silently; off keeps the consent dialog. */
+      var bub3 = capPlugin('DuckBubble');
+      if (!bub3 || !bub3.openShotAccessSettings) { done(false, 'دي على الموبايل بس'); return; }
+      var SS = window.__settingsState;
+      if (SS && SS.perms && SS.perms[name]) {
+        done(true, 'سكرين شوت من غير حوار شغالة — تقفلها من إعدادات أندرويد ← إمكانية الوصول');
+        return;
+      }
+      var body =
+        '<p class="small-note"><b>What it can do:</b> take ONE screenshot, only when you tap Screenshot in the duck bubble, and save it to Drafts. No Android dialog.</p>' +
+        '<p class="small-note"><b>What it cannot do:</b> it cannot read your screen text, record video, track what you do, or take screenshots by itself. The service is declared screenshot-only, with window-content reading off.</p>' +
+        '<p class="small-note" lang="ar" dir="rtl"><b>بيقدر يعمل إيه:</b> لقطة واحدة بس لما تدوس Screenshot، وتروح Drafts، من غير حوار أندرويد.</p>' +
+        '<p class="small-note" lang="ar" dir="rtl"><b>مش بيقدر يعمل إيه:</b> ما بيقراش كلام الشاشة، ما بيسجلش فيديو، ما بيتتبعكش، وما بياخدش لقطات لوحده.</p>' +
+        '<p class="small-note">You turn it on yourself: Android Settings &rarr; Accessibility &rarr; Installed apps &rarr; Where I\'m At — Screenshot. If it is greyed out, open App info &rarr; &#8942; &rarr; Allow restricted settings first. You can turn it off there any time; off brings back the consent dialog.</p>' +
+        '<button type="button" class="btn wide" data-shot-access-go style="margin-top:16px">Open Accessibility settings</button>' +
+        '<button type="button" class="btn wide" data-shot-access-no style="margin-top:10px">Not now — keep the dialog</button>';
+      if (window.__openCustom) {
+        window.__openCustom('shotaccess', 'Screenshot (no dialog)',
+          'Optional · لقطة واحدة عند طلبك بس', body, function (e) {
+            if (e.target.closest('[data-shot-access-go]')) {
+              bub3.openShotAccessSettings().then(function () {
+                toast('فعّل Where I\'m At — Screenshot من إمكانية الوصول، وارجع هنا');
+              }).catch(function () {});
+            } else if (e.target.closest('[data-shot-access-no]')) {
+              toast('تمام — الحوار هيفضل يظهر كل مرة');
+              if (window.__closeSheets) window.__closeSheets();
+            }
+          });
+      } else done(false, 'افتحها من إعدادات أندرويد ← إمكانية الوصول');
     } else {
       toast(name + ' — من إعدادات أندرويد: التطبيقات ← Where I\'m At');
     }

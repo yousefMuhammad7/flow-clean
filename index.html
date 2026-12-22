@@ -8493,7 +8493,8 @@ html[data-theme^="light"] .qa{--qa-accent:#0b6b58}
        ['phone', 'Usage access', 'Phone report and distraction check', 'Allowed', ''],
        ['bubble', 'Display over apps', 'The floating duck bubble', 'Allowed', ''],
        ['clock', 'Exact alarms', 'Session-end alarm, even in Do Not Disturb', 'Ask', 'hot'],
-       ['zap', 'Battery unrestricted', 'Reminders land even when the app is closed', 'Ask', 'hot']].map(function (p) {
+       ['zap', 'Battery unrestricted', 'Reminders land even when the app is closed', 'Ask', 'hot'],
+       ['img', 'Screenshot (no dialog)', 'Optional · one screenshot, no recording', 'Ask', 'hot']].map(function (p) {
         return '<button type="button" class="row" data-perm="' + p[1] + '"><span class="ri ' + p[4] + '"><svg class="ic" aria-hidden="true"><use href="#np-' + p[0] + '"/></svg></span>' +
           '<span class="grow"><h4>' + p[1] + '</h4><p>' + p[2] + '</p></span>' +
           '<span class="pill ' + (p[3] === 'Allowed' ? 'pond' : 'hot') + ' perm-state">' + p[3] + '</span></button>';
@@ -9685,7 +9686,7 @@ html[data-theme^="light"] .qa{--qa-accent:#0b6b58}
     bubble: true, widgetAdded: false, widgetKind: 'today', widgetSize: '4x2',
     shortcuts: { 'Start focus': true, 'Quick capture': true, 'Daily': true },
     watch: true, sleepSync: true, timerWatch: true, lastSync: '',
-    perms: { 'Notifications': false, 'Health Connect': false, 'Usage access': false, 'Display over apps': false, 'Exact alarms': false, 'Battery unrestricted': false },
+    perms: { 'Notifications': false, 'Health Connect': false, 'Usage access': false, 'Display over apps': false, 'Exact alarms': false, 'Battery unrestricted': false, 'Screenshot (no dialog)': false },
     exactTouched: false,
     autoBackup: true, backupPhotos: false, lastBackup: '', linked: false,
     syncKey: '', cacheMB: 0, fired: {}
@@ -10389,8 +10390,10 @@ html[data-theme^="light"] .qa{--qa-accent:#0b6b58}
     'Usage access': 'Phone report and the focus shield. Off means no distraction counts and nothing pauses.',
     'Display over apps': 'The floating duck bubble. Off hides her everywhere until you allow it again.',
     'Exact alarms': 'Session-end alarm on the second, even in Do Not Disturb. Off can land the end a little late.',
-    'Battery unrestricted': 'Reminders are local alarms and need no internet, but Samsung can put the app to sleep while it is closed and swallow them. Unrestricted battery keeps them landing.'
+    'Battery unrestricted': 'Reminders are local alarms and need no internet, but Samsung can put the app to sleep while it is closed and swallow them. Unrestricted battery keeps them landing.',
+    'Screenshot (no dialog)': 'Optional. One screenshot only when you tap Screenshot — no screen reading, no recording, no tracking. لقطة واحدة بس عند طلبك، من غير قراءة شاشة ولا تسجيل ولا تتبع. Off keeps Android consent dialog every time.'
   };
+  window.__openCustom = openCustom;
   function permSheet(name) {
     var on = S.perms[name];
     openCustom('perm', name, permInfo[name],
@@ -10807,7 +10810,16 @@ html[data-theme^="light"] .qa{--qa-accent:#0b6b58}
       return;
     }
     var perm = e.target.closest('[data-perm]');
-    if (perm) { e.preventDefault(); e.stopPropagation(); permSheet(perm.dataset.perm); return; }
+    if (perm) {
+      /* Screenshot access gets its own explained flow in backend.js
+         on the phone; the generic preview sheet must not stack on it */
+      var nativeShot = perm.dataset.perm === 'Screenshot (no dialog)' &&
+        window.Capacitor && window.Capacitor.Plugins &&
+        window.Capacitor.Plugins.DuckBubble &&
+        window.Capacitor.Plugins.DuckBubble.openShotAccessSettings;
+      if (nativeShot) return;
+      e.preventDefault(); e.stopPropagation(); permSheet(perm.dataset.perm); return;
+    }
     var locked = e.target.closest('[data-locked]');
     if (locked) { e.preventDefault(); e.stopPropagation(); lockedSheet(locked); return; }
 
