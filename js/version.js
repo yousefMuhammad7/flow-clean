@@ -1,6 +1,6 @@
 /* Single source of truth for the app version. Bump here only;
    the Capacitor build reads this file for versionName. */
-window.FLOW_VERSION = { app: '2.3.211', date: '2026-12-27' };
+window.FLOW_VERSION = { app: '2.3.212', date: '2026-12-27' };
 window.appVersion = function () { return window.FLOW_VERSION.app; };
 document.addEventListener('DOMContentLoaded', function () {
   document.querySelectorAll('[data-app-version]').forEach(function (el) {

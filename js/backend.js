@@ -1258,16 +1258,19 @@
     });
     if (staleRot) add(8, 0.8, 'في كورس في الدوران واقف بقاله أيام، نرجّعه للصورة');
     var readiness = weights ? Math.round(parts.reduce(function (a, b) { return a + b; }, 0) / weights * 100) : 60;
-    /* anchor: fixed base scaled by readiness only — the suggested
-       minutes come from sleep/energy analysis, never set by hand */
-    var mins = 40 * (0.45 + 0.75 * readiness / 100);
+    /* anchor: readiness maps onto a wide graduated range (rough day
+       ~15m, strong day ~70m) — the old 40*(0.45..1.2) anchor plus a
+       55 cap saturated, so nearly every state landed on 55 and he
+       noticed (2026-12-27). Minutes come from sleep/energy/gym/
+       learning analysis only, never set by hand, never shown raw. */
+    var mins = 12 + 63 * readiness / 100;
     /* history: lengths he actually completes (>=10m, last 28 days) */
     var doneLens = store.sessions
       .filter(function (x) { return x.date >= addDays(todayKey(), -28) && (Number(x.secs) || 0) >= 600; })
       .map(function (x) { return Number(x.secs) / 60; });
     var med = median(doneLens);
     if (med) {
-      mins = mins * 0.6 + Math.min(90, med) * 0.4;
+      mins = mins * 0.7 + Math.min(75, med) * 0.3;
       reasons.push('سيشناتك اللي بتكملها عادة حوالين ' + Math.round(med) + ' دقيقة');
     }
     /* quality ratings: lengths he rates 4-5 pull the suggestion toward them */
@@ -1275,7 +1278,7 @@
       .filter(function (q) { return q.rating >= 4 && q.secs >= 600; })
       .map(function (q) { return q.secs / 60; });
     var goodMed = median(goodLens);
-    if (goodMed) mins = mins * 0.75 + Math.min(90, goodMed) * 0.25;
+    if (goodMed) mins = mins * 0.8 + Math.min(75, goodMed) * 0.2;
     /* adaptive learning: every finished session (equal, over or
        under the suggestion) has already re-tuned this bias from his
        own history — see recordLearn. No fixed rule, no threshold. */
@@ -1296,7 +1299,7 @@
     var left = Math.max(goal, progressionTarget()) - studied;
     if (left > 0) mins = Math.min(mins, Math.max(15, left));
     else mins = Math.min(mins, 25);
-    mins = Math.max(10, Math.min(55, Math.round(mins / 5) * 5));
+    mins = Math.max(10, Math.min(75, Math.round(mins / 5) * 5));
     var val = { mins: mins, readiness: readiness, energy: es, sleep: sl, reasons: reasons };
     suggestCache = { at: now(), key: key, val: val };
     return val;
@@ -1686,7 +1689,7 @@
       } else if (!tiny && load.est >= 15 && load.est <= 60 &&
           !info.light && (bs2.push || bs2.gymBoost || load.heavy)) {
         /* strong day: session sized to the video/lesson itself */
-        pickMins = Math.max(15, Math.min(55, Math.round(load.est / 5) * 5));
+        pickMins = Math.max(15, Math.min(75, Math.round(load.est / 5) * 5));
       }
       out.push({ kind: 'session', key: 'session:' + pick.id, taskId: pick.id,
         score: 70 + (prioRank(pick) === 0 ? 12 : 0) + (tiny ? 8 : 0),
@@ -5897,12 +5900,21 @@
       })[0];
       var hWeak = weakestNote();
       var hSug = suggestedMin();
+      function sugFor(hd, hh) {
+        var base = hSug;
+        if (hd > 0) base = base * 0.55 + 30 * 0.45; /* tomorrow's body is unknown yet */
+        var f = (hh >= 16 && hh <= 19) ? 0.8 : (hh >= 20 && hh <= 23) ? 1
+          : hh === 0 || hh === 1 ? 0.9 : hh === 2 || hh === 3 ? 0.75 : 0.6;
+        return Math.max(10, Math.min(75, Math.round(base * f / 5) * 5));
+      }
       var hDue = dueNotes().length;
       var hCourse = courses().filter(function (c) { return coursePct(c) < 100; })[0] || null;
       var hOpen = ['البطه بتفكرك', 'لسه معاك', 'خطوة صغيرة وتعدي', 'وقتنا',
         'يلا بينا', 'على قدك', 'لسه اليوم مفتوح', 'البطه جنبك', 'دقيقة تركيز؟',
         'نكمّل على مهلنا'];
       function hourlyBody(hd, hh, slot) {
+        var hSug = sugFor(hd, hh);
+        var hSmall = Math.max(10, Math.min(25, Math.round(hSug / 2 / 5) * 5));
         /* every ping carries where it came from: tapping it opens
            that exact page/card, never just the app (2026-12-20) */
         function T(body, open) { return { body: body, open: open }; }
@@ -5915,13 +5927,13 @@
             'لسه الستريك عايش — خطوة صغيرة ' + hSug + ' دقيقة وتكمّل، أنا معاك',
             'على قدك النهاردة: سيشن ' + hSug + ' دقيقة تحفظ الستريك من غير ضغط',
             'افتح وشوف أول حاجة — سيشن ' + hSug + ' دقيقة نبدأ بيها اليوم سوا',
-            'مش لازم يوم كبير، سيشن ' + hSug + ' دقيقة وتتحسب',
+            'مش لازم يوم كبير، سيشن ' + hSmall + ' دقيقة وتتحسب',
             '«' + hadith + '» — القليل الدايم بيكسب',
             'في مراجعة مستنياك في Daily — خمس دقايق وتخلص منها',
             'البطه مستنياك — ' + hSug + ' دقيقة تركيز ونقرّب من الهدف'
           ] : [
             'يوم جديد — أول سيشن ' + hSug + ' دقيقة تبدأ بيها الستريك',
-            'ابدأ صغير: ' + hSug + ' دقيقة تركيز وتتحسب بداية',
+            'ابدأ صغير: ' + hSmall + ' دقيقة تركيز وتتحسب بداية',
             'لسه اليوم مفتوح — سيشن ' + hSug + ' دقيقة على قدك',
             'خطوة واحدة النهاردة: ' + hSug + ' دقيقة وتبقى بدأت',
             'افتح وشوف أول حاجة — ' + hSug + ' دقيقة تكفي نبدأ بيها',

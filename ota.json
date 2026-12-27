@@ -1,7 +1,7 @@
 {
- "version": "2.3.211",
+ "version": "2.3.212",
  "minNativeVersionCode": 237,
- "whatsNew": "What's new: this popup + small fixes.",
+ "whatsNew": "What's new: session suggestions now truly follow your sleep, energy and gym — no more always 55.",
  "apk": {
   "version": "2.3.211",
   "versionCode": 263,
@@ -198,8 +198,8 @@
   },
   {
    "path": "js/backend.js",
-   "sha256": "d0fe948d24416fec9bf5421b8f439330c80f0e0731d0a39d5f9766176970a652",
-   "size": 644917
+   "sha256": "b0c1c51cea09b0b310d884d4b318d440ad6f5a407ed0d99e92819e5a456190b0",
+   "size": 645603
   },
   {
    "path": "js/desktop.js",
@@ -213,7 +213,7 @@
   },
   {
    "path": "js/version.js",
-   "sha256": "8e64c9be53105b73e08fb46e22d2802bcb88fb8d43e43b83c8adcc6dd09c2b03",
+   "sha256": "4fe87251c96701478c487313f86a770dc05761a7b273cf256f2ab0f8fa4e0484",
    "size": 449
   }
  ]
