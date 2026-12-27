@@ -4223,6 +4223,74 @@ html[data-theme^="light"] .qa{--qa-accent:#0b6b58}
     .vault-overview #draftFilters .df-cat{font-size:10px;gap:4px;padding-inline-end:5px}
     .vault-overview #draftFilters .df-ic{width:18px;height:18px}
     .vault-overview #draftFilters .df-ic .ic{width:10px;height:10px}}
+
+  /* ══ update popup (approved preview 2026-12-27) ══
+     Glory-style centred card in the app's own green + amber,
+     sitting duck on the top-right edge. Web state applies the
+     OTA bundle; APK state downloads the real APK with progress
+     then hands over to Android's install confirmation. Later
+     snoozes that version for a day with an Undo toast. */
+  .upd-wrap{position:fixed;inset:0;z-index:150;display:grid;place-items:center;
+    padding:18px;background:rgba(4,10,8,.58);backdrop-filter:blur(1.5px);
+    opacity:0;visibility:hidden;transition:opacity .3s,visibility 0s .3s}
+  .upd-wrap.show{opacity:1;visibility:visible;transition:opacity .3s}
+  .upd-card{position:relative;width:min(376px,100%);color:#eef5f0;
+    background:linear-gradient(160deg,#1d352b,#13241d 72%);
+    border:1px solid rgba(255,255,255,.1);border-radius:33px;
+    padding:21px 24px 21px;box-shadow:0 24px 60px rgba(0,0,0,.5)}
+  .upd-wrap.show .upd-card{animation:updRise .45s cubic-bezier(.2,1.25,.35,1)}
+  @keyframes updRise{from{opacity:0;transform:translateY(22px) scale(.96)}to{opacity:1;transform:none}}
+  .upd-duck{position:absolute;right:14px;top:-60px;width:97px;pointer-events:none;
+    filter:drop-shadow(0 6px 10px rgba(0,0,0,.35))}
+  .upd-chip{display:inline-flex;align-items:center;gap:7px;
+    background:rgba(76,194,160,.16);color:#4cc2a0;font-size:12px;font-weight:900;
+    letter-spacing:.09em;text-transform:uppercase;padding:7px 12px;border-radius:99px}
+  .upd-chip .dot{width:7px;height:7px;border-radius:50%;background:#4cc2a0}
+  .upd-card h2{font-size:24px;line-height:1.16;font-weight:900;letter-spacing:-.025em;
+    margin:15px 0 11px;max-width:88%}
+  .upd-body{font-size:15px;line-height:1.55;color:#a9bcb2;font-weight:600}
+  .upd-meta{display:flex;align-items:center;gap:10px;margin:16px 0 19px;
+    padding:12px 15px;background:rgba(255,255,255,.045);
+    border:1px solid rgba(255,255,255,.06);border-radius:18px}
+  .upd-ver{font-size:14px;font-weight:900;white-space:nowrap}
+  .upd-ver span{color:#7e9489;font-weight:700}
+  .upd-ver b{color:#f2a93b}
+  .upd-what{font-size:13px;line-height:1.4;color:#a9bcb2;font-weight:650}
+  .upd-btns{display:flex;gap:12px}
+  .upd-btns button{flex:1;border:0;font:inherit;font-size:16.5px;font-weight:900;
+    height:54px;border-radius:99px;cursor:pointer;position:relative;overflow:hidden;
+    transition:transform .12s,filter .15s}
+  .upd-btns button:active{transform:scale(.97)}
+  .upd-btns button:disabled{opacity:.75;cursor:default}
+  .upd-later{background:#273d34;color:#eef5f0}
+  .upd-go{background:#f2a93b;color:#241a02;box-shadow:0 10px 24px rgba(242,169,59,.28)}
+  .upd-go .fill{position:absolute;inset:0;background:rgba(15,74,62,.32);width:0%;
+    transition:width .25s ease}
+  .upd-go{font-size:15px}
+  .upd-go .lbl{position:relative;white-space:nowrap}
+  .upd-note{text-align:center;font-size:13px;color:#7e9489;font-weight:700;margin-top:15px}
+  .upd-toast{position:fixed;left:18px;right:18px;z-index:151;
+    bottom:calc(88px + var(--safe-bottom,0px));display:flex;align-items:center;gap:13px;
+    background:rgba(22,36,31,.96);border:1px solid rgba(255,255,255,.1);
+    border-radius:22px;padding:12px 16px;box-shadow:0 18px 44px rgba(0,0,0,.45);
+    opacity:0;transform:translateY(16px);pointer-events:none;
+    transition:.35s cubic-bezier(.2,1.2,.35,1);color:#eef5f0}
+  .upd-toast.show{opacity:1;transform:none;pointer-events:auto}
+  .upd-toast img{width:45px;flex:none}
+  .upd-toast .tt{flex:1;min-width:0}
+  .upd-toast .tt b{display:block;font-size:15px;font-weight:900}
+  .upd-toast .tt span{display:block;font-size:13px;color:#a9bcb2;font-weight:650;
+    line-height:1.4;margin-top:2px}
+  .upd-toast button{border:0;background:transparent;color:#f2a93b;font:inherit;
+    font-size:15px;font-weight:900;cursor:pointer;padding:8px 4px}
+  @media (max-width:374px){
+    .upd-card{padding:19px 20px 19px;border-radius:29px}
+    .upd-duck{width:84px;top:-52px}
+    .upd-card h2{font-size:22px}
+    .upd-btns button{height:50px;font-size:15.5px}}
+  @media (prefers-reduced-motion:reduce){
+    .upd-wrap.show .upd-card{animation:none}
+    .upd-wrap,.upd-toast{transition:none}}
 </style>
 </head>
 <body>

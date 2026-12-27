@@ -1,6 +1,15 @@
 {
- "version": "2.3.210",
+ "version": "2.3.211",
  "minNativeVersionCode": 237,
+ "whatsNew": "What's new: this popup + small fixes.",
+ "apk": {
+  "version": "2.3.211",
+  "versionCode": 263,
+  "url": "",
+  "sizeBytes": 0,
+  "sha256": "",
+  "whatsNew": "What's new: this popup + small fixes."
+ },
  "files": [
   {
    "path": "2-sw-notify.js",
@@ -14,8 +23,8 @@
   },
   {
    "path": "index.html",
-   "sha256": "5a485b04c736afd30453462832b99974216563eb7b367f77c8d769ed92b705f0",
-   "size": 768393
+   "sha256": "078534a3fe84a84a84e747bf06362cb7c5666e53c99fe99bd7174fa8167eba27",
+   "size": 772550
   },
   {
    "path": "manifest.json",
@@ -189,8 +198,8 @@
   },
   {
    "path": "js/backend.js",
-   "sha256": "b172673a779fab9732d4da4baf4b1796363dca2b8664bb1be2811fa3d383b5b9",
-   "size": 633536
+   "sha256": "d0fe948d24416fec9bf5421b8f439330c80f0e0731d0a39d5f9766176970a652",
+   "size": 644917
   },
   {
    "path": "js/desktop.js",
@@ -204,7 +213,7 @@
   },
   {
    "path": "js/version.js",
-   "sha256": "1f8bbb2904071c6a522b71e9dc39dcab177671729972ed6c665d1414973203ed",
+   "sha256": "8e64c9be53105b73e08fb46e22d2802bcb88fb8d43e43b83c8adcc6dd09c2b03",
    "size": 449
   }
  ]

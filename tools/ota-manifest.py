@@ -10,6 +10,14 @@ minNativeVersionCode: the oldest APK (versionCode) this web bundle
 can run on. Bump it in ota.json by hand when a web release starts
 depending on a native change; this script preserves the value.
 237 is the first APK that carries the updater itself.
+
+whatsNew / apk: the update popup reads these from the manifest.
+apk = {version, versionCode, url, sizeBytes, sha256, whatsNew} for
+the newest published APK; url stays empty until the signed APK is
+actually published at a public URL, and the popup only offers
+Download when url is set. Both fields are preserved across runs.
+The published APK file itself (updates/*.apk) is never part of the
+web bundle.
 """
 import hashlib
 import json
@@ -18,7 +26,7 @@ import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-EXCLUDE_DIRS = {".git", ".github", "tools"}
+EXCLUDE_DIRS = {".git", ".github", "tools", "updates"}
 EXCLUDE_FILES = {"ota.json", "README.md", "LICENSE", ".gitignore"}
 
 
@@ -31,11 +39,16 @@ def main() -> int:
     version = match.group(1)
 
     min_native = 237
+    whats_new = ""
+    apk = {}
     ota_path = os.path.join(ROOT, "ota.json")
     if os.path.exists(ota_path):
         try:
             with open(ota_path, encoding="utf-8") as fh:
-                min_native = int(json.load(fh).get("minNativeVersionCode", min_native))
+                previous = json.load(fh)
+            min_native = int(previous.get("minNativeVersionCode", min_native))
+            whats_new = previous.get("whatsNew", "") or ""
+            apk = previous.get("apk", {}) or {}
         except Exception:
             pass
 
@@ -44,7 +57,7 @@ def main() -> int:
         dirnames[:] = sorted(d for d in dirnames if d not in EXCLUDE_DIRS)
         for name in sorted(filenames):
             rel = os.path.relpath(os.path.join(dirpath, name), ROOT)
-            if rel in EXCLUDE_FILES:
+            if rel in EXCLUDE_FILES or name.endswith(".apk"):
                 continue
             full = os.path.join(dirpath, name)
             digest = hashlib.sha256()
@@ -60,6 +73,8 @@ def main() -> int:
     manifest = {
         "version": version,
         "minNativeVersionCode": min_native,
+        "whatsNew": whats_new,
+        "apk": apk,
         "files": files,
     }
     with open(ota_path, "w", encoding="utf-8") as fh:

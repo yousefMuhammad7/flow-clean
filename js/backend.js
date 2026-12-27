@@ -11254,50 +11254,310 @@
     return 0;
   }
   var otaApplying = false;
+  /* ── update popup (approved preview 2026-12-27) ──
+     Same spirit as Glory, in the app's green + amber with the
+     sitting duck on the card. Web state: Update now applies the
+     OTA bundle. APK state (manifest.apk carries a real published
+     URL): Download pulls the APK with real progress through the
+     native downloader, then Tap to install opens Android's own
+     confirmation. Older APKs without the native downloader open
+     the same URL in the system browser instead. Later snoozes
+     that version for a day (Undo toast); a newer version replaces
+     the reminder. Never shown during a running focus session. */
+  var updPending = null, updCurrent = null, updEls = null;
+  var updBusy = false, updDownloaded = false, updLastCheck = 0;
+  var updToastTimer = 0, updProgressHandle = null;
+
+  function updDuckSrc() {
+    var theme = document.documentElement.dataset.theme || 'pond';
+    var pose = { pond: 'pond', slate: 'slate', petrol: 'petrol',
+      charcoal: 'charcoal' }[theme] || 'pond';
+    return 'assets/duck/bubble/' + pose + '-sitting.png';
+  }
+  function updSnoozeKey(u) { return 'wia.update.snooze.' + u.kind + '.' + u.version; }
+  function updSnoozed(u) {
+    try { return Number(localStorage.getItem(updSnoozeKey(u)) || 0) > now(); }
+    catch (_) { return false; }
+  }
+  function updEnsureDom() {
+    if (updEls) return updEls;
+    var wrap = document.createElement('div');
+    wrap.className = 'upd-wrap';
+    wrap.innerHTML =
+      '<div class="upd-card" role="dialog" aria-modal="true" aria-labelledby="updTitle">' +
+        '<img class="upd-duck" alt="">' +
+        '<span class="upd-chip"><span class="dot"></span><span class="upd-chip-text"></span></span>' +
+        '<h2 id="updTitle"></h2>' +
+        '<p class="upd-body"></p>' +
+        '<div class="upd-meta"><div class="upd-ver"></div><div class="upd-what"></div></div>' +
+        '<div class="upd-btns">' +
+          '<button type="button" class="upd-later">Later</button>' +
+          '<button type="button" class="upd-go"><span class="fill"></span><span class="lbl"></span></button>' +
+        '</div>' +
+        '<div class="upd-note"></div>' +
+      '</div>';
+    var toastEl = document.createElement('div');
+    toastEl.className = 'upd-toast';
+    toastEl.setAttribute('role', 'status');
+    toastEl.innerHTML =
+      '<img alt=""><div class="tt"><b>Update snoozed</b>' +
+      '<span>We’ll remind you tomorrow — not on every open.</span></div>' +
+      '<button type="button" class="upd-undo">Undo</button>';
+    document.body.appendChild(wrap);
+    document.body.appendChild(toastEl);
+    updEls = {
+      wrap: wrap, toast: toastEl,
+      duck: wrap.querySelector('.upd-duck'),
+      chip: wrap.querySelector('.upd-chip-text'),
+      title: wrap.querySelector('h2'),
+      body: wrap.querySelector('.upd-body'),
+      ver: wrap.querySelector('.upd-ver'),
+      what: wrap.querySelector('.upd-what'),
+      later: wrap.querySelector('.upd-later'),
+      go: wrap.querySelector('.upd-go'),
+      fill: wrap.querySelector('.upd-go .fill'),
+      lbl: wrap.querySelector('.upd-go .lbl'),
+      note: wrap.querySelector('.upd-note'),
+      toastDuck: toastEl.querySelector('img'),
+      undo: toastEl.querySelector('.upd-undo')
+    };
+    updEls.later.addEventListener('click', updLater);
+    updEls.go.addEventListener('click', updGo);
+    updEls.undo.addEventListener('click', function () {
+      if (!updCurrent) return;
+      try { localStorage.removeItem(updSnoozeKey(updCurrent)); } catch (_) {}
+      updHideToast();
+      showUpdatePopup(updCurrent);
+    });
+    return updEls;
+  }
+  function updHideToast() {
+    if (updEls) updEls.toast.classList.remove('show');
+    clearTimeout(updToastTimer);
+  }
+  function updLater() {
+    if (!updCurrent || updBusy) return;
+    try {
+      localStorage.setItem(updSnoozeKey(updCurrent),
+        String(now() + 24 * 60 * 60 * 1000));
+    } catch (_) {}
+    var els = updEnsureDom();
+    els.wrap.classList.remove('show');
+    els.toastDuck.src = updDuckSrc();
+    els.toast.classList.add('show');
+    clearTimeout(updToastTimer);
+    updToastTimer = setTimeout(updHideToast, 6500);
+  }
+  function showUpdatePopup(u) {
+    if (!u) return false;
+    if (store.live && !store.live.paused) { updPending = u; return false; }
+    updPending = null;
+    updCurrent = u;
+    updBusy = false;
+    updDownloaded = false;
+    var els = updEnsureDom();
+    var current = (window.FLOW_VERSION || {}).app || '';
+    var apk = u.apk || {};
+    els.duck.src = updDuckSrc();
+    els.fill.style.width = '0%';
+    els.go.disabled = false;
+    els.later.disabled = false;
+    if (u.kind === 'apk') {
+      var mb = apk.sizeBytes ? Math.round(apk.sizeBytes / 1048576) : 0;
+      els.chip.textContent = 'New APK' + (mb ? ' · ' + mb + ' MB' : '');
+      els.title.textContent = 'Update ' + u.version + ' is out';
+      els.body.textContent = 'This one changes native parts, so it needs a new APK. ' +
+        'Your data and settings carry over.';
+      els.lbl.textContent = 'Download';
+      els.note.textContent = 'Download, then Android asks you to install.';
+    } else {
+      els.chip.textContent = 'Web update ready';
+      els.title.textContent = 'Update ' + u.version + ' is ready';
+      els.body.textContent = 'A fresh update is waiting. It applies in seconds, and ' +
+        'your tasks and settings stay exactly as they are.';
+      els.lbl.textContent = 'Update now';
+      els.note.textContent = 'No download needed — it arrives over the air.';
+    }
+    els.ver.innerHTML = '<span>v' + current + '</span> → <b>v' + u.version + '</b>';
+    els.what.textContent = u.whatsNew || 'What’s new: small fixes.';
+    updHideToast();
+    els.wrap.classList.add('show');
+    /* APK already downloaded in a previous visit: straight to install. */
+    if (u.kind === 'apk') {
+      var updater = capPlugin('WebUpdater');
+      if (updater && updater.apkStatus) {
+        updater.apkStatus().then(function (st) {
+          if (st && st.downloaded && st.version === u.version && updCurrent === u) {
+            updDownloaded = true;
+            els.fill.style.width = '100%';
+            els.lbl.textContent = 'Tap to install';
+            els.note.textContent = 'Downloaded. Android will ask you to confirm.';
+          }
+        }).catch(function () {});
+      }
+    }
+    return true;
+  }
+  function updGo() {
+    var u = updCurrent;
+    if (!u || updBusy) return;
+    var els = updEnsureDom();
+    var updater = capPlugin('WebUpdater');
+    if (u.kind === 'web') {
+      if (!updater || !updater.apply) { location.reload(); return; }
+      updBusy = true;
+      els.go.disabled = true;
+      els.later.disabled = true;
+      els.lbl.textContent = 'Updating…';
+      otaApplying = true;
+      updater.apply({
+        manifest: JSON.stringify(u.manifest),
+        baseUrl: 'https://yousefmuhammad7.github.io/flow-clean/'
+      }).then(function () {
+        try { localStorage.removeItem('wia.ota.failed'); } catch (_) {}
+        /* Native reloads the WebView into the new bundle. */
+      }).catch(function () {
+        otaApplying = false;
+        updBusy = false;
+        els.go.disabled = false;
+        els.later.disabled = false;
+        els.lbl.textContent = 'Update now';
+        els.note.textContent = 'That didn’t finish — you’re still on the current version. Try again.';
+        try { localStorage.setItem('wia.ota.failed', u.version); } catch (_) {}
+      });
+      return;
+    }
+    /* APK state */
+    var apk = u.apk || {};
+    if (updDownloaded && updater && updater.installApk) {
+      updater.installApk().then(function (res) {
+        if (res && res.needsPermission) {
+          els.note.textContent = 'Allow “install unknown apps” for Where I’m At, ' +
+            'then come back and tap install again.';
+        }
+      }).catch(function () {
+        els.note.textContent = 'Android didn’t open the installer — tap again.';
+      });
+      return;
+    }
+    if (!apk.url) {
+      /* Honest dead end: no published APK source yet. */
+      els.note.textContent = 'The APK link isn’t published yet — nothing to download right now.';
+      return;
+    }
+    if (updater && updater.downloadApk) {
+      updBusy = true;
+      els.go.disabled = true;
+      els.later.disabled = true;
+      els.lbl.textContent = 'Downloading… 0%';
+      els.fill.style.width = '0%';
+      var onProgress = function (p) {
+        if (!p || p.percent < 0) {
+          /* server sent no length: show real megabytes instead */
+          var mb = ((p && p.downloadedBytes) || 0) / 1048576;
+          els.lbl.textContent = 'Downloading… ' + mb.toFixed(1) + ' MB';
+          return;
+        }
+        var pct = Math.max(0, Math.min(100, Math.round(p.percent || 0)));
+        els.fill.style.width = pct + '%';
+        els.lbl.textContent = 'Downloading… ' + pct + '%';
+      };
+      var listen = updater.addListener
+        ? updater.addListener('apkDownloadProgress', onProgress)
+        : null;
+      Promise.resolve(listen).then(function (handle) {
+        updProgressHandle = handle || null;
+      }).catch(function () {});
+      updater.downloadApk({
+        url: apk.url, sha256: apk.sha256 || '', version: u.version
+      }).then(function () {
+        updBusy = false;
+        updDownloaded = true;
+        els.go.disabled = false;
+        els.later.disabled = false;
+        els.fill.style.width = '100%';
+        els.lbl.textContent = 'Tap to install';
+        els.note.textContent = 'Downloaded. Android will ask you to confirm.';
+        if (updProgressHandle && updProgressHandle.remove) updProgressHandle.remove();
+      }).catch(function (err) {
+        updBusy = false;
+        els.go.disabled = false;
+        els.later.disabled = false;
+        els.fill.style.width = '0%';
+        els.lbl.textContent = 'Download';
+        els.note.textContent = 'Download didn’t finish' +
+          (err && err.message ? ' (' + err.message + ')' : '') + ' — tap to retry.';
+        if (updProgressHandle && updProgressHandle.remove) updProgressHandle.remove();
+      });
+      return;
+    }
+    /* Older APK without the native downloader: same real URL via
+       the system browser; Android downloads it and he taps the
+       finished file to install. No fake in-app progress. */
+    var browser = capPlugin('Browser');
+    if (browser && browser.open) browser.open({ url: apk.url }).catch(function () {});
+    else window.open(apk.url, '_blank');
+    els.note.textContent = 'Downloading in your browser — tap the finished file to install.';
+  }
+  /* A pending popup waits out a running focus session. */
+  setInterval(function () {
+    if (updPending && !(store.live && !store.live.paused)) {
+      var u = updPending;
+      updPending = null;
+      if (!updSnoozed(u)) showUpdatePopup(u);
+    }
+  }, 15000);
+
   function checkUpdate(manual) {
     if (typeof fetch !== 'function' || otaApplying) return;
+    if (!manual && updLastCheck && now() - updLastCheck < 10 * 60 * 1000) return;
+    updLastCheck = now();
     var current = (window.FLOW_VERSION || {}).app || '';
     fetch('https://yousefmuhammad7.github.io/flow-clean/ota.json?ts=' + now(), { cache: 'no-store' })
       .then(function (r) { return r.json(); })
       .then(function (manifest) {
         var latest = manifest && manifest.version;
-        if (!latest || cmpVer(latest, current) <= 0) {
-          if (manual) toast('انت على أحدث نسخة ' + current);
-          return;
-        }
+        if (!latest) { if (manual) toast('ما عرفناش نتحقق دلوقتي'); return; }
         var updater = capPlugin('WebUpdater');
-        if (!updater || !updater.apply) {
-          /* Old APK without the updater, or the laptop web copy. */
-          toast(isNative()
-            ? 'في نسخة أحدث ' + latest + ' — هتوصلك مع APK جديد'
-            : 'في نسخة أحدث ' + latest + ' — اعمل تحديث للصفحة');
-          return;
-        }
-        if (!manual && localStorage.getItem('wia.ota.failed') === latest) return;
-        if (store.live && !store.live.paused) {
-          toast('في تحديث ' + latest + ' — هيتطبق بعد ما تخلص السيشن');
-          return;
-        }
-        return updater.info().then(function (info) {
-          if (manifest.minNativeVersionCode
-              && info && info.versionCode
-              && manifest.minNativeVersionCode > info.versionCode) {
-            toast('التحديث ' + latest + ' محتاج APK جديد عشان فيه تغيير نيتف');
+        var infoP = (updater && updater.info)
+          ? updater.info().catch(function () { return null; })
+          : Promise.resolve(null);
+        return infoP.then(function (info) {
+          var nativeCode = (info && info.versionCode) || 0;
+          var apk = manifest.apk || {};
+          var whatsNew = apk.whatsNew || manifest.whatsNew || '';
+          var apkOffer = isNative() && apk.url && apk.version
+            && cmpVer(apk.version, current) > 0
+            && (!apk.versionCode || !nativeCode || apk.versionCode > nativeCode);
+          var needsNative = !!(manifest.minNativeVersionCode && nativeCode
+            && manifest.minNativeVersionCode > nativeCode);
+          var u = null;
+          if (apkOffer || (needsNative && apk.url && apk.version)) {
+            u = { kind: 'apk', version: apk.version, apk: apk,
+              whatsNew: whatsNew, manifest: manifest };
+          } else if (cmpVer(latest, current) > 0) {
+            if (needsNative) {
+              /* Native change required but no APK published yet:
+                 say so plainly instead of a Download that can't. */
+              toast('التحديث ' + latest + ' محتاج APK جديد عشان فيه تغيير نيتف');
+              return;
+            }
+            u = { kind: 'web', version: latest, apk: apk,
+              whatsNew: whatsNew, manifest: manifest };
+          }
+          if (!u) {
+            if (manual) toast('انت على أحدث نسخة ' + current);
             return;
           }
-          otaApplying = true;
-          toast('بنحدّث لنسخة ' + latest + '…');
-          return updater.apply({
-            manifest: JSON.stringify(manifest),
-            baseUrl: 'https://yousefmuhammad7.github.io/flow-clean/'
-          }).then(function () {
-            localStorage.removeItem('wia.ota.failed');
-            /* Native reloads the WebView into the new bundle. */
-          }).catch(function () {
-            otaApplying = false;
-            try { localStorage.setItem('wia.ota.failed', latest); } catch (_) {}
-            toast('التحديث ما كملش — انت لسه على ' + current);
-          });
+          if (!manual && updSnoozed(u)) return;
+          if (u.kind === 'web' && !manual
+              && localStorage.getItem('wia.ota.failed') === latest) return;
+          if (store.live && !store.live.paused) {
+            updPending = u;
+            if (manual) toast('في تحديث ' + u.version + ' — هيظهر بعد ما تخلص السيشن');
+            return;
+          }
+          showUpdatePopup(u);
         });
       }).catch(function () { if (manual) toast('ما عرفناش نتحقق دلوقتي'); });
   }
@@ -11462,6 +11722,7 @@
       gradeNote: gradeNote, dueNotes: dueNotes,
       pullPlaylist: pullPlaylist, ensureRotation: ensureRotation,
       bringDailyTasks: bringDailyTasks,
+      checkUpdate: checkUpdate, showUpdatePopup: showUpdatePopup,
       courseInfo: courseInfo, coursesOrdered: coursesOrdered,
       resolveCourseId: resolveCourseId, courseIdForLink: courseIdForLink,
       subscribePush: subscribeServerPush, weeklyReport: weeklyReportData,
@@ -11629,6 +11890,7 @@
         app.addListener('appStateChange', function (st) {
           if (st && st.isActive) {
             guard('syncResume', syncNow);
+            guard('updateResume', function () { checkUpdate(false); });
             guard('healthResume', function () { refreshHealth(true); });
             /* back from a system permission screen: re-read every
                grant from Android so the pill he just allowed flips
@@ -11756,6 +12018,7 @@
       gradeNote: gradeNote, dueNotes: dueNotes,
       pullPlaylist: pullPlaylist, ensureRotation: ensureRotation,
       bringDailyTasks: bringDailyTasks,
+      checkUpdate: checkUpdate, showUpdatePopup: showUpdatePopup,
       courseInfo: courseInfo, coursesOrdered: coursesOrdered,
       resolveCourseId: resolveCourseId, courseIdForLink: courseIdForLink,
       subscribePush: subscribeServerPush, weeklyReport: weeklyReportData,
