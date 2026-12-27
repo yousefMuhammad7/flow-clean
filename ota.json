@@ -3,12 +3,12 @@
  "minNativeVersionCode": 237,
  "whatsNew": "What's new: session suggestions now truly follow your sleep, energy and gym \u2014 no more always 55.",
  "apk": {
-  "version": "2.3.211",
+  "version": "2.3.212",
   "versionCode": 263,
-  "url": "",
-  "sizeBytes": 0,
-  "sha256": "",
-  "whatsNew": "What's new: this popup + small fixes."
+  "url": "https://yousefmuhammad7.github.io/flow-clean/updates/where-im-at-v2.3.212.apk",
+  "sizeBytes": 32230142,
+  "sha256": "363d3ff7de13409a235815a76429f53eeaabbad2a5d43572c35714d70ea1b112",
+  "whatsNew": "What's new: update popup with real Download, crop fix, and session suggestions that follow your sleep, energy and gym."
  },
  "files": [
   {
