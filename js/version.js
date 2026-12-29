@@ -1,6 +1,6 @@
 /* Single source of truth for the app version. Bump here only;
    the Capacitor build reads this file for versionName. */
-window.FLOW_VERSION = { app: '2.3.215', date: '2026-12-29' };
+window.FLOW_VERSION = { app: '2.3.216', date: '2026-12-29' };
 
 /* In-app changelog (Settings → About → What's new). Single data
    array, oldest first: when you bump FLOW_VERSION above, append
@@ -47,6 +47,10 @@ window.FLOW_CHANGELOG = [
   { version: '2.3.215', date: '2026-12-29', items: [
     'The bubble is rebuilt from scratch: a floating capsule column in your app theme colour, replacing the arc (needs the next APK).',
     'Bubble sheets continue the same column — translate, note, quiet, voice and word memory, every action real.'
+  ] },
+  { version: '2.3.216', date: '2026-12-29', items: [
+    'Bubble start no longer fails silently: if Display over apps is off, the app says so instead of the bubble just not appearing.',
+    'The bubble restarts itself on launch and on return to the app, and verifies it is actually running.'
   ] }
 ];
 window.appVersion = function () { return window.FLOW_VERSION.app; };

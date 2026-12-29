@@ -11367,15 +11367,53 @@
     toast(style === 'glass' ? 'قايمة البابل بقت زجاجية'
       : style === 'ink' ? 'قايمة البابل بقت غامقة' : 'قايمة البابل بقت فاتحة');
   }
+  var bubbleWarnedAt = 0;
   function syncBubbleNative(on, quiet) {
     var bubble = capPlugin('DuckBubble');
     if (!bubble) { if (!quiet) toast('الفلوت شغالة في التطبيق على الموبايل'); return Promise.resolve(false); }
     prefs.bubbleOn = !!on; savePrefs();
     if (!on) return bubble.stop().then(function () { if (!quiet) toast('البطه نزلت من فوق التطبيقات'); return true; }).catch(function () { return false; });
     if (bubble.setSide) bubble.setSide({ side: prefs.bubbleSide === 'left' ? 'left' : 'right' }).catch(function () {});
+    function warnOnce(msg) {
+      /* never fail silently: he installed 265, opened the app and
+         the bubble simply was not there, with no word why */
+      var nowMs = Date.now();
+      if (nowMs - bubbleWarnedAt < 60000) return;
+      bubbleWarnedAt = nowMs;
+      toast(msg);
+    }
+    function startAndVerify(retried) {
+      return bubble.start().then(function () {
+        pushBubblePlan();
+        return new Promise(function (resolve) {
+          setTimeout(function () {
+            bubble.status().then(function (s2) {
+              if (s2 && s2.running) {
+                if (!quiet) toast('البطه بقت معاك فوق كل التطبيقات — بتتخبى جوه التطبيق وتظهر بره');
+                resolve(true);
+              } else if (!retried) {
+                resolve(startAndVerify(true));
+              } else {
+                warnOnce('البابل ما اشتغلتش' +
+                  (s2 && s2.error ? ' (' + s2.error + ')' : '') +
+                  ' — جرّب تقفلها وتفتحها من الإعدادات');
+                resolve(false);
+              }
+            }).catch(function () { resolve(false); });
+          }, 900);
+        });
+      });
+    }
     return bubble.status().then(function (s) {
-      if (s && s.granted) return bubble.start().then(function () { pushBubblePlan(); if (!quiet) toast('البطه بقت معاك فوق كل التطبيقات'); return true; });
-      if (quiet) return false; /* never open system settings on launch */
+      applyPermState({ 'Display over apps': !!(s && s.granted) });
+      if (s && s.granted) return startAndVerify(false);
+      /* overlay grant gone (an update can reset special access):
+         say so in the app instead of quietly doing nothing;
+         still never open system settings unprompted on launch */
+      if (quiet) {
+        warnOnce('البابل مش ظاهرة عشان صلاحية العرض فوق التطبيقات مقفولة — فعّلها من الإعدادات ← Display over apps');
+        return false;
+      }
       return bubble.requestAccess().then(function () {
         toast('اسمح بالعرض فوق التطبيقات وبعدين شغّلها تاني');
         return false;
@@ -12048,10 +12086,13 @@
     renderAll();
     var assist = $('.cc-assist');
     if (assist) planObserver.observe(assist, { childList: true, subtree: true });
-    /* native queues before first widget write */
+    /* native queues before first widget write; the bubble start
+       must NOT hang off this chain — a rejected queue read used
+       to swallow it and the bubble never appeared (265) */
     consumeWidgetPending().then(function () { return consumeBubbleQueue(); })
-      .then(function () { writeWidgetSummary(); pushBubblePlan(); paintBubbleMenuStyle(); $$('#setBubbleSide button, #bubbleSide button').forEach(function (b) { b.classList.toggle('on', b.dataset.bside === (prefs.bubbleSide === 'left' ? 'left' : 'right')); });
-      if (prefs.bubbleOn !== false) syncBubbleNative(true, true); });
+      .then(function () { writeWidgetSummary(); pushBubblePlan(); paintBubbleMenuStyle(); $$('#setBubbleSide button, #bubbleSide button').forEach(function (b) { b.classList.toggle('on', b.dataset.bside === (prefs.bubbleSide === 'left' ? 'left' : 'right')); }); })
+      .catch(function () {});
+    if (prefs.bubbleOn !== false) syncBubbleNative(true, true);
     consumeNativeFocusAction();
     guard('settleExpired', settleExpiredLive);
     consumeShareIn();
@@ -12136,6 +12177,10 @@
                grant from Android so the pill he just allowed flips
                without him reopening Settings */
             guard('permResume', refreshPermissions);
+            /* and if he just allowed Display over apps, bring the
+               bubble up right away instead of waiting for a relaunch */
+            if (prefs.bubbleOn !== false)
+              guard('bubbleResume', function () { syncBubbleNative(true, true); });
           }
         });
       });
@@ -12155,6 +12200,8 @@
         });
         app.addListener('resume', function () {
           guard('permResume', refreshPermissions);
+          if (prefs.bubbleOn !== false)
+            guard('bubbleResume', function () { syncBubbleNative(true, true); });
           consumeWidgetPending(); consumeBubbleQueue(); consumeNativeFocusAction();
           /* waking up: if 06:00 passed while the app was away, the
              new day's tasks drop now so he finds them ready */
