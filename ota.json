@@ -215,6 +215,36 @@
    "path": "js/version.js",
    "sha256": "f57cbd2feb5d423783c6403a50f0f7c9e49eeeed18973e518869753d092cdf2b",
    "size": 3717
+  },
+  {
+   "path": "say-it/bank.js",
+   "sha256": "ee6a49b43e2e83a946dc45c1ca4ec14f265b51aae14ab21bc314095ecf0657b0",
+   "size": 23633
+  },
+  {
+   "path": "say-it/icon-192.png",
+   "sha256": "502fca2c2344c7ce6882c8b02122b0fd23240dc8a0ea84addce6ef465d1decb5",
+   "size": 985
+  },
+  {
+   "path": "say-it/icon-512.png",
+   "sha256": "9f466987a05fdd5606786a47227109755e24440b739e4e0f97e337f489414406",
+   "size": 2971
+  },
+  {
+   "path": "say-it/index.html",
+   "sha256": "bc1d3375dd30d1c21953522f69899ac161e8b50f2b7ab14f1980838337a616d0",
+   "size": 138902
+  },
+  {
+   "path": "say-it/manifest.json",
+   "sha256": "6229d6ef40f983ab85165ad3958b32eee8d078a98df833707902eb14444e5185",
+   "size": 458
+  },
+  {
+   "path": "say-it/sw.js",
+   "sha256": "c7cb5013e8b4a6acae36ad1a52b6f578d645addfb6ea65ca8c486b7af8515694",
+   "size": 470
   }
  ]
 }
