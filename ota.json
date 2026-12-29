@@ -1,7 +1,7 @@
 {
- "version": "2.3.214",
+ "version": "2.3.215",
  "minNativeVersionCode": 237,
- "whatsNew": "What's new: the update popup now shows a real progress bar with percent and stage while it downloads.",
+ "whatsNew": "What's new: bubble context for the new capsule column (daily slots, word quiz, light why) — the bubble itself arrives with the next APK.",
  "apk": {
   "version": "2.3.212",
   "versionCode": 263,
@@ -23,8 +23,8 @@
   },
   {
    "path": "index.html",
-   "sha256": "f6fb23dc0078700685643dbe925552e58b856a22aefc480909aa553408d14b48",
-   "size": 778615
+   "sha256": "5a4015e2cf4a8ac0e9dc6cd4afadcbb50f55eeed8fea51cb07b19dc31bed817b",
+   "size": 778962
   },
   {
    "path": "manifest.json",
@@ -198,8 +198,8 @@
   },
   {
    "path": "js/backend.js",
-   "sha256": "f0b6609867135ee054ec0f9aff407512347aa3e87f15885c9917a39d2c2c5e2a",
-   "size": 652737
+   "sha256": "2299f31e97e1b630f2f6c73de468d4cb4f24aa27b5ae35a325372cb358f597c0",
+   "size": 657866
   },
   {
    "path": "js/desktop.js",
@@ -213,8 +213,8 @@
   },
   {
    "path": "js/version.js",
-   "sha256": "4e755fe8d148ed2e6be9c1630a0bc61b9d27e9b9a52c8daccf0c3dbe9e774195",
-   "size": 2723
+   "sha256": "50138b9ac372566cdf13622e4a636a25693414e122cccf1bcd42f0668b4b0fac",
+   "size": 3033
   }
  ]
 }

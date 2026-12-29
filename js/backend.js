@@ -5371,6 +5371,15 @@
         /* adopt the native final state, whatever sequence of
            pause/resume happened on notification/float/watch */
         var changed = false;
+        /* −5/+5 from the rail bubble: native already moved its
+           endsAt; adopt the same delta into totalMs once (the
+           plugin clears it on read), never below a minute left */
+        if (r.nativeExtendMs) {
+          var elapsedMs = liveElapsedSecs() * 1000;
+          store.live.totalMs = Math.max(elapsedMs + 60000,
+            (store.live.totalMs || 0) + r.nativeExtendMs);
+          changed = true;
+        }
         if (r.nativePausedMs) {
           store.live.pausedAccum = (store.live.pausedAccum || 0) + r.nativePausedMs;
           changed = true;
@@ -6741,6 +6750,83 @@
         Math.max(1, Math.round((liveEnd - la) / 60000))]);
     }
     trace.sort(function (x, y) { return x[0] - y[0]; });
+    /* Rail bubble (2026-12-29 preview): the three fixed daily
+       slots with their real state — open task title, or empty
+       with the next lesson that Bring new tasks would land.
+       Same course-per-slot pick as ensureRotation, read-only. */
+    var railSlots = ['book', 'ccna', 'mcsa'].map(function (slot) {
+      var label = slot === 'book' ? 'Book' : slot.toUpperCase();
+      var pool = courses().filter(function (c) {
+        return rotationSlot(c) === slot && coursePct(c) < 100;
+      }).sort(function (a, b) {
+        function rank(c) {
+          return (c.dailyTrack != null ? 0 : 2) +
+            (c.src === 'soc-manual' ? 1 : 0);
+        }
+        return rank(a) - rank(b) || (a.created || 0) - (b.created || 0);
+      });
+      var course = pool[0] || null;
+      if (!course) return { key: slot, label: label, state: 'missing',
+        title: '', nextTitle: '' };
+      var openTask = store.tasks.filter(function (t) {
+        return !t.done && t.src === 'daily-rotation' &&
+          t.trackCourseId === course.id;
+      }).sort(function (a, b) {
+        return (a.date === todayKey() ? 0 : 1) -
+          (b.date === todayKey() ? 0 : 1) ||
+          (a.created || 0) - (b.created || 0);
+      })[0] || null;
+      var item = nextLesson(course);
+      var nextTitle = course.type === 'book' && !item
+        ? 'pages ' + ((course.pagesDone || 0) + 1) + '–' +
+          Math.min(course.pagesTotal || 9999,
+            (course.pagesDone || 0) + (course.bookPace || 8))
+        : item ? itemTitle(item) : '';
+      return { key: slot, label: label,
+        state: openTask ? 'open' : 'empty',
+        title: openTask ? openTask.title : '',
+        nextTitle: nextTitle };
+    });
+    /* Word-memory quiz for the rail: the first due bubble word
+       with a meaning, plus real distractors from his other
+       saved words / Daily definitions. No invented meanings;
+       fewer than two choices = no quiz (the rail opens Daily). */
+    var wordQuiz = (function () {
+      var dueWords = dailyItems().filter(function (d) {
+        return d.src === 'bubble-word' && d.sr &&
+          d.sr.due <= todayKey() && d.en && d.en.def;
+      }).sort(function (a, b) {
+        return String(a.sr.due) < String(b.sr.due) ? -1 : 1;
+      });
+      var card = dueWords[0];
+      if (!card) return null;
+      var correct = String(card.en.def).trim();
+      var pool = [];
+      dailyItems().forEach(function (d) {
+        if (d.id === card.id || !d.en || !d.en.def) return;
+        var def = String(d.en.def).trim();
+        if (def && def !== correct && pool.indexOf(def) < 0 &&
+            def.length <= 80) pool.push(def);
+      });
+      /* bubble words first — they are the same kind of meaning */
+      pool.sort(function (a, b) { return a.length - b.length; });
+      var choices = [correct].concat(pool.slice(0, 2));
+      if (choices.length < 2) return null;
+      /* stable shuffle from the card id, so the answer is not
+         always in the same place and never jumps between opens */
+      var h = 0, idStr = String(card.id || '');
+      for (var i = 0; i < idStr.length; i++)
+        h = (h * 31 + idStr.charCodeAt(i)) >>> 0;
+      choices = choices.map(function (c, i) {
+        return { c: c, k: (h >> (i * 5)) % 97 + i };
+      }).sort(function (a, b) { return a.k - b.k; })
+        .map(function (x) { return x.c; });
+      return { id: card.id, term: card.en.term || card.title || '',
+        choices: choices, answer: choices.indexOf(correct) };
+    })();
+    var breakReady = !store.live && !!(store.lastEnd &&
+      store.lastEnd.natural && store.lastEnd.at &&
+      now() - store.lastEnd.at < 45 * 60000);
     return {
       say: say, why: why, doneCount: done, openCount: open.length,
       state: menuState,
@@ -6811,6 +6897,16 @@
         'org.coursera.android', 'org.khanacademy.android',
         'com.duolingo', 'com.ichi2.anki', 'com.adobe.reader',
         'org.mozilla.firefox', 'com.microsoft.office.word'],
+      slots: railSlots, wordQuiz: wordQuiz,
+      /* «ليه؟» on the rail: one light qualitative reason from
+         the same analysis that sized the suggestion — never a
+         raw sleep/energy/score number (sessionWhy's contract) */
+      whyLight: sessionWhy(nt || null),
+      lighterMins: Math.max(10,
+        Math.round(suggestedMin() / 2 / 5) * 5),
+      breakReady: breakReady,
+      breakMin: Number(settings().shortBreakMin) || 5,
+      breakNext: open[0] ? open[0].title : '',
       now: store.live ? store.live.title : (nt ? nt.title : ''),
       nowTaskId: store.live ? (store.live.taskId || '') : (nt ? nt.id : ''),
       next: open[1] ? open[1].title : (followUpsDue().length ? 'Job follow-up waiting' : ''),
@@ -6884,7 +6980,8 @@
         /* actions with no text (new-tasks) must still happen —
            this guard used to swallow them silently */
         if (!text && !(n && n.action) &&
-            kind !== 'new-tasks' && kind !== 'photo-draft') return;
+            kind !== 'new-tasks' && kind !== 'photo-draft' &&
+            kind !== 'break-start') return;
         if (n && n.action === 'tick' && n.taskId) {
           var t = store.tasks.filter(function (x) { return x.id === n.taskId; })[0];
           if (t && !t.done) { t.done = true; t.doneDate = todayKey(); t.doneAt = now(); rollRepeat(t); stamp(t); mirrorTaskToCourse(t); changed = true; }
@@ -6997,8 +7094,13 @@
           changed = true;
         }
         else if (kind === 'daily') { addDailyNote(text); changed = true; }
-        else if (kind === 'session-cancel') {
-          /* Undo on the arc toast: the just-started bubble session
+        else if (kind === 'break-start') {
+          /* he took the rail's break: the default break ping
+             must not fire inside his chosen break — the native
+             break timer rings at its own end */
+          cancelOneNative(7301); cancelOneNative(7314);
+        } else if (kind === 'session-cancel') {
+          /* Undo on the rail toast: the just-started bubble session
              is cancelled for real, not only its notification */
           var cancelAt = Number(text) || 0;
           if (store.live && Math.abs((store.live.startedAt || 0) - cancelAt) < 15000) {
@@ -11239,12 +11341,14 @@
     if (bubble && bubble.setSide) bubble.setSide({ side: side }).catch(function () {});
     toast(side === 'left' ? 'البابل هتلزق شمال' : 'البابل هتلزق يمين');
   }
-  /* his two menu styles (2026-12-21): 1 glass, 3 warm cream —
-     switchable in Settings, saved in prefs (so it syncs), and
-     pushed to the native menu; the look itself is native and
-     lands with the next APK */
+  /* Bubble surface forms (2026-12-29 rail preview): Glass,
+     Porcelain (the old cream value, kept so saved prefs keep
+     working) and Ink — surface only; the colours always come
+     from his current app theme. Switchable in Settings, saved
+     in prefs (so it syncs), pushed to the native rail. */
   function bubbleMenuStyle() {
-    return prefs.bubbleMenuStyle === 'glass' ? 'glass' : 'cream';
+    return prefs.bubbleMenuStyle === 'glass' ? 'glass'
+      : prefs.bubbleMenuStyle === 'ink' ? 'ink' : 'cream';
   }
   function paintBubbleMenuStyle() {
     $$('#setBubbleStyle button, #bubbleStyle button').forEach(function (b) {
@@ -11252,14 +11356,16 @@
     });
   }
   function setBubbleMenuStyle(style) {
-    style = style === 'glass' ? 'glass' : 'cream';
+    style = style === 'glass' ? 'glass'
+      : style === 'ink' ? 'ink' : 'cream';
     prefs.bubbleMenuStyle = style; savePrefs();
     paintBubbleMenuStyle();
     var bubble = capPlugin('DuckBubble');
     if (bubble && bubble.setMenuStyle)
       bubble.setMenuStyle({ style: style }).catch(function () {});
     else pushBubblePlan();
-    toast(style === 'glass' ? 'قايمة البابل بقت زجاجية' : 'قايمة البابل بقت كريمي');
+    toast(style === 'glass' ? 'قايمة البابل بقت زجاجية'
+      : style === 'ink' ? 'قايمة البابل بقت غامقة' : 'قايمة البابل بقت فاتحة');
   }
   function syncBubbleNative(on, quiet) {
     var bubble = capPlugin('DuckBubble');
