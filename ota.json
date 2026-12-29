@@ -3,12 +3,12 @@
  "minNativeVersionCode": 237,
  "whatsNew": "What's new: bubble context for the new capsule column (daily slots, word quiz, light why) \u2014 the bubble itself arrives with the next APK.",
  "apk": {
-  "version": "2.3.212",
-  "versionCode": 263,
-  "url": "https://yousefmuhammad7.github.io/flow-clean/updates/where-im-at-v2.3.212.apk",
-  "sizeBytes": 32230142,
-  "sha256": "363d3ff7de13409a235815a76429f53eeaabbad2a5d43572c35714d70ea1b112",
-  "whatsNew": "What's new: update popup with real Download, crop fix, and session suggestions that follow your sleep, energy and gym."
+  "version": "2.3.215",
+  "versionCode": 265,
+  "url": "https://yousefmuhammad7.github.io/flow-clean/updates/where-im-at-v2.3.215.apk",
+  "sizeBytes": 32271459,
+  "sha256": "8e1d7a57bd62a5f5f03edc296508dc37ad86d831e8ed37fccd9a2deba301c147",
+  "whatsNew": "What's new: the bubble rebuilt as a floating capsule column in your app theme, Live widget, changelog and suggestion why."
  },
  "files": [
   {
