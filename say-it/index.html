@@ -1054,8 +1054,11 @@ nav button:active{transform:scale(.93)}
 .bankitem .acts button.add{background:var(--coral);color:#fff;border-color:var(--coral)}
 .bankitem .acts button.add.done{background:#0bb381;border-color:#0bb381}
 #bankMore{width:100%;margin:10px 0 4px}
+
+/* no fake phone status bar: real device bar only */
+.status,.batt{display:none!important}
+.topbar{padding-top:calc(10px + env(safe-area-inset-top))}
 </style></head><body><div class="stage"><div class="phone">
-<div class="status"><span>11:17</span><span class="batt">5G <i></i></span></div>
 <div class="topbar"><div class="logo"><i></i><i></i><i></i></div><div><b>Say It</b><div class="sub">ENGLISH, OUT LOUD</div></div><span class="streak"><em>●</em> 6-day streak <small>· 6 min spoken</small></span></div>
 <main id="main">
 
