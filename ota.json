@@ -1,5 +1,5 @@
 {
- "version": "2.3.215",
+ "version": "2.3.216",
  "minNativeVersionCode": 237,
  "whatsNew": "What's new: bubble context for the new capsule column (daily slots, word quiz, light why) \u2014 the bubble itself arrives with the next APK.",
  "apk": {
@@ -198,8 +198,8 @@
   },
   {
    "path": "js/backend.js",
-   "sha256": "2299f31e97e1b630f2f6c73de468d4cb4f24aa27b5ae35a325372cb358f597c0",
-   "size": 657866
+   "sha256": "e887de45e603236d6baad6b1aede4cc0a1b38551ffef05ac3539965a056124be",
+   "size": 659974
   },
   {
    "path": "js/desktop.js",
@@ -213,8 +213,8 @@
   },
   {
    "path": "js/version.js",
-   "sha256": "50138b9ac372566cdf13622e4a636a25693414e122cccf1bcd42f0668b4b0fac",
-   "size": 3033
+   "sha256": "840f98ae75c5ccfbca83f17b8d735f0c4fe94ada52747fcaffaad715d9b1a3bc",
+   "size": 3332
   }
  ]
 }
