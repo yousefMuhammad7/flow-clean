@@ -233,8 +233,8 @@
   },
   {
    "path": "say-it/index.html",
-   "sha256": "ca9b45d880ebd1d9d4b2cb54e2949b0e491eb0c0eba7ee140d30279fd34fd914",
-   "size": 159322
+   "sha256": "2187d5c255a80bd25cb76d6cc9a1913f70ba30eb813c31271646170d8910e757",
+   "size": 163042
   },
   {
    "path": "say-it/manifest.json",
@@ -243,7 +243,7 @@
   },
   {
    "path": "say-it/sw.js",
-   "sha256": "b7a373fc3d73f73c56f50a01ee50a94b259d249c0817fbf6dbe756aada613138",
+   "sha256": "99c4a14b819b20f02fe101550135db246f38f15678bb849c94b0e5e13308f144",
    "size": 1378
   }
  ]
