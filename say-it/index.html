@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="manifest" href="manifest.json"><meta name="theme-color" content="#ffffff"><title>Say It — English, out loud</title><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
 <style>
 :root{--ink:#0d1526;--mut:#5b6b84;--blue:#245bff;--blue2:#123a9e;--coral:#ff5a3c;--violet:#7c4dff;--cyan:#00a6c8;--bg:#e8edf6;--card:#fff;--line:#dbe2ef;--soft:#eef3ff;--good:#07875f}
@@ -1058,7 +1058,94 @@ nav button:active{transform:scale(.93)}
 /* no fake phone status bar: real device bar only */
 .status,.batt{display:none!important}
 .topbar{padding-top:calc(10px + env(safe-area-inset-top))}
-</style></head><body><div class="stage"><div class="phone">
+</style>
+<style>
+/* ===== Android feel (Material 3 behaviour, same brilliant-white look) =====
+   Edge-to-edge, anchored NavigationBar with active indicator, ripple state
+   layers, Roboto/system type, directional shared-axis transitions, snackbar,
+   preserved scroll, real back history. No fake data added. */
+:root{--m-surface:#ffffff;--m-container:#f2f5fb;--m-indicator:#dbe6ff;--m-on-ind:#0b2a6b;
+--m-ease:cubic-bezier(.2,0,0,1);--nav-h:calc(72px + env(safe-area-inset-bottom))}
+html,body{height:100%;overscroll-behavior:none}
+body{font-family:Roboto,system-ui,-apple-system,"Segoe UI",sans-serif;background:#fff;
+ -webkit-touch-callout:none;touch-action:manipulation;text-size-adjust:100%}
+.stage{padding:0;background:#fff;min-height:100dvh;display:block}
+.phone{width:min(520px,100%);height:100dvh;margin:0 auto;border-radius:0;box-shadow:none;
+ background:#fff;border-inline:1px solid #eef1f7}
+.phone:after{display:none}
+@media(max-width:520px){.phone{border-inline:0}}
+/* top app bar: flat until content scrolls under it */
+.topbar{min-height:calc(60px + env(safe-area-inset-top));
+ padding:calc(8px + env(safe-area-inset-top)) 16px 8px;background:#fff;
+ border-bottom:1px solid transparent;box-shadow:none;backdrop-filter:none;
+ transition:box-shadow .18s var(--m-ease),border-color .18s,background .18s}
+.topbar.scrolled{background:#f7f9fd;border-bottom-color:#e8edf5;box-shadow:0 1px 0 #e8edf5}
+.logo{width:40px;height:40px;border-radius:12px}
+.streak{border-radius:999px}
+/* scrolling surface: Android momentum + contained overscroll, no web scrollbar */
+main{padding:6px 16px calc(var(--nav-h) + 28px);overscroll-behavior-y:contain;
+ -webkit-overflow-scrolling:touch;scroll-padding-bottom:calc(var(--nav-h) + 20px)}
+h1{letter-spacing:-.025em;font-weight:700}
+h2{letter-spacing:-.02em;font-weight:700}
+.topbar b,.sectionhead b,.todayhead b{font-weight:700}
+/* Material surfaces: tonal, low elevation, 20-28dp corners */
+.card,.group,#wordList,.statstrip div,.step,.structure div,.pack,.whycard,.skill,.mission div,
+.bankitem,.opt,.bubble.them{box-shadow:none}
+.card{border-radius:20px}
+.group,#wordList{border-radius:20px}
+.hero,.vault,.scene,.level,.micdock,.lock,.wordhero,.saystage{border-radius:28px}
+.btn{min-height:48px;border-radius:999px;font-weight:600;letter-spacing:.01em;box-shadow:none}
+.btn.coral,.btn.dark{box-shadow:none}
+.chip{min-height:36px;font-weight:600}
+input{min-height:52px;border-radius:16px;font-size:16px}
+input:focus{border-width:2px;box-shadow:none}
+/* press = state layer + ripple, not iOS scale */
+.btn:active,.chip:active,.opt:active,.pack:active,.task:active,nav button:active{transform:none}
+.rip{position:relative;overflow:hidden}
+.ripple{position:absolute;border-radius:50%;pointer-events:none;background:currentColor;
+ opacity:.16;transform:scale(0);animation:ripple .55s var(--m-ease) forwards;z-index:0}
+@keyframes ripple{to{transform:scale(1);opacity:0}}
+.task,.opt,.pack,.bankitem,.witem{cursor:pointer}
+@media(hover:none){.opt:hover,.pack:hover{box-shadow:none!important;border-color:#e0e7f1}}
+/* NavigationBar: anchored, full width, active indicator behind icon only */
+nav{left:0;right:0;bottom:0;border-radius:0;border:0;border-top:1px solid #e8edf5;
+ background:#fbfcfe;backdrop-filter:none;box-shadow:none;padding:0 4px env(safe-area-inset-bottom);
+ height:var(--nav-h);align-items:stretch}
+nav .pill{top:7px;bottom:auto;height:32px;width:64px;border-radius:999px;background:var(--m-indicator);
+ box-shadow:none;transition:transform .34s var(--m-ease);will-change:transform}
+nav button{min-height:0;padding:7px 0 8px;font-size:11px;font-weight:600;color:#5b6b84;
+ justify-content:flex-start;gap:0;transition:color .18s}
+nav button svg{width:24px;height:24px;margin:4px auto 7px;transition:none}
+nav button.on{color:var(--m-on-ind)}
+nav button.on svg{transform:none}
+nav button.on:after{display:none!important}
+nav button[data-s="review"]:before{content:attr(data-badge);top:4px;right:calc(50% - 24px);
+ min-width:16px;height:16px;line-height:16px;font-size:10px;font-weight:700;box-shadow:none;
+ background:var(--coral);color:#fff}
+nav button[data-s="review"][data-badge="0"]:before,nav button[data-s="review"]:not([data-badge]):before{display:none}
+nav button[data-s="review"].on:before{background:var(--coral);color:#fff}
+/* shared-axis transition, direction follows tab order */
+.screen.on{animation:none}
+.screen.on>*{animation:none}
+.screen.enter-r{animation:axisR .32s var(--m-ease)}
+.screen.enter-l{animation:axisL .32s var(--m-ease)}
+@keyframes axisR{from{opacity:0;transform:translateX(26px)}to{opacity:1;transform:none}}
+@keyframes axisL{from{opacity:0;transform:translateX(-26px)}to{opacity:1;transform:none}}
+/* snackbar */
+.toast{left:16px;right:16px;bottom:calc(var(--nav-h) + 14px);border-radius:14px;
+ background:#1c2536;padding:14px 16px;font-weight:500;box-shadow:0 10px 28px #11182733}
+.toast.show{animation:snack .3s var(--m-ease)}
+@keyframes snack{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+/* FAB-like mic */
+.mic{box-shadow:0 8px 20px #f4512f45}
+.mic:active{transform:none;filter:brightness(.94)}
+/* UI chrome is not selectable text; learning content stays selectable */
+.topbar,nav,.btn,.chip,.seq,.sectionhead,.todayhead,.filters,.bankchips,.wsteps,.addhint{
+ -webkit-user-select:none;user-select:none}
+@media(prefers-reduced-motion:reduce){.screen.enter-r,.screen.enter-l,.toast.show{animation:none}
+ nav .pill{transition:none}.ripple{display:none}}
+</style>
+</head><body><div class="stage"><div class="phone">
 <div class="topbar"><div class="logo"><i></i><i></i><i></i></div><div><b>Say It</b><div class="sub">ENGLISH, OUT LOUD</div></div><span class="streak" id="realStreak"><em>●</em> Day 1 <small>· 0 min spoken</small></span></div>
 <main id="main">
 
@@ -1244,7 +1331,7 @@ nav button:active{transform:scale(.93)}
 <div class="legend"><span><i style="background:#0bb381"></i><span id="legSolid">0 solid</span></span><span><i style="background:#5b8cff"></i><span id="legForm">0 forming</span></span><span><i style="background:#ff7a5c"></i><span id="legNew">0 new</span></span></div>
 <div class="vaultdue"><div class="grow"><b id="vaultDue">0 due now</b><p id="vaultDueText">Add words from the bank and they enter your schedule.</p></div><button class="btn coral" style="padding:11px 16px" onclick="go('review')">Review</button></div>
 </div>
-<div class="addbox"><input id="newWord" placeholder="Add a word you met today…"><button class="btn" onclick="addWord()">Add</button></div>
+<div class="addbox"><input id="newWord" placeholder="Add a word you met today…" enterkeyhint="done" autocomplete="off" autocapitalize="none" spellcheck="false"><button class="btn" onclick="addWord()">Add</button></div>
 <div class="addhint"><button onclick="toast('Say the word — I will write it for you')">◉ Say it instead</button><button onclick="document.getElementById('newWord').value='isolate';addWord()">+ isolate</button><button onclick="document.getElementById('newWord').value='deadline';addWord()">+ deadline</button></div>
 <div class="sectionhead"><b>Your packs</b><span>words by where you use them</span></div>
 <div class="packs">
@@ -1510,4 +1597,67 @@ bankRender();renderWords();renderReal();requestAnimationFrame(movePill);setTimeo
 
 const _startTimer=startTimer;startTimer=function(){const t0=Date.now();_startTimer();const iv=setInterval(()=>{if($('timer').textContent==='0:00'){clearInterval(iv);db.interview.tries++;db.interview.last=45;markActivity();save();renderReal()}},500);setTimeout(()=>clearInterval(iv),47000)};
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
-</script></body></html>
+</script>
+<script>
+/* Android behaviour layer: ripple, directional nav, scroll memory,
+   top-bar elevation, real back history, real due badge. */
+(function(){
+ const order=['home','word','review','talk','words','progress'];
+ const main=document.getElementById('main'),top=document.querySelector('.topbar');
+ const scrolls={};let current=(location.hash||'#home').slice(1)||'home';let fromPop=false;
+ /* ripple on every tappable surface */
+ const SEL='button,.task,.pack,.opt,.bankitem,.qopt,.fam,.steal button,.colloc button';
+ document.addEventListener('pointerdown',e=>{
+   const t=e.target.closest(SEL);if(!t||t.disabled)return;
+   t.classList.add('rip');const r=t.getBoundingClientRect();
+   const d=Math.max(r.width,r.height)*2.1,sp=document.createElement('span');
+   sp.className='ripple';sp.style.width=sp.style.height=d+'px';
+   sp.style.left=(e.clientX-r.left-d/2)+'px';sp.style.top=(e.clientY-r.top-d/2)+'px';
+   t.appendChild(sp);setTimeout(()=>sp.remove(),600);
+ },{passive:true});
+ /* top app bar elevation on scroll */
+ if(main&&top)main.addEventListener('scroll',()=>{
+   top.classList.toggle('scrolled',main.scrollTop>2);
+ },{passive:true});
+ /* indicator pill centred on the icon, Material style */
+ window.movePill=function(){const nav=document.getElementById('nav'),pill=document.getElementById('navPill'),
+   on=nav&&nav.querySelector('button.on');if(!nav||!pill||!on)return;
+   pill.style.width='64px';
+   pill.style.transform='translateX('+(on.offsetLeft+on.offsetWidth/2-32)+'px)'};
+ /* directional transition + scroll memory + history */
+ const prevGo=window.go;
+ window.go=function(s){
+   if(!document.getElementById('s-'+s))s='home';
+   if(main)scrolls[current]=main.scrollTop;
+   const dir=order.indexOf(s)>=order.indexOf(current)?'enter-r':'enter-l';
+   prevGo(s);
+   const scr=document.getElementById('s-'+s);
+   if(scr&&s!==current){scr.classList.remove('enter-r','enter-l');void scr.offsetWidth;scr.classList.add(dir)}
+   if(main)main.scrollTop=scrolls[s]||0;
+   if(top)top.classList.toggle('scrolled',(scrolls[s]||0)>2);
+   if(!fromPop&&s!==current){try{history.pushState({s},'','#'+s)}catch(_){}}
+   current=s;requestAnimationFrame(window.movePill);
+ };
+ window.addEventListener('popstate',e=>{
+   const s=(e.state&&e.state.s)||(location.hash||'#home').slice(1)||'home';
+   fromPop=true;window.go(s);fromPop=false;
+ });
+ try{history.replaceState({s:current},'','#'+current)}catch(_){}
+ /* snackbar entrance */
+ const prevToast=window.toast;
+ window.toast=function(t){prevToast(t);const el=document.getElementById('toast');
+   if(el){el.classList.remove('show');void el.offsetWidth;el.classList.add('show')}};
+ /* real due badge on Review (was a hard-coded 5) */
+ function badge(){try{
+   const due=(typeof db!=='undefined'&&db.words)?db.words.map(wordState).filter(x=>x==='due').length:0;
+   const b=document.querySelector('#nav button[data-s="review"]');
+   if(b)b.dataset.badge=String(due);
+ }catch(_){}}
+ const prevRender=window.renderReal;
+ if(typeof prevRender==='function')window.renderReal=function(){prevRender();badge()};
+ badge();requestAnimationFrame(window.movePill);
+ window.addEventListener('resize',window.movePill);
+ if(document.fonts&&document.fonts.ready)document.fonts.ready.then(window.movePill);
+})();
+</script>
+</body></html>
