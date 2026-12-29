@@ -1,7 +1,7 @@
 {
  "version": "2.3.216",
  "minNativeVersionCode": 237,
- "whatsNew": "What's new: bubble context for the new capsule column (daily slots, word quiz, light why) \u2014 the bubble itself arrives with the next APK.",
+ "whatsNew": "What's new: the bubble no longer fails silently \u2014 if Display over apps is off the app says so, and it restarts and verifies itself on launch and return.",
  "apk": {
   "version": "2.3.215",
   "versionCode": 265,
