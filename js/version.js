@@ -1,6 +1,6 @@
 /* Single source of truth for the app version. Bump here only;
    the Capacitor build reads this file for versionName. */
-window.FLOW_VERSION = { app: '2.3.213', date: '2026-12-29' };
+window.FLOW_VERSION = { app: '2.3.214', date: '2026-12-29' };
 
 /* In-app changelog (Settings → About → What's new). Single data
    array, oldest first: when you bump FLOW_VERSION above, append
@@ -40,6 +40,9 @@ window.FLOW_CHANGELOG = [
     'What’s new: this changelog, in Settings → About.',
     'Session suggestion gained an optional “ليه؟” — one light line, only when you tap it.',
     'New Live home-screen widget that moves with your state and session time (needs the next APK).'
+  ] },
+  { version: '2.3.214', date: '2026-12-29', items: [
+    'Update popup shows a real progress bar — percent, stage and megabytes while it downloads.'
   ] }
 ];
 window.appVersion = function () { return window.FLOW_VERSION.app; };

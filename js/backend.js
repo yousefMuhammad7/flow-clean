@@ -11359,6 +11359,11 @@
         '<h2 id="updTitle"></h2>' +
         '<p class="upd-body"></p>' +
         '<div class="upd-meta"><div class="upd-ver"></div><div class="upd-what"></div></div>' +
+        '<div class="upd-prog" role="progressbar" aria-valuemin="0" aria-valuemax="100">' +
+          '<div class="upd-prog-top"><span class="upd-prog-stage"></span>' +
+          '<span class="upd-prog-pct"></span></div>' +
+          '<div class="upd-prog-track"><div class="upd-prog-fill"></div></div>' +
+          '<div class="upd-prog-sub"></div></div>' +
         '<div class="upd-btns">' +
           '<button type="button" class="upd-later">Later</button>' +
           '<button type="button" class="upd-go"><span class="fill"></span><span class="lbl"></span></button>' +
@@ -11387,6 +11392,11 @@
       fill: wrap.querySelector('.upd-go .fill'),
       lbl: wrap.querySelector('.upd-go .lbl'),
       note: wrap.querySelector('.upd-note'),
+      prog: wrap.querySelector('.upd-prog'),
+      progStage: wrap.querySelector('.upd-prog-stage'),
+      progPct: wrap.querySelector('.upd-prog-pct'),
+      progFill: wrap.querySelector('.upd-prog-fill'),
+      progSub: wrap.querySelector('.upd-prog-sub'),
       toastDuck: toastEl.querySelector('img'),
       undo: toastEl.querySelector('.upd-undo')
     };
@@ -11404,6 +11414,34 @@
     if (updEls) updEls.toast.classList.remove('show');
     clearTimeout(updToastTimer);
   }
+
+  /* Real progress only: percent comes from native byte/file counts
+     (otaProgress / apkDownloadProgress). Until the first event from
+     an older native build, the bar is indeterminate — animated,
+     but with no invented percentage. */
+  function updProgShow(stage, pct, sub) {
+    var els = updEnsureDom();
+    els.prog.classList.add('show');
+    els.progStage.textContent = stage || '';
+    els.progSub.textContent = sub || '';
+    if (pct == null || pct < 0) {
+      els.prog.classList.add('indet');
+      els.progPct.textContent = '';
+      els.prog.removeAttribute('aria-valuenow');
+    } else {
+      var p = Math.max(0, Math.min(100, Math.round(pct)));
+      els.prog.classList.remove('indet');
+      els.progFill.style.width = p + '%';
+      els.progPct.textContent = p + '%';
+      els.prog.setAttribute('aria-valuenow', String(p));
+    }
+  }
+  function updProgHide() {
+    if (!updEls) return;
+    updEls.prog.classList.remove('show', 'indet');
+    updEls.progFill.style.width = '0%';
+  }
+  function updMB(bytes) { return (bytes / 1048576).toFixed(1) + ' MB'; }
   function updLater() {
     if (!updCurrent || updBusy) return;
     try {
@@ -11429,6 +11467,7 @@
     var apk = u.apk || {};
     els.duck.src = updDuckSrc();
     els.fill.style.width = '0%';
+    updProgHide();
     els.go.disabled = false;
     els.later.disabled = false;
     if (u.kind === 'apk') {
@@ -11478,6 +11517,24 @@
       els.go.disabled = true;
       els.later.disabled = true;
       els.lbl.textContent = 'Updating…';
+      updProgShow('Downloading update…', null, '');
+      var stageNames = { preparing: 'Preparing…', downloading: 'Downloading update…',
+        verifying: 'Verifying files…', installing: 'Installing…', done: 'Done — reopening…' };
+      var onOtaProgress = function (p) {
+        if (!p) return;
+        var sub = '';
+        if (p.totalBytes > 0) sub = updMB(p.doneBytes || 0) + ' of ' + updMB(p.totalBytes);
+        if (p.filesTotal > 0) sub += (sub ? ' · ' : '') + 'file ' +
+          Math.min(p.filesDone || 0, p.filesTotal) + ' of ' + p.filesTotal;
+        updProgShow(stageNames[p.stage] || 'Updating…', p.percent, sub);
+        if (p.percent >= 0) els.lbl.textContent = 'Updating… ' +
+          Math.max(0, Math.min(100, Math.round(p.percent))) + '%';
+      };
+      var otaListen = updater.addListener
+        ? updater.addListener('otaProgress', onOtaProgress) : null;
+      Promise.resolve(otaListen).then(function (h) {
+        updProgressHandle = h || null;
+      }).catch(function () {});
       otaApplying = true;
       updater.apply({
         manifest: JSON.stringify(u.manifest),
@@ -11491,6 +11548,8 @@
         els.go.disabled = false;
         els.later.disabled = false;
         els.lbl.textContent = 'Update now';
+        updProgHide();
+        if (updProgressHandle && updProgressHandle.remove) updProgressHandle.remove();
         els.note.textContent = 'That didn’t finish — you’re still on the current version. Try again.';
         try { localStorage.setItem('wia.ota.failed', u.version); } catch (_) {}
       });
@@ -11520,16 +11579,20 @@
       els.later.disabled = true;
       els.lbl.textContent = 'Downloading… 0%';
       els.fill.style.width = '0%';
+      updProgShow('Downloading APK…', 0, apk.sizeBytes ? '0.0 MB of ' + updMB(apk.sizeBytes) : '');
       var onProgress = function (p) {
         if (!p || p.percent < 0) {
           /* server sent no length: show real megabytes instead */
           var mb = ((p && p.downloadedBytes) || 0) / 1048576;
           els.lbl.textContent = 'Downloading… ' + mb.toFixed(1) + ' MB';
+          updProgShow('Downloading APK…', null, mb.toFixed(1) + ' MB so far');
           return;
         }
         var pct = Math.max(0, Math.min(100, Math.round(p.percent || 0)));
         els.fill.style.width = pct + '%';
         els.lbl.textContent = 'Downloading… ' + pct + '%';
+        updProgShow('Downloading APK…', pct,
+          updMB(p.downloadedBytes || 0) + ' of ' + updMB(p.totalBytes || 0));
       };
       var listen = updater.addListener
         ? updater.addListener('apkDownloadProgress', onProgress)
@@ -11545,6 +11608,7 @@
         els.go.disabled = false;
         els.later.disabled = false;
         els.fill.style.width = '100%';
+        updProgShow('Downloaded', 100, apk.sizeBytes ? updMB(apk.sizeBytes) : '');
         els.lbl.textContent = 'Tap to install';
         els.note.textContent = 'Downloaded. Android will ask you to confirm.';
         if (updProgressHandle && updProgressHandle.remove) updProgressHandle.remove();
@@ -11553,6 +11617,7 @@
         els.go.disabled = false;
         els.later.disabled = false;
         els.fill.style.width = '0%';
+        updProgHide();
         els.lbl.textContent = 'Download';
         els.note.textContent = 'Download didn’t finish' +
           (err && err.message ? ' (' + err.message + ')' : '') + ' — tap to retry.';

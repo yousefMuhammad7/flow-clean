@@ -1,7 +1,7 @@
 {
- "version": "2.3.213",
+ "version": "2.3.214",
  "minNativeVersionCode": 237,
- "whatsNew": "What's new: in-app changelog, optional \u0644\u064a\u0647\u061f on the session suggestion, and a Live home-screen widget in the next APK.",
+ "whatsNew": "What's new: the update popup now shows a real progress bar with percent and stage while it downloads.",
  "apk": {
   "version": "2.3.212",
   "versionCode": 263,
@@ -23,8 +23,8 @@
   },
   {
    "path": "index.html",
-   "sha256": "c6bc653d4fdba792df719d414581ae9e9775b7e3e5b5df79f4678669dd2a1cd5",
-   "size": 777640
+   "sha256": "f6fb23dc0078700685643dbe925552e58b856a22aefc480909aa553408d14b48",
+   "size": 778615
   },
   {
    "path": "manifest.json",
@@ -198,8 +198,8 @@
   },
   {
    "path": "js/backend.js",
-   "sha256": "0ed73bf92c7f4bee454cdebbad5eb399abd17c49a592370a79001d8633c14d66",
-   "size": 649471
+   "sha256": "f0b6609867135ee054ec0f9aff407512347aa3e87f15885c9917a39d2c2c5e2a",
+   "size": 652737
   },
   {
    "path": "js/desktop.js",
@@ -213,8 +213,8 @@
   },
   {
    "path": "js/version.js",
-   "sha256": "2518b740131a5593a56a01fd8f7046a338c7b8f3df928810609cee00d67b9623",
-   "size": 2565
+   "sha256": "4e755fe8d148ed2e6be9c1630a0bc61b9d27e9b9a52c8daccf0c3dbe9e774195",
+   "size": 2723
   }
  ]
 }
