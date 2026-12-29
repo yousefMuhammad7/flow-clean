@@ -1,5 +1,5 @@
-/* Say It SW v7: network-first HTML so updates always land; cache only as offline fallback. */
-const C='sayit-v7';
+/* Say It SW v9: network-first HTML so updates always land; cache only as offline fallback. */
+const C='sayit-v9';
 self.addEventListener('install',e=>{self.skipWaiting();e.waitUntil(caches.open(C).then(c=>c.addAll(['./bank.js','./manifest.json','./icon-192.png','./icon-512.png'])))});
 self.addEventListener('activate',e=>e.waitUntil((async()=>{
   const ks=await caches.keys();
