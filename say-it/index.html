@@ -1145,8 +1145,22 @@ nav button[data-s="review"].on:before{background:var(--coral);color:#fff}
 @media(prefers-reduced-motion:reduce){.screen.enter-r,.screen.enter-l,.toast.show{animation:none}
  nav .pill{transition:none}.ripple{display:none}}
 </style>
+
+<style>
+/* ===== Compact header (2026-12-30): small Android top bar, no big masthead ===== */
+.topbar{min-height:calc(52px + env(safe-area-inset-top));padding:calc(6px + env(safe-area-inset-top)) 16px 6px;gap:9px}
+.logo{width:34px;height:34px;border-radius:10px;box-shadow:none}
+.topbar b{font-size:16px}
+.topbar .sub{display:none}
+.streak{padding:6px 10px;font-size:11.5px;box-shadow:none;background:#f2f5fb;border-color:#e8edf5}
+.seq{margin:2px 0 8px;min-height:22px}
+.seq .steppill{background:#eef3ff;color:var(--blue2);padding:4px 9px;font-size:10px}
+#s-home h1{font-size:25px!important;line-height:1.12;margin:4px 0 6px}
+#s-home .lede{font-size:14px;line-height:1.45}
+main{padding-top:4px}
+</style>
 </head><body><div class="stage"><div class="phone">
-<div class="topbar"><div class="logo"><i></i><i></i><i></i></div><div><b>Say It</b><div class="sub">ENGLISH, OUT LOUD</div></div><span class="streak" id="realStreak"><em>●</em> Day 1 <small>· 0 min spoken</small></span></div>
+<div class="topbar"><div class="logo"><i></i><i></i><i></i></div><b>Say It</b><span class="streak" id="realStreak"><em>●</em> Day 1 <small>· 0 min spoken</small></span></div>
 <main id="main">
 
 <section class="screen" id="s-home">
@@ -1596,7 +1610,7 @@ const _finishFlow=syncFlow;syncFlow=function(){_finishFlow();if(flow.word||flow.
 bankRender();renderWords();renderReal();requestAnimationFrame(movePill);setTimeout(movePill,350);
 
 const _startTimer=startTimer;startTimer=function(){const t0=Date.now();_startTimer();const iv=setInterval(()=>{if($('timer').textContent==='0:00'){clearInterval(iv);db.interview.tries++;db.interview.last=45;markActivity();save();renderReal()}},500);setTimeout(()=>clearInterval(iv),47000)};
-if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+if('serviceWorker' in navigator){let _reloaded=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(_reloaded)return;_reloaded=true;location.reload()});navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{r.update().catch(()=>{});document.addEventListener('visibilitychange',()=>{if(!document.hidden)r.update().catch(()=>{})})}).catch(()=>{})}
 </script>
 <script>
 /* Android behaviour layer: ripple, directional nav, scroll memory,
