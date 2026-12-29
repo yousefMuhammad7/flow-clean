@@ -11630,7 +11630,9 @@
       els.lbl.textContent = 'Update now';
       els.note.textContent = 'No download needed — it arrives over the air.';
     }
-    els.ver.innerHTML = '<span>v' + current + '</span> → <b>v' + u.version + '</b>';
+    els.ver.innerHTML = (u.kind === 'apk' && u.nativeCode && apk.versionCode)
+      ? '<span>APK ' + u.nativeCode + '</span> → <b>APK ' + apk.versionCode + '</b>'
+      : '<span>v' + current + '</span> → <b>v' + u.version + '</b>';
     els.what.textContent = u.whatsNew || 'What’s new: small fixes.';
     updHideToast();
     els.wrap.classList.add('show');
@@ -11802,16 +11804,42 @@
           : Promise.resolve(null);
         return infoP.then(function (info) {
           var nativeCode = (info && info.versionCode) || 0;
+          /* Kill any stale bubble service once per native
+             version change and start the new one, so an old
+             overlay process can never keep showing the old
+             shape after an APK update. */
+          if (nativeCode && prefs.bubbleOn) {
+            var seenNative = 0;
+            try { seenNative = Number(localStorage.getItem('wia.bubble.nativeCode') || 0); } catch (_) {}
+            if (seenNative && seenNative !== nativeCode) {
+              var bub = capPlugin('DuckBubble');
+              if (bub && bub.stop && bub.start) {
+                bub.stop().then(function () {
+                  return new Promise(function (r) { setTimeout(r, 350); });
+                }).then(function () { return bub.start(); })
+                  .then(function () { pushBubblePlan(); })
+                  .catch(function () {});
+              }
+            }
+            try { localStorage.setItem('wia.bubble.nativeCode', String(nativeCode)); } catch (_) {}
+          }
           var apk = manifest.apk || {};
           var whatsNew = apk.whatsNew || manifest.whatsNew || '';
+          /* The APK offer is decided by the NATIVE versionCode
+             alone, never against the web version: web OTA races
+             ahead (2.3.216) while the published APK is 2.3.215,
+             and comparing apk.version > web current silently
+             cancelled the Download offer — so he stayed on the
+             old native bubble (arc) while the web said 216. */
           var apkOffer = isNative() && apk.url && apk.version
-            && cmpVer(apk.version, current) > 0
-            && (!apk.versionCode || !nativeCode || apk.versionCode > nativeCode);
+            && apk.versionCode && nativeCode
+            && apk.versionCode > nativeCode;
           var needsNative = !!(manifest.minNativeVersionCode && nativeCode
             && manifest.minNativeVersionCode > nativeCode);
           var u = null;
           if (apkOffer || (needsNative && apk.url && apk.version)) {
             u = { kind: 'apk', version: apk.version, apk: apk,
+              nativeCode: nativeCode,
               whatsNew: whatsNew, manifest: manifest };
           } else if (cmpVer(latest, current) > 0) {
             if (needsNative) {

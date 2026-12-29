@@ -1,6 +1,6 @@
 /* Single source of truth for the app version. Bump here only;
    the Capacitor build reads this file for versionName. */
-window.FLOW_VERSION = { app: '2.3.216', date: '2026-12-29' };
+window.FLOW_VERSION = { app: '2.3.217', date: '2026-12-29' };
 
 /* In-app changelog (Settings → About → What's new). Single data
    array, oldest first: when you bump FLOW_VERSION above, append
@@ -51,6 +51,10 @@ window.FLOW_CHANGELOG = [
   { version: '2.3.216', date: '2026-12-29', items: [
     'Bubble start no longer fails silently: if Display over apps is off, the app says so instead of the bubble just not appearing.',
     'The bubble restarts itself on launch and on return to the app, and verifies it is actually running.'
+  ] },
+  { version: '2.3.217', date: '2026-12-29', items: [
+    'Fixed: the APK download offer no longer disappears when the web version races ahead of the APK — it is decided by the native build alone, so the new capsule bubble actually reaches the phone.',
+    'After a native update the old bubble service is stopped once and the new one started, so the old shape cannot linger.'
   ] }
 ];
 window.appVersion = function () { return window.FLOW_VERSION.app; };
