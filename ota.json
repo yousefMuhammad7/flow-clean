@@ -1,5 +1,5 @@
 {
- "version": "2.3.216",
+ "version": "2.3.217",
  "minNativeVersionCode": 237,
  "whatsNew": "What's new: the bubble no longer fails silently \u2014 if Display over apps is off the app says so, and it restarts and verifies itself on launch and return.",
  "apk": {
@@ -198,8 +198,8 @@
   },
   {
    "path": "js/backend.js",
-   "sha256": "e887de45e603236d6baad6b1aede4cc0a1b38551ffef05ac3539965a056124be",
-   "size": 659974
+   "sha256": "e060fe8433b8b589cadb30c50fb80052003b7bda7bdbfaf4fdb5a529ecc404da",
+   "size": 661498
   },
   {
    "path": "js/desktop.js",
@@ -213,8 +213,8 @@
   },
   {
    "path": "js/version.js",
-   "sha256": "840f98ae75c5ccfbca83f17b8d735f0c4fe94ada52747fcaffaad715d9b1a3bc",
-   "size": 3332
+   "sha256": "f57cbd2feb5d423783c6403a50f0f7c9e49eeeed18973e518869753d092cdf2b",
+   "size": 3717
   }
  ]
 }
