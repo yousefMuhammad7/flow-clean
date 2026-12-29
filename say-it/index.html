@@ -1159,12 +1159,45 @@ nav button[data-s="review"].on:before{background:var(--coral);color:#fff}
 #s-home .lede{font-size:14px;line-height:1.45}
 main{padding-top:4px}
 </style>
+
+<style>
+/* ===== Header/view + bank + add/translate + review method (2026-12-30) ===== */
+.topbar{background:#fff;border-bottom:1px solid #eef1f7}
+.logo{background:#0d1526}.logo i:nth-child(2){background:var(--coral)}
+#s-home .seq{display:none}
+#s-home h1{font-size:24px!important;margin-top:10px}
+.dateline{font-size:12px;color:#8a93a5;font-weight:700;margin-top:12px}
+.bankcard{margin-top:14px;background:#fff;border:1.5px solid #dbe6ff;border-radius:24px;padding:16px;box-shadow:0 14px 32px #245bff14}
+.bankcard .bchead{display:flex;align-items:baseline;gap:8px}
+.bankcard .bchead b{font-size:17px}.bankcard .bcnum{font-size:30px;font-weight:900;letter-spacing:-.03em;color:var(--blue2)}
+.bankcard p{font-size:12.5px;color:#5b6b84;font-weight:600;margin:2px 0 12px;line-height:1.45}
+.bcchips{display:grid;grid-template-columns:1fr 1fr 1fr;gap:7px}
+.bcchips button{border:1px solid #e1e8f2;background:#f6f9ff;border-radius:14px;padding:9px 4px;font-size:11.5px;font-weight:800;color:#1d2a42;cursor:pointer;min-height:44px}
+.bcchips button span{display:block;font-size:10px;color:#8a93a5;font-weight:700;margin-top:1px}
+.bankcard .btn{width:100%;margin-top:12px}
+.addcard{background:#fff;border:1.5px solid #ffd8cb;border-radius:24px;padding:16px;margin-top:12px;box-shadow:0 14px 32px #ff5a3c12}
+.addcard b.t{font-size:16px}.addcard p{font-size:12.5px;color:#5b6b84;font-weight:600;margin:3px 0 11px;line-height:1.45}
+.addrow{display:flex;gap:8px}.addrow input{flex:1;min-width:0}
+.lookup{display:none;margin-top:12px;background:#f6f9ff;border:1px solid #dbe6ff;border-radius:18px;padding:14px}
+.lookup.on{display:block}
+.lookup .lw{font-size:22px;font-weight:900;letter-spacing:-.02em}
+.lookup .lphon{color:#5b6b84;font-size:12.5px;font-weight:700;margin-left:7px}
+.lookup .lar{direction:rtl;text-align:right;font-size:17px;font-weight:800;margin:7px 0}
+.lookup .lex{font-size:13.5px;color:#43536e;line-height:1.5;font-weight:600}
+.lookup .lacts{display:flex;gap:8px;margin-top:12px}.lookup .lacts .btn{flex:1}
+.lookup input.meaning{width:100%;margin-top:9px;border-radius:12px;min-height:44px;font-size:14px}
+.method{display:grid;grid-template-columns:1fr 1fr 1fr;gap:7px;margin:10px 0 12px}
+.method div{background:#f2f5fb;border-radius:16px;padding:10px;font-size:11px;font-weight:700;color:#5b6b84;line-height:1.4}
+.method b{display:block;color:var(--ink);font-size:12.5px;margin-bottom:2px}
+.method .n{color:var(--coral);font-weight:900}
+#s-words h1{font-size:26px}
+</style>
 </head><body><div class="stage"><div class="phone">
 <div class="topbar"><div class="logo"><i></i><i></i><i></i></div><b>Say It</b><span class="streak" id="realStreak"><em>●</em> Day 1 <small>· 0 min spoken</small></span></div>
 <main id="main">
 
 <section class="screen" id="s-home">
-<div class="seq"><span class="steppill">TODAY</span><span class="purpose" id="todayLabel">Today · 12-minute plan</span><span class="nextlink">4 steps ↓</span></div><h1 style="font-size:28px">Good evening, Yousef.</h1>
+<div class="seq"><span class="steppill">TODAY</span><span class="purpose" id="todayLabel">Today · 12-minute plan</span><span class="nextlink">4 steps ↓</span></div><p class="dateline" id="todayLabel2"></p><h1>Good evening, Yousef.</h1>
 <p class="lede">One word, one real conversation, five reviews. That is today — nothing more.</p>
 <div class="hero"><p class="eyebrow">Word of the day · SOC</p>
 <div class="wordline"><h2>escalate</h2><span class="phonpill">/ˈeskəleɪt/</span></div>
@@ -1172,6 +1205,18 @@ main{padding-top:4px}
 <div class="bars"><i style="height:10px"></i><i style="height:21px"></i><i style="height:28px"></i><i style="height:15px"></i><i style="height:24px"></i><i style="height:12px"></i><i style="height:27px"></i><i style="height:18px"></i><i style="height:9px"></i><i style="height:22px"></i><i style="height:14px"></i><i style="height:25px"></i><i style="height:16px"></i><i style="height:23px"></i></div>
 <div class="row" style="margin-top:13px"><button class="btn coral" onclick="go('word')">Start today →</button><button class="btn ghost" style="background:#ffffff14;color:#fff;border-color:#ffffff33" onclick="say('escalate. If the alert is serious, escalate it to the senior analyst.')">▶ Listen</button></div>
 </div>
+
+<div class="bankcard"><div class="bchead"><span class="bcnum">299</span><b>words ready for you</b></div>
+<p>Your word bank — SOC, interview, daily life and more. Tap a pack, hear the word, add it, and it enters your review.</p>
+<div class="bcchips">
+<button onclick="openBank('soc')">SOC<span>50 words</span></button>
+<button onclick="openBank('interview')">Interview<span>50 words</span></button>
+<button onclick="openBank('daily')">Daily life<span>50 words</span></button>
+<button onclick="openBank('expressions')">Expressions<span>50</span></button>
+<button onclick="openBank('it')">IT Support<span>49 words</span></button>
+<button onclick="openBank('gym')">Gym &amp; health<span>50</span></button>
+</div>
+<button class="btn" onclick="openBank('soc')">Open the word bank →</button></div>
 <div class="todayhead"><b>Today’s path</b><span class="grow"></span><span class="pct" id="todayPct">0% done</span></div>
 <div class="segments"><i class="on"></i><i></i><i></i><i></i></div>
 <div class="group" style="margin-top:12px">
@@ -1255,6 +1300,8 @@ main{padding-top:4px}
 
 <section class="screen" id="s-review">
 <div class="seq"><span class="steppill">STEP 2 / 4</span><span class="purpose">Use old words, don’t reread them</span><span class="nextlink" id="reviewCount">0 answered</span></div>
+
+<div class="method"><div><span class="n">1</span><b>See the scene</b>a real situation, not a list</div><div><span class="n">2</span><b>Say it yourself</b>pick or speak your sentence</div><div><span class="n">3</span><b>It returns</b>tomorrow, then 3 · 7 · 14 days</div></div>
 <div class="scene"><div class="scenetop"><span class="avatar">M</span><div><b>Your manager</b><span>after the night shift</span></div><span class="livechip"><i></i>SCENE 1</span></div>
 <p class="eyebrow">He asks</p>
 <h2>“What happened<br>last night?”</h2>
@@ -1338,15 +1385,23 @@ main{padding-top:4px}
 
 <section class="screen" id="s-words">
 <div class="seq"><span class="steppill">MY WORDS</span><span class="purpose">your arsenal, growing daily</span><span class="nextlink" id="wordsDueTop">0 due</span></div>
-<h1>Words you own,<br>words you are earning.</h1>
+<h1>Words</h1>
+<div class="addcard"><b class="t">＋ Add your own word</b>
+<p>Met a word outside? Write it in English or Arabic — see its meaning and example first, then save it to your review.</p>
+<div class="addrow"><input id="newWord" placeholder="e.g. deadline · أو كلمة بالعربي" enterkeyhint="search" autocomplete="off" autocapitalize="none" spellcheck="false" onkeydown="if(event.key==='Enter')lookupWord()"><button class="btn coral" onclick="lookupWord()">Translate</button></div>
+<div class="lookup" id="lookupBox"></div>
+<div class="addhint"><button onclick="document.getElementById('newWord').value='isolate';lookupWord()">try: isolate</button><button onclick="document.getElementById('newWord').value='deadline';lookupWord()">try: deadline</button></div></div>
+<div class="sectionhead"><b>Word bank</b><span id="bankCount">299 words · tap + to add</span></div>
+<div class="bankchips" id="bankChips"></div>
+<div id="bankList"></div>
+<button class="btn" id="bankMore" onclick="bankMore()">Show more</button>
+
 <div class="vault"><p class="eyebrow">Your arsenal</p>
 <div class="vaultnum"><b id="vaultTotal">0</b><span>words you added<br><span id="vaultSolid">0 already solid</span></span></div>
 <div class="strength"><i class="sg" id="strSolid" style="width:0%"></i><i class="sf" id="strForm" style="width:0%"></i><i class="sn" id="strNew" style="width:0%"></i></div>
 <div class="legend"><span><i style="background:#0bb381"></i><span id="legSolid">0 solid</span></span><span><i style="background:#5b8cff"></i><span id="legForm">0 forming</span></span><span><i style="background:#ff7a5c"></i><span id="legNew">0 new</span></span></div>
 <div class="vaultdue"><div class="grow"><b id="vaultDue">0 due now</b><p id="vaultDueText">Add words from the bank and they enter your schedule.</p></div><button class="btn coral" style="padding:11px 16px" onclick="go('review')">Review</button></div>
 </div>
-<div class="addbox"><input id="newWord" placeholder="Add a word you met today…" enterkeyhint="done" autocomplete="off" autocapitalize="none" spellcheck="false"><button class="btn" onclick="addWord()">Add</button></div>
-<div class="addhint"><button onclick="toast('Say the word — I will write it for you')">◉ Say it instead</button><button onclick="document.getElementById('newWord').value='isolate';addWord()">+ isolate</button><button onclick="document.getElementById('newWord').value='deadline';addWord()">+ deadline</button></div>
 <div class="sectionhead"><b>Your packs</b><span>words by where you use them</span></div>
 <div class="packs">
 <button class="pack pk1" onclick="bankCat('soc')"><span class="pcount" id="pack-soc">0/0</span><span class="picon">⬢</span><b>SOC core</b><p>alerts · incidents · reports</p><div class="pbar"><i style="width:0%"></i></div></button>
@@ -1354,10 +1409,6 @@ main{padding-top:4px}
 <button class="pack pk3" onclick="bankCat('daily')"><span class="pcount" id="pack-daily">0/0</span><span class="picon">☀</span><b>Daily life</b><p>gym · street · small talk</p><div class="pbar"><i style="width:0%"></i></div></button>
 <button class="pack pk4" onclick="bankCat('expressions')"><span class="pcount" id="pack-expressions">0/0</span><span class="picon">❝</span><b>Expressions</b><p>phrases natives actually say</p><div class="pbar"><i style="width:0%"></i></div></button>
 </div>
-<div class="sectionhead"><b>Word bank</b><span id="bankCount">299 words</span></div>
-<div class="bankchips" id="bankChips"></div>
-<div id="bankList"></div>
-<button class="btn" id="bankMore" onclick="bankMore()">Show more</button>
 <div class="sectionhead"><b>Your queue</b><span>real due words, in order</span></div>
 <div class="queuechips" id="queueChips"><div class="qchip"><b>No words yet</b><span>add from the bank above</span></div></div>
 <div class="sectionhead"><b>All words</b><span>tap ▶ to hear it</span></div>
@@ -1569,7 +1620,7 @@ function renderReal(){
  const solid=states.filter(x=>x==='solid').length,form=states.filter(x=>x==='form').length,nw=states.filter(x=>x==='new').length,due=states.filter(x=>x==='due').length;
  const mins=Math.round(db.minutes*10)/10,streak=streakDays();
  const today=new Date();
- setText('todayLabel',today.toLocaleDateString(undefined,{weekday:'long'})+' · 12-minute plan');
+ setText('todayLabel2',today.toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'long'})+' · 12-minute plan');setText('todayLabel',today.toLocaleDateString(undefined,{weekday:'long'})+' · 12-minute plan');
  setText('realStreak','');$('realStreak').innerHTML='<em>●</em> '+(streak?streak+'-day streak':'Day 1')+' <small>· '+mins+' min spoken</small>';
  setText('statStreak',streak);setText('statSolid',solid);setText('statMinutes',mins);
  setText('tomorrowDue',due+' review'+(due===1?'':'s')+' due');setText('tomorrowDueText',due?'from your real word list':'words you add will return here');
@@ -1673,5 +1724,33 @@ if('serviceWorker' in navigator){let _reloaded=false;navigator.serviceWorker.add
  window.addEventListener('resize',window.movePill);
  if(document.fonts&&document.fonts.ready)document.fonts.ready.then(window.movePill);
 })();
+</script>
+
+<script>
+/* Add & translate your own word: meaning + example shown BEFORE saving. */
+let _lookup=null;
+function openBank(c){go('words');setTimeout(()=>bankCat(c),60)}
+async function lookupWord(){
+ const v=document.getElementById('newWord').value.trim();if(!v)return;
+ const box=document.getElementById('lookupBox');box.className='lookup on';box.innerHTML='<p class="lex">Looking up “'+esc(v)+'”…</p>';
+ const isAr=/[\u0600-\u06FF]/.test(v);let word=v.toLowerCase(),ar='',ex='',phon='';
+ /* 1) instant: the 299-word bank */
+ for(const k in (window.BANK||{})){const hit=BANK[k].find(e=>e.w.toLowerCase()===word||e.ar===v);if(hit){word=hit.w;ar=hit.ar;ex=hit.ex;break}}
+ /* 2) online translate (en<->ar) */
+ if(!ar||isAr){try{const r=await fetch('https://translate.googleapis.com/translate_a/single?client=gtx&sl='+(isAr?'ar':'en')+'&tl='+(isAr?'en':'ar')+'&dt=t&q='+encodeURIComponent(v));const j=await r.json();const t=j[0].map(x=>x[0]).join('');if(isAr){word=t.toLowerCase();ar=v}else ar=t}catch(e){}}
+ /* 3) dictionary: phonetic + example */
+ if(!ex||!phon){try{const r=await fetch('https://api.dictionaryapi.dev/api/v2/entries/en/'+encodeURIComponent(word));if(r.ok){const j=await r.json();phon=j[0].phonetic||'';for(const m of j[0].meanings)for(const d of m.definitions){if(d.example){ex=d.example;break}if(!ex)ex=d.definition}}}catch(e){}}
+ _lookup={word,ar,ex};
+ box.innerHTML='<span class="lw">'+esc(word)+'</span>'+(phon?'<span class="lphon">'+esc(phon)+'</span>':'')
+  +'<div class="lar">'+esc(ar||'—')+'</div>'+(ex?'<p class="lex">“'+esc(ex)+'”</p>':'')
+  +'<input class="meaning" id="lookupMeaning" value="'+esc(ar)+'" placeholder="Meaning in Arabic (you can edit it)">'
+  +'<div class="lacts"><button class="btn ghost" onclick="say(\''+esc(word)+'\')">▶ Listen</button>'
+  +'<button class="btn coral" onclick="saveLookup()">Save to my words</button></div>'
+  +'<p class="lex" style="margin-top:9px">Saved words return tomorrow, then after 3 · 7 · 14 days.</p>';
+}
+function saveLookup(){if(!_lookup)return;const ar=document.getElementById('lookupMeaning').value.trim();
+ if(!db.words.find(w=>w.word===_lookup.word))db.words.push({word:_lookup.word,added:Date.now(),due:Date.now()+864e5,step:0,source:'mine',ar:ar,ex:_lookup.ex});
+ markActivity();save();renderWords();renderReal();document.getElementById('newWord').value='';
+ document.getElementById('lookupBox').innerHTML='<p class="lex"><b>Saved ✓ '+esc(_lookup.word)+'</b> — first review tomorrow.</p>';toast('Saved ✓ first review tomorrow')}
 </script>
 </body></html>
