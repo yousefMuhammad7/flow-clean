@@ -1,6 +1,47 @@
 /* Single source of truth for the app version. Bump here only;
    the Capacitor build reads this file for versionName. */
-window.FLOW_VERSION = { app: '2.3.212', date: '2026-12-27' };
+window.FLOW_VERSION = { app: '2.3.213', date: '2026-12-29' };
+
+/* In-app changelog (Settings → About → What's new). Single data
+   array, oldest first: when you bump FLOW_VERSION above, append
+   one entry for the new version at the END of this array and the
+   sheet picks it up (newest shows first, current is highlighted).
+   Entries are written from the real commit history — keep them
+   that way, one short line per change. */
+window.FLOW_CHANGELOG = [
+  { version: '2.3.206', date: '2026-12-22', items: [
+    'Drafts gained specialised categories — electronics, medical, hair, vitamins and more.',
+    'You can add your own custom Drafts category; it behaves like a built-in one.'
+  ] },
+  { version: '2.3.207', date: '2026-12-22', items: [
+    'Drafts filter redesigned as calm grouped categories.'
+  ] },
+  { version: '2.3.208', date: '2026-12-22', items: [
+    'Drafts filter panel shrunk to three compact columns.'
+  ] },
+  { version: '2.3.209', date: '2026-12-22', items: [
+    'Shield can warn you first — 10 seconds to finish before it covers the app.',
+    'Optional one-minute break from the shield screen, once per session.'
+  ] },
+  { version: '2.3.210', date: '2026-12-23', items: [
+    'Screenshot crop action bar stays on screen, where your thumb can reach it.',
+    'The learn card no longer covers the bubble arc label.'
+  ] },
+  { version: '2.3.211', date: '2026-12-27', items: [
+    'Update popup: web updates apply in the app, APK downloads show progress, then tap to install.',
+    '“Later” snoozes that update for a day, with Undo.'
+  ] },
+  { version: '2.3.212', date: '2026-12-27', items: [
+    'Session suggestions are truly graduated now — a rough day and a strong day no longer land on the same length.',
+    'Notification session lengths vary by hour.',
+    '“Start small” is actually small.'
+  ] },
+  { version: '2.3.213', date: '2026-12-29', items: [
+    'What’s new: this changelog, in Settings → About.',
+    'Session suggestion gained an optional “ليه؟” — one light line, only when you tap it.',
+    'New Live home-screen widget that moves with your state and session time (needs the next APK).'
+  ] }
+];
 window.appVersion = function () { return window.FLOW_VERSION.app; };
 document.addEventListener('DOMContentLoaded', function () {
   document.querySelectorAll('[data-app-version]').forEach(function (el) {

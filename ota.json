@@ -1,7 +1,7 @@
 {
- "version": "2.3.212",
+ "version": "2.3.213",
  "minNativeVersionCode": 237,
- "whatsNew": "What's new: session suggestions now truly follow your sleep, energy and gym \u2014 no more always 55.",
+ "whatsNew": "What's new: in-app changelog, optional \u0644\u064a\u0647\u061f on the session suggestion, and a Live home-screen widget in the next APK.",
  "apk": {
   "version": "2.3.212",
   "versionCode": 263,
@@ -23,8 +23,8 @@
   },
   {
    "path": "index.html",
-   "sha256": "078534a3fe84a84a84e747bf06362cb7c5666e53c99fe99bd7174fa8167eba27",
-   "size": 772550
+   "sha256": "c6bc653d4fdba792df719d414581ae9e9775b7e3e5b5df79f4678669dd2a1cd5",
+   "size": 777640
   },
   {
    "path": "manifest.json",
@@ -198,8 +198,8 @@
   },
   {
    "path": "js/backend.js",
-   "sha256": "b0c1c51cea09b0b310d884d4b318d440ad6f5a407ed0d99e92819e5a456190b0",
-   "size": 645603
+   "sha256": "0ed73bf92c7f4bee454cdebbad5eb399abd17c49a592370a79001d8633c14d66",
+   "size": 649471
   },
   {
    "path": "js/desktop.js",
@@ -213,8 +213,8 @@
   },
   {
    "path": "js/version.js",
-   "sha256": "4fe87251c96701478c487313f86a770dc05761a7b273cf256f2ab0f8fa4e0484",
-   "size": 449
+   "sha256": "2518b740131a5593a56a01fd8f7046a338c7b8f3df928810609cee00d67b9623",
+   "size": 2565
   }
  ]
 }

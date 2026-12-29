@@ -1650,6 +1650,49 @@
     return { est: est, heavy: heavy && !light, light: light,
       long: est >= 45 };
   }
+  /* One short qualitative line for the duck card's optional
+     «ليه؟» button — hidden until he taps it, never shown
+     unprompted, and never carrying raw sleep/energy/score
+     numbers. Derived from the same inputs that sized the
+     suggestion: readiness band (analyzeSuggestion/lightDayInfo),
+     gym state (bodyState), content weight (contentLoad) and the
+     learned session bias. Strongest factor wins; at most one
+     extra clause when the content itself shaped the pick. */
+  function sessionWhy(pick, opts) {
+    opts = opts || {};
+    var load = contentLoad(pick);
+    if (opts.tiny)
+      return 'التاسك دي بتتأجل بقالها شوية، فبنبدأ بصغيّرة تكسر الجمود.';
+    if (prefs.energyCheck === false)
+      return load.heavy || load.long
+        ? 'التاسك دي تقيلة، فالسيشن على قدها.'
+        : 'السيشن على قد التاسك اللي جاية ووقتها.';
+    var info = lightDayInfo(), bs = bodyState();
+    if (bs.gymRecent) return 'لسه راجع من الجيم، فالسيشن أخف على جسمك.';
+    if (bs.recovery) return 'جيم امبارح لسه مأثر، فالنهاردة استشفاء خفيف.';
+    if (info.rough) return 'نومك وطاقتك النهاردة على القد، فالسيشن قصيرة وخفيفة.';
+    if (opts.swapped)
+      return 'يومك خفيف والتاسك الأصلية تقيلة، فبدّلناها بواحدة أخف.';
+    if (opts.split)
+      return 'يومك خفيف والتاسك تقيلة، فبناخد حتة صغيرة منها بس.';
+    if (info.light) return 'طاقتك النهاردة واطية شوية، فالسيشن على القد.';
+    if (bs.gymBoost)
+      return load.heavy
+        ? 'جيم امبارح ونومك عوّضه، والتاسك تقيلة فالسيشن على قدها.'
+        : 'جيم امبارح ونومك عوّضه، فطاقتك النهاردة في صالحك.';
+    if (load.heavy || load.long)
+      return 'التاسك دي تقيلة وطاقتك تتحمل، فالسيشن على قدها.';
+    if (load.light) return 'دي مراجعة خفيفة، فالسيشن قصيرة ونضيفة.';
+    var bias = sessionLearningBias();
+    if (bias <= 0.9)
+      return 'سيشناتك اللي فاتت بتقول الأقصر بيكمّل معاك، فخففتها شوية.';
+    if (bias >= 1.1)
+      return 'عادة بتكمّل أطول من الاقتراح، فزوّدتها شوية.';
+    var readiness = analyzeSuggestion().readiness;
+    if (readiness >= 70) return 'نومك وطاقتك في صالحك النهاردة، فالسيشن أطول شوية.';
+    if (readiness < 50) return 'يومك على القد، فالسيشن خفيفة من غير ضغط.';
+    return 'يومك متوازن، فالسيشن على القد من غير ضغط.';
+  }
   function assistantCandidates() {
     var out = [], studied = studiedMinOn(calendarTodayKey()), goal = Math.max(effectiveGoalMin(), suggestedDayMin());
     var info = lightDayInfo(), mins = suggestedMin();
@@ -1678,14 +1721,15 @@
       var tiny = proc && proc.id === nt.id;
       var load = contentLoad(nt), bs2 = bodyState();
       var pick = nt, pickMins = tiny ? 15 : mins;
+      var swapped = false, split = false;
       if (!tiny && info.light && (load.heavy || load.long)) {
         /* heavy/long content on a light body day: swap in the
            lightest open task if there is one, else split it */
         var lighter = openTasksOn(todayKey()).filter(function (x) {
           var l = contentLoad(x); return x.id !== nt.id && !l.heavy && !l.long;
         }).sort(taskOrder)[0];
-        if (lighter) { pick = lighter; load = contentLoad(pick); }
-        else pickMins = Math.min(pickMins, 20);
+        if (lighter) { pick = lighter; load = contentLoad(pick); swapped = true; }
+        else { pickMins = Math.min(pickMins, 20); split = true; }
       } else if (!tiny && load.est >= 15 && load.est <= 60 &&
           !info.light && (bs2.push || bs2.gymBoost || load.heavy)) {
         /* strong day: session sized to the video/lesson itself */
@@ -1695,6 +1739,7 @@
         score: 70 + (prioRank(pick) === 0 ? 12 : 0) + (tiny ? 8 : 0),
         title: 'سيشن ' + pickMins + ' دقيقة — ' + pick.title,
         reason: '',
+        why: sessionWhy(pick, { tiny: tiny, swapped: swapped, split: split }),
         cta: 'ابدأ السيشن', mins: pickMins });
     }
     /* Daily review that is due */
@@ -1712,6 +1757,8 @@
         title: studied >= goal ? 'هدف النهاردة خلص، الباقي بونص'
           : 'سيشن ' + mins + ' دقيقة حرة على قد طاقتك',
         reason: '',
+        why: studied >= goal ? 'هدف النهاردة خلص، فأي سيشن دلوقتي بونص خفيفة.'
+          : sessionWhy(null),
         cta: studied >= goal ? 'شوف يومك' : 'ابدأ السيشن', mins: mins });
     }
     return out.sort(function (x, y) { return y.score - x.score; });
@@ -1786,6 +1833,9 @@
     }
     var doBtn = $('.cca-do', box);
     if (doBtn) doBtn.textContent = next.cta;
+    /* optional «ليه؟» line: backend supplies the words, the card
+       UI owns showing/hiding (hidden by default, tap to reveal) */
+    if (window.__duckWhySync) window.__duckWhySync(next);
   }
   /* home week strip: the selected day is clearly marked (amber),
      today keeps an amber ring when another day is selected, swipe
@@ -6463,7 +6513,14 @@
         }
         return out;
       })(),
-      moodLine: (SAY[mood()] || SAY.steady)[0]
+      moodLine: (SAY[mood()] || SAY.steady)[0],
+      /* live-session fallback for the Live widget (native session wins) */
+      liveEndsAt: store.live && !store.live.paused ? now() + liveLeftSecs() * 1000 : 0,
+      livePaused: !!(store.live && store.live.paused),
+      livePauseLeftMs: store.live && store.live.paused ? liveLeftSecs() * 1000 : 0,
+      liveTotalMs: store.live ? store.live.totalMs : 0,
+      liveTitle: store.live ? store.live.title : '',
+      liveBreakEndsAt: 0
     };
     if (pref) guard('widgetPref', function () {
       var sig = JSON.stringify(Object.assign({}, summary, { at: 0 }));
@@ -10051,7 +10108,7 @@
       var kindKey = onKind ? onKind.dataset.wkind : 'today';
       var sizeKey = onSize ? onSize.dataset.wsize : '4x2';
       var kindName = { 'today': 'Today', 'list': 'List', 'counter': 'Counter',
-        'quickadd': 'Quick add' }[kindKey] || 'Today';
+        'quickadd': 'Quick add', 'live': 'Live' }[kindKey] || 'Today';
       var sizeName = sizeKey.replace('x', ' × ');
       var wb2 = capPlugin('WidgetBridge');
       if (isNative() && wb2 && wb2.requestPin) {

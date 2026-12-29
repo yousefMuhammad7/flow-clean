@@ -3135,8 +3135,27 @@ html[data-theme^="light"] .qa{--qa-accent:#0b6b58}
   .cca-tag{font-family:"Cairo",sans-serif;font-size:11px;font-weight:800;color:var(--amber-deep);
     background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.16);padding:3px 10px;border-radius:99px}
   .cca-why{margin-inline-start:auto;font-family:"Cairo",sans-serif;font-size:11.5px;font-weight:800;
-    color:var(--onpond-soft);padding:6px 8px;min-height:32px;border-radius:99px}
-  .cca-why:active{background:rgba(255,255,255,.12)}
+    color:var(--onpond-soft);background:rgba(255,255,255,.08);
+    border:1px solid rgba(255,255,255,.16);padding:6px 11px;min-height:32px;border-radius:99px}
+  .cca-why:active{background:rgba(255,255,255,.16);transform:scale(.96)}
+  .cca-why[aria-expanded="true"]{background:var(--amber);border-color:var(--amber);color:var(--amber-ink)}
+  .cca-why-line{margin:9px 0 0;padding:9px 12px;border-radius:14px;background:rgba(0,0,0,.18);
+    font-family:"Cairo",sans-serif;font-size:12.5px;font-weight:700;line-height:1.7;
+    color:var(--onpond);text-align:right}
+  .cca-why-line[hidden]{display:none}
+  /* What's new: compact changelog entries, current highlighted */
+  .cl-list{margin-top:14px;display:flex;flex-direction:column;gap:8px}
+  .cl-entry{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:11px 13px}
+  .cl-entry.is-current{border-color:var(--pond2);background:var(--pond-soft)}
+  .cl-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .cl-ver{font-size:13.5px;font-weight:800;color:var(--ink);letter-spacing:-.01em}
+  .cl-date{font-size:11.5px;font-weight:700;color:var(--muted)}
+  .cl-now{margin-inline-start:auto;font-size:10.5px;font-weight:800;color:var(--pond2);
+    background:var(--card);border:1px solid var(--pond2);padding:2px 9px;border-radius:99px}
+  .cl-items{margin:7px 0 0;padding-inline-start:17px}
+  .cl-items li{font-size:12.5px;font-weight:600;line-height:1.55;color:var(--muted)}
+  .cl-items li+li{margin-top:3px}
+  .cl-entry.is-current .cl-items li{color:var(--ink)}
   .cca-brief{margin:8px 0 0;font-family:"Cairo",sans-serif;font-size:14.5px;font-weight:700;
     line-height:1.65;color:var(--onpond-strong);text-align:right}
   .cca-path{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:12px;position:relative}
@@ -3671,7 +3690,7 @@ html[data-theme^="light"] .qa{--qa-accent:#0b6b58}
   html[data-theme^="light"] .at-tile,html[data-theme^="light"] .at-chev{
     background:rgba(255,255,255,.72);border-color:rgba(84,66,36,.14);color:var(--pond)}
   html[data-theme^="light"] .addtrack.open .at-chev{background:#fff}
-  html[data-theme^="light"] .cca-reasons{background:rgba(255,255,255,.6)}
+  html[data-theme^="light"] .cca-reasons,html[data-theme^="light"] .cca-why-line{background:rgba(255,255,255,.6)}
   html[data-theme^="light"] .toast{background:#0b6b5e;color:#fff;box-shadow:0 10px 26px rgba(11,107,94,.35)}
   html[data-theme^="light"] .swatch i{box-shadow:inset 0 0 0 2px rgba(255,255,255,.7),0 3px 9px rgba(84,66,36,.25)}
   html[data-theme^="light"] .check{border-color:#8aa894}
@@ -5353,12 +5372,13 @@ html[data-theme^="light"] .qa{--qa-accent:#0b6b58}
     <button type="button" class="iconbtn x" data-close-sheet aria-label="Close"><svg class="ic" aria-hidden="true"><use href="#np-x"/></svg></button>
     <h3>Home-screen widget</h3>
     <p class="sub">Pick one, pick a size, add it.</p>
-    <div class="field"><label>Widget · 4 to pick from</label>
+    <div class="field"><label>Widget · 5 to pick from</label>
       <div class="wkind-grid" id="widgetKind" role="group" aria-label="Widget">
         <button type="button" class="wkind on" data-wkind="today" aria-pressed="true"><i aria-hidden="true"></i><span class="grow"><b>Today</b><span>The top 3 things for today</span></span></button>
         <button type="button" class="wkind" data-wkind="list" aria-pressed="false"><i aria-hidden="true"></i><span class="grow"><b>List</b><span>Your list on the home screen</span></span></button>
         <button type="button" class="wkind" data-wkind="counter" aria-pressed="false"><i aria-hidden="true"></i><span class="grow"><b>Counter</b><span>A small progress counter</span></span></button>
         <button type="button" class="wkind" data-wkind="quickadd" aria-pressed="false"><i aria-hidden="true"></i><span class="grow"><b>Quick add</b><span>Quick actions, one tap away</span></span></button>
+        <button type="button" class="wkind" data-wkind="live" aria-pressed="false"><i aria-hidden="true"></i><span class="grow"><b>Live</b><span>Your state and session time, live</span></span></button>
       </div></div>
     <div class="field"><label>Size · 6 shapes, resize anytime</label>
       <div class="wsize-grid" id="widgetSize" role="group" aria-label="Widget size">
@@ -6729,7 +6749,8 @@ html[data-theme^="light"] .qa{--qa-accent:#0b6b58}
     'today': { name: 'Today', desc: 'The top 3 things for today' },
     'list': { name: 'List', desc: 'Your list on the home screen' },
     'counter': { name: 'Counter', desc: 'A small progress counter' },
-    'quickadd': { name: 'Quick add', desc: 'Quick actions, one tap away' }
+    'quickadd': { name: 'Quick add', desc: 'Quick actions, one tap away' },
+    'live': { name: 'Live', desc: 'Your state and session time, live on the home screen' }
   };
   var widgetSizes = {
     '2x2': 'square — a glance',
@@ -8677,7 +8698,36 @@ html[data-theme^="light"] .qa{--qa-accent:#0b6b58}
     var verPill = about.querySelector('.pill');
     if (verPill) verPill.textContent = 'v' + appVersion();
     addRows(about,
+      '<button type="button" class="row" data-xset="whatsnew"><span class="ri pond"><svg class="ic" aria-hidden="true"><use href="#np-zap"/></svg></span><span class="grow"><h4>What\'s new</h4><p>What changed, version by version</p></span><span class="pill set-val">v' + appVersion() + '</span><svg class="ic chev" aria-hidden="true"><use href="#np-chev"/></svg></button>' +
       '<button type="button" class="row" data-xset="update"><span class="ri pond"><svg class="ic" aria-hidden="true"><use href="#np-download"/></svg></span><span class="grow"><h4>Check for updates</h4><p>You are on ' + appVersion() + '</p></span><span class="pill pond set-val">Latest</span></button>');
+    /* What's new: rendered from the single FLOW_CHANGELOG array in
+       js/version.js (oldest first there, newest first here; the
+       running version is highlighted). Append an entry there when
+       the version bumps — nothing to change here. */
+    function openChangelog() {
+      var body = makeSheet('whatsnew', "What's new",
+        'What changed, version by version. You are on v' + appVersion() + '.');
+      var months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+        'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+      function fmtDate(d) {
+        var p = String(d || '').split('-');
+        if (p.length !== 3) return esc(d || '');
+        return (+p[2]) + ' ' + (months[+p[1] - 1] || '') + ' ' + p[0];
+      }
+      var entries = (window.FLOW_CHANGELOG || []).slice().reverse();
+      body.innerHTML = '<div class="cl-list">' + entries.map(function (e) {
+        var current = e.version === appVersion();
+        return '<div class="cl-entry' + (current ? ' is-current' : '') + '">' +
+          '<div class="cl-head"><span class="cl-ver">v' + esc(e.version) + '</span>' +
+          '<span class="cl-date">' + fmtDate(e.date) + '</span>' +
+          (current ? '<span class="cl-now">Current</span>' : '') + '</div>' +
+          '<ul class="cl-items">' + (e.items || []).map(function (it) {
+            return '<li>' + esc(it) + '</li>';
+          }).join('') + '</ul></div>';
+      }).join('') + '</div>';
+      openSheet('whatsnew');
+    }
+    window.__openChangelog = openChangelog;
     /* settings actions */
     settings.addEventListener('click', function (e) {
       var t = e.target.closest('[data-x-toggle]');
@@ -8760,6 +8810,7 @@ html[data-theme^="light"] .qa{--qa-accent:#0b6b58}
       if (act === 'shortcuts') toast('دوس مطوّل على أيقونة التطبيق: Start focus · Quick capture · Daily');
       if (act === 'watchsync') toast('Watch synced just now — sleep, steps, heart rate');
       if (act === 'restore') toast('Pick a backup file — everything comes back, duck included');
+      if (act === 'whatsnew') openChangelog();
       if (act === 'update') { if (window.__wiaBackend) return; toast('You are on ' + appVersion()); }
     });
   })();
@@ -9502,8 +9553,10 @@ html[data-theme^="light"] .qa{--qa-accent:#0b6b58}
   box.className = 'cc-assist';
   box.setAttribute('aria-label', 'مساعد البطه اليومي');
   box.innerHTML =
-    '<div class="cca-head"><span class="cca-tag">البطه مرتّبة يومك</span></div>' +
+    '<div class="cca-head"><span class="cca-tag">البطه مرتّبة يومك</span>' +
+    '<button type="button" class="cca-why" aria-expanded="false" aria-controls="ccaWhyLine" hidden>ليه؟</button></div>' +
     '<p class="cca-brief" dir="rtl" lang="ar">أنا بقترح لك:</p>' +
+    '<p class="cca-why-line" id="ccaWhyLine" dir="rtl" lang="ar" hidden></p>' +
     '<div class="cca-now" dir="rtl" lang="ar">' +
     '<div class="cca-now-title"></div>' +
     '<div class="cca-actions">' +
@@ -9532,6 +9585,27 @@ html[data-theme^="light"] .qa{--qa-accent:#0b6b58}
       mode: mode, stepDone: 0, next: next };
   }
 
+  /* Optional «ليه؟»: the reason stays hidden until he taps, tap
+     again hides it, and a new suggestion starts hidden again —
+     no justification is ever shown unprompted. The words come
+     from the backend (next.why); this only owns show/hide. */
+  var whyKey = null;
+  function whySync(next) {
+    var btn = box.querySelector('.cca-why');
+    var line = box.querySelector('.cca-why-line');
+    if (!btn || !line) return;
+    var why = next && next.why ? String(next.why) : '';
+    btn.hidden = !why;
+    line.textContent = why;
+    if (!next || next.key !== whyKey) {
+      whyKey = next ? next.key : null;
+      line.hidden = true;
+      btn.setAttribute('aria-expanded', 'false');
+    }
+    if (!why) { line.hidden = true; btn.setAttribute('aria-expanded', 'false'); }
+  }
+  window.__duckWhySync = whySync;
+
   function render() {
     var p = plan();
     window.__duckPlan = p;
@@ -9544,10 +9618,19 @@ html[data-theme^="light"] .qa{--qa-accent:#0b6b58}
     if (t) t.textContent = next ? next.title : 'بنرتب يومك…';
     if (doBtn) doBtn.textContent = next ? next.cta : 'ابدأ';
     if (rej) rej.style.display = next && next.kind !== 'rest' && next.kind !== 'live' ? '' : 'none';
+    whySync(next);
   }
   window.__duckAssistantRefresh = render;
 
   box.addEventListener('click', function (e) {
+    if (e.target.closest('.cca-why')) {
+      var btn = box.querySelector('.cca-why');
+      var line = box.querySelector('.cca-why-line');
+      var show = line.hidden;
+      line.hidden = !show;
+      btn.setAttribute('aria-expanded', show ? 'true' : 'false');
+      return;
+    }
     var A = window.__wiaAssistant;
     if (!A) return;
     if (e.target.closest('.cca-do')) { A.do(A.next()); return; }
@@ -11044,6 +11127,7 @@ html[data-theme^="light"] .qa{--qa-accent:#0b6b58}
         });
         input.click();
       }
+      else if (act === 'whatsnew') { if (window.__openChangelog) window.__openChangelog(); }
       else if (act === 'update') checkUpdates(xs);
       return;
     }
