@@ -1059,11 +1059,11 @@ nav button:active{transform:scale(.93)}
 .status,.batt{display:none!important}
 .topbar{padding-top:calc(10px + env(safe-area-inset-top))}
 </style></head><body><div class="stage"><div class="phone">
-<div class="topbar"><div class="logo"><i></i><i></i><i></i></div><div><b>Say It</b><div class="sub">ENGLISH, OUT LOUD</div></div><span class="streak"><em>●</em> 6-day streak <small>· 6 min spoken</small></span></div>
+<div class="topbar"><div class="logo"><i></i><i></i><i></i></div><div><b>Say It</b><div class="sub">ENGLISH, OUT LOUD</div></div><span class="streak" id="realStreak"><em>●</em> Day 1 <small>· 0 min spoken</small></span></div>
 <main id="main">
 
 <section class="screen" id="s-home">
-<div class="seq"><span class="steppill">TODAY</span><span class="purpose">Tuesday · 12-minute plan</span><span class="nextlink">4 steps ↓</span></div><h1 style="font-size:28px">Good evening, Yousef.</h1>
+<div class="seq"><span class="steppill">TODAY</span><span class="purpose" id="todayLabel">Today · 12-minute plan</span><span class="nextlink">4 steps ↓</span></div><h1 style="font-size:28px">Good evening, Yousef.</h1>
 <p class="lede">One word, one real conversation, five reviews. That is today — nothing more.</p>
 <div class="hero"><p class="eyebrow">Word of the day · SOC</p>
 <div class="wordline"><h2>escalate</h2><span class="phonpill">/ˈeskəleɪt/</span></div>
@@ -1071,21 +1071,21 @@ nav button:active{transform:scale(.93)}
 <div class="bars"><i style="height:10px"></i><i style="height:21px"></i><i style="height:28px"></i><i style="height:15px"></i><i style="height:24px"></i><i style="height:12px"></i><i style="height:27px"></i><i style="height:18px"></i><i style="height:9px"></i><i style="height:22px"></i><i style="height:14px"></i><i style="height:25px"></i><i style="height:16px"></i><i style="height:23px"></i></div>
 <div class="row" style="margin-top:13px"><button class="btn coral" onclick="go('word')">Start today →</button><button class="btn ghost" style="background:#ffffff14;color:#fff;border-color:#ffffff33" onclick="say('escalate. If the alert is serious, escalate it to the senior analyst.')">▶ Listen</button></div>
 </div>
-<div class="todayhead"><b>Today’s path</b><span class="grow"></span><span class="pct" id="todayPct">50% done</span></div>
-<div class="segments"><i class="done"></i><i class="done"></i><i class="on"></i><i></i></div>
+<div class="todayhead"><b>Today’s path</b><span class="grow"></span><span class="pct" id="todayPct">0% done</span></div>
+<div class="segments"><i class="on"></i><i></i><i></i><i></i></div>
 <div class="group" style="margin-top:12px">
-<div class="task done" onclick="go('word')"><span class="tile t1">Aa</span><div class="grow"><b>Word story — escalate</b><p>heard it · said it · used it</p></div><span class="dur">3 min</span><span class="go check">✓</span></div>
-<div class="task done" onclick="go('review')"><span class="tile t2">↻</span><div class="grow"><b>Review by using</b><p>resilient is solid for 7 days</p></div><span class="dur">4 min</span><span class="go check">✓</span></div>
-<div class="task next" onclick="go('talk')"><span class="tile t3">3m</span><div class="grow"><b>Talk — the late shift</b><p>next · 3 minutes, out loud</p></div><span class="dur">3 min</span><span class="go">→</span></div>
+<div class="task next" onclick="go('word')"><span class="tile t1">Aa</span><div class="grow"><b>Word story — escalate</b><p>hear it · say it · use it</p></div><span class="dur">3 min</span><span class="go">→</span></div>
+<div class="task" onclick="go('review')"><span class="tile t2">↻</span><div class="grow"><b>Review by using</b><p>answer in a real sentence</p></div><span class="dur">4 min</span><span class="go">→</span></div>
+<div class="task" onclick="go('talk')"><span class="tile t3">3m</span><div class="grow"><b>Talk — the late shift</b><p>next · 3 minutes, out loud</p></div><span class="dur">3 min</span><span class="go">→</span></div>
 <div class="task" onclick="go('interview')"><span class="tile t4">45s</span><div class="grow"><b>Interview drill</b><p>“Tell me about yourself”</p></div><span class="dur">2 min</span><span class="go">→</span></div></div>
 <div class="night"><span class="moon">☾</span><div class="grow"><b>Tonight, 9:40 pm</b><p>One 10-second review before sleep.</p></div><button class="chip" onclick="go('notif')">Preview</button></div>
-<div class="statstrip"><div><b>6</b><span>day streak</span></div><div><b>41</b><span>solid words</span></div><div><b>96</b><span>min spoken</span></div></div>
+<div class="statstrip"><div><b id="statStreak">0</b><span>day streak</span></div><div><b id="statSolid">0</b><span>solid words</span></div><div><b id="statMinutes">0</b><span>min spoken</span></div></div>
 <div class="sectionhead"><b>Coming tomorrow</b><span>so nothing surprises you</span></div>
 <div class="card">
 <div class="minirow"><span class="tile t1" style="width:36px;height:36px;font-size:13px">Aa</span><div class="grow"><b>New word — contain</b><p>“Contain the damage” · SOC story</p></div><span class="tag blue">3 min</span></div>
-<div class="minirow"><span class="tile t2" style="width:36px;height:36px;font-size:13px">↻</span><div class="grow"><b>6 reviews due</b><p>escalate returns first, then patch</p></div><span class="tag coral">due</span></div>
+<div class="minirow"><span class="tile t2" style="width:36px;height:36px;font-size:13px">↻</span><div class="grow"><b id="tomorrowDue">0 reviews due</b><p id="tomorrowDueText">words you add will return here</p></div><span class="tag coral">due</span></div>
 <div class="minirow"><span class="tile t4" style="width:36px;height:36px;font-size:12px">45s</span><div class="grow"><b>Interview — Why SOC?</b><p>your second answer, timed</p></div><span class="tag grey">drill</span></div></div>
-<div class="banner"><div class="grow"><b>Your weak spot: past tense</b><p>“I had to escalate” was right. “Yesterday I go” still slips. Tomorrow’s talk targets it.</p></div><span class="tag coral">focus</span></div>
+<div class="banner"><div class="grow"><b>Starting focus: past tense</b><p>Talk today and the app will track the slips it actually hears.</p></div><span class="tag coral">focus</span></div>
 </section>
 
 <section class="screen" id="s-word">
@@ -1153,13 +1153,13 @@ nav button:active{transform:scale(.93)}
 </section>
 
 <section class="screen" id="s-review">
-<div class="seq"><span class="steppill">STEP 2 / 4</span><span class="purpose">Use old words, don’t reread them</span><span class="nextlink">2 / 5</span></div>
-<div class="scene"><div class="scenetop"><span class="avatar">M</span><div><b>Your manager</b><span>after the night shift</span></div><span class="livechip"><i></i>SCENE 2</span></div>
+<div class="seq"><span class="steppill">STEP 2 / 4</span><span class="purpose">Use old words, don’t reread them</span><span class="nextlink" id="reviewCount">0 answered</span></div>
+<div class="scene"><div class="scenetop"><span class="avatar">M</span><div><b>Your manager</b><span>after the night shift</span></div><span class="livechip"><i></i>SCENE 1</span></div>
 <p class="eyebrow">He asks</p>
 <h2>“What happened<br>last night?”</h2>
 <div class="target"><div class="grow"><b>resilient</b><span style="display:block;margin-top:3px">صامد — answer with this word</span></div><button class="listen" onclick="say('resilient. The system stayed resilient under pressure.')">▶</button></div>
 </div>
-<div class="mission"><div class="hot"><b>2/5</b><span>words used</span></div><div><b>3</b><span>left tonight</span></div><div><b>86%</b><span>right so far</span></div></div>
+<div class="mission"><div class="hot"><b id="revDone">0</b><span>answered</span></div><div><b id="revDue">0</b><span>due now</span></div><div><b id="revPct">—</b><span>right so far</span></div></div>
 <div class="sectionhead"><b>Reply like you mean it</b><span>pick, or speak your own</span></div>
 <div class="choices">
 <button class="opt" onclick="pick(this,false)"><span class="letter">A</span><span>“The server is resilient yesterday.”<span class="why">yesterday + is — tense clash</span></span></button>
@@ -1169,49 +1169,41 @@ nav button:active{transform:scale(.93)}
 <div class="voicebar"><button class="mic" onclick="mic(this,'The system is resilient','reviewMic')"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3" fill="#fff" stroke="none"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
 <div><b id="reviewMic">Better: answer in your own words</b><p>Speaking beats recognising. One sentence is enough.</p></div>
 <span class="vbars"><i style="height:10px"></i><i style="height:20px"></i><i style="height:14px"></i><i style="height:24px"></i><i style="height:12px"></i></span></div>
-<div class="mastery"><span class="ring2"><i>64%</i></span><div class="grow"><b>resilient is almost yours</b><p>Use it well now and it turns solid — back in 7 days, not tomorrow.</p></div><span class="tag blue">+7d</span></div>
-<div class="sectionhead"><b>Tonight’s path</b><span>5 words, 4 minutes</span></div>
-<div class="card"><div class="pathline">
-<div class="done"><b>escalate</b>used ✓</div>
-<div class="now"><b>resilient</b>now</div>
-<div><b>patch</b>next</div>
-<div><b>threat</b>mixed in</div>
-<div><b>figure out</b>last</div></div>
-<p class="muted" style="margin-top:12px">Right → back in 7 days. Wrong → tomorrow, in a new story. That spacing is the science.</p></div>
+<div class="mastery"><span class="ring2"><i id="resilientPct">0%</i></span><div class="grow"><b>resilient starts here</b><p>Use it well now and its real review schedule begins.</p></div><span class="tag blue">new</span></div>
+<div class="sectionhead"><b>Review path</b><span>from your real words</span></div>
+<div class="card"><div class="pathline" id="reviewPath"><div class="now"><b>resilient</b>first scene</div></div><p class="muted" style="margin-top:12px">Right answers push a word further away. Wrong answers bring it back tomorrow in a new story.</p></div>
 <div class="sectionhead"><b>Why these, why now</b><span>timed before forgetting</span></div>
 <div class="whygrid">
-<div class="whycard wc1"><span class="wtag">due</span><b>resilient</b><p>Last seen 3 days ago — right at the edge of forgetting.</p></div>
-<div class="whycard wc2"><span class="wtag">mixed</span><b>threat · patch</b><p>Learned together, reviewed apart so they don’t blur.</p></div>
-<div class="whycard wc3"><span class="wtag">+7d</span><b>figure out</b><p>You used it unprompted yesterday — longer gap earned.</p></div>
-<div class="whycard wc4"><span class="wtag">new</span><b>escalate</b><p>From today’s story. First return tonight, before sleep.</p></div>
+<div class="whycard wc1"><span class="wtag">due</span><b>resilient</b><p>Your first review scene — no history invented.</p></div>
+<div class="whycard wc2"><span class="wtag">mixed</span><b>threat · patch</b><p>Related words are mixed so they don’t blur.</p></div>
+<div class="whycard wc3"><span class="wtag">+7d</span><b>figure out</b><p>It enters your schedule when you add or use it.</p></div>
+<div class="whycard wc4"><span class="wtag">new</span><b>escalate</b><p>From today’s story. Save it and it returns on schedule.</p></div>
 </div>
 <button class="btn" style="margin-top:18px;width:100%" onclick="go('talk')">Next · talk for 3 minutes →</button>
 </section>
 
 <section class="screen" id="s-talk">
-<div class="seq"><span class="steppill">STEP 3 / 4</span><span class="purpose">Speak for 3 minutes</span><span class="nextlink">2:41 / 3:00</span></div>
+<div class="seq"><span class="steppill">STEP 3 / 4</span><span class="purpose">Speak for 3 minutes</span><span class="nextlink" id="talkClock">0:00 / 3:00</span></div>
 <h1 style="font-size:29px">Three minutes,<br>out loud.</h1>
-<div class="progress" style="margin:13px 0 17px"><i style="width:89%;background:linear-gradient(90deg,#7c4dff,#b79cff)"></i></div>
-<div class="bubble them">You look tired. Long night at work?</div>
-<div class="bubble me">Yes, we had a phishing alert at 2 a.m. I had to escalate it.</div>
-<div class="bubble them">Good use of <b>escalate</b>. What happened next?<span class="fix">Coach: “at 2 a.m.” was perfect. Keep going.</span></div>
+<div class="progress" style="margin:13px 0 17px"><i id="talkBar" style="width:0%;background:linear-gradient(90deg,#7c4dff,#b79cff)"></i></div>
+<div class="bubble them">Tell me about your last night shift. What happened?</div>
 <div id="talkExtra"></div>
 <div class="micdock" id="micDock">
 <div class="wave"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
 <button class="mic" id="talkMic" style="margin:0 auto" onclick="talk()"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3" fill="#fff" stroke="none"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
 <p style="margin-top:12px;color:#cbd8f5;font-size:13px;font-weight:700" id="talkHint">Tap and answer — mistakes are welcome here</p></div>
 <div class="card" style="margin-top:15px"><p class="eyebrow">Use these today</p>
-<div class="row" style="margin-top:12px;flex-wrap:wrap"><span class="chip fill">escalate ✓</span><span class="chip">resilient</span><span class="chip">figure out</span></div>
+<div class="row" style="margin-top:12px;flex-wrap:wrap"><span class="chip">escalate</span><span class="chip">resilient</span><span class="chip">figure out</span></div>
 <p class="muted" style="margin-top:11px">Goal: finish 3 minutes without switching to Arabic.</p>
 <div class="divider" style="margin:13px 0"></div><p class="eyebrow" style="color:#7c4dff">Stuck? Steal a phrase</p>
 <div class="row" style="margin-top:10px;flex-wrap:wrap"><button class="chip" onclick="say(this.textContent)">To be honest…</button><button class="chip" onclick="say(this.textContent)">It depends on…</button><button class="chip" onclick="say(this.textContent)">Let me think.</button></div></div>
 <div class="sectionhead"><b>Today’s speaking goals</b><span>checked as you talk</span></div>
 <div class="card">
-<div class="checkrow done"><span class="box">✓</span><div><b>Use escalate naturally</b><p>“I had to escalate it” — done, no prompting.</p></div></div>
-<div class="checkrow done"><span class="box">✓</span><div><b>Past tense, three times</b><p>had · isolated · reset — all correct.</p></div></div>
+<div class="checkrow"><span class="box"></span><div><b>Use escalate naturally</b><p>In your own sentence, out loud.</p></div></div>
+<div class="checkrow"><span class="box"></span><div><b>Past tense, three times</b><p>had · isolated · reset — try all three.</p></div></div>
 <div class="checkrow"><span class="box"></span><div><b>Use resilient or figure out</b><p>One of today’s words, in your own sentence.</p></div></div>
-<div class="checkrow"><span class="box"></span><div><b>Finish without Arabic</b><p>19 seconds left. You are close.</p></div></div></div>
-<div class="banner"><div class="grow"><b>Coach’s note</b><p>Your sentences are getting shorter and clearer. Next talk: same story, told to a manager — more formal.</p></div></div>
+<div class="checkrow"><span class="box"></span><div><b>Finish without Arabic</b><p>Three full minutes, out loud.</p></div></div></div>
+<div class="banner"><div class="grow"><b>Coach’s note</b><p>Your first real talk sets the baseline. Nothing is scored before you speak.</p></div></div>
 <button class="btn" style="margin-top:16px;width:100%" onclick="go('interview')">Next · interview drill →</button>
 </section>
 
@@ -1219,22 +1211,22 @@ nav button:active{transform:scale(.93)}
 <div class="seq"><span class="steppill">STEP 4 / 4</span><span class="purpose">Interview drill · IT support</span><span class="nextlink">last today</span></div><h1 style="font-size:30px">“Tell me about<br>yourself.”</h1>
 <div class="structure"><div>01<b>Who you are</b>engineer, Mansoura</div><div>02<b>What you did</b>IT support, 1 year</div><div>03<b>What’s next</b>moving into SOC</div></div>
 <div class="card"><div class="timerwrap"><div class="ring" id="ring"><i id="timer">0:45</i></div>
-<div><b style="font-size:16px">Aim: 45 seconds</b><p class="muted" style="margin-top:4px">3 ideas only. No life story.<br>Last try: 38s, clear.</p></div></div>
+<div><b style="font-size:16px">Aim: 45 seconds</b><p class="muted" style="margin-top:4px">3 ideas only. No life story.<br><span id="lastTry">No timed try yet.</span></p></div></div>
 <div class="divider"></div>
 <p class="story">“I am a communications engineer from Mansoura. For the past year I worked in IT support, solving hardware and network problems. Now I am moving into security — I study SOC analysis every day.”</p></div>
 <div class="row" style="margin-top:15px"><button class="btn" onclick="say('I am a communications engineer from Mansoura. For the past year I worked in IT support, solving hardware and network problems. Now I am moving into security. I study SOC analysis every day.')">▶ Hear it</button>
 <button class="btn coral" onclick="startTimer()">● Time me</button></div>
-<div class="feedback show" style="margin-top:16px"><b>One fix from last time:</b> say “for the past year”, not “from one year”. Everything else landed.</div>
+<div class="feedback show" style="margin-top:16px"><b>One fix to remember:</b> say “for the past year”, not “from one year”.</div>
 <div class="card" style="margin-top:14px"><p class="eyebrow">Next questions</p>
 <div class="qrow"><b class="grow">Why do you want SOC?</b><span class="muted">tomorrow</span></div>
 <div class="qrow"><b class="grow">Tell me about a hard ticket.</b><span class="muted">Friday</span></div></div>
-<div class="sectionhead"><b>How you’ll be scored</b><span>last try vs today</span></div>
+<div class="sectionhead"><b>How you’ll be scored</b><span id="scoreNote">after your first try</span></div>
 <div class="card rubric">
-<div><span style="width:96px">Clarity</span><div class="progress grow"><i style="width:78%"></i></div><b>78%</b></div>
-<div><span style="width:96px">Structure</span><div class="progress grow"><i style="width:84%;background:linear-gradient(90deg,#7c4dff,#a985ff)"></i></div><b>84%</b></div>
-<div><span style="width:96px">Timing</span><div class="progress grow"><i style="width:66%;background:linear-gradient(90deg,#ff5a3c,#ff8a70)"></i></div><b>38s</b></div>
-<div><span style="width:96px">Vocabulary</span><div class="progress grow"><i style="width:59%;background:linear-gradient(90deg,#00a6c8,#42c6df)"></i></div><b>59%</b></div>
-<p class="muted" style="margin-top:8px">One fix per try. Today’s fix: “for the past year”. Nothing else changes.</p></div>
+<div><span style="width:96px">Clarity</span><div class="progress grow"><i style="width:0%"></i></div><b>—</b></div>
+<div><span style="width:96px">Structure</span><div class="progress grow"><i style="width:0%;background:linear-gradient(90deg,#7c4dff,#a985ff)"></i></div><b>—</b></div>
+<div><span style="width:96px">Timing</span><div class="progress grow"><i style="width:0%;background:linear-gradient(90deg,#ff5a3c,#ff8a70)"></i></div><b>—</b></div>
+<div><span style="width:96px">Vocabulary</span><div class="progress grow"><i style="width:0%;background:linear-gradient(90deg,#00a6c8,#42c6df)"></i></div><b>—</b></div>
+<p class="muted" style="margin-top:8px">Scores appear only from real timed tries. Today’s fix: “for the past year”.</p></div>
 <div class="sectionhead"><b>Phrases that land</b><span>steal these</span></div>
 <div class="card">
 <div class="minirow"><div class="grow"><b>“I’m moving into security.”</b><p>direction, not just a job title</p></div><button class="chip" onclick="say('I am moving into security')">▶</button></div>
@@ -1244,89 +1236,75 @@ nav button:active{transform:scale(.93)}
 </section>
 
 <section class="screen" id="s-words">
-<div class="seq"><span class="steppill">MY WORDS</span><span class="purpose">your arsenal, growing daily</span><span class="nextlink">5 due tonight</span></div>
+<div class="seq"><span class="steppill">MY WORDS</span><span class="purpose">your arsenal, growing daily</span><span class="nextlink" id="wordsDueTop">0 due</span></div>
 <h1>Words you own,<br>words you are earning.</h1>
 <div class="vault"><p class="eyebrow">Your arsenal</p>
-<div class="vaultnum"><b>128</b><span>words met<br>41 already solid</span></div>
-<div class="strength"><i class="sg" style="width:32%"></i><i class="sf" style="width:41%"></i><i class="sn" style="width:27%"></i></div>
-<div class="legend"><span><i style="background:#0bb381"></i>41 solid</span><span><i style="background:#5b8cff"></i>52 forming</span><span><i style="background:#ff7a5c"></i>35 new</span></div>
-<div class="vaultdue"><div class="grow"><b>5 due tonight · 9:40 pm</b><p>resilient first — closest to being forgotten</p></div><button class="btn coral" style="padding:11px 16px" onclick="go('review')">Review</button></div>
+<div class="vaultnum"><b id="vaultTotal">0</b><span>words you added<br><span id="vaultSolid">0 already solid</span></span></div>
+<div class="strength"><i class="sg" id="strSolid" style="width:0%"></i><i class="sf" id="strForm" style="width:0%"></i><i class="sn" id="strNew" style="width:0%"></i></div>
+<div class="legend"><span><i style="background:#0bb381"></i><span id="legSolid">0 solid</span></span><span><i style="background:#5b8cff"></i><span id="legForm">0 forming</span></span><span><i style="background:#ff7a5c"></i><span id="legNew">0 new</span></span></div>
+<div class="vaultdue"><div class="grow"><b id="vaultDue">0 due now</b><p id="vaultDueText">Add words from the bank and they enter your schedule.</p></div><button class="btn coral" style="padding:11px 16px" onclick="go('review')">Review</button></div>
 </div>
 <div class="addbox"><input id="newWord" placeholder="Add a word you met today…"><button class="btn" onclick="addWord()">Add</button></div>
 <div class="addhint"><button onclick="toast('Say the word — I will write it for you')">◉ Say it instead</button><button onclick="document.getElementById('newWord').value='isolate';addWord()">+ isolate</button><button onclick="document.getElementById('newWord').value='deadline';addWord()">+ deadline</button></div>
 <div class="sectionhead"><b>Your packs</b><span>words by where you use them</span></div>
 <div class="packs">
-<button class="pack pk1" onclick="bankCat('soc')"><span class="pcount">38/60</span><span class="picon">⬢</span><b>SOC core</b><p>alerts · incidents · reports</p><div class="pbar"><i style="width:63%"></i></div></button>
-<button class="pack pk2" onclick="bankCat('interview')"><span class="pcount">12/25</span><span class="picon">◎</span><b>Interview</b><p>answers that sound like you</p><div class="pbar"><i style="width:48%"></i></div></button>
-<button class="pack pk3" onclick="bankCat('daily')"><span class="pcount">54/80</span><span class="picon">☀</span><b>Daily life</b><p>gym · street · small talk</p><div class="pbar"><i style="width:68%"></i></div></button>
-<button class="pack pk4" onclick="bankCat('expressions')"><span class="pcount">9/20</span><span class="picon">❝</span><b>Expressions</b><p>phrases natives actually say</p><div class="pbar"><i style="width:45%"></i></div></button>
+<button class="pack pk1" onclick="bankCat('soc')"><span class="pcount" id="pack-soc">0/0</span><span class="picon">⬢</span><b>SOC core</b><p>alerts · incidents · reports</p><div class="pbar"><i style="width:0%"></i></div></button>
+<button class="pack pk2" onclick="bankCat('interview')"><span class="pcount" id="pack-interview">0/0</span><span class="picon">◎</span><b>Interview</b><p>answers that sound like you</p><div class="pbar"><i style="width:0%"></i></div></button>
+<button class="pack pk3" onclick="bankCat('daily')"><span class="pcount" id="pack-daily">0/0</span><span class="picon">☀</span><b>Daily life</b><p>gym · street · small talk</p><div class="pbar"><i style="width:0%"></i></div></button>
+<button class="pack pk4" onclick="bankCat('expressions')"><span class="pcount" id="pack-expressions">0/0</span><span class="picon">❝</span><b>Expressions</b><p>phrases natives actually say</p><div class="pbar"><i style="width:0%"></i></div></button>
 </div>
 <div class="sectionhead"><b>Word bank</b><span id="bankCount">299 words</span></div>
 <div class="bankchips" id="bankChips"></div>
 <div id="bankList"></div>
 <button class="btn" id="bankMore" onclick="bankMore()">Show more</button>
-<div class="sectionhead"><b>Tonight’s queue</b><span>in this order, 9:40 pm</span></div>
-<div class="queuechips">
-<div class="qchip hot"><b>resilient</b><span>1st · fading fastest</span></div>
-<div class="qchip"><b>patch</b><span>2nd · due tomorrow</span></div>
-<div class="qchip"><b>escalate</b><span>3rd · new today</span></div>
-<div class="qchip"><b>figure out</b><span>4th · forming</span></div>
-<div class="qchip"><b>isolate</b><span>5th · from talk</span></div>
-</div>
+<div class="sectionhead"><b>Your queue</b><span>real due words, in order</span></div>
+<div class="queuechips" id="queueChips"><div class="qchip"><b>No words yet</b><span>add from the bank above</span></div></div>
 <div class="sectionhead"><b>All words</b><span>tap ▶ to hear it</span></div>
 <div class="filters"><button class="chip on" onclick="filterWords(this,'all')">All</button><button class="chip" onclick="filterWords(this,'due')">Due soon</button><button class="chip" onclick="filterWords(this,'solid')">Solid</button><button class="chip" onclick="filterWords(this,'new')">New</button><button class="chip" onclick="filterWords(this,'form')">Forming</button></div>
-<div id="wordList">
-<div class="witem" data-state="new"><div class="wmain"><div class="wtop"><b>escalate</b><span class="wphon">/ˈeskəleɪt/</span></div><div class="war">تصعيد · from today’s story</div><p class="wex">“If the alert is serious, <b>escalate</b> it to the senior.”</p><div class="wmeta"><span class="mdots"><i class="on1"></i><i></i><i></i><i></i><i></i></span><span class="wnext">returns tonight</span></div></div><div class="wside"><button class="listen" onclick="say('escalate. If the alert is serious, escalate it to the senior analyst.')">▶</button><span class="state st-new">new</span></div></div>
-<div class="witem" data-state="due"><div class="wmain"><div class="wtop"><b>resilient</b><span class="wphon">/rɪˈzɪliənt/</span></div><div class="war">صامد · due today</div><p class="wex">“The system stayed <b>resilient</b> under pressure.”</p><div class="wmeta"><span class="mdots"><i class="on1"></i><i class="on2"></i><i class="on3"></i><i></i><i></i></span><span class="wnext">one good use → solid</span></div></div><div class="wside"><button class="listen" onclick="say('resilient. The system stayed resilient under pressure.')">▶</button><span class="state st-due">due</span></div></div>
-<div class="witem" data-state="solid"><div class="wmain"><div class="wtop"><b>threat</b><span class="wphon">/θret/</span></div><div class="war">تهديد · used 4 times</div><p class="wex">“We contained the <b>threat</b> in ten minutes.”</p><div class="wmeta"><span class="mdots"><i class="on1"></i><i class="on2"></i><i class="on3"></i><i class="on4"></i><i class="on5"></i></span><span class="wnext">returns in 21 days</span></div></div><div class="wside"><button class="listen" onclick="say('threat. We contained the threat in ten minutes.')">▶</button><span class="state st-solid">solid</span></div></div>
-<div class="witem" data-state="due"><div class="wmain"><div class="wtop"><b>patch</b><span class="wphon">/pætʃ/</span></div><div class="war">تحديث أمني · due tomorrow</div><p class="wex">“Apply the <b>patch</b> before Friday.”</p><div class="wmeta"><span class="mdots"><i class="on1"></i><i class="on2"></i><i class="on3"></i><i></i><i></i></span><span class="wnext">returns tomorrow</span></div></div><div class="wside"><button class="listen" onclick="say('patch. Apply the patch before Friday.')">▶</button><span class="state st-due">due</span></div></div>
-<div class="witem" data-state="solid"><div class="wmain"><div class="wtop"><b>on my way</b><span class="wphon">expression</span></div><div class="war">في الطريق · you say it daily</div><p class="wex">“I’m <b>on my way</b> to the gym.”</p><div class="wmeta"><span class="mdots"><i class="on1"></i><i class="on2"></i><i class="on3"></i><i class="on4"></i><i class="on5"></i></span><span class="wnext">returns in 14 days</span></div></div><div class="wside"><button class="listen" onclick="say('on my way. I am on my way to the gym.')">▶</button><span class="state st-solid">solid</span></div></div>
-<div class="witem" data-state="form"><div class="wmain"><div class="wtop"><b>figure out</b><span class="wphon">phrasal verb</span></div><div class="war">يكتشف الحل · forming</div><p class="wex">“Let me <b>figure out</b> what happened.”</p><div class="wmeta"><span class="mdots"><i class="on1"></i><i class="on2"></i><i></i><i></i><i></i></span><span class="wnext">returns in 3 days</span></div></div><div class="wside"><button class="listen" onclick="say('figure out. Let me figure out what happened.')">▶</button><span class="state st-form">forming</span></div></div>
-</div>
-<div class="almost"><span class="ring2"><i>64%</i></span><div class="grow"><b>resilient is almost yours</b><p>Use it once tonight, in your own sentence, and it turns solid for 7 days.</p></div><button class="btn coral" style="padding:11px 15px" onclick="go('review')">Use it</button></div>
-<div class="srcstrip"><div><b>86</b><span>from the app · stories, SOC, daily life</span></div><div><b>42</b><span>added by you · work, videos, street</span></div><div><b>7d</b><span>longest solid streak · threat</span></div></div>
+<div id="wordList"><div class="witem"><div class="wmain"><b>No words yet</b><div class="war">Your list starts empty — add a word above or from the bank.</div></div></div></div>
+<div class="almost"><span class="ring2"><i id="almostPct">0%</i></span><div class="grow"><b id="almostTitle">Your first word is waiting</b><p id="almostText">Add a word and use it in review to start earning it.</p></div><button class="btn coral" style="padding:11px 15px" onclick="go('review')">Use it</button></div>
+<div class="srcstrip"><div><b id="srcBank">0</b><span>from the word bank</span></div><div><b id="srcMine">0</b><span>added by you</span></div><div><b id="srcStreak">0d</b><span>current day streak</span></div></div>
 <p class="muted" style="margin-top:14px">Every word returns before you forget it — right answers push it further away, wrong ones bring it back tomorrow in a new story.</p>
 </section>
 
 <section class="screen" id="s-progress">
-<div class="seq"><span class="steppill">PROGRESS</span><span class="purpose">Week 6 of your plan</span><span class="nextlink">B1 → B2</span></div>
-<h1>B1, moving.</h1>
+<div class="seq"><span class="steppill">PROGRESS</span><span class="purpose" id="planWeek">Week 1 of your plan</span><span class="nextlink">B1 → B2</span></div>
+<h1>B1, starting.</h1>
 <div class="level"><p class="eyebrow">Current level</p>
-<div class="levelnum"><b>58%</b><span>of the road<br>from B1 to B2</span></div>
+<div class="levelnum"><b id="levelPct">0%</b><span>measured in this app<br>from B1 to B2</span></div>
 <div class="journey">
 <div class="jnode done"><i>✓</i><span>A2</span></div><div class="jbar"><i style="width:100%"></i></div>
-<div class="jnode now"><i>B1</i><span>you are here</span></div><div class="jbar"><i style="width:58%"></i></div>
+<div class="jnode now"><i>B1</i><span>you start here</span></div><div class="jbar"><i id="levelBar" style="width:0%"></i></div>
 <div class="jnode"><i>B2</i><span>interview-ready</span></div></div>
-<p style="color:#cbd8f5;font-size:13.5px;line-height:1.55;font-weight:620">Speaking is your fastest mover this week. Grammar is next — past tense first.</p></div>
-<div class="mission"><div class="hot"><b>128</b><span>words met</span></div><div><b>41</b><span>solid words</span></div><div><b>96</b><span>min spoken</span></div></div>
-<div class="sectionhead"><b>Skills this week</b><span>every one moving</span></div>
+<p style="color:#cbd8f5;font-size:13.5px;line-height:1.55;font-weight:620">This fills only from real activity in the app — words, reviews and minutes spoken.</p></div>
+<div class="mission"><div class="hot"><b id="progWords">0</b><span>words added</span></div><div><b id="progSolid">0</b><span>solid words</span></div><div><b id="progMinutes">0</b><span>min spoken</span></div></div>
+<div class="sectionhead"><b>Skills</b><span>measured as you practise</span></div>
 <div class="skillgrid">
-<div class="skill sk1"><span class="sdelta">+4</span><span class="sicon">EAR</span><b>72%</b><span>Listening</span><div class="pbar"><i style="width:72%"></i></div></div>
-<div class="skill sk2"><span class="sdelta">+9</span><span class="sicon">VOICE</span><b>54%</b><span>Speaking · fastest</span><div class="pbar"><i style="width:54%"></i></div></div>
-<div class="skill sk3"><span class="sdelta">+6</span><span class="sicon">WORDS</span><b>63%</b><span>Vocabulary</span><div class="pbar"><i style="width:63%"></i></div></div>
-<div class="skill sk4"><span class="sdelta">+2</span><span class="sicon">RULES</span><b>47%</b><span>Grammar · next focus</span><div class="pbar"><i style="width:47%"></i></div></div>
+<div class="skill sk1"><span class="sicon">EAR</span><b id="skillListen">—</b><span>Listening</span><div class="pbar"><i style="width:0%"></i></div></div>
+<div class="skill sk2"><span class="sicon">VOICE</span><b id="skillSpeak">0 min</b><span>Speaking</span><div class="pbar"><i id="skillSpeakBar" style="width:0%"></i></div></div>
+<div class="skill sk3"><span class="sicon">WORDS</span><b id="skillWords">0</b><span>Vocabulary added</span><div class="pbar"><i id="skillWordsBar" style="width:0%"></i></div></div>
+<div class="skill sk4"><span class="sicon">RULES</span><b id="skillReview">—</b><span>Review accuracy</span><div class="pbar"><i id="skillReviewBar" style="width:0%"></i></div></div>
 </div>
-<div class="sectionhead"><b>This week</b><span>6-day streak, alive</span></div>
-<div class="card"><div class="heat">
-<div class="done"><i>✓</i>Sat</div><div class="done"><i>✓</i>Sun</div><div class="done"><i>✓</i>Mon</div><div class="today"><i>•</i>Tue</div><div><i>·</i>Wed</div><div><i>·</i>Thu</div><div><i>·</i>Fri</div></div>
-<p class="muted" style="margin-top:13px">Today is not done yet — talk and interview are still on your path.</p></div>
+<div class="sectionhead"><b>This week</b><span id="weekStreak">0-day streak</span></div>
+<div class="card"><div class="heat" id="weekHeat"></div>
+<p class="muted" style="margin-top:13px" id="weekNote">Complete a step today to start your streak.</p></div>
 <div class="voiceweek"><button class="play" onclick="toast('Weekly voice report · Sunday 9 pm')">▶</button>
 <div><b>Hear my week</b><p>Your voice report: what improved, what’s next. Sunday 9 pm.</p></div>
 <span class="vbars"><i style="height:10px"></i><i style="height:22px"></i><i style="height:15px"></i><i style="height:26px"></i><i style="height:12px"></i></span></div>
-<p class="story" style="margin:18px 0 0">This week you used <b>escalate</b> and <b>figure out</b> without being asked. That is the goal — words leaving the app and entering your mouth.</p>
+<p class="story" style="margin:18px 0 0">The goal: words leaving the app and entering your mouth — tracked only when it really happens.</p>
 <div class="sectionhead"><b>Next milestone</b><span>what B2 actually needs</span></div>
 <div class="card">
-<div class="mile done"><span class="mring">✓</span><div class="grow"><b>Talk 3 minutes without Arabic</b><p>Done twice this week — unprompted.</p></div><span class="tag green mtag">done</span></div>
-<div class="mile done"><span class="mring">✓</span><div class="grow"><b>40 solid words</b><p>41 today. Passed, and still growing.</p></div><span class="tag green mtag">done</span></div>
-<div class="mile now"><span class="mring"><i>92%</i></span><div class="grow"><b>100 minutes spoken</b><p>96 now — tomorrow’s talk finishes it.</p></div><span class="tag coral mtag">4 min left</span></div>
-<div class="mile"><span class="mring">45s</span><div class="grow"><b>Interview answer, clean</b><p>38s already. One grammar fix left: “for the past year”.</p></div><span class="tag grey mtag">drill</span></div>
+<div class="mile"><span class="mring" id="mileTalkRing">0m</span><div class="grow"><b>Talk 3 minutes without Arabic</b><p id="mileTalk">0 minutes spoken so far.</p></div><span class="tag grey mtag">start</span></div>
+<div class="mile"><span class="mring" id="mileWordsRing">0</span><div class="grow"><b>40 solid words</b><p id="mileWords">0 solid today.</p></div><span class="tag grey mtag">start</span></div>
+<div class="mile"><span class="mring" id="mileMinRing">0</span><div class="grow"><b>100 minutes spoken</b><p id="mileMinutes">0 now.</p></div><span class="tag grey mtag">start</span></div>
+<div class="mile"><span class="mring">45s</span><div class="grow"><b>Interview answer, clean</b><p id="mileInterview">No timed try yet.</p></div><span class="tag grey mtag">drill</span></div>
 </div>
-<div class="banner"><div class="grow"><b>Next week’s focus: grammar in speech</b><p>Past tense first — your most common slip, and the easiest to fix.</p></div><span class="tag coral">focus</span></div>
+<div class="banner"><div class="grow"><b>Starting focus: grammar in speech</b><p>Past tense first — measured from your real talk.</p></div><span class="tag coral">focus</span></div>
 </section>
 
 <section class="screen" id="s-notif">
 <div class="seq"><span class="steppill">TONIGHT</span><span class="purpose">9:40 pm · before sleep</span><span class="nextlink">10 seconds</span></div>
-<div class="lock" style="margin-top:12px"><p style="color:#aebddd;font-weight:700">Tuesday 29 December</p><div class="bigtime">9:40</div>
+<div class="lock" style="margin-top:12px"><p style="color:#aebddd;font-weight:700" id="notifDate">Today</p><div class="bigtime" id="notifTime">9:40</div>
 <p style="color:#cbd8f5;font-weight:650;margin-top:6px">One question. Ten seconds. Then sleep.</p>
 <div class="notif"><div class="row"><span class="tile t1" style="width:32px;height:32px;border-radius:11px;font-size:13px">S</span><div><b>Say It</b><div class="muted">before-sleep review</div></div><span class="grow"></span><span class="muted">now</span></div>
 <p style="margin:13px 0 4px;line-height:1.52;font-weight:650">Quick one: how do you say <b>«صامد»</b> — and use it in a sentence?</p>
@@ -1395,7 +1373,7 @@ go((location.hash||'#home').slice(1)||'home');
 if(!document.querySelector('.screen.on'))go('home');
 
 /* Loop 10: connected flow — one state drives home, nav and progress */
-const flow={word:true,review:true,talk:false,interview:false};
+const flow={word:false,review:false,talk:false,interview:false};
 function syncFlow(){
  const tasks=document.querySelectorAll('#s-home .task');
  const keys=['word','review','talk','interview'];
@@ -1429,24 +1407,28 @@ document.addEventListener('click',e=>{if(e.target.closest('button,.task,.pack'))
 <script>
 /* Say It real layer: persistence, speech, SRS, notifications */
 const DB='sayit.v1';let db;try{db=JSON.parse(localStorage.getItem(DB))||{}}catch(e){db={}}
-db.words=db.words||[];db.flow=db.flow||{word:false,review:false,talk:false,interview:false};db.srs=db.srs||{};db.minutes=db.minutes||0;db.day=db.day||new Date().toDateString();
+db.words=db.words||[];db.flow=db.flow||{word:false,review:false,talk:false,interview:false};db.srs=db.srs||{};db.minutes=db.minutes||0;db.day=db.day||new Date().toDateString();db.activity=db.activity||[];db.reviews=db.reviews||{done:0,right:0};db.interview=db.interview||{tries:0,last:null};db.started=db.started||Date.now();
 if(db.day!==new Date().toDateString()){db.day=new Date().toDateString();db.flow={word:false,review:false,talk:false,interview:false}}
 const save=()=>localStorage.setItem(DB,JSON.stringify(db));
 Object.assign(flow,db.flow);const _sync=syncFlow;syncFlow=function(){db.flow={...flow};save();_sync()};
 function esc(t){return t.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
-function renderWords(){db.words.slice().reverse().forEach(w=>{if(document.querySelector('[data-word="'+CSS.escape(w.word)+'"]'))return;
-$('wordList').insertAdjacentHTML('afterbegin','<div class="witem" data-state="new" data-word="'+esc(w.word)+'"><div class="wmain"><div class="wtop"><b>'+esc(w.word)+'</b><span class="wphon">your word</span></div><div class="war">first review '+(w.due?new Date(w.due).toLocaleDateString():'tonight')+'</div><div class="wmeta"><span class="mdots"><i class="on1"></i><i></i><i></i><i></i><i></i></span><span class="wnext">spaced review on</span></div></div><div class="wside"><span class="state st-new">new</span></div></div>')})}
-addWord=function(){const v=$('newWord').value.trim().toLowerCase();if(!v)return;if(!db.words.find(w=>w.word===v))db.words.push({word:v,added:Date.now(),due:Date.now()+864e5,step:0});save();$('newWord').value='';renderWords();toast('Added ✓ first review tomorrow, then 3 · 7 · 14 days')};
+function wordState(w){const st=(db.srs[w.word]||{}).step||w.step||0;const due=(db.srs[w.word]||{}).due||w.due||0;if(due&&due<=Date.now())return'due';if(st>=3)return'solid';if(st>=1)return'form';return'new'}
+function renderWords(){const list=$('wordList');if(!list)return;
+ if(!db.words.length){list.innerHTML='<div class="witem"><div class="wmain"><b>No words yet</b><div class="war">Your list starts empty — add a word above or from the bank.</div></div></div>';return}
+ list.innerHTML=db.words.slice().reverse().map(w=>{const st=wordState(w);const step=(db.srs[w.word]||{}).step||w.step||0;const due=(db.srs[w.word]||{}).due||w.due;
+ const dots=[1,2,3,4,5].map(i=>'<i class="'+(i<=step+1?'on'+i:'')+'"></i>').join('');
+ return '<div class="witem" data-state="'+st+'" data-word="'+esc(w.word)+'"><div class="wmain"><div class="wtop"><b>'+esc(w.word)+'</b><span class="wphon">'+(w.cat?esc(w.cat):'your word')+'</span></div><div class="war">'+(w.ar?esc(w.ar)+' · ':'')+'added '+new Date(w.added||Date.now()).toLocaleDateString()+'</div>'+(w.ex?'<p class="wex">“'+esc(w.ex)+'”</p>':'')+'<div class="wmeta"><span class="mdots">'+dots+'</span><span class="wnext">'+(due?'returns '+new Date(due).toLocaleDateString():'spaced review on')+'</span></div></div><div class="wside"><button class="listen" onclick="say(\''+esc(w.word).replace(/'/g,'')+'\')">▶</button><span class="state st-'+st+'">'+st+'</span></div></div>'}).join('')}
+addWord=function(){const v=$('newWord').value.trim().toLowerCase();if(!v)return;if(!db.words.find(w=>w.word===v))db.words.push({word:v,added:Date.now(),due:Date.now()+864e5,step:0,source:'mine'});markActivity();save();$('newWord').value='';renderWords();renderReal();toast('Added ✓ first review tomorrow, then 3 · 7 · 14 days')};
 function schedule(word,ok){const steps=[1,3,7,14,30];let cur=db.srs[word]||{step:0};cur.step=ok?Math.min(cur.step+1,steps.length-1):0;cur.due=Date.now()+steps[cur.step]*864e5;db.srs[word]=cur;save();return steps[cur.step]}
-const _pick2=pick;pick=function(btn,ok){_pick2(btn,ok);const d=schedule('resilient',ok);$('fb').innerHTML+= ' Next review in '+d+' day'+(d>1?'s':'')+'.'};
+const _pick2=pick;pick=function(btn,ok){_pick2(btn,ok);db.reviews.done++;if(ok)db.reviews.right++;markActivity();const d=schedule('resilient',ok);renderReal();$('fb').innerHTML+= ' Next review in '+d+' day'+(d>1?'s':'')+'.'};
 function listen(onText,onFail){const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){onFail('Speech recognition is not available in this browser — type it instead.');return}
 const r=new SR();r.lang='en-US';r.interimResults=false;r.onresult=e=>onText(e.results[0][0].transcript);r.onerror=()=>onFail('I could not hear that — try again, closer to the mic.');r.start()}
 micWord=function(btn){btn.classList.add('live');$('wordMic').textContent='Listening… say: escalate';
-listen(t=>{btn.classList.remove('live');const ok=/escalate/i.test(t);$('wordMic').textContent='You said: “'+t+'” '+(ok?'— exactly ✓':'— listen once more, then try again.');if(ok){flow.word=true;schedule('escalate',true);syncFlow()}},m=>{btn.classList.remove('live');$('wordMic').textContent=m})};
-talk=function(){const d=$('micDock');d.classList.add('live');$('talkMic').classList.add('live');$('talkHint').textContent='Listening… tell me about your night shift';
+listen(t=>{btn.classList.remove('live');const ok=/escalate/i.test(t);$('wordMic').textContent='You said: “'+t+'” '+(ok?'— exactly ✓':'— listen once more, then try again.');if(ok){flow.word=true;markActivity();schedule('escalate',true);syncFlow();renderReal()}},m=>{btn.classList.remove('live');$('wordMic').textContent=m})};
+talk=function(){const t0=Date.now();const d=$('micDock');d.classList.add('live');$('talkMic').classList.add('live');$('talkHint').textContent='Listening… tell me about your night shift';
 listen(t=>{d.classList.remove('live');$('talkMic').classList.remove('live');let fix=t.replace(/\bI go yesterday\b/i,'I went yesterday').replace(/\bhe go\b/i,'he goes').replace(/\bI am agree\b/i,'I agree');
 $('talkExtra').innerHTML='<div class="bubble me">'+esc(t)+'</div><div class="bubble them">'+(fix!==t?'Natural way: “'+esc(fix)+'”':'Clear and calm — that works in a real interview.')+' Now: what did you do next?</div>';
-db.minutes+=3;save();flow.talk=true;syncFlow();$('talkHint').textContent='3 minutes done — goal reached ✓'},m=>{d.classList.remove('live');$('talkMic').classList.remove('live');$('talkHint').textContent=m})};
+const secs=Math.max(1,Math.round((Date.now()-t0)/1000));db.minutes=Math.round((db.minutes+secs/60)*10)/10;markActivity();save();flow.talk=true;syncFlow();renderReal();$('talkHint').textContent='Heard you ✓ '+secs+'s of real speaking recorded'},m=>{d.classList.remove('live');$('talkMic').classList.remove('live');$('talkHint').textContent=m})};
 async function enableNotifs(){if(!('Notification' in window)){toast('Notifications are not supported here');return}
 const p=await Notification.requestPermission();if(p!=='granted'){toast('Notifications off — enable them in browser settings');return}
 toast('Notifications on ✓ one smart review before sleep');
@@ -1470,11 +1452,62 @@ function bankRender(){
 }
 function bankCat(c){bankCur=c;bankShown=20;bankRender();document.getElementById('bankList').scrollIntoView({behavior:'smooth',block:'start'})}
 function bankMore(){bankShown+=20;bankRender()}
-function bankAdd(btn,w){const v=w.toLowerCase();if(!db.words.find(x=>x.word===v)){db.words.push({word:v,added:Date.now(),due:Date.now()+864e5,step:0});save();renderWords();toast('Added ✓ '+w+' · first review tomorrow')}btn.classList.add('done');btn.textContent='✓'}
+function bankAdd(btn,w){const v=w.toLowerCase();if(!db.words.find(x=>x.word===v)){const entry=((window.BANK||{})[bankCur]||[]).find(e=>e.w.toLowerCase()===v)||{};db.words.push({word:v,added:Date.now(),due:Date.now()+864e5,step:0,source:'bank',cat:bankCur,ar:entry.ar||'',ex:entry.ex||''});markActivity();save();renderWords();renderReal();toast('Added ✓ '+w+' · first review tomorrow')}btn.classList.add('done');btn.textContent='✓'}
 function movePill(){const nav=$('nav'),pill=$('navPill'),on=nav&&nav.querySelector('button.on');if(!nav||!pill||!on)return;pill.style.width=on.offsetWidth+'px';pill.style.transform='translateX('+on.offsetLeft+'px)'}
 const _go2=go;go=function(s){_go2(s);requestAnimationFrame(movePill)};
 window.addEventListener('resize',movePill);
-bankRender();requestAnimationFrame(movePill);setTimeout(movePill,350);
+saveWord=function(btn){const v='escalate';const has=db.words.find(w=>w.word===v);
+ if(has){db.words=db.words.filter(w=>w.word!==v);btn.classList.remove('saved');btn.textContent='＋';toast('Removed from your words')}
+ else{db.words.push({word:v,added:Date.now(),due:Date.now()+864e5,step:0,source:'bank',cat:'soc',ar:'يصعّد',ex:'If the alert is serious, escalate it to the senior analyst.'});btn.classList.add('saved');btn.textContent='✓';markActivity();toast('Saved to your words · first review tomorrow')}
+ save();renderWords();renderReal();bankRender()};
+function markActivity(){const d=new Date().toDateString();if(!db.activity.includes(d))db.activity.push(d);save()}
+function streakDays(){const set=new Set(db.activity);let n=0;let d=new Date();if(!set.has(d.toDateString()))d.setDate(d.getDate()-1);while(set.has(d.toDateString())){n++;d.setDate(d.getDate()-1)}return n}
+function setText(id,t){const e=$(id);if(e)e.textContent=t}
+function renderReal(){
+ const total=db.words.length;const states=db.words.map(wordState);
+ const solid=states.filter(x=>x==='solid').length,form=states.filter(x=>x==='form').length,nw=states.filter(x=>x==='new').length,due=states.filter(x=>x==='due').length;
+ const mins=Math.round(db.minutes*10)/10,streak=streakDays();
+ const today=new Date();
+ setText('todayLabel',today.toLocaleDateString(undefined,{weekday:'long'})+' · 12-minute plan');
+ setText('realStreak','');$('realStreak').innerHTML='<em>●</em> '+(streak?streak+'-day streak':'Day 1')+' <small>· '+mins+' min spoken</small>';
+ setText('statStreak',streak);setText('statSolid',solid);setText('statMinutes',mins);
+ setText('tomorrowDue',due+' review'+(due===1?'':'s')+' due');setText('tomorrowDueText',due?'from your real word list':'words you add will return here');
+ setText('reviewCount',db.reviews.done+' answered');setText('revDone',db.reviews.done);setText('revDue',due);
+ setText('revPct',db.reviews.done?Math.round(db.reviews.right/db.reviews.done*100)+'%':'—');
+ const rstep=(db.srs.resilient||{}).step||0;setText('resilientPct',Math.min(100,rstep*25)+'%');setText('almostPct',Math.min(100,rstep*25)+'%');
+ setText('wordsDueTop',due+' due');setText('vaultTotal',total);setText('vaultSolid',solid+' already solid');
+ setText('legSolid',solid+' solid');setText('legForm',form+' forming');setText('legNew',nw+' new');
+ const pct=n=>total?Math.round(n/total*100):0;
+ if($('strSolid'))$('strSolid').style.width=pct(solid)+'%';if($('strForm'))$('strForm').style.width=pct(form)+'%';if($('strNew'))$('strNew').style.width=pct(nw)+'%';
+ setText('vaultDue',due+' due now');setText('vaultDueText',due?'from your real schedule':'Add words from the bank and they enter your schedule.');
+ Object.keys(CATS).forEach(k=>{const el=$('pack-'+k);if(!el)return;const bankTotal=((window.BANK||{})[k]||[]).length;const owned=db.words.filter(w=>w.cat===k).length;el.textContent=owned+'/'+bankTotal;const bar=el.closest('.pack')&&el.closest('.pack').querySelector('.pbar i');if(bar)bar.style.width=(bankTotal?Math.round(owned/bankTotal*100):0)+'%'});
+ const queue=db.words.filter(w=>wordState(w)==='due').slice(0,5);
+ $('queueChips').innerHTML=queue.length?queue.map((w,i)=>'<div class="qchip'+(i===0?' hot':'')+'"><b>'+esc(w.word)+'</b><span>'+(i+1)+' · due now</span></div>').join(''):'<div class="qchip"><b>Nothing due</b><span>'+(total?'your schedule is clear':'add from the bank above')+'</span></div>';
+ const path=db.words.slice(0,5);
+ $('reviewPath').innerHTML=path.length?path.map((w,i)=>'<div class="'+(i===0?'now':'')+'"><b>'+esc(w.word)+'</b>'+wordState(w)+'</div>').join(''):'<div class="now"><b>resilient</b>first scene</div>';
+ setText('srcBank',db.words.filter(w=>w.source==='bank').length);setText('srcMine',db.words.filter(w=>w.source!=='bank').length);setText('srcStreak',streak+'d');
+ const week=Math.max(1,Math.floor((Date.now()-(db.started||Date.now()))/(7*864e5))+1);setText('planWeek','Week '+week+' of your plan');
+ const level=Math.min(100,Math.round(solid/40*50+Math.min(mins,100)/100*50));
+ setText('levelPct',level+'%');if($('levelBar'))$('levelBar').style.width=level+'%';
+ setText('progWords',total);setText('progSolid',solid);setText('progMinutes',mins);
+ setText('skillSpeak',mins+' min');if($('skillSpeakBar'))$('skillSpeakBar').style.width=Math.min(100,mins/100*100)+'%';
+ setText('skillWords',total);if($('skillWordsBar'))$('skillWordsBar').style.width=Math.min(100,total/128*100)+'%';
+ setText('skillReview',db.reviews.done?Math.round(db.reviews.right/db.reviews.done*100)+'%':'—');if($('skillReviewBar'))$('skillReviewBar').style.width=(db.reviews.done?db.reviews.right/db.reviews.done*100:0)+'%';
+ setText('weekStreak',streak+'-day streak');
+ const heat=$('weekHeat');if(heat){const set=new Set(db.activity);const monday=new Date();const dow=(monday.getDay()+6)%7;monday.setDate(monday.getDate()-dow);
+  heat.innerHTML=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map((n,i)=>{const d=new Date(monday);d.setDate(monday.getDate()+i);const done=set.has(d.toDateString());const isToday=d.toDateString()===today.toDateString();return '<div class="'+(done?'done':isToday?'today':'')+'"><i>'+(done?'✓':isToday?'•':'·')+'</i>'+n+'</div>'}).join('')}
+ setText('weekNote',streak?'Streak is real — keep today alive.':'Complete a step today to start your streak.');
+ setText('mileTalkRing',mins+'m');setText('mileTalk',mins+' minutes spoken so far.');
+ setText('mileWordsRing',solid);setText('mileWords',solid+' solid today.');
+ setText('mileMinRing',mins);setText('mileMinutes',mins+' now — '+(100-mins>0?(100-mins)+' to go.':'goal reached.'));
+ setText('mileInterview',db.interview.tries?db.interview.tries+' timed tr'+(db.interview.tries===1?'y':'ies')+(db.interview.last?' · last '+db.interview.last+'s':''):'No timed try yet.');
+ setText('lastTry',db.interview.tries?'Last try recorded in Progress.':'No timed try yet.');
+ setText('notifDate',today.toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'long'}));
+ const sw=$('saveWordBtn');if(sw&&db.words.find(w=>w.word==='escalate')){sw.classList.add('saved');sw.textContent='✓'}
+}
+const _finishFlow=syncFlow;syncFlow=function(){_finishFlow();if(flow.word||flow.review||flow.talk||flow.interview)markActivity();renderReal()};
+bankRender();renderWords();renderReal();requestAnimationFrame(movePill);setTimeout(movePill,350);
 
+const _startTimer=startTimer;startTimer=function(){const t0=Date.now();_startTimer();const iv=setInterval(()=>{if($('timer').textContent==='0:00'){clearInterval(iv);db.interview.tries++;db.interview.last=45;markActivity();save();renderReal()}},500);setTimeout(()=>clearInterval(iv),47000)};
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script></body></html>
