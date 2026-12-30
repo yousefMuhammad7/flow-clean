@@ -1238,7 +1238,8 @@ main{padding-top:0}
 <div class="topbar"><div class="logo"><i></i><i></i><i></i></div><b>Say It</b><span class="streak" id="realStreak"><em>●</em> Day 1</span></div>
 
 <section class="screen" id="s-home">
-<h1 style="margin-top:14px">Good evening, Yousef.</h1>
+<div class="seq"><span class="steppill">TODAY</span><span class="purpose">4 steps · 12 minutes</span><span class="nextlink" id="homePct">0% done</span></div>
+<h1>Good evening, Yousef.</h1>
 <div class="hero"><p class="eyebrow">Word of the day</p>
 <div class="wordline"><h2>figure out</h2><span class="phonpill">/ˈfɪɡjər aʊt/</span></div>
 <p class="lede">Find the answer yourself.</p>
@@ -1464,6 +1465,7 @@ function syncFlow(){
   else{t.classList.remove('next');if(goEl){goEl.textContent='→';goEl.classList.remove('check')}}});
  const pct=Math.round(done/4*100);
  const p=document.getElementById('todayPct');if(p)p.textContent=pct+'% done';
+ const hp=document.getElementById('homePct');if(hp)hp.textContent=pct+'% done';
  document.querySelectorAll('#s-home .segments i').forEach((seg,i)=>{
    seg.className=flow[keys[i]]?'done':(keys.findIndex(k=>!flow[k])===i?'on':'')});
  const start=document.querySelector('#s-home .hero .btn.coral');
@@ -1785,5 +1787,178 @@ h1{font-size:22px!important;letter-spacing:-.02em}
 .sectionhead{margin:14px 2px 8px}.sectionhead b{font-size:14.5px}
 input{min-height:44px;border-radius:14px}
 .chip{min-height:32px;padding:6px 11px;font-size:12px}
+</style>
+<style>
+/* ===== ONE design system for every page (2026-12-30) =====
+   Same organisation on all 8 screens: seq header -> title -> primary
+   surface -> sections -> one next action. Same gutter, type scale,
+   radii, colours, cards, rows, controls. Page identity comes from
+   content, not from a different look per page. */
+:root{--u-ink:#0d1526;--u-mut:#5b6b84;--u-line:#e6ebf4;--u-soft:#f2f5fb;
+--u-blue:#245bff;--u-coral:#ff5a3c;--u-good:#07875f;
+--u-r-hero:24px;--u-r-card:20px;--u-r-inner:14px;--u-gutter:16px}
+main{padding:0 var(--u-gutter) calc(var(--nav-h) + 24px)}
+/* header: identical on every page */
+.topbar{padding:calc(10px + env(safe-area-inset-top)) 0 10px}
+.seq{display:flex;align-items:center;gap:8px;margin:4px 0 12px;min-height:24px}
+.seq .steppill{background:var(--u-soft);color:var(--u-ink);border-radius:999px;
+ padding:5px 10px;font-size:10px;font-weight:800;letter-spacing:.08em;box-shadow:none}
+.seq .purpose{font-size:12px;font-weight:600;color:var(--u-mut);
+ white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.seq .nextlink{margin-left:auto;background:none;border:0;box-shadow:none;padding:0;
+ font-size:12px;font-weight:700;color:var(--u-blue);white-space:nowrap}
+/* type scale: identical everywhere */
+h1{font-size:24px!important;line-height:1.15;letter-spacing:-.02em;font-weight:700;
+ margin:0 0 14px!important;color:var(--u-ink)}
+h2{font-size:20px;line-height:1.2;letter-spacing:-.02em;font-weight:700}
+.eyebrow{font-size:10px;letter-spacing:.12em;font-weight:800;color:var(--u-mut);
+ text-transform:uppercase}
+.lede,.story{font-size:14.5px;line-height:1.55;font-weight:500;color:#33415c}
+.muted{font-size:12.5px;line-height:1.5;font-weight:500;color:var(--u-mut)}
+/* section heads: identical everywhere */
+.sectionhead,.todayhead{display:flex;align-items:center;gap:8px;margin:22px 0 10px}
+.sectionhead b,.todayhead b{font-size:15px;font-weight:700;letter-spacing:-.01em;
+ position:relative;padding-left:11px}
+.sectionhead b:before,.todayhead b:before{content:"";position:absolute;left:0;top:50%;
+ width:4px;height:16px;border-radius:99px;transform:translateY(-50%);background:var(--u-blue)}
+.sectionhead span{margin-left:auto;font-size:11.5px;font-weight:600;color:var(--u-mut)}
+.todayhead .pct{background:var(--u-soft);color:var(--u-mut);font-size:11.5px;
+ font-weight:700;padding:5px 9px;border-radius:999px}
+/* primary surface: one dark family on every page */
+.hero,.wordhero,.scene,.level,.micdock,.saystage,.voicebar,.voiceweek,.lock{
+ border-radius:var(--u-r-hero);padding:18px;margin:0;color:#fff;
+ background:linear-gradient(155deg,#16265c,#0d1526 78%);box-shadow:none;border:0}
+.hero:after,.wordhero:after,.scene:after,.level:after{display:none}
+.hero .eyebrow,.wordhero .eyebrow,.scene .eyebrow,.level .eyebrow,.saystage .eyebrow{color:#9db9ff}
+.hero h2{font-size:34px;letter-spacing:-.03em}
+#s-word .word{font-size:40px;letter-spacing:-.03em;margin:8px 0 4px}
+.scene h2{font-size:26px}
+.levelnum b{font-size:40px}
+.bigtime{font-size:56px}
+.lock{min-height:0}
+/* white cards: one style everywhere */
+.card,.group,#wordList,.addcard,.scene2,.quickcheck,.saybox,.coach,.banner,
+.almost,.mastery,.night,.feedback{
+ background:#fff;border:1px solid var(--u-line);border-radius:var(--u-r-card);
+ padding:16px;box-shadow:none;margin-top:0}
+.coach{background:var(--u-soft);color:#33415c}
+.banner,.almost{background:#fff4ef;border-color:#ffd8cb}
+.mastery{background:var(--u-soft)}
+.feedback{background:var(--u-soft);color:#33415c;margin:12px 0 0}
+.night{background:var(--u-ink);color:#fff;border:0}
+.night p{color:#b9c6dd}
+/* grouped rows: one row style everywhere */
+.task,.witem,.bankitem,.minirow,.qrow,.mile,.checkrow{
+ padding:12px 14px;gap:11px;background:transparent}
+.group .task,.group .witem{border:0}
+.task b,.witem b,.bankitem b{font-size:14.5px;font-weight:700;letter-spacing:-.01em}
+.task p,.witem p,.bankitem p{font-size:12.5px;color:var(--u-mut);font-weight:500}
+.tile,.t1,.t2,.t3,.t4{width:36px;height:36px;border-radius:11px;flex:none;
+ background:var(--u-soft);color:var(--u-ink);font-size:13px;font-weight:800;box-shadow:none}
+.task.next{background:#eef3ff;box-shadow:inset 3px 0 var(--u-blue)}
+.dur{background:var(--u-soft);color:var(--u-mut);font-size:11px;font-weight:700;
+ padding:5px 8px;border-radius:999px}
+.go{width:30px;height:30px;background:var(--u-soft);color:var(--u-ink);font-size:14px}
+.task.next .go{background:var(--u-blue);color:#fff;box-shadow:none}
+.go.check{background:#e4f6ee;color:var(--u-good)}
+/* small cells: one style (steps, structure, method, stats, mission) */
+.wstep,.step,.structure div,.method div,.statstrip div,.mission div,.srcstrip div{
+ background:var(--u-soft);border:0;border-radius:var(--u-r-inner);padding:11px 12px;
+ box-shadow:none;color:var(--u-mut);font-size:11px;font-weight:600}
+.wstep b,.step b,.structure b,.method b{color:var(--u-ink);font-size:13px}
+.wstep.on,.step.on{background:var(--u-ink);color:#9db9ff}
+.wstep.on b,.step.on b{color:#fff}
+.structure div,.method div{box-shadow:none!important}
+.statstrip b,.mission b{font-size:20px;font-weight:800;color:var(--u-ink)}
+.mission .hot{background:var(--u-ink);color:#fff}.mission .hot b{color:#fff}
+.mission .hot span{color:#9db9ff}
+.wsteps,.steps,.structure,.method,.statstrip,.mission{gap:8px;margin:12px 0}
+.contrast{gap:8px}.contrast>div{border-radius:var(--u-r-card);padding:14px;box-shadow:none}
+.contrast .yes{background:#e4f6ee;color:#056b4a}
+.contrast .no{background:#fff0ec;color:#8f2a16}
+/* choices + list items: one style */
+.opt,.qopt{border:1px solid var(--u-line);border-radius:var(--u-r-card);
+ padding:13px 14px;margin:8px 0;font-size:14.5px;font-weight:600;box-shadow:none;background:#fff}
+.opt .letter,.qopt .letter{width:30px;height:30px;background:var(--u-soft);
+ color:var(--u-ink);font-size:12px;font-weight:800}
+.opt.right,.qopt.right{border-color:var(--u-blue);background:#eef3ff;color:var(--u-ink)}
+.opt.right .letter,.qopt.right .letter{background:var(--u-blue);color:#fff}
+.opt.wrong,.qopt.wrong{border-color:var(--u-coral);background:#fff0ec;color:var(--u-ink)}
+.opt.wrong .letter,.qopt.wrong .letter{background:var(--u-coral);color:#fff}
+.opt .why{font-size:12px;font-weight:500;color:var(--u-mut)}
+.bankitem{border:1px solid var(--u-line);border-radius:var(--u-r-card);
+ margin:8px 0;background:#fff;box-shadow:none}
+#wordList{padding:0;overflow:hidden}
+.witem+.witem{border-top:1px solid var(--u-line)}
+/* controls: one button / chip / input style */
+.btn{min-height:46px;padding:11px 18px;border-radius:var(--u-r-inner);
+ font-size:14px;font-weight:700;box-shadow:none;background:var(--u-blue);color:#fff}
+.btn.coral{background:var(--u-coral);box-shadow:none}
+.btn.dark{background:var(--u-ink);box-shadow:none}
+.btn.ghost{background:#fff;color:var(--u-ink);border:1px solid var(--u-line);box-shadow:none}
+.hero .btn.ghost,.wordhero .btn.ghost{background:#ffffff14;color:#fff;border-color:#ffffff33}
+.screen>.btn:last-child{width:100%;margin-top:20px!important}
+.chip,.colloc button,.bankchips button,.addhint button{
+ min-height:34px;padding:7px 12px;border-radius:999px;border:1px solid var(--u-line);
+ background:#fff;color:var(--u-ink);font-size:12.5px;font-weight:600;box-shadow:none}
+.chip.on,.bankchips button.on,.colloc button.hot{background:var(--u-ink);color:#fff;border-color:var(--u-ink)}
+input{min-height:46px;border:1px solid var(--u-line);border-radius:var(--u-r-inner);
+ padding:11px 14px;font-size:16px;background:#fff;box-shadow:none}
+input:focus{border-color:var(--u-blue);box-shadow:none}
+.filters,.bankchips{gap:7px;margin:0 0 12px;padding:0}
+.addrow{gap:8px}.addcard p{font-size:12.5px}
+.lookup{border-radius:var(--u-r-inner);background:var(--u-soft);border:0}
+/* progress / segments / bars: one style */
+.progress,.segments i,.heat i{border-radius:99px}
+.progress{height:6px;background:var(--u-line)}
+.progress i{background:var(--u-blue)!important}
+.segments{gap:5px;margin:0 0 12px}.segments i{height:5px;background:var(--u-line)}
+.segments i.done{background:var(--u-blue)}.segments i.on{background:var(--u-coral)}
+.heat{gap:6px}.heat i{height:38px;border-radius:12px;background:var(--u-soft)}
+.heat .done i{background:var(--u-blue);color:#fff}
+.heat .today i{background:var(--u-coral);color:#fff;box-shadow:none}
+.journey .jnode i{width:42px;height:42px}
+.journey .jnode.now i{background:var(--u-coral);box-shadow:none}
+.journey .jbar i{background:var(--u-blue)}
+/* talk bubbles + mic: one style */
+.bubble{max-width:88%;padding:12px 14px;border-radius:18px;font-size:14.5px;
+ line-height:1.5;font-weight:500;margin:8px 0}
+.bubble.them{background:#fff;border:1px solid var(--u-line);border-bottom-left-radius:6px;box-shadow:none}
+.bubble.me{background:var(--u-ink);color:#fff;border-bottom-right-radius:6px;box-shadow:none}
+.mic{width:56px;height:56px;background:var(--u-coral);box-shadow:none;flex:none}
+.shadowline,.sayrow{gap:12px;margin-top:14px;background:var(--u-ink);
+ border-radius:var(--u-r-card);padding:14px;color:#fff}
+.shadowline p,.sayrow p{font-size:12px;color:#9db9ff;font-weight:500}
+.voicebar{margin-top:14px;gap:12px}
+.wave{height:22px;margin-bottom:10px}.wave i{background:#7fa6ff}
+.wave i:nth-child(odd){background:#7fa6ff}
+/* word hero internals aligned to the system */
+.syll span{background:#ffffff17;border:1px solid #ffffff26;color:#dbe7ff;
+ border-radius:999px;padding:5px 10px;font-size:12px;font-weight:700}
+.syll span.hot{background:var(--u-coral);color:#fff;box-shadow:none}
+.wh-meaning{background:#ffffff12;border:1px solid #ffffff20;border-radius:var(--u-r-inner);
+ padding:12px 14px;margin-top:14px}
+.wh-actions{gap:8px;margin-top:14px}.wh-actions .btn{flex:1}
+.wh-meta{gap:6px;margin-top:12px}
+.wh-meta span,.wh-tag,.livechip,.timebadge{background:#ffffff17;border:1px solid #ffffff26;
+ color:#dbe7ff;border-radius:999px;padding:5px 9px;font-size:11px;font-weight:700}
+.scene .target{background:#ffffff12;border:1px solid #ffffff20;
+ border-radius:var(--u-r-inner);padding:12px 14px;margin-top:14px}
+.avatar{background:var(--u-coral);border-radius:14px;width:44px;height:44px;font-size:16px}
+.phonpill{background:#ffffff1f;color:#dbe7ff;border:1px solid #ffffff2b;
+ border-radius:999px;padding:4px 9px;font-size:11.5px;font-weight:700}
+.listen{width:36px;height:36px;background:var(--u-soft);color:var(--u-blue)}
+.scene .target .listen{background:#ffffff22;color:#fff}
+.ring{width:72px;height:72px}.ring i{width:58px;height:58px;font-size:17px}
+.divider{background:var(--u-line);margin:14px 0}
+.notif{border-radius:var(--u-r-card);padding:16px;margin-top:16px;box-shadow:none}
+.state,.tag{border-radius:999px;font-size:10.5px;font-weight:800;padding:5px 8px}
+@media(max-width:370px){main{padding-left:14px;padding-right:14px}
+ .hero h2{font-size:30px}#s-word .word{font-size:36px}}
+/* leftovers from per-page stages: same title + header on every page */
+#s-home .seq{display:flex}
+#s-home h1,#s-word h1,#s-review h1,#s-talk h1,#s-interview h1,#s-words h1,#s-progress h1{
+ background:none;color:var(--u-ink);-webkit-text-fill-color:var(--u-ink);
+ padding:0;box-shadow:none;border-radius:0}
 </style>
 </body></html>
