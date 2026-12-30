@@ -1711,4 +1711,17 @@ const _pickUX=pick;pick=function(btn,ok){_pickUX(btn,ok);const f=document.getEle
  if(f&&!f.querySelector('.btn'))f.innerHTML+='<button class="btn" style="margin-top:12px;width:100%" onclick="go(\'talk\')">Next · talk for 3 minutes →</button>'};
 updateNextBar();
 </script>
+<style>
+/* Nav motion fix (2026-12-30): ONE movement only.
+   Cause of the double shadow: the Material ripple expanded inside the tab
+   at the same time as the indicator pill slid, so the bar looked like two
+   movements with a shadow. No ripple in the nav, pill slides alone,
+   colour change synced to the same duration, no shadow anywhere. */
+nav .pill{width:64px!important;box-shadow:none!important;will-change:transform;
+ transition:transform .32s cubic-bezier(.2,0,0,1)!important;backface-visibility:hidden}
+nav button{box-shadow:none!important;transition:color .32s cubic-bezier(.2,0,0,1)!important}
+nav button .ripple{display:none!important}
+nav button:active{transform:none!important}
+@media(prefers-reduced-motion:reduce){nav .pill,nav button{transition:none!important}}
+</style>
 </body></html>
