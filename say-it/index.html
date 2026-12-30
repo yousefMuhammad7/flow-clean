@@ -1233,18 +1233,67 @@ main{padding:10px 20px 108px}
 .topbar.scrolled{background:transparent;border:0;box-shadow:none}
 main{padding-top:0}
 </style>
+
+<style>
+/* v19 upgrade: restore rich card, denser, fuller — no flattening */
+main{padding:6px 16px 96px}
+#s-home h1{margin:8px 0 0;font-size:27px}
+.hero{margin-top:12px;padding:20px;border-radius:30px;background:radial-gradient(330px 220px at 112% -22%,#4d7dffcc,transparent 62%),radial-gradient(250px 210px at -18% 118%,#ff4d2e66,transparent 60%),linear-gradient(150deg,#132a6e,#08122e 74%);box-shadow:0 26px 52px #101f4d55}
+.hero h2{font-size:45px}
+.hero .lede{font-size:15px;margin-top:2px}
+.hero .exline{color:#e8efff;font-weight:750;font-size:14.5px;margin-top:9px}
+.hero .exline mark{background:#ff5a3c;color:#fff;border-radius:6px;padding:0 5px}
+.hero .meta{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}
+.hero .meta span{font-size:11px;font-weight:850;color:#dbe7ff;background:#ffffff17;border:1px solid #ffffff26;border-radius:999px;padding:5px 9px}
+.hero .row{margin-top:14px!important}
+.todayhead{margin:18px 2px 8px}
+.segments{margin:0 0 10px}
+.group{margin-top:0!important}
+.task{padding:12px 14px}
+.sectionhead{margin:20px 2px 10px}
+.seq{margin:4px 0 12px}
+.choices{margin-top:12px}.voicebar,.micdock{margin-top:12px}
+.mission{margin-top:12px}
+.pick{display:flex;align-items:center;gap:11px;background:#fff;border:1px solid #e3e9f6;border-radius:18px;padding:11px 13px;margin-top:8px;box-shadow:0 6px 18px #14245a0d}
+.pick b{font-size:15.5px}.pick p{font-size:12.5px;color:#5b6b8c;margin-top:1px;line-height:1.4}
+.pick .acts{margin-left:auto;display:flex;gap:7px;flex:none}
+.pick .acts button{width:38px;height:38px;border-radius:12px;border:0;background:#eef3ff;color:#245bff;font-weight:900;cursor:pointer}
+.pick .acts button.add{background:#245bff;color:#fff}.pick .acts button.done{background:#12a150;color:#fff}
+.nightrow{display:flex;align-items:center;gap:12px;background:linear-gradient(150deg,#16265c,#0b1531);color:#fff;border-radius:20px;padding:14px 16px;margin-top:16px;cursor:pointer}
+.nightrow b{font-size:15px}.nightrow p{color:#b9c9ee;font-size:12.5px;margin-top:1px}
+.nightrow .moon{font-size:20px}.nightrow .go{margin-left:auto;color:#ffb199;font-weight:900}
+.packbars{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:4px}
+.packbar{background:#fff;border:1px solid #e3e9f6;border-radius:16px;padding:11px 13px;cursor:pointer;text-align:left;font:inherit}
+.packbar b{font-size:13.5px}.packbar span{float:right;color:#5b6b8c;font-size:12px;font-weight:800}
+.packbar .bar{height:6px;border-radius:99px;background:#e8eefb;margin-top:9px;overflow:hidden}
+.packbar .bar i{display:block;height:100%;background:linear-gradient(90deg,#245bff,#ff5a3c);border-radius:99px}
+.skill{margin-top:10px}.skill .lab{display:flex;justify-content:space-between;font-size:13px;font-weight:800}
+.skill .lab span{color:#5b6b8c}.skill .bar{height:8px;border-radius:99px;background:#e8eefb;margin-top:6px;overflow:hidden}
+.skill .bar i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#245bff,#7c4dff)}
+.topics{display:flex;gap:7px;flex-wrap:wrap;margin:12px 0 2px}
+.topics button{border:1.5px solid #dbe4f8;background:#fff;border-radius:999px;padding:8px 13px;font-weight:850;font-size:13px;cursor:pointer}
+.topics button.on{background:#101c3d;color:#fff;border-color:#101c3d}
+.qstrip{display:flex;gap:7px;flex-wrap:wrap;margin-top:10px}
+.qstrip span{background:#fff1ec;color:#c93a1e;border:1px solid #ffd9cd;font-size:12px;font-weight:850;border-radius:999px;padding:6px 10px}
+.qstrip span.clear{background:#eaf7f0;color:#0d7a3e;border-color:#c9ecd8}
+.famrow{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:4px}
+.famrow button{background:#fff;border:1px solid #e3e9f6;border-radius:16px;padding:12px;text-align:left;font:inherit;cursor:pointer}
+.famrow b{font-size:14.5px;display:block}.famrow span{font-size:12px;color:#5b6b8c}
+.drills{display:grid;gap:8px;margin-top:4px}
+.drill{display:flex;align-items:center;gap:11px;background:#fff;border:1px solid #e3e9f6;border-radius:16px;padding:12px 14px;cursor:pointer;text-align:left;font:inherit;width:100%}
+.drill b{font-size:14.5px}.drill span{margin-left:auto;color:#5b6b8c;font-size:12px;font-weight:800;flex:none}
+</style>
 </head><body><div class="stage"><div class="phone">
 <main id="main">
 <div class="topbar"><div class="logo"><i></i><i></i><i></i></div><b>Say It</b><span class="streak" id="realStreak"><em>●</em> Day 1</span></div>
 
 <section class="screen" id="s-home">
-<div class="seq"><span class="steppill">TODAY</span><span class="purpose">4 steps · 12 minutes</span><span class="nextlink" id="homePct">0% done</span></div>
-<h1>Good evening, Yousef.</h1>
+<h1 style="margin-top:14px">Good evening, Yousef.</h1>
 <div class="hero"><p class="eyebrow">Word of the day</p>
 <div class="wordline"><h2>figure out</h2><span class="phonpill">/ˈfɪɡjər aʊt/</span></div>
-<p class="lede">Find the answer yourself.</p>
+<p class="lede">Find the answer yourself.</p><p class="exline">“Give me a minute — I’ll <mark>figure it out</mark>.”</p>
 <div class="bars" aria-hidden="true"><i style="height:8px"></i><i style="height:15px"></i><i style="height:21px"></i><i style="height:12px"></i><i style="height:18px"></i><i style="height:9px"></i><i style="height:16px"></i><i style="height:11px"></i><i style="height:20px"></i><i style="height:13px"></i><i style="height:8px"></i><i style="height:15px"></i></div>
-<div class="row" style="margin-top:13px"><button class="btn coral" onclick="nextStep()">Continue →</button><button class="btn ghost" style="background:#ffffff14;color:#fff;border-color:#ffffff33" onclick="say('figure out. Give me a minute, I will figure it out.')">▶ Listen</button></div>
+<div class="meta"><span>daily life</span><span>↩ returns tonight 9:40</span><span>3 min</span></div><div class="row" style="margin-top:13px"><button class="btn coral" onclick="nextStep()">Continue today →</button><button class="btn ghost" style="background:#ffffff14;color:#fff;border-color:#ffffff33" onclick="say('figure out. Give me a minute, I will figure it out.')">▶ Listen</button></div>
 </div>
 
 <div class="todayhead"><b>Today’s path</b><span class="grow"></span><span class="pct" id="todayPct">0% done</span></div>
@@ -1254,6 +1303,9 @@ main{padding-top:0}
 <div class="task" onclick="go('review')"><span class="tile t2">↻</span><div class="grow"><b>Review by using</b></div><span class="dur">4 min</span><span class="go">→</span></div>
 <div class="task" onclick="go('talk')"><span class="tile t3">3m</span><div class="grow"><b>Talk — how was your day?</b></div><span class="dur">3 min</span><span class="go">→</span></div>
 <div class="task" onclick="go('interview')"><span class="tile t4">45s</span><div class="grow"><b>Real-life drill</b></div><span class="dur">2 min</span><span class="go">→</span></div></div>
+<div class="nightrow" onclick="go('notif')"><span class="moon">🌙</span><div><b>Tonight · 9:40</b><p>One question before sleep. Ten seconds.</p></div><span class="go">→</span></div>
+<div class="sectionhead"><b>More for today</b><span>from your word bank</span></div>
+<div id="homePicks"></div>
 </section>
 
 <section class="screen" id="s-word">
@@ -1299,7 +1351,14 @@ main{padding-top:0}
 <div class="ownprompt"><button onclick="toast('Your turn: one true sentence about your week')">Then your own: “Yesterday I had to figure out…”</button><button onclick="say('Yesterday I had to figure out a new bus route.')">▶ Hear an example</button></div>
 </div></div>
 
-<button class="btn coral" style="margin-top:18px;width:100%;padding:16px" onclick="go('review')">Next · use it in review →</button>
+<div class="sectionhead"><b>Word family</b><span>tap to hear</span></div>
+<div class="famrow">
+<button onclick="say('I figured it out yesterday.')"><b>figured out</b><span>past · I figured it out</span></button>
+<button onclick="say('I am figuring it out now.')"><b>figuring out</b><span>now · I’m figuring it out</span></button>
+<button onclick="say('Can you figure out the price?')"><b>figure out + thing</b><span>figure out the price</span></button>
+<button onclick="say('Let us figure it out together.')"><b>figure it out</b><span>with it · in the middle</span></button>
+</div>
+<button class="btn coral" style="margin-top:16px;width:100%;padding:16px" onclick="go('review')">Next · use it in review →</button>
 </section>
 
 <section class="screen" id="s-review">
@@ -1310,6 +1369,7 @@ main{padding-top:0}
 <h2>“How was<br>your day?”</h2>
 <div class="target"><div class="grow"><b>exhausted</b><span style="display:block;margin-top:3px">مرهق جدًا — stronger than “tired”</span></div><button class="listen" onclick="say('exhausted. Honestly, I am exhausted. It was a long day.')">▶</button></div>
 </div>
+<div class="qstrip" id="queueStrip"></div>
 <div class="sectionhead"><b>Reply like you mean it</b><span>pick, or speak your own</span></div>
 <div class="choices">
 <button class="opt" onclick="pick(this,false)"><span class="letter">A</span><span>“I am exhausting today.”<span class="why">exhausting = you make other people tired</span></span></button>
@@ -1326,7 +1386,14 @@ main{padding-top:0}
 <div class="seq"><span class="steppill">STEP 3 / 4</span><span class="purpose">Speak for 3 minutes</span><span class="nextlink" id="talkClock">0:00 / 3:00</span></div>
 <h1 style="font-size:29px">Three minutes,<br>out loud.</h1>
 <div class="progress" style="margin:13px 0 17px"><i id="talkBar" style="width:0%;background:linear-gradient(90deg,#7c4dff,#b79cff)"></i></div>
-<div class="bubble them">How was your day? Tell me what you did.</div>
+<div class="topics" id="talkTopics">
+<button class="on" onclick="talkTopic(this,'How was your day? Tell me what you did.')">My day</button>
+<button onclick="talkTopic(this,'How was the gym today? What did you train?')">Gym</button>
+<button onclick="talkTopic(this,'Tell me about your friends. What do you do together?')">Friends</button>
+<button onclick="talkTopic(this,'What are your plans for the weekend?')">Weekend</button>
+<button onclick="talkTopic(this,'Tell me about your city. What do you like about it?')">My city</button>
+</div>
+<div class="bubble them" id="talkPrompt">How was your day? Tell me what you did.</div>
 <div id="talkExtra"></div>
 <div class="micdock" id="micDock">
 <div class="wave"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
@@ -1350,6 +1417,12 @@ main{padding-top:0}
 <div class="row" style="margin-top:15px"><button class="btn" onclick="say('Hi, I am Yousef, from Mansoura. These days I go to the gym, spend time with my friends, and learn English every day. My goal is simple: to speak naturally, without thinking too much.')">▶ Hear it</button>
 <button class="btn coral" onclick="startTimer()">● Time me</button></div>
 <div class="feedback show" style="margin-top:16px"><b>One fix to remember:</b> say “these days”, not “in these days”.</div>
+<div class="sectionhead"><b>More drills</b><span>45 seconds each</span></div>
+<div class="drills">
+<button class="drill" onclick="say('What do you do in your free time?')"><b>“What do you do in your free time?”</b><span>▶ hear</span></button>
+<button class="drill" onclick="say('Why are you learning English?')"><b>“Why are you learning English?”</b><span>▶ hear</span></button>
+<button class="drill" onclick="say('Tell me about a normal day for you.')"><b>“Tell me about a normal day.”</b><span>▶ hear</span></button>
+</div>
 <button class="btn coral" style="margin-top:16px;width:100%" onclick="go('home')">Finish today ✓</button>
 </section>
 
@@ -1361,6 +1434,7 @@ main{padding-top:0}
 <div class="addrow"><input id="newWord" placeholder="e.g. actually · أو كلمة بالعربي" enterkeyhint="search" autocomplete="off" autocapitalize="none" spellcheck="false" onkeydown="if(event.key==='Enter')lookupWord()"><button class="btn coral" onclick="lookupWord()">Translate</button></div>
 <div class="lookup" id="lookupBox"></div>
 <div class="addhint"><button onclick="document.getElementById('newWord').value='actually';lookupWord()">try: actually</button><button onclick="document.getElementById('newWord').value='exhausted';lookupWord()">try: exhausted</button></div></div>
+<div class="sectionhead"><b>Your packs</b><span>taken / total</span></div><div class="packbars" id="packBars"></div>
 <div class="sectionhead"><b>Word bank</b><span id="bankCount">299 words · daily first</span></div>
 <input class="banksearch" id="bankSearch" placeholder="Search 299 words… English or عربي" autocomplete="off" oninput="bankSearch(this.value)"><div class="bankchips" id="bankChips"></div>
 <div id="bankList"></div>
@@ -1382,6 +1456,8 @@ main{padding-top:0}
 <div class="jnode"><i>B2</i><span>speak with confidence</span></div></div>
 <p style="color:#cbd8f5;font-size:13.5px;line-height:1.55;font-weight:620">This fills only from real activity in the app — words, reviews and minutes spoken.</p></div>
 <div class="mission"><div class="hot"><b id="progWords">0</b><span>words added</span></div><div><b id="progSolid">0</b><span>solid words</span></div><div><b id="progMinutes">0</b><span>min spoken</span></div></div>
+<div class="sectionhead"><b>Your skills</b><span>from real activity</span></div>
+<div class="card" id="skillCard"></div>
 <div class="sectionhead"><b>This week</b><span id="weekStreak">0-day streak</span></div>
 <div class="card"><div class="heat" id="weekHeat"></div>
 <p class="muted" style="margin-top:13px" id="weekNote">Complete a step today to start your streak.</p></div>
@@ -1465,7 +1541,6 @@ function syncFlow(){
   else{t.classList.remove('next');if(goEl){goEl.textContent='→';goEl.classList.remove('check')}}});
  const pct=Math.round(done/4*100);
  const p=document.getElementById('todayPct');if(p)p.textContent=pct+'% done';
- const hp=document.getElementById('homePct');if(hp)hp.textContent=pct+'% done';
  document.querySelectorAll('#s-home .segments i').forEach((seg,i)=>{
    seg.className=flow[keys[i]]?'done':(keys.findIndex(k=>!flow[k])===i?'on':'')});
  const start=document.querySelector('#s-home .hero .btn.coral');
@@ -1788,177 +1863,30 @@ h1{font-size:22px!important;letter-spacing:-.02em}
 input{min-height:44px;border-radius:14px}
 .chip{min-height:32px;padding:6px 11px;font-size:12px}
 </style>
-<style>
-/* ===== ONE design system for every page (2026-12-30) =====
-   Same organisation on all 8 screens: seq header -> title -> primary
-   surface -> sections -> one next action. Same gutter, type scale,
-   radii, colours, cards, rows, controls. Page identity comes from
-   content, not from a different look per page. */
-:root{--u-ink:#0d1526;--u-mut:#5b6b84;--u-line:#e6ebf4;--u-soft:#f2f5fb;
---u-blue:#245bff;--u-coral:#ff5a3c;--u-good:#07875f;
---u-r-hero:24px;--u-r-card:20px;--u-r-inner:14px;--u-gutter:16px}
-main{padding:0 var(--u-gutter) calc(var(--nav-h) + 24px)}
-/* header: identical on every page */
-.topbar{padding:calc(10px + env(safe-area-inset-top)) 0 10px}
-.seq{display:flex;align-items:center;gap:8px;margin:4px 0 12px;min-height:24px}
-.seq .steppill{background:var(--u-soft);color:var(--u-ink);border-radius:999px;
- padding:5px 10px;font-size:10px;font-weight:800;letter-spacing:.08em;box-shadow:none}
-.seq .purpose{font-size:12px;font-weight:600;color:var(--u-mut);
- white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.seq .nextlink{margin-left:auto;background:none;border:0;box-shadow:none;padding:0;
- font-size:12px;font-weight:700;color:var(--u-blue);white-space:nowrap}
-/* type scale: identical everywhere */
-h1{font-size:24px!important;line-height:1.15;letter-spacing:-.02em;font-weight:700;
- margin:0 0 14px!important;color:var(--u-ink)}
-h2{font-size:20px;line-height:1.2;letter-spacing:-.02em;font-weight:700}
-.eyebrow{font-size:10px;letter-spacing:.12em;font-weight:800;color:var(--u-mut);
- text-transform:uppercase}
-.lede,.story{font-size:14.5px;line-height:1.55;font-weight:500;color:#33415c}
-.muted{font-size:12.5px;line-height:1.5;font-weight:500;color:var(--u-mut)}
-/* section heads: identical everywhere */
-.sectionhead,.todayhead{display:flex;align-items:center;gap:8px;margin:22px 0 10px}
-.sectionhead b,.todayhead b{font-size:15px;font-weight:700;letter-spacing:-.01em;
- position:relative;padding-left:11px}
-.sectionhead b:before,.todayhead b:before{content:"";position:absolute;left:0;top:50%;
- width:4px;height:16px;border-radius:99px;transform:translateY(-50%);background:var(--u-blue)}
-.sectionhead span{margin-left:auto;font-size:11.5px;font-weight:600;color:var(--u-mut)}
-.todayhead .pct{background:var(--u-soft);color:var(--u-mut);font-size:11.5px;
- font-weight:700;padding:5px 9px;border-radius:999px}
-/* primary surface: one dark family on every page */
-.hero,.wordhero,.scene,.level,.micdock,.saystage,.voicebar,.voiceweek,.lock{
- border-radius:var(--u-r-hero);padding:18px;margin:0;color:#fff;
- background:linear-gradient(155deg,#16265c,#0d1526 78%);box-shadow:none;border:0}
-.hero:after,.wordhero:after,.scene:after,.level:after{display:none}
-.hero .eyebrow,.wordhero .eyebrow,.scene .eyebrow,.level .eyebrow,.saystage .eyebrow{color:#9db9ff}
-.hero h2{font-size:34px;letter-spacing:-.03em}
-#s-word .word{font-size:40px;letter-spacing:-.03em;margin:8px 0 4px}
-.scene h2{font-size:26px}
-.levelnum b{font-size:40px}
-.bigtime{font-size:56px}
-.lock{min-height:0}
-/* white cards: one style everywhere */
-.card,.group,#wordList,.addcard,.scene2,.quickcheck,.saybox,.coach,.banner,
-.almost,.mastery,.night,.feedback{
- background:#fff;border:1px solid var(--u-line);border-radius:var(--u-r-card);
- padding:16px;box-shadow:none;margin-top:0}
-.coach{background:var(--u-soft);color:#33415c}
-.banner,.almost{background:#fff4ef;border-color:#ffd8cb}
-.mastery{background:var(--u-soft)}
-.feedback{background:var(--u-soft);color:#33415c;margin:12px 0 0}
-.night{background:var(--u-ink);color:#fff;border:0}
-.night p{color:#b9c6dd}
-/* grouped rows: one row style everywhere */
-.task,.witem,.bankitem,.minirow,.qrow,.mile,.checkrow{
- padding:12px 14px;gap:11px;background:transparent}
-.group .task,.group .witem{border:0}
-.task b,.witem b,.bankitem b{font-size:14.5px;font-weight:700;letter-spacing:-.01em}
-.task p,.witem p,.bankitem p{font-size:12.5px;color:var(--u-mut);font-weight:500}
-.tile,.t1,.t2,.t3,.t4{width:36px;height:36px;border-radius:11px;flex:none;
- background:var(--u-soft);color:var(--u-ink);font-size:13px;font-weight:800;box-shadow:none}
-.task.next{background:#eef3ff;box-shadow:inset 3px 0 var(--u-blue)}
-.dur{background:var(--u-soft);color:var(--u-mut);font-size:11px;font-weight:700;
- padding:5px 8px;border-radius:999px}
-.go{width:30px;height:30px;background:var(--u-soft);color:var(--u-ink);font-size:14px}
-.task.next .go{background:var(--u-blue);color:#fff;box-shadow:none}
-.go.check{background:#e4f6ee;color:var(--u-good)}
-/* small cells: one style (steps, structure, method, stats, mission) */
-.wstep,.step,.structure div,.method div,.statstrip div,.mission div,.srcstrip div{
- background:var(--u-soft);border:0;border-radius:var(--u-r-inner);padding:11px 12px;
- box-shadow:none;color:var(--u-mut);font-size:11px;font-weight:600}
-.wstep b,.step b,.structure b,.method b{color:var(--u-ink);font-size:13px}
-.wstep.on,.step.on{background:var(--u-ink);color:#9db9ff}
-.wstep.on b,.step.on b{color:#fff}
-.structure div,.method div{box-shadow:none!important}
-.statstrip b,.mission b{font-size:20px;font-weight:800;color:var(--u-ink)}
-.mission .hot{background:var(--u-ink);color:#fff}.mission .hot b{color:#fff}
-.mission .hot span{color:#9db9ff}
-.wsteps,.steps,.structure,.method,.statstrip,.mission{gap:8px;margin:12px 0}
-.contrast{gap:8px}.contrast>div{border-radius:var(--u-r-card);padding:14px;box-shadow:none}
-.contrast .yes{background:#e4f6ee;color:#056b4a}
-.contrast .no{background:#fff0ec;color:#8f2a16}
-/* choices + list items: one style */
-.opt,.qopt{border:1px solid var(--u-line);border-radius:var(--u-r-card);
- padding:13px 14px;margin:8px 0;font-size:14.5px;font-weight:600;box-shadow:none;background:#fff}
-.opt .letter,.qopt .letter{width:30px;height:30px;background:var(--u-soft);
- color:var(--u-ink);font-size:12px;font-weight:800}
-.opt.right,.qopt.right{border-color:var(--u-blue);background:#eef3ff;color:var(--u-ink)}
-.opt.right .letter,.qopt.right .letter{background:var(--u-blue);color:#fff}
-.opt.wrong,.qopt.wrong{border-color:var(--u-coral);background:#fff0ec;color:var(--u-ink)}
-.opt.wrong .letter,.qopt.wrong .letter{background:var(--u-coral);color:#fff}
-.opt .why{font-size:12px;font-weight:500;color:var(--u-mut)}
-.bankitem{border:1px solid var(--u-line);border-radius:var(--u-r-card);
- margin:8px 0;background:#fff;box-shadow:none}
-#wordList{padding:0;overflow:hidden}
-.witem+.witem{border-top:1px solid var(--u-line)}
-/* controls: one button / chip / input style */
-.btn{min-height:46px;padding:11px 18px;border-radius:var(--u-r-inner);
- font-size:14px;font-weight:700;box-shadow:none;background:var(--u-blue);color:#fff}
-.btn.coral{background:var(--u-coral);box-shadow:none}
-.btn.dark{background:var(--u-ink);box-shadow:none}
-.btn.ghost{background:#fff;color:var(--u-ink);border:1px solid var(--u-line);box-shadow:none}
-.hero .btn.ghost,.wordhero .btn.ghost{background:#ffffff14;color:#fff;border-color:#ffffff33}
-.screen>.btn:last-child{width:100%;margin-top:20px!important}
-.chip,.colloc button,.bankchips button,.addhint button{
- min-height:34px;padding:7px 12px;border-radius:999px;border:1px solid var(--u-line);
- background:#fff;color:var(--u-ink);font-size:12.5px;font-weight:600;box-shadow:none}
-.chip.on,.bankchips button.on,.colloc button.hot{background:var(--u-ink);color:#fff;border-color:var(--u-ink)}
-input{min-height:46px;border:1px solid var(--u-line);border-radius:var(--u-r-inner);
- padding:11px 14px;font-size:16px;background:#fff;box-shadow:none}
-input:focus{border-color:var(--u-blue);box-shadow:none}
-.filters,.bankchips{gap:7px;margin:0 0 12px;padding:0}
-.addrow{gap:8px}.addcard p{font-size:12.5px}
-.lookup{border-radius:var(--u-r-inner);background:var(--u-soft);border:0}
-/* progress / segments / bars: one style */
-.progress,.segments i,.heat i{border-radius:99px}
-.progress{height:6px;background:var(--u-line)}
-.progress i{background:var(--u-blue)!important}
-.segments{gap:5px;margin:0 0 12px}.segments i{height:5px;background:var(--u-line)}
-.segments i.done{background:var(--u-blue)}.segments i.on{background:var(--u-coral)}
-.heat{gap:6px}.heat i{height:38px;border-radius:12px;background:var(--u-soft)}
-.heat .done i{background:var(--u-blue);color:#fff}
-.heat .today i{background:var(--u-coral);color:#fff;box-shadow:none}
-.journey .jnode i{width:42px;height:42px}
-.journey .jnode.now i{background:var(--u-coral);box-shadow:none}
-.journey .jbar i{background:var(--u-blue)}
-/* talk bubbles + mic: one style */
-.bubble{max-width:88%;padding:12px 14px;border-radius:18px;font-size:14.5px;
- line-height:1.5;font-weight:500;margin:8px 0}
-.bubble.them{background:#fff;border:1px solid var(--u-line);border-bottom-left-radius:6px;box-shadow:none}
-.bubble.me{background:var(--u-ink);color:#fff;border-bottom-right-radius:6px;box-shadow:none}
-.mic{width:56px;height:56px;background:var(--u-coral);box-shadow:none;flex:none}
-.shadowline,.sayrow{gap:12px;margin-top:14px;background:var(--u-ink);
- border-radius:var(--u-r-card);padding:14px;color:#fff}
-.shadowline p,.sayrow p{font-size:12px;color:#9db9ff;font-weight:500}
-.voicebar{margin-top:14px;gap:12px}
-.wave{height:22px;margin-bottom:10px}.wave i{background:#7fa6ff}
-.wave i:nth-child(odd){background:#7fa6ff}
-/* word hero internals aligned to the system */
-.syll span{background:#ffffff17;border:1px solid #ffffff26;color:#dbe7ff;
- border-radius:999px;padding:5px 10px;font-size:12px;font-weight:700}
-.syll span.hot{background:var(--u-coral);color:#fff;box-shadow:none}
-.wh-meaning{background:#ffffff12;border:1px solid #ffffff20;border-radius:var(--u-r-inner);
- padding:12px 14px;margin-top:14px}
-.wh-actions{gap:8px;margin-top:14px}.wh-actions .btn{flex:1}
-.wh-meta{gap:6px;margin-top:12px}
-.wh-meta span,.wh-tag,.livechip,.timebadge{background:#ffffff17;border:1px solid #ffffff26;
- color:#dbe7ff;border-radius:999px;padding:5px 9px;font-size:11px;font-weight:700}
-.scene .target{background:#ffffff12;border:1px solid #ffffff20;
- border-radius:var(--u-r-inner);padding:12px 14px;margin-top:14px}
-.avatar{background:var(--u-coral);border-radius:14px;width:44px;height:44px;font-size:16px}
-.phonpill{background:#ffffff1f;color:#dbe7ff;border:1px solid #ffffff2b;
- border-radius:999px;padding:4px 9px;font-size:11.5px;font-weight:700}
-.listen{width:36px;height:36px;background:var(--u-soft);color:var(--u-blue)}
-.scene .target .listen{background:#ffffff22;color:#fff}
-.ring{width:72px;height:72px}.ring i{width:58px;height:58px;font-size:17px}
-.divider{background:var(--u-line);margin:14px 0}
-.notif{border-radius:var(--u-r-card);padding:16px;margin-top:16px;box-shadow:none}
-.state,.tag{border-radius:999px;font-size:10.5px;font-weight:800;padding:5px 8px}
-@media(max-width:370px){main{padding-left:14px;padding-right:14px}
- .hero h2{font-size:30px}#s-word .word{font-size:36px}}
-/* leftovers from per-page stages: same title + header on every page */
-#s-home .seq{display:flex}
-#s-home h1,#s-word h1,#s-review h1,#s-talk h1,#s-interview h1,#s-words h1,#s-progress h1{
- background:none;color:var(--u-ink);-webkit-text-fill-color:var(--u-ink);
- padding:0;box-shadow:none;border-radius:0}
-</style>
+
+<script>
+/* v19: fill every page with real content */
+function talkTopic(btn,q){document.querySelectorAll('#talkTopics button').forEach(b=>b.classList.remove('on'));btn.classList.add('on');const p=document.getElementById('talkPrompt');if(p)p.textContent=q;say(q)}
+function renderExtras(){
+ const B=window.BANK||{};const pool=[...(B.daily||[]),...(B.expressions||[])];
+ const day=Math.floor(Date.now()/864e5);
+ const picks=pool.length?[0,1,2].map(i=>pool[(day*3+i*17)%pool.length]):[];
+ const hp=document.getElementById('homePicks');
+ if(hp)hp.innerHTML=picks.map(e=>{const mine=db.words.find(w=>w.word===e.w.toLowerCase());
+  return '<div class="pick"><div><b>'+esc(e.w)+'</b><p>'+esc(e.ex)+'</p></div><div class="acts"><button aria-label="Listen" onclick="say(\''+e.w.replace(/'/g,'')+'. '+e.ex.replace(/'/g,'')+'\')">▶</button><button class="add'+(mine?' done':'')+'" aria-label="Add" onclick="pickAdd(this,\''+e.w.replace(/'/g,'')+'\')">'+(mine?'✓':'+')+'</button></div></div>'}).join('');
+ const pb=document.getElementById('packBars');
+ if(pb)pb.innerHTML=Object.keys(CATS).map(k=>{const t=(B[k]||[]).length,o=db.words.filter(w=>w.cat===k).length;
+  return '<button class="packbar" onclick="bankCat(\''+k+'\');go(\'words\')"><b>'+CATS[k]+'</b><span>'+o+'/'+t+'</span><div class="bar"><i style="width:'+(t?Math.round(o/t*100):0)+'%"></i></div></button>'}).join('');
+ const qs=document.getElementById('queueStrip');
+ if(qs){const due=db.words.filter(w=>wordState(w)==='due');
+  qs.innerHTML=due.length?due.slice(0,5).map(w=>'<span>↩ '+esc(w.word)+' · due</span>').join(''):'<span class="clear">✓ nothing due — add words and they return here</span>'}
+ const sc=document.getElementById('skillCard');
+ if(sc){const solid=db.words.filter(w=>wordState(w)==='solid').length;
+  const rows=[['Words',Math.min(100,db.words.length*4),db.words.length+' added'],['Solid',Math.min(100,solid*10),solid+' solid'],['Reviews',Math.min(100,db.reviews.done*5),db.reviews.done+' answered'],['Speaking',Math.min(100,Math.round(db.minutes*2)),Math.round(db.minutes)+' min']];
+  sc.innerHTML=rows.map(r=>'<div class="skill"><div class="lab">'+r[0]+'<span>'+r[2]+'</span></div><div class="bar"><i style="width:'+r[1]+'%"></i></div></div>').join('')}
+}
+function pickAdd(btn,w){const v=w.toLowerCase();if(!db.words.find(x=>x.word===v)){const e=[...(BANK.daily||[]),...(BANK.expressions||[])].find(x=>x.w.toLowerCase()===v)||{};db.words.push({word:v,added:Date.now(),due:Date.now()+864e5,step:0,source:'bank',cat:'daily',ar:e.ar||'',ex:e.ex||''});markActivity();save();renderWords();renderReal();toast('Added ✓ '+w+' · first review tomorrow')}btn.classList.add('done');btn.textContent='✓'}
+const _rr=renderReal;renderReal=function(){_rr();renderExtras()};
+renderExtras();
+</script>
 </body></html>
