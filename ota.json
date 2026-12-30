@@ -217,34 +217,29 @@
    "size": 3717
   },
   {
-   "path": "say-it/bank.js",
-   "sha256": "ee6a49b43e2e83a946dc45c1ca4ec14f265b51aae14ab21bc314095ecf0657b0",
-   "size": 23633
-  },
-  {
    "path": "say-it/icon-192.png",
-   "sha256": "502fca2c2344c7ce6882c8b02122b0fd23240dc8a0ea84addce6ef465d1decb5",
-   "size": 985
+   "sha256": "e6b9ec93fc410640a6df2b824ac3483dd34dc6722012602e19cd4b800e2cac32",
+   "size": 5522
   },
   {
    "path": "say-it/icon-512.png",
-   "sha256": "9f466987a05fdd5606786a47227109755e24440b739e4e0f97e337f489414406",
-   "size": 2971
+   "sha256": "e997a49dfd0e5f9931dd8329b695ce553edd8d8543b732db94265b62d47b8821",
+   "size": 15069
   },
   {
    "path": "say-it/index.html",
-   "sha256": "0cd69d67742d813640c99b49421b1fe6d8d337071df874b0acda1ac13cffeb39",
-   "size": 163901
+   "sha256": "58e8a0085b9b6d2825851ac47cf7ccb8614ab8dc87458a3022ca3bfa6033c83c",
+   "size": 531024
   },
   {
    "path": "say-it/manifest.json",
-   "sha256": "bcf3c52f6ef6e6c2c18c2cacfebbf9de831461078ecc1f955d7e33a1df8d34b2",
-   "size": 545
+   "sha256": "e7283e07bf1b7b62512699831ef74d76006aec8b2e2f10c0fafba5a43b812f81",
+   "size": 571
   },
   {
    "path": "say-it/sw.js",
-   "sha256": "7789f6b2139da5ff1cc77964778f31843cdd3f0ae7ea21819dbe51f3b916de8d",
-   "size": 1380
+   "sha256": "8d3e4082885bf56f06b9797a9be73be8306e171e42515dd9173be485f3bc922f",
+   "size": 1278
   }
  ]
 }
