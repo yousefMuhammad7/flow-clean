@@ -85,7 +85,7 @@ nav{position:fixed;left:0;right:0;bottom:0;background:rgba(255,255,255,.94);back
 </style></head><body><div id="app"></div>
 <nav><div class="navin" id="nav"><div id="ind"></div></div></nav><div id="toast"></div>
 <script src="bank.js"></script><script>
-const $=s=>document.querySelector(s), esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const J=o=>JSON.stringify(o).replace(/"/g,'&quot;');const sp=t=>speak(t);const $=s=>document.querySelector(s), esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const PACKS=[['daily','Daily life'],['expressions','Expressions'],['gym','Gym & health'],['interview','Interview'],['it','IT Support · optional'],['soc','SOC · optional']];
 const today=()=>new Date().toISOString().slice(0,10);
 let S; try{S=JSON.parse(localStorage.getItem('sayit.new.v1'))||null}catch(e){}
@@ -125,18 +125,18 @@ function vToday(){const d=done(),steps=[['word','Aa',`Word — ${wod.w}`,'hear i
  <div class="ex">${hl(wod.ex,wod.w)}</div>
  <div class="wave">${[8,16,24,12,20,28,14,22,10,18,26,12].map((h,i)=>`<i class="${i%4==1?'c':''}" style="height:${h}px"></i>`).join('')}</div>
  <div class="row"><button class="btn coral" onclick="goWord()">Continue today →</button>
- <button class="btn ghost" onclick="speak('${esc(wod.w)}. ${esc(wod.ex)}')">▶ Listen</button></div>
+ <button class="btn ghost" onclick="sp(${J(wod.w+'. '+wod.ex)})">▶ Listen</button></div>
  <div class="tags"><span class="tag">returns tonight ${S.notifTime}</span><span class="tag">3 min</span>${S.showAr?`<span class="tag">${esc(wod.ar)}</span>`:''}</div></div>
  <h2>Today's path <span>${pct}% done</span></h2><div class="segs">${steps.map(s=>`<i class="${d[s[0]]?'on':''}"></i>`).join('')}</div>
  ${steps.map(s=>`<button class="step ${d[s[0]]?'done':''}" onclick="tab='${s[4]}';${s[0]==='review'?'startReview();':'render()'}">
   <span class="ic">${s[1]}</span><span><b>${s[2]}</b><small>${s[3]}</small></span><span class="go">${d[s[0]]?'✓':'→'}</span></button>`).join('')}
  <h2>More for today <span>from your bank</span></h2><div class="card" style="padding:4px 14px">
  ${more.map(m=>`<div class="word"><span style="flex:1;min-width:0"><b>${esc(m.w)}</b><small>${esc(m.ex)}</small></span>
-  <button class="icobtn" onclick="speak('${esc(m.w)}. ${esc(m.ex)}')">▶</button>
-  <button class="icobtn add" onclick='addWord(${JSON.stringify(m)},"daily")'>${inMy(m.w)?'✓':'+'}</button></div>`).join('')}</div>
+  <button class="icobtn" onclick="sp(${J(m.w+'. '+m.ex)})">▶</button>
+  <button class="icobtn add" onclick="addWord(${J(m)},'daily')">${inMy(m.w)?'✓':'+'}</button></div>`).join('')}</div>
  <h2>Tonight</h2><div class="card" style="display:flex;align-items:center;gap:12px">
   <span style="font-size:24px">🌙</span><span style="flex:1"><b>Night review · ${S.notifTime}</b><br><small class="mut">5 minutes before sleep locks the words in.</small></span>
-  <button class="pill" onclick="enableNotif()">${Notification&&Notification.permission==='granted'?'On ✓':'Turn on'}</button></div>`}
+  <button class="pill" onclick="enableNotif()">${window.Notification&&Notification.permission==='granted'?'On ✓':'Turn on'}</button></div>`}
 function goWord(){tab='words';pack='daily';query=wod.w;render()}
 function vWords(){const list=(BANK[pack]||[]).filter(x=>!query||x.w.toLowerCase().includes(query.toLowerCase())||x.ar.includes(query));
  return head()+`<h1>Words</h1>
@@ -150,12 +150,12 @@ function vWords(){const list=(BANK[pack]||[]).filter(x=>!query||x.w.toLowerCase(
  <div class="field" style="margin:9px 0"><input id="q" placeholder="Search the bank…" value="${esc(query)}" oninput="query=this.value;render();const q=document.getElementById('q');q.focus();q.setSelectionRange(q.value.length,q.value.length)"></div>
  <div class="card" style="padding:4px 14px">${list.slice(0,30).map(m=>`<div class="word"><span style="flex:1;min-width:0"><b>${esc(m.w)}</b>
   <small>${esc(m.ex)}${S.showAr?' · '+esc(m.ar):''}</small></span>
-  <button class="icobtn" onclick="speak('${esc(m.w)}. ${esc(m.ex)}')">▶</button>
-  <button class="icobtn add" onclick='addWord(${JSON.stringify(m)},"${pack}")'>${inMy(m.w)?'✓':'+'}</button></div>`).join('')||'<div class="empty">Nothing matches.</div>'}</div>
+  <button class="icobtn" onclick="sp(${J(m.w+'. '+m.ex)})">▶</button>
+  <button class="icobtn add" onclick="addWord(${J(m)},'${pack}')">${inMy(m.w)?'✓':'+'}</button></div>`).join('')||'<div class="empty">Nothing matches.</div>'}</div>
  <h2>My words <span>${S.words.length} saved · ${solid()} solid</span></h2>
  <div class="card" style="padding:4px 14px">${S.words.length?S.words.map((m,i)=>`<div class="word"><span style="flex:1;min-width:0"><b>${esc(m.w)}</b>
   <small>${m.due<=today()?'due now':'returns '+m.due} · stage ${m.stage}/5${S.showAr&&m.ar?' · '+esc(m.ar):''}</small></span>
-  <button class="icobtn" onclick="speak('${esc(m.w)}. ${esc(m.ex)}')">▶</button>
+  <button class="icobtn" onclick="sp(${J(m.w+'. '+m.ex)})">▶</button>
   <button class="icobtn" onclick="S.words.splice(${i},1);save();render()">✕</button></div>`).join('')
   :'<div class="empty">No words yet. Add one above, or tap + in the bank.</div>'}</div>
  <button class="pill" style="margin-top:12px" onclick="S.showAr=!S.showAr;save();render()">${S.showAr?'Hide Arabic':'Show Arabic'}</button>`}
@@ -168,10 +168,10 @@ async function translateAdd(){const v=$('#addin').value.trim();if(!v)return;cons
   showAdd(isAr?{w:t,ar:v,ex:''}:{w:v,ar:t,ex:''});
  }catch(e){out.innerHTML='<div class="mut" style="margin-top:10px">No connection — type the meaning yourself:</div>';showAdd({w:v,ar:'',ex:''})}}
 function showAdd(m){$('#addout').innerHTML=`<div style="margin-top:12px"><b style="font-size:20px">${esc(m.w)}</b>
- <button class="icobtn" onclick="speak('${esc(m.w)}')">▶</button>
+ <button class="icobtn" onclick="sp(${J(m.w)})">▶</button>
  <div class="field" style="margin-top:9px"><input id="addar" value="${esc(m.ar)}" placeholder="المعنى بالعربي"></div>
  <div class="field" style="margin-top:8px"><input id="addex" value="${esc(m.ex)}" placeholder="Example sentence (optional)"></div>
- <button class="btn blue" style="width:100%;margin-top:10px" onclick="saveAdd('${esc(m.w)}')">Save to my words</button></div>`}
+ <button class="btn blue" style="width:100%;margin-top:10px" onclick="saveAdd(${J(m.w)})">Save to my words</button></div>`}
 function saveAdd(w){addWord({w,ar:$('#addar').value.trim(),ex:$('#addex').value.trim()||('I use “'+w+'” every day.')},'mine')}
 function startReview(){tab='words';render();nextReview()}
 function nextReview(){const box=$('#revbox');if(!box)return;const due=dueWords();
@@ -181,8 +181,8 @@ function nextReview(){const box=$('#revbox');if(!box)return;const due=dueWords()
  const opts=[w,...others].sort(()=>Math.random()-.5);reviewQ=w;
  box.innerHTML=`<div class="card" style="margin-top:10px"><div class="kick" style="color:var(--blue)">USE IT — DON'T JUST REMEMBER IT</div>
  <p style="margin:8px 0 12px">Your friend asks about your day. Which word fits?<br><b>“${esc((w.ex||'').replace(new RegExp(w.w,'i'),'_____'))}”</b></p>
- ${opts.map(o=>`<button class="opt" onclick="answerReview(this,'${esc(o.w)}')">${esc(o.w)}${S.showAr&&o.ar?' · '+esc(o.ar):''}</button>`).join('')}
- <button class="pill" onclick="speak('${esc(w.w)}. ${esc(w.ex)}')">▶ Hear it</button></div>`;
+ ${opts.map(o=>`<button class="opt" onclick="answerReview(this,${J(o.w)})">${esc(o.w)}${S.showAr&&o.ar?' · '+esc(o.ar):''}</button>`).join('')}
+ <button class="pill" onclick="sp(${J(w.w+'. '+w.ex)})">▶ Hear it</button></div>`;
  box.scrollIntoView({behavior:'smooth',block:'center'})}
 function answerReview(btn,pick){const w=reviewQ,a=act();a.reviews++;
  const ok=pick.toLowerCase()===w.w.toLowerCase();
@@ -204,7 +204,7 @@ function vTalk(){return head()+`<h1>Talk</h1>
  <h2>Real-life drill <span>45 seconds</span></h2>
  <div class="card"><b>Introduce yourself</b><div class="mut">Name · city · what you do · one thing you love.</div>
  <div class="row" style="margin-top:11px"><button class="btn blue" onclick="drill(this)">Start 45s</button>
- <button class="btn softb" onclick="speak('Hi, I am Yousef. I live in Egypt. I work in IT support, and I train at the gym five days a week.')">▶ Model</button></div></div>`}
+ <button class="btn softb" onclick="sp('Hi, I am Yousef. I live in Egypt. I work in IT support, and I train at the gym five days a week.')">▶ Model</button></div></div>`}
 function drill(btn){let s=45;btn.disabled=true;const iv=setInterval(()=>{btn.textContent=s+'s';if(--s<0){clearInterval(iv);btn.disabled=false;btn.textContent='Start 45s';toast('Time ✓ Nice work');act().talk++;done().talk=1;save();nav()}},1000)}
 const FIXES=[[/\bi am agree\b/i,'Say: “I agree” — no “am”.'],[/\bmore better\b/i,'Say: “better” — no “more”.'],
  [/\byesterday i go\b/i,'Past: “Yesterday I went.”'],[/\bi have (\d+) years\b/i,'Say: “I am $1 years old.”'],
