@@ -3,12 +3,12 @@
  "minNativeVersionCode": 237,
  "whatsNew": "What's new: opening the phone no longer stops a session running on the laptop, plus a full session-logic audit fix across both devices.",
  "apk": {
-  "version": "2.3.215",
-  "versionCode": 265,
-  "url": "https://yousefmuhammad7.github.io/flow-clean/updates/where-im-at-v2.3.215.apk",
-  "sizeBytes": 32271459,
-  "sha256": "8e1d7a57bd62a5f5f03edc296508dc37ad86d831e8ed37fccd9a2deba301c147",
-  "whatsNew": "What's new: the bubble rebuilt as a floating capsule column in your app theme, Live widget, changelog and suggestion why."
+  "version": "2.3.219",
+  "versionCode": 267,
+  "url": "https://yousefmuhammad7.github.io/flow-clean/updates/where-im-at-v2.3.219.apk",
+  "sizeBytes": 32448446,
+  "sha256": "87cfed9035d28a0a5f50b7033ca5cc63110778dee427fee01bfeb76dd664e08b",
+  "whatsNew": "What's new: opening the phone no longer stops a session running on the laptop — focus actions are bound to the exact session, break is synced across devices, plus a deep audit fix."
  },
  "files": [
   {
