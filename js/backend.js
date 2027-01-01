@@ -5267,7 +5267,7 @@
   }
   function resumeFocus() {
     if (!store.live || !store.live.paused) return;
-    store.live.pausedAccum = (store.live.pausedAccum || 0) + Math.max(0, now() - store.live.pausedAt);
+    if (store.live.pausedAt) store.live.pausedAccum = (store.live.pausedAccum || 0) + Math.max(0, now() - store.live.pausedAt);
     store.live.paused = false; store.live.pausedAt = 0; touchLive();
     save(); syncLiveNow(); nativeFocusAction('resume'); syncShield(true); renderFocusUI(); renderAll(); pushBubblePlan(); guard('breakCancel', function(){ cancelOneNative(7301); }); guard('notifsNow', scheduleNotifications);
   }
@@ -5347,9 +5347,14 @@
         cursor = new Date(cursor.getTime() + chunk * 1000);
       }
     });
-    if (studiedMinOn(calendarTodayKey()) >= goalMin() && store.goalDay !== calendarTodayKey()) {
+    /* goal check excludes the still-live elapsed: the rows just
+       committed already carry it, counting both double-credited
+       the goal stamp */
+    var goalMinsNow = Math.floor((studiedSecsOn(calendarTodayKey())
+      - (store.live && store.live.id === live.id ? liveElapsedSecs() : 0)) / 60);
+    if (goalMinsNow >= goalMin() && store.goalDay !== calendarTodayKey()) {
       store.goalDay = calendarTodayKey(); store.goalAt = now();
-      store.goalMins = studiedMinOn(calendarTodayKey()); store.goalBy = live.title || '';
+      store.goalMins = goalMinsNow; store.goalBy = live.title || '';
     }
   }
   function nativeFocusStart(fresh) {
@@ -8049,6 +8054,18 @@
       }
       store.liveEnded[dropLive.id] = stampNow();
       store.live = keepLive;
+      store.liveU = Math.max(Number(store.liveU) || 0,
+        Number(remote.liveU) || 0) + 1;
+    } else if (!remoteLive && localLive && !store.liveEnded[localLive.id]
+        && (Number(remote.liveU) || 0) > (Number(store.liveU) || 0)) {
+      /* remote says "no session" with a newer stamp, but this
+         session was never marked ended: it started after the
+         other device ended an older one (or that device's clock
+         runs ahead). Adopting null silently deleted it and its
+         elapsed time; keep it and stamp past the remote so it
+         posts back. A genuinely ended session carries its id in
+         liveEnded and is nulled above, never reaching here. */
+      store.live = localLive;
       store.liveU = Math.max(Number(store.liveU) || 0,
         Number(remote.liveU) || 0) + 1;
     } else if ((Number(remote.liveU) || 0) > (Number(store.liveU) || 0)

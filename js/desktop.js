@@ -249,7 +249,7 @@
     save(); pushSync(); render();
   }
   function pauseResume() { var l = S().live; if (!l) return;
-    if (l.paused) { l.pausedAccum = (l.pausedAccum || 0) + Math.max(0, Date.now() - l.pausedAt);
+    if (l.paused) { if (l.pausedAt) l.pausedAccum = (l.pausedAccum || 0) + Math.max(0, Date.now() - l.pausedAt);
       l.paused = false; l.pausedAt = 0; justStartedAt = Date.now(); }
     else { l.paused = true; l.pausedAt = Date.now(); }
     S().liveU = Math.max(stampNow(), (Number(S().liveU) || 0) + 1); save(); pushSync(); render(); }
@@ -281,7 +281,16 @@
       natural: !!natural, title: l.title || '', taskId: l.taskId || '' };
     S().liveEnded = S().liveEnded || {};
     if (l.id) S().liveEnded[l.id] = stampNow();
-    S().live = null; S().liveU = Math.max(stampNow(), (Number(S().liveU) || 0) + 1); freeFocus = true; save(); pushSync();
+    S().live = null; S().liveU = Math.max(stampNow(), (Number(S().liveU) || 0) + 1); freeFocus = true;
+    /* goal stamp after live clears, or studiedSecsOn counts the
+       committed rows AND the live elapsed — double */
+    if (Math.floor(studiedSecsOn(calendarTodayKey()) / 60) >= goalMin()
+        && S().goalDay !== calendarTodayKey()) {
+      S().goalDay = calendarTodayKey(); S().goalAt = Date.now();
+      S().goalMins = Math.floor(studiedSecsOn(calendarTodayKey()) / 60);
+      S().goalBy = l.title || '';
+    }
+    save(); pushSync();
     /* every desktop session teaches too: equal, over or under the
        suggestion, the backend re-tunes from his own history */
     try { if (B() && B().learnSession)
@@ -4036,7 +4045,7 @@
   }
   function deactivate() {
     if (!root) return;
-    clearInterval(tickTimer); root.remove(); root = null;
+    clearInterval(tickTimer); clearLiveTimers(); root.remove(); root = null;
     var style = document.getElementById('wiaDesktopCss');
     if (style) style.remove();
     document.documentElement.classList.remove('wia-desktop');

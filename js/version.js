@@ -1,6 +1,6 @@
 /* Single source of truth for the app version. Bump here only;
    the Capacitor build reads this file for versionName. */
-window.FLOW_VERSION = { app: '2.3.218', date: '2027-01-01' };
+window.FLOW_VERSION = { app: '2.3.219', date: '2027-01-01' };
 
 /* In-app changelog (Settings → About → What's new). Single data
    array, oldest first: when you bump FLOW_VERSION above, append
@@ -60,6 +60,9 @@ window.FLOW_CHANGELOG = [
     'Fixed: opening the phone no longer stops a session running on the laptop — a stale timer action from an earlier session or break is never replayed onto the current one.',
     'Session audit: replaced sessions are banked and marked ended, credited time is capped at the planned length, ending twice cannot double-count, and a shrunk session length stays shrunk across devices.',
     'The phone settles an expired session only after its first sync, so a pause or extension from the laptop is never overwritten by a stale copy.'
+  ] },
+  { version: '2.3.219', date: '2027-01-01', items: [
+    'Session audit, second pass: a brand-new session is never silently deleted by a merge, the daily-goal stamp no longer double-counts the just-finished session, and finishing on the laptop stamps the goal like the phone.'
   ] }
 ];
 window.appVersion = function () { return window.FLOW_VERSION.app; };
