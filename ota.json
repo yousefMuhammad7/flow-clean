@@ -1,5 +1,5 @@
 {
- "version": "2.3.219",
+ "version": "2.3.220",
  "minNativeVersionCode": 237,
  "whatsNew": "What's new: opening the phone no longer stops a session running on the laptop, plus a full session-logic audit fix across both devices.",
  "apk": {
@@ -198,13 +198,13 @@
   },
   {
    "path": "js/backend.js",
-   "sha256": "68630d7fbe783c2c2d8167617ea8894a9fc9f5f5c21acce26b11956ed3f04639",
-   "size": 667795
+   "sha256": "58818a32bae1d02970022998f64ec5e31e2f44bed5efd43e2ebd32c0fb192f84",
+   "size": 706500
   },
   {
    "path": "js/desktop.js",
-   "sha256": "227445a45f8ff9872f755d9aa666ca44fe8a40d195bb061aae5dc71366555161",
-   "size": 274269
+   "sha256": "6426333cd2ddfbc0a15338632acc0a353032282b28b5d774a1e880ce6abd5c1c",
+   "size": 278340
   },
   {
    "path": "js/soc-manual.js",
@@ -213,8 +213,8 @@
   },
   {
    "path": "js/version.js",
-   "sha256": "c20f351535ab10db2bc07c5a0c665f6a9e9d016b60adcf1652a83c7d5d6dbcc6",
-   "size": 4594
+   "sha256": "ad62799ed91013326f0ac2db4a49ae411c574dacdc51ba6d187db5dd9c75c1c0",
+   "size": 5565
   },
   {
    "path": "say-it/icon-192.png",

@@ -40,6 +40,7 @@
   /* Free focus is the default: a session is only tied to a task when
      he picks the task option (assigns the time to that task). */
   var freeFocus = true;
+  var chosenDur = 0; /* per-session pick; never writes settings.sessionMin */
 
   function B() { return window.__wiaBackend; }
   function S() { return B().store(); }
@@ -130,7 +131,43 @@
   /* ── derived state, same rules as the phone ── */
   function liveElapsed() { var l = S().live; if (!l) return 0;
     var end = l.paused ? l.pausedAt : Date.now();
-    return Math.max(0, Math.floor((end - l.startedAt - (l.pausedAccum || 0)) / 1000)); }
+    var secs = Math.max(0, Math.floor((end - l.startedAt - (l.pausedAccum || 0)) / 1000));
+    if (Number(l.totalMs) > 0)
+      secs = Math.min(secs, Math.round(Number(l.totalMs) / 1000));
+    return secs; }
+  function liveRuns(l) {
+    if (!l) return [];
+    var startedAt = Number(l.startedAt) || 0;
+    var raw = Array.isArray(l.runs) ? l.runs : [];
+    var runs = raw.map(function (r) {
+      var from = Math.max(startedAt, Number(r && r.from) || 0);
+      var to = r && r.to ? Number(r.to) : Date.now();
+      if (l.paused && l.pausedAt && !r.to) to = Math.min(to, Number(l.pausedAt));
+      return { from: from, to: Math.max(from, to) };
+    }).filter(function (r) { return r.to > r.from; })
+      .sort(function (a, b) { return a.from - b.from; });
+    if (!runs.length && startedAt) {
+      var secs = liveElapsed();
+      return secs > 0 ? [{ from: startedAt, to: startedAt + secs * 1000 }] : [];
+    }
+    var out = [];
+    runs.forEach(function (r) {
+      var last = out[out.length - 1];
+      if (last && r.from <= last.to) last.to = Math.max(last.to, r.to);
+      else out.push({ from: r.from, to: r.to });
+    });
+    if (Number(l.totalMs) > 0) {
+      var budget = Number(l.totalMs), capped = [];
+      out.forEach(function (r) {
+        if (budget <= 0) return;
+        var len = Math.min(r.to - r.from, budget);
+        capped.push({ from: r.from, to: r.from + len });
+        budget -= len;
+      });
+      out = capped;
+    }
+    return out;
+  }
   function liveLeft() { var l = S().live; if (!l) return 0;
     return Math.max(0, Math.round(l.totalMs / 1000) - liveElapsed()); }
   /* studied time belongs to the natural calendar day it happened
@@ -139,14 +176,17 @@
   function overlapSecs(startMs, endMs, key) {
     var p = key.split('-');
     var dayStart = new Date(+p[0], +p[1] - 1, +p[2]).getTime();
-    var lo = Math.max(startMs, dayStart), hi = Math.min(endMs, dayStart + 864e5);
+    var dayEnd = new Date(+p[0], +p[1] - 1, +p[2] + 1).getTime();
+    var lo = Math.max(startMs, dayStart), hi = Math.min(endMs, dayEnd);
     return hi > lo ? Math.floor((hi - lo) / 1000) : 0;
   }
   function sessionSecsOn(s, key) {
     var secs = Number(s.secs) || 0;
     if (!secs) return 0;
     if (s.manual || !s.start) return s.date === key ? secs : 0;
-    return overlapSecs(Number(s.start), Math.min(Number(s.start) + secs * 1000, Date.now()), key);
+    var from = Number(s.wallFrom) || Number(s.start);
+    var to = Number(s.wallTo) || (Number(s.start) + secs * 1000);
+    return overlapSecs(from, Math.min(to, Date.now()), key);
   }
   function sessionCalendarKeys(s) {
     if (s.manual || !s.start) return s.date ? [s.date] : [];
@@ -163,8 +203,9 @@
   function studiedSecsOn(key) { var t = 0;
     S().sessions.forEach(function (s) { t += sessionSecsOn(s, key); });
     if (S().live) {
-      var end = S().live.paused ? S().live.pausedAt : Date.now();
-      t += overlapSecs(end - liveElapsed() * 1000, end, key);
+      liveRuns(S().live).forEach(function (r) {
+        t += overlapSecs(r.from, r.to, key);
+      });
     }
     return t; }
   function sessionsOn(key) {
@@ -234,7 +275,7 @@
          used to silently throw its studied time away */
       endFocus(false);
     }
-    mins = Math.max(1, Math.min(600, Math.round(mins || sessionMin())));
+    mins = Math.max(1, Math.min(600, Math.round(mins || chosenDur || sessionMin())));
     var assistSuggested = mins;
     try { var ss = B() && B().sleepState && B().sleepState();
       if (ss && ss.suggestedMin) assistSuggested = ss.suggestedMin; } catch (e) {}
@@ -242,16 +283,22 @@
       title: task ? task.title : 'Free focus', startedAt: Date.now(),
       totalMs: mins * 60000, paused: false, pausedAccum: 0, pausedAt: 0,
       segments: [], segStartElapsed: 0, doneTaskIds: [],
+      runs: [{ from: Date.now(), to: 0 }],
       device: 'web', assistSuggested: assistSuggested,
       devId: localStorage.getItem('wia.devid') || '' };
     freeFocus = !task;
+    if (B() && B().clearBreak) B().clearBreak();
     S().liveU = Math.max(stampNow(), (Number(S().liveU) || 0) + 1); notified5 = false; notifiedFor = ''; mode = 'focus'; breakRunning = false; breakEndsAt = 0; persistBreak(); clearComeback(); justStartedAt = Date.now();
     save(); pushSync(); render();
   }
   function pauseResume() { var l = S().live; if (!l) return;
+    if (!Array.isArray(l.runs)) l.runs = [];
     if (l.paused) { if (l.pausedAt) l.pausedAccum = (l.pausedAccum || 0) + Math.max(0, Date.now() - l.pausedAt);
-      l.paused = false; l.pausedAt = 0; justStartedAt = Date.now(); }
-    else { l.paused = true; l.pausedAt = Date.now(); }
+      l.paused = false; l.pausedAt = 0; justStartedAt = Date.now();
+      if (!l.runs.some(function (r) { return r && !r.to; }))
+        l.runs.push({ from: Date.now(), to: 0 }); }
+    else { l.paused = true; l.pausedAt = Date.now();
+      l.runs.forEach(function (r) { if (r && !r.to) r.to = Math.max(r.from, l.pausedAt); }); }
     S().liveU = Math.max(stampNow(), (Number(S().liveU) || 0) + 1); save(); pushSync(); render(); }
   function endFocus(natural) { var l = S().live; if (!l) return;
     if (l.id && S().liveEnded && S().liveEnded[l.id]) {
@@ -260,7 +307,14 @@
        session discovered hours later is not hours of study */
     var secs = Math.min(liveElapsed(),
       Number(l.totalMs) > 0 ? Math.round(Number(l.totalMs) / 1000) : liveElapsed());
-    if (secs >= 20 && !S().sessions.some(function (x) {
+    if (secs >= 20 && B() && B().commitSession) {
+      /* one commit path both devices: wall runs, segment partition,
+         deterministic chunk rows, 20s threshold */
+      (l.runs || []).forEach(function (r) {
+        if (r && !r.to) r.to = Math.max(r.from, Date.now());
+      });
+      B().commitSession(l, secs);
+    } else if (secs >= 20 && !S().sessions.some(function (x) {
       return x.id === 's-' + l.id; })) {
       /* split at midnight: studied time is the natural day's,
          even though the task day rolls at 06:00 */
@@ -374,7 +428,28 @@
       : Number((S().settings || {}).shortBreakMin) || 5) * 60);
     breakRunning = !!autoStart;
     breakEndsAt = autoStart ? Date.now() + breakLeft * 1000 : 0;
+    if (autoStart && B() && B().startBreak) {
+      var sb = B().startBreak(m, breakLeft / 60);
+      if (sb) { breakEndsAt = sb.endsAt; breakTotal = Math.round(sb.totalMs / 1000); }
+    }
     persistBreak(); render(); }
+  function syncBreakFromStore() {
+    var b = S().break;
+    if (b && Number(b.endsAt) > Date.now() && !S().live) {
+      mode = b.kind === 'long' ? 'long' : 'short';
+      breakRunning = true;
+      breakEndsAt = Number(b.endsAt);
+      breakTotal = Math.round((Number(b.totalMs) || 300000) / 1000);
+      breakLeft = Math.max(0, Math.ceil((breakEndsAt - Date.now()) / 1000));
+      return true;
+    }
+    if (breakRunning && mode !== 'focus' && !b) {
+      /* cleared/settled on the phone */
+      breakRunning = false; breakEndsAt = 0; mode = 'focus';
+      persistBreak();
+    }
+    return false;
+  }
   function persistBreak() {
     try {
       if (mode !== 'focus' && breakRunning && breakEndsAt)
@@ -384,6 +459,7 @@
     } catch (e) {}
   }
   function restoreBreak() {
+    if (syncBreakFromStore()) return;
     try {
       var b = JSON.parse(localStorage.getItem('wia.desktop.break') || 'null');
       if (b && b.endsAt) {
@@ -402,6 +478,12 @@
     } catch (e) {}
   }
   function laptopNotify(title, body) {
+    var qf = (B() && B().getPref && B().getPref('quietFrom')) || '05:00';
+    var qt = (B() && B().getPref && B().getPref('quietTo')) || '16:00';
+    var d = new Date();
+    var hm = pad(d.getHours()) + ':' + pad(d.getMinutes());
+    var quiet = qf > qt ? (hm > qf || hm < qt) : (hm > qf && hm < qt);
+    if (quiet) return;
     toast(title + ' — ' + body);
     if ('Notification' in window && Notification.permission === 'granted') {
       try { var n = new Notification(title, { body: body, tag: 'where-im-at-timer', renotify: true });
@@ -2067,8 +2149,8 @@
     var live = S().live, tasks = todayTasks();
     var open = tasks.filter(function (t) { return !t.done; });
     var activeId = live ? live.taskId : (freeFocus ? '' : (open[0] && open[0].id));
-    var clock = mode === 'focus' ? (live ? liveLeft() : sessionMin() * 60) : breakLeft;
-    var total = mode === 'focus' ? (live ? live.totalMs / 1000 : sessionMin() * 60) : breakTotal;
+    var clock = mode === 'focus' ? (live ? liveLeft() : (chosenDur || sessionMin()) * 60) : breakLeft;
+    var total = mode === 'focus' ? (live ? live.totalMs / 1000 : (chosenDur || sessionMin()) * 60) : breakTotal;
     var running = mode === 'focus' ? !!(live && !live.paused) : breakRunning;
     var studied = Math.floor(studiedSecsOn(calendarTodayKey()) / 60), goal = goalMin();
     var sessionsToday = sessionsOn(calendarTodayKey());
@@ -2077,7 +2159,7 @@
       var end = new Date(Date.now() + mins * 60000);
       estFinish = '<div class="d-est">Estimated finish <b>' + pad(end.getHours()) + ':' +
         pad(end.getMinutes()) + '</b></div>'; }
-    var curDur = live ? Math.round(live.totalMs / 60000) : sessionMin();
+    var curDur = live ? Math.round(live.totalMs / 60000) : (chosenDur || sessionMin());
     var chips = [15, 25, 35, 50].map(function (m) {
       return '<button data-dur="' + m + '" class="' + (curDur === m ? 'on' : '') + '">' + m + 'm</button>';
     }).join('');
@@ -2776,14 +2858,13 @@
       });
     });
     if (S().live) {
-      var liveEnd = S().live.paused ? S().live.pausedAt : Date.now();
-      var liveFrom = liveEnd - liveElapsed() * 1000;
-      var lc = new Date(liveFrom);
-      while (lc.getTime() < liveEnd) {
-        var lk = dayKeyOf(lc);
-        byDay[lk] = (byDay[lk] || 0) + overlapSecs(liveFrom, liveEnd, lk);
-        lc = new Date(lc.getFullYear(), lc.getMonth(), lc.getDate() + 1);
-      }
+      liveRuns(S().live).forEach(function (r) {
+        var rk = dayKeyOf(new Date(r.from));
+        byDay[rk] = (byDay[rk] || 0) + overlapSecs(r.from, r.to, rk);
+        var rk2 = dayKeyOf(new Date(r.to - 1));
+        if (rk2 !== rk)
+          byDay[rk2] = (byDay[rk2] || 0) + overlapSecs(r.from, r.to, rk2);
+      });
     }
     var days = Object.keys(byDay).filter(function (k) { return byDay[k] > 0; });
     var totalSecs = days.reduce(function (a, k) { return a + byDay[k]; }, 0);
@@ -2973,7 +3054,8 @@
       (d.at ? ' · ' + new Date(d.at).toLocaleDateString() : '') + '</div></div>' +
       '<button class="pop-x" data-draft-close title="Close">' + dic('x', 13) + '</button></div>' +
       '<h4 class="d-tvtitle">' + esc(d.name || d.note || '') + '</h4>' +
-      (d.img ? '<img src="' + d.img + '" alt="" class="d-draftimg">' : '') +
+      ((d.photo || d.src || d.img) && /^data:image\//.test(d.photo || d.src || d.img || '')
+        ? '<img src="' + (d.photo || d.src || d.img) + '" alt="" class="d-draftimg">' : '') +
       (d.note && d.note !== d.name ? '<p class="d-tvnote">' + esc(d.note) + '</p>' : '') +
       (d.link ? '<p class="d-draftlink"><a href="' + esc(d.link) + '" target="_blank" rel="noopener">' + esc(d.link) + '</a></p>' : '') +
       '<div class="d-popactions">' +
@@ -3119,7 +3201,7 @@
     var keepScrollY = window.scrollY || 0;
     if (B() && B().rev) lastRev = B().rev();
     var live = S().live;
-    var clock = mode === 'focus' ? (live ? liveLeft() : sessionMin() * 60) : breakLeft;
+    var clock = mode === 'focus' ? (live ? liveLeft() : (chosenDur || sessionMin()) * 60) : breakLeft;
     var running = mode === 'focus' ? !!(live && !live.paused) : breakRunning;
     var focusChanged = running !== wasRunning; wasRunning = running;
     root.classList.toggle('focusing', running);
@@ -3662,7 +3744,7 @@
     if (refocusQ) { var rq = root.querySelector(refocusQ); refocusQ = '';
       if (rq) { rq.focus(); rq.setSelectionRange(rq.value.length, rq.value.length); } }
     root.querySelectorAll('[data-mode]').forEach(function (b) { b.onclick = function () {
-      if (b.dataset.mode === 'focus') { mode = 'focus'; breakRunning = false; breakEndsAt = 0; persistBreak(); render(); }
+      if (b.dataset.mode === 'focus') { mode = 'focus'; breakRunning = false; breakEndsAt = 0; if (B() && B().clearBreak && B().clearBreak()) save(); persistBreak(); render(); }
       else setBreak(b.dataset.mode); }; });
     root.querySelectorAll('[data-dur]').forEach(function (b) { b.onclick = function () {
       setDuration(+b.dataset.dur); }; });
@@ -3733,8 +3815,9 @@
   function pushSync() { try { B().syncNow(); } catch (e) {} }
   function setDuration(mins) {
     mins = Math.max(1, Math.min(600, Math.round(mins)));
-    S().settings.sessionMin = mins;
-    if (B() && B().stampSetting) B().stampSetting('sessionMin');
+    /* a duration chip is a per-session choice, never the global
+       default — only the Goal popup writes settings.sessionMin */
+    chosenDur = mins;
     var l = S().live;
     if (l && mode === 'focus') {
       /* retime the session on screen right now, keeping elapsed;
@@ -3745,22 +3828,31 @@
       notified5 = liveLeft() <= 300;
       save(); pushSync(); render();
       toast('السيشن بقت ' + mins + ' دقيقة — فاضل ' + fmtClock(liveLeft()));
-    } else { save(); render(); } }
+    } else { render(); } }
   function resetTimer() {
     if (mode === 'focus') { if (S().live) endFocus(false); else render(); }
     else setBreak(mode); }
   function skipTimer() {
     if (mode === 'focus') { if (S().live) endFocus(false); setBreak('short', true); }
-    else { mode = 'focus'; breakRunning = false; breakEndsAt = 0; persistBreak(); render(); } }
+    else { mode = 'focus'; breakRunning = false; breakEndsAt = 0; if (B() && B().clearBreak && B().clearBreak()) save(); persistBreak(); render(); } }
   function toggleStart() {
     if (mode !== 'focus') {
       breakRunning = !breakRunning;
-      if (breakRunning) { justStartedAt = Date.now(); breakEndsAt = Date.now() + breakLeft * 1000; }
-      else if (breakEndsAt) breakLeft = Math.max(0, Math.ceil((breakEndsAt - Date.now()) / 1000));
+      if (breakRunning) {
+        justStartedAt = Date.now(); breakEndsAt = Date.now() + breakLeft * 1000;
+        if (B() && B().startBreak) {
+          var sb2 = B().startBreak(mode, breakLeft / 60);
+          if (sb2) breakEndsAt = sb2.endsAt;
+        }
+      } else {
+        if (breakEndsAt) breakLeft = Math.max(0, Math.ceil((breakEndsAt - Date.now()) / 1000));
+        if (B() && B().clearBreak) B().clearBreak();
+        save();
+      }
       persistBreak(); render(); return; }
     if (!S().live) {
       var open = todayTasks().filter(function (t) { return !t.done; });
-      startFocus(freeFocus ? null : (open[0] || null), sessionMin());
+      startFocus(freeFocus ? null : (open[0] || null), chosenDur || sessionMin());
       if ('Notification' in window && Notification.permission === 'default') enableNotify();
     } else pauseResume();
   }
@@ -3922,6 +4014,8 @@
   function tick() {
     if (!root) return;
     tickCount++;
+    if (B() && B().settleBreak) B().settleBreak();
+    syncBreakFromStore();
     /* backend fast-polls the live session every few seconds; if a
        pause/resume landed from the phone, repaint now instead of
        waiting for this page's own 20s sync tick */
@@ -4000,7 +4094,9 @@
         ? Math.ceil((breakEndsAt - Date.now()) / 1000) : breakLeft - 1;
       if (breakLeft <= 0) { breakRunning = false; mode = 'focus'; breakEndsAt = 0;
         persistBreak();
-        laptopNotify('البريك خلص', 'يلا نكمل'); render(); return; }
+        if (!(B() && B().settleBreak && B().settleBreak()))
+          laptopNotify('البريك خلص', 'يلا نكمل');
+        render(); return; }
       var c2 = root.querySelector('#dClock'); if (c2) c2.textContent = fmtClock(breakLeft);
       paintProgOnce();
     }

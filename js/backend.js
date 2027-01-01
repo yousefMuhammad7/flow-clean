@@ -311,6 +311,7 @@
       settings: { theme: 'dark', focusTheme: 'duck', goalMin: 45, sessionMin: 45, dayGoalMin: 120, shortBreakMin: 5, longBreakMin: 15, dayStartHour: 6 },
       setU: {}, del: {}, sdel: {}, ddel: {}, adel: {}, cdel: {}, dydel: {}, courseAlias: {},
       live: null, liveU: 0, liveEnded: {},
+      break: null, breakU: 0, breakPinged: '', draftCatDel: {},
       freezes: 0, frozen: [], frzAwarded: 0, frzU: 0, frzRun: 0, frzRunDay: '', frzSettled: '', frzLog: [],
       goalDay: '', goalAt: 0, goalMins: 0, goalBy: '',
       lastEnd: null,
@@ -427,6 +428,7 @@
      so the fast poll can tell "nothing new" from "course
      progress arrived but the live session did not change". */
   var syncDirty = true, syncDirtyGen = 0, storeRev = 0, lastRemoteSig = '';
+  var lastRemoteVer = 0;
   var syncAttempted = false; /* first sync finished (ok or not) */
   /* Hybrid logical clock for every merge stamp: a device whose
      clock runs ahead used to win every merge for as long as it was
@@ -646,7 +648,9 @@
         adel: other.adel, cdel: other.cdel, dydel: other.dydel,
         settings: other.settings, setU: other.setU,
         setDayU: other.setDayU, live: other.live, liveU: other.liveU,
-        liveEnded: other.liveEnded, freezes: other.freezes,
+        liveEnded: other.liveEnded, break: other.break,
+        breakU: other.breakU, breakPinged: other.breakPinged,
+        draftCatDel: other.draftCatDel, freezes: other.freezes,
         frozen: other.frozen, frzAwarded: other.frzAwarded,
         frzU: other.frzU, frzLog: other.frzLog,
         distractions: other.distractions,
@@ -658,7 +662,29 @@
       flushSave(); renderAll();
     });
   });
-  window.addEventListener('pagehide', function(){ flushSave(); guard('notifsHide', scheduleNotifications); });
+  var lastBaseDoc = null;
+  function pagehideSync() {
+    flushSave();
+    guard('widgetHide', writeWidgetSummary);
+    guard('bubbleHide', pushBubblePlan);
+    if (!syncDirty) return;
+    var key = '';
+    try { key = localStorage.getItem('wia.v3.flowkey') || ''; } catch (_) {}
+    if (!key) return;
+    if (isNative()) { guard('syncHideNative', syncNow); return; }
+    if (typeof fetch !== 'function') return;
+    try {
+      var patch = diffPatch(syncDoc(), lastBaseDoc || {});
+      if (patch.empty) return;
+      delete patch.empty;
+      fetch(SYNC_API + '/sync?k=' + encodeURIComponent(key), {
+        method: 'POST', keepalive: true,
+        headers: { 'x-wia-key': key, 'content-type': 'application/json' },
+        body: JSON.stringify(patch)
+      }).catch(function () {});
+    } catch (_) {}
+  }
+  window.addEventListener('pagehide', function(){ pagehideSync(); guard('notifsHide', scheduleNotifications); });
   window.addEventListener('beforeunload', function(){ flushSave(); });
   window.addEventListener('online', function(){ guard('syncOnline', syncNow); });
   window.addEventListener('focus', function(){ guard('syncFocus', function(){ syncNow({ liveCheck: true }); }); });
@@ -670,7 +696,12 @@
     });
   }
   document.addEventListener('visibilitychange', function () {
-    if (document.hidden) { flushSave(); if (syncDirty) guard('syncHide', syncNow); }
+    if (document.hidden) {
+      flushSave();
+      guard('widgetHidden', writeWidgetSummary);
+      guard('bubbleHidden', pushBubblePlan);
+      if (syncDirty) guard('syncHide', syncNow);
+    }
     else {
       guard('syncVisible', syncNow); /* laptop may have started a session */
       /* the day may have rolled at 06:00 while the app sat in the
@@ -703,6 +734,149 @@
     store.setDayU[k][day] = stampNow();
     stampSetting(k);
   }
+  /* Deterministic content tie-break: two devices that stamped the
+     same millisecond (or a clock-skew clamp landed both on the same
+     stamp) must pick the SAME winner without talking, or each keeps
+     its own copy and they flip-flop forever. Stable stringify +
+     hash compare is that shared coin. */
+  function stableJson(x) {
+    if (x === null || typeof x !== 'object') return JSON.stringify(x);
+    if (Array.isArray(x)) return '[' + x.map(stableJson).join(',') + ']';
+    return '{' + Object.keys(x).sort().map(function (k) {
+      return JSON.stringify(k) + ':' + stableJson(x[k]);
+    }).join(',') + '}';
+  }
+  function contentHash(x) {
+    var str = stableJson(x), h1 = 5381, h2 = 52711;
+    for (var i = 0; i < str.length; i++) {
+      var ch = str.charCodeAt(i);
+      h1 = (((h1 << 5) + h1 + ch) | 0);
+      h2 = (((h2 << 5) + h2) ^ ch);
+    }
+    return (h1 >>> 0).toString(36) + '.' + (h2 >>> 0).toString(36)
+      + '.' + str.length;
+  }
+  /* newer of two stamped copies; equal stamps -> hash winner,
+     identical on both devices regardless of argument order */
+  function pickNewer(a, b, stampOf) {
+    var sa = stampOf(a), sb = stampOf(b);
+    if (sb !== sa) return sb > sa ? b : a;
+    return contentHash(b) > contentHash(a) ? b : a;
+  }
+  /* A stamp from the future (skewed clock on the other device)
+     would win every merge until real time catches up. Clamp
+     received stamps to a small skew allowance; causality via
+     observeStamps still orders later local edits after them. */
+  function clampStamp(v) {
+    v = Number(v) || 0;
+    var cap = now() + 5 * 60000;
+    return v > cap ? cap : v;
+  }
+  function clampRemoteStamps(x, depth) {
+    if (!x || typeof x !== 'object' || depth > 8) return;
+    Object.keys(x).forEach(function (k) {
+      var v = x[k];
+      if (typeof v === 'number' && v > 0
+          && (k === 'u' || /U$/.test(k) || k === 'doneAt'
+            || k === 'undoneAt' || k === 'goalAt' || k === 'dailySetAt'))
+        x[k] = clampStamp(v);
+      else if (v && typeof v === 'object') clampRemoteStamps(v, depth + 1);
+    });
+    /* tombstone / stamp maps carry bare numbers under arbitrary ids */
+    ['del', 'sdel', 'ddel', 'adel', 'cdel', 'dydel', 'liveEnded',
+     'setU', 'prefsKeyU', 'itemDel', 'subDel', 'draftCatDel',
+     'appGone'].forEach(function (m) {
+      var map = x[m];
+      if (map && typeof map === 'object')
+        Object.keys(map).forEach(function (id) {
+          if (typeof map[id] === 'number') map[id] = clampStamp(map[id]);
+        });
+    });
+    if (x.setDayU && typeof x.setDayU === 'object')
+      Object.keys(x.setDayU).forEach(function (k) {
+        var map = x.setDayU[k] || {};
+        Object.keys(map).forEach(function (day) {
+          if (typeof map[day] === 'number') map[day] = clampStamp(map[day]);
+        });
+      });
+  }
+  /* Wall-clock run stretches of a live session. Elapsed-only math
+     (startedAt + elapsed) attributes a pause across midnight to
+     the wrong day; runs record when the timer actually ran. */
+  function liveRuns(live, endMs) {
+    if (!live) return [];
+    var startedAt = Number(live.startedAt) || 0;
+    var raw = Array.isArray(live.runs) ? live.runs : [];
+    var runs = raw.map(function (r) {
+      var from = Math.max(startedAt, Number(r && r.from) || 0);
+      var to = r && r.to ? Number(r.to) : (endMs || now());
+      if (live.paused && live.pausedAt && !r.to)
+        to = Math.min(to, Number(live.pausedAt));
+      return { from: from, to: Math.max(from, to) };
+    }).filter(function (r) { return r.to > r.from; })
+      .sort(function (a, b) { return a.from - b.from || a.to - b.to; });
+    if (!runs.length && startedAt) {
+      /* legacy session without runs: one stretch, pause-aware end */
+      var elapsedEnd = (live.paused && live.pausedAt ? live.pausedAt : (endMs || now()));
+      var secs = Math.max(0, Math.floor((elapsedEnd - startedAt
+        - (Number(live.pausedAccum) || 0)) / 1000));
+      if (Number(live.totalMs) > 0)
+        secs = Math.min(secs, Math.round(Number(live.totalMs) / 1000));
+      if (secs > 0) runs = [{ from: startedAt, to: startedAt + secs * 1000 }];
+      return runs;
+    }
+    /* union: overlaps (merged copies, double resume) count once */
+    var out = [];
+    runs.forEach(function (r) {
+      var last = out[out.length - 1];
+      if (last && r.from <= last.to) last.to = Math.max(last.to, r.to);
+      else out.push({ from: r.from, to: r.to });
+    });
+    /* cap total credited wall time at the planned length */
+    if (Number(live.totalMs) > 0) {
+      var budget = Number(live.totalMs), capped = [];
+      out.forEach(function (r) {
+        if (budget <= 0) return;
+        var len = Math.min(r.to - r.from, budget);
+        capped.push({ from: r.from, to: r.from + len });
+        budget -= len;
+      });
+      out = capped;
+    }
+    return out;
+  }
+  function openRun(live, at) {
+    if (!live) return;
+    if (!Array.isArray(live.runs)) live.runs = [];
+    var open = live.runs.filter(function (r) { return r && !r.to; })[0];
+    if (!open) live.runs.push({ from: at || now(), to: 0 });
+  }
+  function closeRun(live, at) {
+    if (!live || !Array.isArray(live.runs)) return;
+    live.runs.forEach(function (r) {
+      if (r && !r.to) r.to = Math.max(Number(r.from) || 0, at || now());
+    });
+  }
+  /* keep runs consistent with the paused flag after any adoption
+     path (native action, sync merge) flipped it without touching runs */
+  function syncRuns(live) {
+    if (!live) return;
+    if (!Array.isArray(live.runs) || !live.runs.length) {
+      /* seed from what we know: started, minus paused stretches we
+         cannot place — one stretch ending at the pause/now minus
+         accumulated pause is the honest legacy approximation */
+      var end = live.paused && live.pausedAt ? live.pausedAt : now();
+      var secs = Math.max(0, Math.floor((end - (Number(live.startedAt) || end)
+        - (Number(live.pausedAccum) || 0)) / 1000));
+      live.runs = secs > 0
+        ? [{ from: Math.max(Number(live.startedAt) || 0, end - secs * 1000),
+             to: live.paused ? end : 0 }]
+        : (live.paused ? [] : [{ from: now(), to: 0 }]);
+      return;
+    }
+    if (live.paused) closeRun(live, live.pausedAt || now());
+    else openRun(live, now());
+  }
 
   /* ── derived day state ──
      Studied time belongs to the natural calendar day it actually
@@ -714,14 +888,18 @@
   function overlapSecs(startMs, endMs, key) {
     var p = key.split('-');
     var dayStart = new Date(+p[0], +p[1] - 1, +p[2]).getTime();
-    var lo = Math.max(startMs, dayStart), hi = Math.min(endMs, dayStart + 864e5);
+    /* next LOCAL midnight, not +24h: DST days are 23/25 hours */
+    var dayEnd = new Date(+p[0], +p[1] - 1, +p[2] + 1).getTime();
+    var lo = Math.max(startMs, dayStart), hi = Math.min(endMs, dayEnd);
     return hi > lo ? Math.floor((hi - lo) / 1000) : 0;
   }
   function sessionSecsOn(s, key) {
     var secs = Number(s.secs) || 0;
     if (!secs) return 0;
     if (s.manual || !s.start) return s.date === key ? secs : 0;
-    return overlapSecs(Number(s.start), Math.min(Number(s.start) + secs * 1000, now()), key);
+    var from = Number(s.wallFrom) || Number(s.start);
+    var to = Number(s.wallTo) || (Number(s.start) + secs * 1000);
+    return overlapSecs(from, Math.min(to, now()), key);
   }
   function sessionCalendarKeys(s) {
     if (s.manual || !s.start) return s.date ? [s.date] : [];
@@ -739,8 +917,9 @@
     var total = 0;
     store.sessions.forEach(function (s) { total += sessionSecsOn(s, key); });
     if (store.live) {
-      var end = store.live.paused ? store.live.pausedAt : now();
-      total += overlapSecs(end - liveElapsedSecs() * 1000, end, key);
+      liveRuns(store.live).forEach(function (r) {
+        total += overlapSecs(r.from, r.to, key);
+      });
     }
     return total;
   }
@@ -2602,7 +2781,7 @@
      the list from just before it, and this page would then skip every later
      pull because the number had not moved. Comparing the list heals that. */
   function trackerSig(rows) {
-    var parts = (rows || []).map(function (x) { return String((x && x.id) || '') + '|' + String((x && x.date) || ''); }).sort();
+    var parts = (rows || []).map(function (x) { return String((x && x.id) || '') + '|' + String((x && x.date) || '') + '|' + String((x && x.status) || '') + '|' + String((x && x.title) || ''); }).sort();
     var h = 5381;
     var s = parts.join(',');
     for (var i = 0; i < s.length; i++) h = (((h * 33) >>> 0) ^ s.charCodeAt(i)) >>> 0;
@@ -3189,9 +3368,27 @@
     Security: 'np-shield' };
   function draftCats() {
     var base = DRAFT_CATS.slice();
-    (settings().draftCats || []).forEach(function (c) { if (base.indexOf(c) < 0) base.push(c); });
-    drafts().forEach(function (d) { if (d.cat && base.indexOf(d.cat) < 0) base.push(d.cat); });
+    var del = store.draftCatDel || {};
+    var catStamp = Number((store.setU || {}).draftCats) || 0;
+    (settings().draftCats || []).forEach(function (c) {
+      if (base.indexOf(c) < 0 && !(Number(del[c]) > catStamp)) base.push(c);
+    });
+    drafts().forEach(function (d) {
+      if (d.cat && base.indexOf(d.cat) < 0
+          && !(Number(del[d.cat]) > catStamp)) base.push(d.cat);
+    });
     return base;
+  }
+  function deleteDraftCat(name) {
+    if (!name || DRAFT_CATS.indexOf(name) >= 0) return false;
+    store.draftCatDel = store.draftCatDel || {};
+    store.draftCatDel[name] = stampNow();
+    settings().draftCats = (settings().draftCats || [])
+      .filter(function (c) { return c !== name; });
+    if (draftFilter === name) draftFilter = 'All';
+    save(); renderDrafts();
+    toast('اتمسح تخصص ' + name);
+    return true;
   }
   function draftWhen(d) {
     var at = d.at || d.u || d.created;
@@ -3318,6 +3515,7 @@
     }
     function row(c) {
       var n = count(c), on = draftFilter === c;
+      var customCat = DRAFT_CATS.indexOf(c) < 0 && c !== 'All' && c !== 'Pinned';
       var icon = c === 'All' ? 'np-grid' : c === 'Pinned' ? 'np-pin'
         : (CAT_ICONS[c] || 'np-note');
       return '<button type="button" class="chip df-cat' + (on ? ' on' : '') +
@@ -3327,7 +3525,10 @@
         '<span class="df-ic"><svg class="ic" aria-hidden="true"><use href="#' + icon + '"/></svg></span>' +
         '<span class="df-name">' + esc(c) + '</span>' +
         (on ? '<svg class="ic df-check" aria-hidden="true"><use href="#np-check"/></svg>' : '') +
-        '<span class="cnt">' + n + '</span></button>';
+        '<span class="cnt">' + n + '</span>' +
+        (customCat ? '<span class="df-del" data-draft-delcat="' + esc(c) +
+          '" role="button" aria-label="Delete category ' + esc(c) + '">×</span>' : '') +
+        '</button>';
     }
     var custom = draftCats().filter(function (c) { return DRAFT_CATS.indexOf(c) < 0; });
     var groups = DRAFT_GROUPS.concat(custom.length ? [['Yours', custom]] : []);
@@ -3372,7 +3573,7 @@
       if (existing) name = existing;
       else {
         settings().draftCats = (settings().draftCats || []).concat([name]);
-        stampSetting('draftCats');
+        stampSetting('draftCats'); /* newer than any tombstone: revives it */
       }
       save(); closeSheets();
       toast('بقى عندك تخصص ' + name);
@@ -4303,6 +4504,9 @@
   }
   function gradeNote(d, grade) {
     var sr = d.sr || (d.sr = { due: todayKey(), interval: 1, ease: 2.5, reps: 0, lapses: 0, reviews: 0, last: '' });
+    /* one grade per day: a double tap / stale bubble grade must
+       not advance the schedule twice */
+    if (sr.last === todayKey() && (Number(sr.reviews) || 0) > 0) return false;
     sr.reviews = (sr.reviews || 0) + 1;
     sr.last = todayKey();
     if (grade === 'again') {
@@ -4321,6 +4525,7 @@
     sr.due = addDays(todayKey(), sr.interval);
     sr.u = stampNow();
     stamp(d); save();
+    return true;
   }
   /* tomorrow's plan, arranged at day's end from leftovers and the
      next course lessons; he wakes up to it ready */
@@ -4484,6 +4689,7 @@
        as history, manual tasks are never touched */
     store.tasks = store.tasks.filter(function (t) {
       if (!t || t.src !== 'daily-rotation' || t.done) return true;
+      if (t.date && t.date > today) return true; /* postponed: his date wins */
       if (slotIds[t.trackCourseId]) return true;
       tomb('del', t.id); changed = true;
       return false;
@@ -4565,6 +4771,7 @@
         /* duplicate auto rows for the same slot: keep the one task */
         mine.forEach(function (t) {
           if (t.done || t === todayTask) return;
+          if (t.date && t.date > today) return; /* postponed copy is his */
           if (!todayTask && t === openOld) return;
           tomb('del', t.id); t._drop = 1; changed = true;
         });
@@ -4604,6 +4811,14 @@
       if (x.task) {
         var t = x.task;
         if (!t.done) {
+          /* An automatic pass must not mutate his existing task:
+             re-estimating/re-dating it here stamped rotU "now" and
+             beat a manual postpone (schedU) made on the other
+             device, resurrecting it onto today. Only his manual
+             bring re-sizes; a task he scheduled himself
+             (schedU newer than rotU) is never touched at all. */
+          var manualSched = (Number(t.schedU) || 0) > (Number(t.rotU) || 0);
+          if (!manualBring || manualSched) return;
           var dirty = t.date !== today || t.est !== est || t.prio !== x.prio;
           t.date = today; t.est = est; t.prio = x.prio;
           /* the open slot task stays — unless the course has
@@ -4759,6 +4974,69 @@
   }
 
   /* ════════════════ RENDER: profile + settings values ════════════════ */
+  /* Freezes, for real: one earned per 7-day streak milestone
+     (bank capped at 3), spent automatically on a missed day so
+     the streak survives it. Settled day by day up to yesterday;
+     frzU stamps the whole block so a spend on one device is not
+     resurrected by max() merging on the other. */
+  function settleFreezes() {
+    var yesterday = addDays(calendarTodayKey(), -1);
+    if (!store.frzSettled) {
+      /* first run: seed from the streak he already has, no
+         retroactive spends on days already gone */
+      var run = 0, key = yesterday;
+      for (var i = 0; i < 3650; i++) {
+        var st0 = dayState(key);
+        if (st0 === 'done' || st0 === 'frozen') { run++; key = addDays(key, -1); }
+        else break;
+      }
+      store.frzRun = run; store.frzRunDay = yesterday;
+      var milestones = Math.floor(run / 7);
+      if (milestones > (Number(store.frzAwarded) || 0)) {
+        store.freezes = Math.min(3, freezesLeft()
+          + milestones - (Number(store.frzAwarded) || 0));
+        store.frzAwarded = milestones;
+      }
+      store.frzSettled = yesterday;
+      store.frzU = stampNow();
+      return true;
+    }
+    if (store.frzSettled >= yesterday) return false;
+    var changed = false;
+    var day = addDays(store.frzSettled, 1);
+    var guardN = 0;
+    while (day <= yesterday && guardN++ < 370) {
+      var studied = studiedSecsOn(day) > 0;
+      var wasFrozen = (store.frozen || []).indexOf(day) >= 0;
+      if (studied || wasFrozen) {
+        store.frzRun = (Number(store.frzRun) || 0) + 1;
+        if (studied && store.frzRun % 7 === 0) {
+          store.frzAwarded = (Number(store.frzAwarded) || 0) + 1;
+          if (freezesLeft() < 3) store.freezes = freezesLeft() + 1;
+          store.frzLog = (store.frzLog || []).concat([
+            { at: now(), day: day, text: 'earned' }]).slice(-24);
+        }
+      } else if (freezesLeft() > 0 && (Number(store.frzRun) || 0) > 0) {
+        store.freezes = freezesLeft() - 1;
+        store.frozen = (store.frozen || []).concat([day]).sort();
+        store.frzRun = (Number(store.frzRun) || 0) + 1;
+        store.frzLog = (store.frzLog || []).concat([
+          { at: now(), day: day, text: 'spent' }]).slice(-24);
+      } else {
+        store.frzRun = 0;
+      }
+      store.frzRunDay = day;
+      store.frzSettled = day;
+      changed = true;
+      day = addDays(day, 1);
+    }
+    if (changed) store.frzU = stampNow();
+    return changed;
+  }
+  function persistAchievements() {
+    var list = achievements();
+    return list;
+  }
   function achievements() {
     var totalMin = store.sessions.reduce(function (a, s) { return a + (Number(s.secs) || 0); }, 0) / 60;
     var goalDayKeys = {};
@@ -4767,7 +5045,7 @@
     });
     var goalHit = Object.keys(goalDayKeys)
       .filter(function (k) { return studiedMinOn(k) >= goalMin(); }).length;
-    return [
+    var list = [
       { name: '21-day streak', cur: streak(), target: 21, unit: 'days', tier: 'Gold' },
       { name: 'Goal hit 7 days', cur: goalHit, target: 7, unit: 'days', tier: 'Gold' },
       { name: '50 sessions', cur: store.sessions.length, target: 50, unit: 'sessions', tier: 'Silver' },
@@ -4775,6 +5053,18 @@
       { name: '20 hours studied', cur: Math.floor(totalMin / 60), target: 20, unit: 'hours', tier: 'Bronze' },
       { name: '100 tasks done', cur: store.tasks.filter(function (t) { return t.done; }).length, target: 100, unit: 'tasks', tier: 'Bronze' }
     ];
+    /* earned is persisted the moment it is derived true and never
+       lost: a streak that later breaks does not un-earn the badge
+       the sheet promises is kept */
+    store.achievements = store.achievements || { earned: {} };
+    store.achievements.earned = store.achievements.earned || {};
+    list.forEach(function (a) {
+      if (a.cur >= a.target && !store.achievements.earned[a.name])
+        store.achievements.earned[a.name] = now();
+      a.earned = !!store.achievements.earned[a.name];
+      if (a.earned && a.cur < a.target) a.cur = a.target;
+    });
+    return list;
   }
   function renderProfile() {
     var today = todayKey();
@@ -5212,7 +5502,83 @@
   function liveElapsedSecs() {
     var live = store.live; if (!live) return 0;
     var end = live.paused ? live.pausedAt : now();
-    return Math.max(0, Math.floor((end - live.startedAt - (live.pausedAccum || 0)) / 1000));
+    var secs = Math.max(0, Math.floor((end - live.startedAt - (live.pausedAccum || 0)) / 1000));
+    /* display/credit never past the planned length, even while an
+       expired session waits to be settled */
+    if (Number(live.totalMs) > 0)
+      secs = Math.min(secs, Math.round(Number(live.totalMs) / 1000));
+    return secs;
+  }
+  /* ── synced break: one break state on phone, laptop, widget and
+     bubble. store.break {id,endsAt,totalMs,kind,startedAt} with
+     breakU as its LWW stamp; starting a session anywhere clears
+     it everywhere; the end ping fires once (breakPinged). ── */
+  function touchBreak() {
+    store.breakU = Math.max(stampNow(), (Number(store.breakU) || 0) + 1);
+  }
+  function activeBreak() {
+    var b = store.break;
+    return b && Number(b.endsAt) > now() ? b : null;
+  }
+  function startBreak(kind, mins) {
+    var totalMs = Math.max(60000, Math.round((Number(mins)
+      || (kind === 'long' ? Number(settings().longBreakMin) || 15
+        : Number(settings().shortBreakMin) || 5)) * 60000));
+    store.break = { id: uid('break'), kind: kind === 'long' ? 'long' : 'short',
+      startedAt: now(), totalMs: totalMs, endsAt: now() + totalMs };
+    touchBreak();
+    /* this device owns the end ping for this break (it arms the
+       native alarm / shows the toast); the other device settles
+       silently, so the ping lands exactly once */
+    try { localStorage.setItem('wia.breakOwner', store.break.id); } catch (_) {}
+    guard('breakCancelOld', function () { cancelOneNative(7314); });
+    if (prefs.smartNotif !== false && prefs['toggle:Break reminder'] !== false
+        && !quietAt(new Date(store.break.endsAt))) {
+      guard('breakNotif', function () {
+        scheduleOneNative(7301, 'البريك خلص', 'يلا ارجع نكمّل على مهلنا، أنا مستنياك',
+          store.break.endsAt, 7310, '#/focus');
+      });
+    }
+    save(); syncLiveNow(); renderAll(); pushBubblePlan();
+    guard('widgetBreak', writeWidgetSummary);
+    return store.break;
+  }
+  function clearBreak() {
+    if (!store.break) return false;
+    store.break = null; touchBreak();
+    guard('breakCancel', function () { cancelOneNative(7301); });
+    return true;
+  }
+  /* break reached its end: ping once, then clear. Whichever device
+     notices first marks breakPinged in the synced doc, so the
+     other never pings again for the same break. */
+  function settleBreak() {
+    var b = store.break;
+    if (!b || Number(b.endsAt) > now()) return false;
+    var fresh = now() - Number(b.endsAt) < 30 * 60000;
+    var already = store.breakPinged === b.id;
+    var owner = false;
+    try { owner = localStorage.getItem('wia.breakOwner') === b.id; } catch (_) {}
+    /* the native alarm armed at startBreak IS the ping on the
+       owner phone; settle must not schedule a second one. On a
+       non-native owner (laptop) the toast below is the ping. */
+    if (owner && isNative()) already = true;
+    store.breakPinged = b.id;
+    store.break = null; touchBreak();
+    if (fresh && !already && owner && !store.live
+        && prefs.smartNotif !== false
+        && prefs['toggle:Break reminder'] !== false
+        && !quietAt(new Date())) {
+      if (isNative()) {
+        guard('breakPing', function () {
+          scheduleOneNative(7301, 'البريك خلص', 'يلا ارجع نكمّل على مهلنا، أنا مستنياك',
+            now() + 1000, 7310, '#/focus');
+        });
+      } else toast('البريك خلص — يلا نكمّل');
+    }
+    save(); syncLiveNow(); renderAll(); pushBubblePlan();
+    guard('widgetBreakEnd', writeWidgetSummary);
+    return true;
   }
   function liveLeftSecs() {
     if (!store.live) return 0;
@@ -5244,10 +5610,12 @@
       store.liveEnded = store.liveEnded || {};
       if (store.live.id) store.liveEnded[store.live.id] = stampNow();
     }
+    clearBreak();
     store.live = {
       id: uid('live'), taskId: task ? task.id : '', title: task ? task.title : 'Free focus',
       startedAt: now(), totalMs: mins * 60000, paused: false, pausedAccum: 0, pausedAt: 0,
       segments: [], segStartElapsed: 0, doneTaskIds: [],
+      runs: [{ from: now(), to: 0 }],
       device: isNative() ? 'android' : 'web', devId: localStorage.getItem('wia.devid') || ''
     };
     touchLive();
@@ -5262,13 +5630,13 @@
   }
   function pauseFocus() {
     if (!store.live || store.live.paused) return;
-    store.live.paused = true; store.live.pausedAt = now(); touchLive();
+    store.live.paused = true; store.live.pausedAt = now(); closeRun(store.live, store.live.pausedAt); touchLive();
     save(); syncLiveNow(); nativeFocusAction('pause'); syncShield(true); renderFocusUI(); renderAll(); pushBubblePlan(); guard('notifsNow', scheduleNotifications);
   }
   function resumeFocus() {
     if (!store.live || !store.live.paused) return;
     if (store.live.pausedAt) store.live.pausedAccum = (store.live.pausedAccum || 0) + Math.max(0, now() - store.live.pausedAt);
-    store.live.paused = false; store.live.pausedAt = 0; touchLive();
+    store.live.paused = false; store.live.pausedAt = 0; openRun(store.live, now()); touchLive();
     save(); syncLiveNow(); nativeFocusAction('resume'); syncShield(true); renderFocusUI(); renderAll(); pushBubblePlan(); guard('breakCancel', function(){ cancelOneNative(7301); }); guard('notifsNow', scheduleNotifications);
   }
   /* one session state everywhere, and the store is its only source
@@ -5298,9 +5666,10 @@
     };
     store.liveEnded = store.liveEnded || {};
     if (live.id) store.liveEnded[live.id] = stampNow();
+    closeRun(live, now());
     store.live = null; touchLive();
     var fl = capPlugin('FocusLive');
-    if (fl) guard('focusStop', function () { fl.stop(); });
+    if (fl) guard('focusStop', function () { fl.stop({ sessionId: live.id || '' }); });
     syncShield(true);
     save(); syncLiveNow(); renderAll(); guard('notifsNow', scheduleNotifications);
     if (secs >= 60) showQualitySheet(live, secs, natural);
@@ -5311,57 +5680,108 @@
        expired while every device was closed is not hours of study */
     if (Number(live.totalMs) > 0)
       secs = Math.min(secs, Math.round(Number(live.totalMs) / 1000));
+    /* wall runs are the truth when present: a stale paused session
+       whose pausedAccum never caught up must not bank the hours it
+       sat paused (merge-loser path) */
+    var runsTotal = liveRuns(live, now()).reduce(function (a, r) {
+      return a + (r.to - r.from) / 1000; }, 0);
+    if (Array.isArray(live.runs) && live.runs.length && runsTotal > 0)
+      secs = Math.min(secs, Math.floor(runsTotal));
+    secs = Math.max(0, Math.floor(secs));
     if (secs < 20) return;
-    /* bank the final segment, then credit each task its own share;
-       a plain single-task session keeps the exact old shape */
+    /* bank the final task segment, then normalise: task segments
+       must partition [0, secs] — overlaps from merged copies or a
+       double switch used to double-count the shared stretch */
     if (!Array.isArray(live.segments)) live.segments = [];
     var segFrom = Number(live.segStartElapsed) || 0;
     if (secs > segFrom) live.segments.push({ taskId: live.taskId || '', from: segFrom, to: secs });
     live.segStartElapsed = Math.max(segFrom, secs);
-    var segs = live.segments.filter(function (g) { return g.to > g.from; });
+    var rawSegs = live.segments
+      .map(function (g) {
+        return { taskId: g.taskId || '',
+          from: Math.max(0, Math.min(secs, Number(g.from) || 0)),
+          to: Math.max(0, Math.min(secs, Number(g.to) || 0)) };
+      })
+      .filter(function (g) { return g.to > g.from; })
+      .sort(function (a, b) { return a.from - b.from || a.to - b.to
+        || (a.taskId < b.taskId ? -1 : 1); });
+    var segs = [], covered = 0;
+    rawSegs.forEach(function (g) {
+      var from = Math.max(g.from, covered);
+      if (g.to > from) { segs.push({ taskId: g.taskId, from: from, to: g.to }); covered = g.to; }
+    });
     if (!segs.length) segs = [{ taskId: live.taskId || '', from: 0, to: secs }];
+    /* map elapsed segments onto wall-clock runs, so a pause across
+       midnight credits each day with the stretch that ran in it */
+    var runs = liveRuns(live, live.paused && live.pausedAt ? live.pausedAt : now());
+    if (!runs.length)
+      runs = [{ from: Number(live.startedAt) || now(),
+        to: (Number(live.startedAt) || now()) + secs * 1000 }];
+    /* elapsed offset of each run start */
+    var runOffsets = [], acc = 0;
+    runs.forEach(function (r) {
+      runOffsets.push(acc);
+      acc += Math.floor((r.to - r.from) / 1000);
+    });
     var idx = 0;
     segs.forEach(function (g) {
-      /* split across the day boundary like before */
-      var remaining = g.to - g.from;
-      var cursor = new Date(live.startedAt + g.from * 1000);
-      var guardN = 0;
-      while (remaining > 0 && guardN++ <= 4) {
-        var key = dayKeyOf(cursor);
-        /* studied time splits at midnight, the natural day boundary
-           (2026-12-21: «اليوم حاجة كوقت» من 12 لـ 12) — the 06:00
-           boundary is for tasks only, never for the day counter */
-        var boundary = new Date(cursor.getFullYear(), cursor.getMonth(),
-          cursor.getDate() + 1, 0, 0, 0);
-        var untilBoundary = Math.floor((boundary.getTime() - cursor.getTime()) / 1000);
-        var chunk = Math.min(remaining, Math.max(1, untilBoundary));
-        var rowId = 's-' + live.id + (idx ? '-' + idx : '');
-        /* idempotent: ending the same session twice (both devices,
-           or a resurrected copy) must not double-count its rows */
-        if (!store.sessions.some(function (x) { return x.id === rowId; }))
-          store.sessions.push(stamp({
-            id: rowId, taskId: g.taskId || '',
-            date: key, start: cursor.getTime(), secs: chunk, manual: false
-          }));
-        remaining -= chunk; idx++;
-        cursor = new Date(cursor.getTime() + chunk * 1000);
+      /* wall chunks of this task segment */
+      var chunks = [];
+      runs.forEach(function (r, ri) {
+        var runFrom = runOffsets[ri];
+        var runTo = runFrom + Math.floor((r.to - r.from) / 1000);
+        var lo = Math.max(g.from, runFrom), hi = Math.min(g.to, runTo);
+        if (hi > lo) chunks.push({
+          from: r.from + (lo - runFrom) * 1000,
+          to: r.from + (hi - runFrom) * 1000 });
+      });
+      if (!chunks.length) {
+        var base = Number(live.startedAt) || now();
+        chunks = [{ from: base + g.from * 1000, to: base + g.to * 1000 }];
       }
+      chunks.forEach(function (chunk) {
+        /* split at local midnight, deterministically ordered */
+        var cursor = chunk.from;
+        var guardN = 0;
+        while (cursor < chunk.to && guardN++ <= 8) {
+          var d = new Date(cursor);
+          var boundary = new Date(d.getFullYear(), d.getMonth(),
+            d.getDate() + 1, 0, 0, 0).getTime();
+          var pieceTo = Math.min(chunk.to, boundary);
+          var pieceSecs = Math.floor((pieceTo - cursor) / 1000);
+          if (pieceSecs > 0) {
+            var rowId = 's-' + live.id + (idx ? '-' + idx : '');
+            /* idempotent: ending the same session twice (both
+               devices, or a resurrected copy) never double-counts */
+            if (!store.sessions.some(function (x) { return x.id === rowId; }))
+              store.sessions.push(stamp({
+                id: rowId, taskId: g.taskId || '',
+                date: dayKeyOf(new Date(cursor)), start: cursor,
+                wallFrom: cursor, wallTo: cursor + pieceSecs * 1000,
+                secs: pieceSecs, manual: false
+              }));
+            idx++;
+          }
+          cursor = pieceTo;
+        }
+      });
     });
     /* goal check excludes the still-live elapsed: the rows just
-       committed already carry it, counting both double-credited
-       the goal stamp */
+       committed already carry it, counting both double-credited */
     var goalMinsNow = Math.floor((studiedSecsOn(calendarTodayKey())
       - (store.live && store.live.id === live.id ? liveElapsedSecs() : 0)) / 60);
     if (goalMinsNow >= goalMin() && store.goalDay !== calendarTodayKey()) {
       store.goalDay = calendarTodayKey(); store.goalAt = now();
       store.goalMins = goalMinsNow; store.goalBy = live.title || '';
     }
+    guard('achievementsCommit', persistAchievements);
   }
   function nativeFocusStart(fresh) {
     var fl = capPlugin('FocusLive'); if (!fl || !store.live) return;
     var leftMs = liveLeftSecs() * 1000;
     guard('focusLive', function () {
       fl.start({
+        sessionId: store.live.id || '',
         totalMs: store.live.totalMs, endsAt: now() + leftMs,
         /* body is the session title, never a minutes count: the
            countdown title already says the time left, and a static
@@ -5412,6 +5832,17 @@
            pendingAt; an action tapped after this session started
            (notification/float/watch pause, resume, stop, ±5) still
            applies exactly as before. */
+        /* native contract (capacitor ea2bb33): every payload is
+           bound to the session it was created for. A payload for
+           another session — including a break timer, whose id is
+           "break:..." — is dropped, never replayed onto this one.
+           Empty sessionId (older native) keeps the pendingAt
+           fallback below. */
+        if (r.sessionId && r.sessionId !== store.live.id) {
+          if (fl.clearAction) fl.clearAction();
+          nativeFocusSync();
+          return;
+        }
         var liveStartedAt = Number(store.live.startedAt) || 0;
         var pendingAt = Number(r.pendingAt) || 0;
         var pauseStartedAt = Number(r.pauseStartedAt) || 0;
@@ -5472,6 +5903,7 @@
           store.live.paused = false; store.live.pausedAt = 0; changed = true;
         }
         if (changed) {
+          syncRuns(store.live);
           touchLive(); save(); syncLiveNow(); renderFocusUI(); renderAll(); pushBubblePlan();
           /* re-anchor the service on the adopted state so its
              endsAt/pauseLeft can never carry a pre-adoption value */
@@ -5506,11 +5938,13 @@
      own timer in desktop.js. */
   function settleExpiredLive() {
     if (!isNative() || !store.live || store.live.paused) return false;
-    /* never settle the phone's stale copy before the first sync:
-       the laptop may have paused/extended this session, and
-       settling first ended it there (audit 2027-01-01). The sync
-       adoption path settles again once the truth is in. */
-    if (!syncAttempted && localStorage.getItem('wia.v3.flowkey')) return false;
+    /* never settle the phone's stale copy before the first sync
+       when a sync is actually possible: the laptop may have
+       paused/extended this session. Offline or no key, there is
+       no truth coming — settle locally instead of leaving the
+       session live forever. */
+    if (!syncAttempted && localStorage.getItem('wia.v3.flowkey')
+        && navigator.onLine !== false) return false;
     if (liveLeftSecs() > 0) return false;
     var endsAt = store.live.startedAt + store.live.totalMs +
       (store.live.pausedAccum || 0);
@@ -5741,12 +6175,7 @@
   function breakSheet() {
     var mins = Number(settings().shortBreakMin) || 5;
     toast('خد بريك ' + mins + ' دقايق — البطه هتناديك');
-    if (prefs.smartNotif !== false && prefs['toggle:Break reminder'] !== false &&
-        !quietAt(new Date(now() + mins * 60000))) {
-      guard('breakNotif', function () {
-        scheduleOneNative(7301, 'البريك خلص', 'يلا ارجع نكمّل على مهلنا، أنا مستنياك', now() + mins * 60000, 7310, '#/focus');
-      });
-    }
+    startBreak('short', mins);
   }
 
   /* ════════════════ native notifications ════════════════ */
@@ -5758,7 +6187,9 @@
     if (dr && dr.scheduleOne) { dr.scheduleOne({ id: id, title: title, body: body, at: atMs, notifyId: notifyId || id, open: open || '#/tasks' }); return true; }
     var ln = capPlugin('LocalNotifications');
     if (ln) ln.schedule({ notifications: [{
-      id: notifyId || id, title: title, body: body,
+      /* fallback id is the schedule id itself, so cancelOne(id)
+         cancels exactly what was armed */
+      id: id, title: title, body: body,
       schedule: { at: new Date(atMs), allowWhileIdle: true },
       smallIcon: 'ic_stat_duck', channelId: 'wia-reminders-headsup',
       extra: { open: open || '#/tasks' }
@@ -6144,6 +6575,9 @@
           if (reactiveTimes.some(function (t) { return Math.abs(t - hWhen.getTime()) < 12 * 60000; })) continue;
           /* a live session already has its timer notification */
           if (store.live && !store.live.paused && hWhen.getTime() - now() < 70 * 60000) continue;
+          /* goal met: hourly pings stop for today (the wind-down
+             before sleep still lands — it is a different voice) */
+          if (hd <= 0 && hStudied >= hGoal) continue;
           var hPing = hourlyBody(Math.max(hd, 0), hh, slot);
           push(7500 + (hd + 1) * 24 + slot, hOpen[slot % hOpen.length],
             hPing.body, hWhen, { notifyId: 7500, open: hPing.open });
@@ -6184,9 +6618,12 @@
         if (inQuiet(wWhen)) continue;
         var wLeft = Math.max(0, effectiveGoalMin() - studiedMinOn(calendarTodayKey()));
         push(7470 + wi, 'قربنا ننام',
-          (wLeft > 0 ? 'فاضل ' + wLeft + ' دقيقة على هدف النهاردة — سيشن صغيرة وتقفل اليوم على مهلك. '
+          wi > 0
+            ? 'اقفل اليوم على مهلك — هدف بكرة هيتظبط على نوم الليلة لما تصحى'
+            : (wLeft > 0 ? 'فاضل ' + wLeft + ' دقيقة على هدف النهاردة — سيشن صغيرة وتقفل اليوم على مهلك. '
                      : 'هدف النهاردة خلص — اقفل اليوم على مهلك. ') +
-          'هدف بكرة هيتظبط على نوم الليلة لما تصحى', wWhen, { notifyId: 7470, open: '#/daily?section=close' });
+              'هدف بكرة هيتظبط على نوم الليلة لما تصحى',
+          wWhen, { notifyId: 7470, open: '#/daily?section=close' });
       }
     }
     /* Friday weekly summary */
@@ -6588,19 +7025,25 @@
       })(),
       moodLine: (SAY[mood()] || SAY.steady)[0],
       /* live-session fallback for the Live widget (native session wins) */
-      liveEndsAt: store.live && !store.live.paused ? now() + liveLeftSecs() * 1000 : 0,
+      liveId: store.live ? store.live.id || '' : '',
+      liveEndsAt: store.live && !store.live.paused
+        ? (Number(store.live.startedAt) || 0) + (Number(store.live.totalMs) || 0)
+          + (Number(store.live.pausedAccum) || 0) : 0,
       livePaused: !!(store.live && store.live.paused),
       livePauseLeftMs: store.live && store.live.paused ? liveLeftSecs() * 1000 : 0,
       liveTotalMs: store.live ? store.live.totalMs : 0,
       liveTitle: store.live ? store.live.title : '',
-      liveBreakEndsAt: 0
+      liveBreakEndsAt: activeBreak() ? Number(store.break.endsAt) : 0,
+      liveBreakKind: activeBreak() ? store.break.kind || 'short' : ''
     };
     if (pref) guard('widgetPref', function () {
       var sig = JSON.stringify(Object.assign({}, summary, { at: 0 }));
       if (sig === writeWidgetSummary._sig) return;
-      writeWidgetSummary._sig = sig;
       var seq = (writeWidgetSummary._seq = (writeWidgetSummary._seq || 0) + 1);
       pref.set({ key: 'wia.widget', value: JSON.stringify(summary) }).then(function () {
+        /* cache the signature only on success: a failed write
+           must be retried, not remembered as done */
+        writeWidgetSummary._sig = sig;
         if (seq !== writeWidgetSummary._seq) return;
         var wb = capPlugin('WidgetBridge');
         if (wb) wb.refresh().catch(function () {});
@@ -6722,7 +7165,11 @@
       actions.forEach(function (a) {
         if (a.action === 'complete-next' && a.taskId) {
           var t = store.tasks.filter(function (x) { return x.id === a.taskId; })[0];
-          if (t && !t.done) {
+          var aAt = Number(a.at) || 0;
+          /* stale queue entry: he un-ticked it since, or it is a
+             day old — never re-complete behind his back */
+          if (t && !t.done && !(aAt && t.undoneAt && aAt < t.undoneAt)
+              && !(aAt && now() - aAt > 24 * 3600000)) {
             t.done = true; t.doneDate = a.date || todayKey(); t.doneAt = a.at || now();
             rollRepeat(t); stamp(t); mirrorTaskToCourse(t); changed = true;
           }
@@ -6968,7 +7415,9 @@
       whyLight: sessionWhy(nt || null),
       lighterMins: Math.max(10,
         Math.round(suggestedMin() / 2 / 5) * 5),
-      breakReady: breakReady,
+      breakReady: breakReady || !!activeBreak(),
+      breakEndsAt: activeBreak() ? Number(store.break.endsAt) : 0,
+      breakKind: activeBreak() ? store.break.kind || 'short' : '',
       breakMin: Number(settings().shortBreakMin) || 5,
       breakNext: open[0] ? open[0].title : '',
       now: store.live ? store.live.title : (nt ? nt.title : ''),
@@ -7046,9 +7495,11 @@
         if (!text && !(n && n.action) &&
             kind !== 'new-tasks' && kind !== 'photo-draft' &&
             kind !== 'break-start') return;
+        var nAt = Number(n && (n.at || n.ts)) || 0;
         if (n && n.action === 'tick' && n.taskId) {
           var t = store.tasks.filter(function (x) { return x.id === n.taskId; })[0];
-          if (t && !t.done) { t.done = true; t.doneDate = todayKey(); t.doneAt = now(); rollRepeat(t); stamp(t); mirrorTaskToCourse(t); changed = true; }
+          if (t && !t.done && !(nAt && t.undoneAt && nAt < t.undoneAt)
+              && !(nAt && now() - nAt > 24 * 3600000)) { t.done = true; t.doneDate = todayKey(); t.doneAt = nAt || now(); rollRepeat(t); stamp(t); mirrorTaskToCourse(t); changed = true; }
         } else if (kind === 'done-task') {
           var dt = findTask(text);
           if (dt && !dt.done) { setTaskDone(dt, true); changed = true; }
@@ -7059,12 +7510,18 @@
           if (ut && ut.done) { setTaskDone(ut, false); changed = true; }
         } else if (kind === 'follow-done') {
           var app = apps().filter(function (a) { return a.id === text; })[0];
-          if (app) { app.followUpDate = addDays(todayKey(), 7); stamp(app); changed = true; }
+          if (app && !(nAt && (Number(app.statusU) || 0) > nAt)) {
+            app.followUpDate = addDays(todayKey(), 7);
+            app.statusU = stampNow(); app.localEdit = true;
+            stamp(app); changed = true;
+          }
         } else if (kind === 'weak-grade') {
           try {
             var g = JSON.parse(text);
             var note = dailyItems().filter(function (d) { return d.id === g.id; })[0];
-            if (note) { gradeNote(note, g.ok ? 'good' : 'again'); changed = true; }
+            if (note && !(nAt && note.sr && (Number(note.sr.u) || 0) > nAt)) {
+              if (gradeNote(note, g.ok ? 'good' : 'again')) changed = true;
+            }
           } catch (e) { }
         } else if (kind === 'new-tasks') {
           /* bubble «هات تاسكات جديدة» (tap or voice): fill only the
@@ -7159,10 +7616,15 @@
         }
         else if (kind === 'daily') { addDailyNote(text); changed = true; }
         else if (kind === 'break-start') {
-          /* he took the rail's break: the default break ping
-             must not fire inside his chosen break — the native
-             break timer rings at its own end */
-          cancelOneNative(7301); cancelOneNative(7314);
+          /* he took the rail's break: it becomes the synced break
+             (phone/laptop/widget/bubble all count the same one).
+             A stale queued break-start never interrupts a session
+             started after it. */
+          var bMins = Number(n && n.mins) || parseInt(text, 10) || 0;
+          if (!store.live && !(nAt && now() - nAt > 10 * 60000)) {
+            startBreak(bMins >= 10 ? 'long' : 'short', bMins || undefined);
+            changed = true;
+          }
         } else if (kind === 'session-cancel') {
           /* Undo on the rail toast: the just-started bubble session
              is cancelled for real, not only its notification */
@@ -7184,7 +7646,28 @@
             var already = store.live &&
               Math.abs((store.live.startedAt || 0) - sStart) < 5000 &&
               store.live.totalMs === sMins * 60000;
-            if (!already && sStart + sMins * 60000 > now() - 60000) {
+            if (!already && sStart + sMins * 60000 <= now()
+                && now() - (sStart + sMins * 60000) < 12 * 3600000
+                && !store.live) {
+              /* expired while queued: bank it capped at its planned
+                 length instead of dropping his studied time */
+              var expiredLive = {
+                id: 'live-bubble-' + sStart, taskId: sd.taskId || '',
+                title: sd.title || 'Free focus', startedAt: sStart,
+                totalMs: sMins * 60000, paused: false, pausedAccum: 0,
+                pausedAt: 0, segments: [], segStartElapsed: 0,
+                runs: [{ from: sStart, to: sStart + sMins * 60000 }]
+              };
+              if (!store.sessions.some(function (x) {
+                return x.id === 's-' + expiredLive.id; })) {
+                commitSession(expiredLive, sMins * 60);
+                store.lastEnd = { at: sStart + sMins * 60000,
+                  secs: sMins * 60, plannedMs: sMins * 60000,
+                  natural: true, title: expiredLive.title,
+                  taskId: expiredLive.taskId };
+                changed = true;
+              }
+            } else if (!already && sStart + sMins * 60000 > now() - 60000) {
               if (store.live) {
                 if (liveElapsedSecs() >= 20)
                   commitSession(store.live, liveElapsedSecs());
@@ -7197,9 +7680,11 @@
                 startedAt: sStart, totalMs: sMins * 60000,
                 paused: false, pausedAccum: 0, pausedAt: 0,
                 segments: [], segStartElapsed: 0, doneTaskIds: [],
+                runs: [{ from: sStart, to: 0 }],
                 device: 'android',
                 devId: localStorage.getItem('wia.devid') || ''
               };
+              clearBreak();
               touchLive();
               changed = true;
               setTimeout(function () {
@@ -7331,6 +7816,9 @@
     d.frzRun = Number(store.frzRun) || 0; d.frzRunDay = store.frzRunDay || '';
     d.frzSettled = store.frzSettled || ''; d.frzLog = (store.frzLog || []).slice(-12);
     d.live = store.live || null; d.liveU = Number(store.liveU) || 0;
+    d.break = store.break || null; d.breakU = Number(store.breakU) || 0;
+    d.breakPinged = store.breakPinged || '';
+    d.draftCatDel = store.draftCatDel || {};
     d.liveEnded = store.liveEnded || {};
     d.setDayU = store.setDayU || {};
     try { d.appGone = appGone(); } catch (_) { d.appGone = {}; }
@@ -7379,7 +7867,7 @@
   function mergeLesson(a0, b0) {
     var a = normLesson(a0), b = normLesson(b0);
     var sa = lessonStamp(a), sb = lessonStamp(b);
-    var newer = sb > sa ? b : a, older = sb > sa ? a : b;
+    var newer = pickNewer(a, b, lessonStamp), older = newer === b ? a : b;
     var out = cloneJson(newer);
     /* A finished lesson stays finished. The only thing that may
        un-tick it is an explicit un-tick (undoneAt) newer than the
@@ -7408,10 +7896,12 @@
     }
     out.posSec = Math.max(Number(a.posSec) || 0, Number(b.posSec) || 0);
     if (!out.posSec) delete out.posSec;
-    ['url', 'link', 'sub', 'est', 'taskId'].forEach(function (k) {
-      if (!out[k] && older[k]) out[k] = older[k];
-    });
-    if (!itemTitle(out) && itemTitle(older)) out.title = itemTitle(older);
+    /* explicit empty on the newer copy wins for editable fields:
+       fillEmpty resurrecting a cleared link/sub was undoing his
+       edit on every merge. Only identity fields fall back. */
+    if (!out.taskId && older.taskId) out.taskId = older.taskId;
+    if (!itemTitle(out) && itemTitle(older) && sa === sb)
+      out.title = itemTitle(older);
     out.notes = unionByKey(a.notes, b.notes, function (n) {
       return n.id || ((n.at || '') + '|' + (n.text || ''));
     }).sort(function (x, y) { return (Number(x.at) || 0) - (Number(y.at) || 0); });
@@ -7422,17 +7912,27 @@
   function mergeCourse(local, remote) {
     var lm = Math.max(Number(local.metaU) || 0, 0);
     var rm = Math.max(Number(remote.metaU) || 0, 0);
-    var metaNewer = (rm || Number(remote.u) || 0) > (lm || Number(local.u) || 0)
-      ? remote : local;
+    /* meta compares by metaU alone: falling back to whole-course u
+       let a lesson tick on a stale copy beat a rename. Equal metaU
+       (incl. both legacy 0) -> deterministic content winner. */
+    var metaNewer = pickNewer(local, remote, function (c) {
+      return Number(c.metaU) || 0; });
     var metaOlder = metaNewer === remote ? local : remote;
     var out = cloneJson(metaNewer);
-    ['title', 'link', 'sub', 'tag', 'status', 'type'].forEach(function (k) {
-      if (!out[k] && metaOlder[k]) out[k] = metaOlder[k];
-    });
+    if (lm === rm && !lm) {
+      /* legacy copies with no meta stamp: an empty field is absence
+         of data, not an explicit clear */
+      ['title', 'link', 'sub', 'tag', 'status', 'type'].forEach(function (k) {
+        if (!out[k] && metaOlder[k]) out[k] = metaOlder[k];
+      });
+    }
     out.progress = Math.max(Number(local.progress) || 0,
       Number(remote.progress) || 0);
     var ld = Number(local.dailyU) || 0, rd = Number(remote.dailyU) || 0;
     if (ld !== rd) out.dailyTrack = (rd > ld ? remote : local).dailyTrack;
+    else if (ld && JSON.stringify(local.dailyTrack) !== JSON.stringify(remote.dailyTrack))
+      out.dailyTrack = pickNewer(local, remote, function (c) {
+        return Number(c.dailyU) || 0; }).dailyTrack;
     else if (out.dailyTrack == null
         && metaOlder.dailyTrack != null && !(ld || rd))
       out.dailyTrack = metaOlder.dailyTrack;
@@ -7446,7 +7946,8 @@
       });
     });
     var lo = Number(local.orderU) || 0, ro = Number(remote.orderU) || 0;
-    var orderSrc = ro > lo ? remote : lo > ro ? local : metaNewer;
+    var orderSrc = ro !== lo ? (ro > lo ? remote : local)
+      : pickNewer(local, remote, function (c) { return Number(c.orderU) || 0; });
     var otherSrc = orderSrc === remote ? local : remote;
     var otherItems = (Array.isArray(otherSrc.items) ? otherSrc.items : [])
       .map(normLesson);
@@ -7458,8 +7959,8 @@
       var vid = lessonVid(item);
       if (ix < 0 && vid) ix = otherItems.findIndex(function (x, i) {
         return !used[i] && lessonVid(x) === vid; });
-      if (ix < 0 && itemTitle(item)) ix = otherItems.findIndex(function (x, i) {
-        return !used[i] && itemTitle(x) === itemTitle(item); });
+      /* no title matching: two distinct lessons can share a title
+         ("Introduction"), and folding them lost one + its tick */
       if (ix < 0) return null;
       used[ix] = true; return otherItems[ix];
     }
@@ -7478,17 +7979,21 @@
        keeping the tick */
     var folded = [], foldAt = {};
     items.forEach(function (item) {
-      var k = lessonVid(item) ? 'v:' + lessonVid(item)
-        : 't:' + itemTitle(item).toLowerCase();
-      if (foldAt[k] === undefined) { foldAt[k] = folded.length; folded.push(item); }
-      else folded[foldAt[k]] = mergeLesson(folded[foldAt[k]], item);
+      /* fold only on identity (id / video id), never on title */
+      var k = item.id ? 'i:' + item.id
+        : lessonVid(item) ? 'v:' + lessonVid(item) : '';
+      if (!k || foldAt[k] === undefined) {
+        if (k) foldAt[k] = folded.length;
+        folded.push(item);
+      } else folded[foldAt[k]] = mergeLesson(folded[foldAt[k]], item);
     });
     items = folded.filter(function (item) {
       var delAt = item.id ? Number(itemDel[item.id]) || 0 : 0;
-      /* a playlist pull used to tombstone the ticked copy when its
-         title no longer matched; progress is never deleted by a
-         tombstone, only an un-ticked lesson can be removed */
-      return item.done || !(delAt && delAt >= lessonStamp(item));
+      /* an explicit deletion (tombstone newer than the lesson's
+         own last touch) is honoured even for a finished lesson —
+         he deleted it on purpose. A stale tombstone older than
+         the tick still cannot erase progress. */
+      return !(delAt && delAt >= lessonStamp(item));
     });
     out.items = items;
     out.itemDel = itemDel;
@@ -7668,18 +8173,25 @@
     return out;
   }
   function mergeTask(local, remote) {
-    var newer = (Number(remote.u) || 0) > (Number(local.u) || 0) ? remote : local;
+    var newer = pickNewer(local, remote, function (x) { return Number(x.u) || 0; });
     var other = newer === remote ? local : remote;
     var out = cloneJson(newer);
-    fillEmpty(out, other, ['title', 'notes', 'tag', 'link', 'time',
-      'remind', 'repeat', 'trackCourseId', 'trackItemId', 'src']);
+    /* user-editable fields: explicit empty on the newer copy is
+       his clear, not missing data — no fillEmpty resurrection.
+       Identity links only fall back when absent entirely. */
+    ['trackCourseId', 'trackItemId', 'src'].forEach(function (k) {
+      if (out[k] === undefined && other[k] !== undefined) out[k] = other[k];
+    });
     /* schedule (date/est/prio) has its own stamps: the rotation
        re-estimating on the laptop must not undo a postpone or a
        finish made on the phone, and vice versa */
     var ls = Math.max(Number(local.schedU) || 0, Number(local.rotU) || 0);
     var rs = Math.max(Number(remote.schedU) || 0, Number(remote.rotU) || 0);
-    if (ls !== rs) {
-      var schedSrc = rs > ls ? remote : local;
+    if (ls !== rs || (ls && (local.date !== remote.date
+        || local.est !== remote.est || local.prio !== remote.prio))) {
+      var schedSrc = ls !== rs ? (rs > ls ? remote : local)
+        : pickNewer(local, remote, function (x) {
+            return Math.max(Number(x.schedU) || 0, Number(x.rotU) || 0); });
       ['date', 'est', 'prio'].forEach(function (k) {
         if (schedSrc[k] !== undefined) out[k] = schedSrc[k];
       });
@@ -7708,7 +8220,7 @@
       if (ix < 0) return cloneJson(s);
       used[ix] = true;
       var o = otherSubs[ix], su = Number(s.u) || 0, ou = Number(o.u) || 0;
-      var res = cloneJson(ou > su ? o : s);
+      var res = cloneJson(pickNewer(s, o, function (x) { return Number(x.u) || 0; }));
       if (!res.title && (ou > su ? s : o).title) res.title = (ou > su ? s : o).title;
       stickyDone(res, s, o);
       if (Math.max(su, ou)) res.u = Math.max(su, ou);
@@ -7723,25 +8235,49 @@
     });
     out.subs = subs.filter(function (s) {
       var delAt = s.id ? Number(subDel[s.id]) || 0 : 0;
-      return s.done || !(delAt && delAt >= (Number(s.u) || 0));
+      /* explicit step deletion honoured even when ticked */
+      return !(delAt && delAt >= (Number(s.u) || 0));
     });
     out.subDel = subDel;
     out.u = Math.max(Number(local.u) || 0, Number(remote.u) || 0);
     return out;
   }
   function mergeDailyItem(local, remote) {
-    var newer = (Number(remote.u) || 0) > (Number(local.u) || 0) ? remote : local;
-    var other = newer === remote ? local : remote;
+    var newer = pickNewer(local, remote, function (x) { return Number(x.u) || 0; });
     var out = cloneJson(newer);
-    fillEmpty(out, other, ['title', 'body', 'sub', 'en']);
     out.progress = Math.max(Number(local.progress) || 0,
       Number(remote.progress) || 0);
     var a = local.sr || {}, b = remote.sr || {};
     var au = Number(a.u) || 0, bu = Number(b.u) || 0;
-    if (au !== bu) out.sr = cloneJson(bu > au ? b : a);
-    else if ((Number(b.reviews) || 0) !== (Number(a.reviews) || 0)) {
-      out.sr = cloneJson((Number(b.reviews) || 0) > (Number(a.reviews) || 0) ? b : a);
+    var srWin = au !== bu ? (bu > au ? b : a)
+      : pickNewer(a, b, function (x) { return Number(x.u) || 0; });
+    out.sr = cloneJson(srWin);
+    /* concurrent grades on both devices: neither review is lost.
+       Counts take the max (each device counted its own grade from
+       the same base, so max = base+1, never a double count), a
+       mistake on either side stays sticky until cleared by a
+       strictly newer grade. */
+    out.sr.reviews = Math.max(Number(a.reviews) || 0, Number(b.reviews) || 0);
+    out.sr.lapses = Math.max(Number(a.lapses) || 0, Number(b.lapses) || 0);
+    out.sr.reps = Math.max(Number(a.reps) || 0, Number(b.reps) || 0);
+    var mistakeSrc = (a.mistake && b.mistake) ? srWin
+      : a.mistake ? a : b.mistake ? b : null;
+    if (mistakeSrc && !(srWin === (mistakeSrc === a ? b : a)
+        && Math.max(au, bu) > Math.min(au, bu) && !srWin.mistake
+        && srWin.last && mistakeSrc.mistakeAt
+        && srWin.last > mistakeSrc.mistakeAt)) {
+      out.sr.mistake = true;
+      out.sr.mistakeStage = Math.min(
+        Number(a.mistake ? a.mistakeStage : 99) || 0,
+        Number(b.mistake ? b.mistakeStage : 99) || 0);
+      if (out.sr.mistakeStage > 2) out.sr.mistakeStage = 0;
+      out.sr.mistakeAt = [a.mistakeAt || '', b.mistakeAt || '']
+        .filter(Boolean).sort().pop() || out.sr.mistakeAt;
+      /* a mistake comes back soon, never at the winner's long interval */
+      if (out.sr.interval > 7) out.sr.interval = 1;
     }
+    out.sr.u = Math.max(au, bu) || undefined;
+    if (!out.sr.u) delete out.sr.u;
     out.u = Math.max(Number(local.u) || 0, Number(remote.u) || 0);
     return out;
   }
@@ -7752,17 +8288,16 @@
     var base;
     if (local.localEdit && !remote.localEdit) base = local;
     else if (remote.localEdit && !local.localEdit) base = remote;
-    else base = (Number(remote.u) || 0) > (Number(local.u) || 0) ? remote : local;
-    var other = base === remote ? local : remote;
+    else base = pickNewer(local, remote, function (x) { return Number(x.u) || 0; });
     var out = cloneJson(base);
-    fillEmpty(out, other, ['title', 'sub', 'company', 'role', 'source',
-      'url', 'method', 'email', 'emailFrom', 'notes', 'appliedDate',
-      'followUpDate', 'cv', 'track']);
     var ls = Number(local.statusU) || 0, rs = Number(remote.statusU) || 0;
-    if (ls !== rs) {
-      var stSrc = rs > ls ? remote : local;
+    if (ls !== rs || (ls && (local.status !== remote.status
+        || local.followUpDate !== remote.followUpDate))) {
+      var stSrc = ls !== rs ? (rs > ls ? remote : local)
+        : pickNewer(local, remote, function (x) { return Number(x.statusU) || 0; });
       if (stSrc.status) out.status = stSrc.status;
-      out.followUpDate = stSrc.followUpDate || out.followUpDate || '';
+      /* explicit cleared follow-up wins; no resurrection */
+      out.followUpDate = stSrc.followUpDate || '';
     }
     out.statusU = Math.max(ls, rs) || undefined;
     if (!out.statusU) delete out.statusU;
@@ -7774,39 +8309,35 @@
     return out;
   }
   function mergeDraft(local, remote) {
-    var newer = (Number(remote.u) || 0) > (Number(local.u) || 0) ? remote : local;
-    var other = newer === remote ? local : remote;
+    var newer = pickNewer(local, remote, function (x) { return Number(x.u) || 0; });
     var out = cloneJson(newer);
-    fillEmpty(out, other, ['name', 'note', 'cat', 'link', 'photo', 'src']);
     var lp = Number(local.pinU) || 0, rp = Number(remote.pinU) || 0;
-    if (lp !== rp) out.pinned = !!(rp > lp ? remote : local).pinned;
+    if (lp !== rp || (lp && !!local.pinned !== !!remote.pinned)) out.pinned = !!pickNewer(local, remote, function (x) { return Number(x.pinU) || 0; }).pinned;
     out.pinU = Math.max(lp, rp) || undefined;
     if (!out.pinU) delete out.pinU;
     var lph = Number(local.photoU) || 0, rph = Number(remote.photoU) || 0;
-    if (lph !== rph) {
-      var phSrc = rph > lph ? remote : local;
+    if (lph !== rph || (lph && (local.photo || '') !== (remote.photo || ''))) {
+      var phSrc = lph !== rph ? (rph > lph ? remote : local) : pickNewer(local, remote, function (x) { return Number(x.photoU) || 0; });
       out.photo = phSrc.photo || ''; out.src = phSrc.src || null;
     }
     out.photoU = Math.max(lph, rph) || undefined;
     if (!out.photoU) delete out.photoU;
     var la = Number(local.archU) || 0, ra = Number(remote.archU) || 0;
-    if (la !== ra) out.archivedAt = (ra > la ? remote : local).archivedAt || null;
+    if (la !== ra || (la && (local.archivedAt || null) !== (remote.archivedAt || null))) out.archivedAt = pickNewer(local, remote, function (x) { return Number(x.archU) || 0; }).archivedAt || null;
     out.archU = Math.max(la, ra) || undefined;
     if (!out.archU) delete out.archU;
     out.u = Math.max(Number(local.u) || 0, Number(remote.u) || 0);
     return out;
   }
   function mergeSession(local, remote) {
-    var newer = (Number(remote.u) || 0) > (Number(local.u) || 0) ? remote : local;
-    var out = cloneJson(newer);
-    /* same live session ended on both devices: keep the longer
-       banked time, never the shorter stale copy */
-    out.secs = Math.max(Number(local.secs) || 0, Number(remote.secs) || 0);
-    var starts = [Number(local.start) || 0, Number(remote.start) || 0]
-      .filter(function (x) { return x > 0; });
-    if (starts.length) out.start = Math.min.apply(null, starts);
+    /* deterministic chunk row: the longer banked chunk wins whole
+       (its wall interval travels with it); equal length -> hash
+       winner. Mixing max-secs with min-start shifted attribution. */
+    var ls = Number(local.secs) || 0, rs = Number(remote.secs) || 0;
+    var win = ls !== rs ? (rs > ls ? remote : local)
+      : pickNewer(local, remote, function (x) { return Number(x.u) || 0; });
+    var out = cloneJson(win);
     if (local.manual || remote.manual) out.manual = true;
-    fillEmpty(out, newer === remote ? local : remote, ['taskId', 'date']);
     out.u = Math.max(Number(local.u) || 0, Number(remote.u) || 0);
     return out;
   }
@@ -7863,6 +8394,7 @@
   }
   function syncMerge(remote) {
     if (!remote || typeof remote !== 'object') return;
+    clampRemoteStamps(remote, 0);
     observeStamps(remote, 0);
     /* his explicit tracker deletes travel too (appGone only ever
        holds rows he deleted in this app, never the old bad marks) */
@@ -7897,12 +8429,15 @@
       else if (pair[0] === 'drafts') store.drafts = merged.items;
       else store.items[pair[0]] = merged.items;
       store[pair[1]] = merged.del;
-      if (Array.isArray(remote[pair[0]])) {
+      if (Array.isArray(remote[pair[0]])
+          && !(Number(remote.ver) && Number(remote.ver) < lastRemoteVer)) {
         /* one list order on both devices, for every list: mergeCol
            keeps local order first, so phone and laptop each kept
            their own sequence forever and the lists never matched.
            Adopt the cloud order (the last device to post), with
-           rows only this device has kept at the front. */
+           rows only this device has kept at the front. A doc older
+           than the newest ver we have seen never reorders us —
+           that was the order flip-flop between two live tabs. */
         var list = pair[0] === 'tasks' ? store.tasks
           : pair[0] === 'sessions' ? store.sessions
           : pair[0] === 'drafts' ? store.drafts : store.items[pair[0]];
@@ -7946,22 +8481,40 @@
         Object.keys(days).forEach(function (day) {
           var ls = Number(localDayU[day]) || (localMap[day] !== undefined ? lu : 0);
           var rs = Number(remoteDayU[day]) || (remoteMap[day] !== undefined ? ru : 0);
-          var winMap = rs > ls ? remoteMap : localMap;
+          var winMap = rs !== ls ? (rs > ls ? remoteMap : localMap)
+            : (contentHash(remoteMap[day]) > contentHash(localMap[day])
+              ? remoteMap : localMap);
           if (winMap[day] !== undefined) mergedMap[day] = winMap[day];
           localDayU[day] = Math.max(ls, rs);
         });
         settings()[k] = mergedMap;
         store.setU = store.setU || {}; store.setU[k] = Math.max(lu, ru);
       } else if (k === 'draftCats') {
+        /* categories are deletable: a tombstone stamped after the
+           category list stamp removes it on both devices; re-adding
+           stamps draftCats newer than the tombstone and revives it */
+        store.draftCatDel = store.draftCatDel || {};
+        Object.keys(remote.draftCatDel || {}).forEach(function (c) {
+          store.draftCatDel[c] = Math.max(Number(store.draftCatDel[c]) || 0,
+            Number(remote.draftCatDel[c]) || 0);
+        });
         var cats = (settings()[k] || []).slice();
         (remote.settings[k] || []).forEach(function (c) {
           if (cats.indexOf(c) < 0) cats.push(c);
         });
-        settings()[k] = cats;
-        store.setU = store.setU || {}; store.setU[k] = Math.max(lu, ru);
-      } else if (ru > lu) {
+        var catStamp = Math.max(lu, ru);
+        settings()[k] = cats.filter(function (c) {
+          return !(Number(store.draftCatDel[c]) > catStamp);
+        });
+        store.setU = store.setU || {}; store.setU[k] = catStamp;
+      } else if (ru > lu || (ru === lu && ru
+          && JSON.stringify(remote.settings[k]) !== JSON.stringify(settings()[k])
+          && contentHash(remote.settings[k]) > contentHash(settings()[k]))) {
+        /* equal-stamp divergence: deterministic hash winner, same
+           on both devices — never propagate the stamp onto the
+           losing content */
         settings()[k] = remote.settings[k];
-        store.setU = store.setU || {}; store.setU[k] = ru;
+        store.setU = store.setU || {}; store.setU[k] = Math.max(lu, ru);
       }
     });
     if (remote.dayStart6V1) store.dayStart6V1 = remote.dayStart6V1;
@@ -7974,19 +8527,22 @@
        by the other's next post */
     store.frozen = Array.from(new Set([].concat(store.frozen || [],
       remote.frozen || []))).sort();
-    store.freezes = Math.max(Number(store.freezes) || 0,
-      Number(remote.freezes) || 0);
-    store.frzAwarded = Math.max(Number(store.frzAwarded) || 0,
-      Number(remote.frzAwarded) || 0);
+    /* the freeze bank is LWW by frzU: max() resurrected a freeze
+       already spent on the other device */
+    if ((Number(remote.frzU) || 0) > (Number(store.frzU) || 0)) {
+      store.freezes = Number(remote.freezes) || 0;
+      store.frzAwarded = Number(remote.frzAwarded) || 0;
+      store.frzRun = Number(remote.frzRun) || 0;
+      store.frzRunDay = remote.frzRunDay || '';
+      store.frzSettled = remote.frzSettled || '';
+    } else {
+      store.frzAwarded = Math.max(Number(store.frzAwarded) || 0,
+        Number(remote.frzAwarded) || 0);
+    }
     store.frzU = Math.max(Number(store.frzU) || 0, Number(remote.frzU) || 0);
     store.frzLog = unionByKey(store.frzLog, remote.frzLog, function (x) {
       return (x.at || x.date || '') + '|' + (x.text || x.day || '');
     }).slice(-24);
-    if ((remote.frzRunDay || '') > (store.frzRunDay || '')) {
-      store.frzRun = remote.frzRun || 0; store.frzRunDay = remote.frzRunDay;
-    }
-    if ((remote.frzSettled || '') > (store.frzSettled || ''))
-      store.frzSettled = remote.frzSettled;
     store.liveEnded = store.liveEnded || {};
     Object.keys(remote.liveEnded || {}).forEach(function (id) {
       store.liveEnded[id] = Math.max(Number(store.liveEnded[id]) || 0,
@@ -8008,6 +8564,9 @@
       var mergedLive = cloneJson(liveNewer);
       mergedLive.segments = unionByKey(liveOlder.segments, liveNewer.segments,
         function (g) { return (g.taskId || '') + '|' + g.from + '|' + g.to; });
+      mergedLive.runs = unionByKey(liveOlder.runs, liveNewer.runs,
+        function (r) { return (r.from || '') + '|' + (r.to || ''); });
+      syncRuns(mergedLive);
       mergedLive.doneTaskIds = Array.from(new Set([]
         .concat(liveOlder.doneTaskIds || [], liveNewer.doneTaskIds || [])));
       /* the newer state's length wins: max() resurrected a length
@@ -8030,8 +8589,22 @@
           && now() - (Number(l.startedAt) || 0) - (Number(l.pausedAccum) || 0)
             >= Number(l.totalMs);
       };
+      /* a forgotten paused session (>2h paused, or paused since a
+         previous calendar day) loses to a newer running session —
+         it is banked below, not resurrected over his real work */
+      var stalePaused = function (l) {
+        if (!l.paused || !l.pausedAt) return false;
+        return now() - Number(l.pausedAt) > 2 * 3600000
+          || dayKeyOf(new Date(Number(l.pausedAt))) < calendarTodayKey();
+      };
       var keepLive;
-      if (liveExpired(localLive) !== liveExpired(remoteLive))
+      if (stalePaused(localLive) && !remoteLive.paused
+          && (Number(remoteLive.startedAt) || 0) > (Number(localLive.pausedAt) || 0))
+        keepLive = remoteLive;
+      else if (stalePaused(remoteLive) && !localLive.paused
+          && (Number(localLive.startedAt) || 0) > (Number(remoteLive.pausedAt) || 0))
+        keepLive = localLive;
+      else if (liveExpired(localLive) !== liveExpired(remoteLive))
         keepLive = liveExpired(localLive) ? remoteLive : localLive;
       else
         keepLive = (Number(localLive.startedAt) || 0)
@@ -8044,13 +8617,12 @@
          copy discovered hours later is not hours of study */
       if (Number(dropLive.totalMs) > 0)
         dropSecs = Math.min(dropSecs, Math.round(Number(dropLive.totalMs) / 1000));
-      if (dropSecs >= 60 && !store.sessions.some(function (x) {
+      if (dropSecs >= 20 && !store.sessions.some(function (x) {
         return x.id === 's-' + dropLive.id;
       })) {
-        store.sessions.push({ id: 's-' + dropLive.id,
-          taskId: dropLive.taskId || '', date: dayKeyOf(new Date(dropLive.startedAt)),
-          start: dropLive.startedAt, secs: dropSecs, manual: false,
-          u: stampNow() });
+        /* bank through commitSession: same 20s threshold, wall-run
+           attribution and deterministic chunk rows as a real end */
+        commitSession(cloneJson(dropLive), dropSecs);
       }
       store.liveEnded[dropLive.id] = stampNow();
       store.live = keepLive;
@@ -8076,6 +8648,25 @@
     } else {
       store.live = localLive;
     }
+    /* synced break: LWW by breakU, hash tie-break; a live session
+       that started after the break began clears it everywhere */
+    var rBreakU = Number(remote.breakU) || 0, lBreakU = Number(store.breakU) || 0;
+    if (rBreakU > lBreakU || (rBreakU === lBreakU && rBreakU
+        && contentHash(remote.break || null) > contentHash(store.break || null))) {
+      store.break = remote.break || null;
+      store.breakU = rBreakU;
+    }
+    if (remote.breakPinged && remote.breakPinged !== store.breakPinged
+        && store.break && store.break.id === remote.breakPinged) {
+      /* the other device already pinged for this break */
+      store.breakPinged = remote.breakPinged;
+      store.break = null;
+    } else if (remote.breakPinged && !store.breakPinged) {
+      store.breakPinged = remote.breakPinged;
+    }
+    if (store.break && store.live
+        && (Number(store.live.startedAt) || 0) >= (Number(store.break.startedAt) || 0))
+      store.break = null;
     /* lastEnd rides sync too: a session ended on the laptop must
        arm the phone's come-back ping (and vice versa), not vanish */
     if (remote.lastEnd && remote.lastEnd.at &&
@@ -8223,7 +8814,10 @@
         }
         if (k === 'tomorrowPlan' && rv && lv
             && (Number(rv.at) || 0) <= (Number(lv.at) || 0)) return;
-        if (rk > lk || (!rk && !lk && remotePrefsU > localPrefsU)) {
+        if (rk > lk || (rk === lk && rk
+            && JSON.stringify(rv) !== JSON.stringify(lv)
+            && contentHash(rv) > contentHash(lv))
+            || (!rk && !lk && remotePrefsU > localPrefsU)) {
           if (rv === null) {
             if (prefs[k] !== undefined) { delete prefs[k]; prefsChanged = true; }
           } else if (JSON.stringify(prefs[k]) !== JSON.stringify(rv)) {
@@ -8232,10 +8826,15 @@
           if (rk) localKeyU[k] = rk;
         }
       });
+      /* merged per-key stamps always persist, even when no value
+         changed: dropping them meant the next post re-sent stale
+         stamps and the other device's newer value lost */
+      try {
+        localStorage.setItem('wia.v3.prefsKeyU', JSON.stringify(localKeyU));
+      } catch (_) {}
       if (prefsChanged) {
         try {
           localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
-          localStorage.setItem('wia.v3.prefsKeyU', JSON.stringify(localKeyU));
           localStorage.setItem('wia.v3.prefsU',
             String(Math.max(localPrefsU, remotePrefsU)));
         } catch (_) {}
@@ -8261,7 +8860,15 @@
     var url = SYNC_API + path;
     var native = capPlugin('SyncHttp');
     if (native && native.request) {
-      return native.request({ url: url, method: method || 'GET', body: body || '', key: key || '' })
+      /* native requests get the same hard timeout as fetch: a hung
+         SyncHttp call wedged syncing=true forever */
+      var nativeReq = Promise.race([
+        native.request({ url: url, method: method || 'GET', body: body || '', key: key || '' }),
+        new Promise(function (_, rej) {
+          setTimeout(function () { rej(new Error('sync timeout')); }, 15000);
+        })
+      ]);
+      return nativeReq
         .then(function (r) {
           var data = null;
           try { data = r && r.body ? JSON.parse(r.body) : null; } catch (_) {}
@@ -8289,6 +8896,7 @@
     try { localStorage.setItem('wia.v3.flowsync', JSON.stringify({ at: now(), err: err || '' })); } catch (_) {}
   }
   var syncing = false, syncAgain = false, syncAgainFull = false, syncStartedAt = 0;
+  var syncGen = 0;
   function docSig(doc) {
     if (!doc) return '';
     var copy = {};
@@ -8397,12 +9005,22 @@
      a WebSocket; the other device pulls at once instead of waiting
      for the poll (the poll stays as a fallback for a dead socket) */
   var syncSocket = null, syncSocketKey = '', syncSocketTimer = 0;
+  var syncSocketBackoff = 5000;
+  function socketHealthy() {
+    return !!(syncSocket && syncSocket.readyState === 1);
+  }
   function connectSyncSocket() {
     var key = '';
     try { key = localStorage.getItem('wia.v3.flowkey') || ''; } catch (_) {}
     if (!key || typeof WebSocket === 'undefined') return;
     if (syncSocket && syncSocketKey === key
         && (syncSocket.readyState === 0 || syncSocket.readyState === 1)) return;
+    if (syncSocket && syncSocketKey !== key) {
+      /* key changed: the old socket is subscribed to the old doc */
+      var oldWs = syncSocket;
+      syncSocket = null;
+      try { oldWs.onclose = null; oldWs.close(); } catch (_) {}
+    }
     syncSocketKey = key;
     try {
       var ws = new WebSocket(SYNC_API.replace(/^http/, 'ws')
@@ -8415,16 +9033,23 @@
         if (m && m.type === 'sync')
           guard('syncWs', function () { syncNow({ liveCheck: true }); });
       };
+      ws.onopen = function () { syncSocketBackoff = 5000; };
       ws.onclose = function () {
         if (syncSocket === ws) syncSocket = null;
         clearTimeout(syncSocketTimer);
+        /* reconnect with backoff + jitter: a dead server must not
+           get a reconnect storm from every open tab */
+        var delay = syncSocketBackoff
+          + Math.floor(Math.random() * 2000);
+        syncSocketBackoff = Math.min(120000, syncSocketBackoff * 2);
         syncSocketTimer = setTimeout(function () {
           guard('syncWsReconnect', connectSyncSocket);
-        }, 5000);
+        }, delay);
       };
       ws.onerror = function () { try { ws.close(); } catch (_) {} };
       var ping = setInterval(function () {
         if (ws.readyState !== 1) { clearInterval(ping); return; }
+        if (document.hidden) return; /* no pinging from the background */
         try { ws.send(JSON.stringify({ type: 'ping' })); } catch (_) {}
       }, 30000);
     } catch (_) { syncSocket = null; }
@@ -8441,8 +9066,13 @@
     }
     if (!navigator.onLine) { syncAttempted = true; return Promise.resolve({ ok: false, err: 'offline' }); }
     syncing = true; syncStartedAt = now();
+    var myGen = ++syncGen;
     var path = '/sync?k=' + encodeURIComponent(key);
     function applyRemote(doc) {
+      /* signature first: an unchanged doc must not re-render,
+         rewrite the widget or re-arm every notification */
+      var sig = docSig(doc);
+      if (sig && sig === lastRemoteSig && !syncDirty) return false;
       var liveBefore = store.live ? store.live.id + ':' + (store.liveU || 0) : '';
       syncMerge(doc);
       guard('rotationSync', ensureRotation);
@@ -8461,17 +9091,28 @@
           guard('shieldSyncEnd', function () { syncShield(true); }); }
         renderFocusUI(); pushBubblePlan();
       }
+      guard('breakSettleSync', settleBreak);
+      return true;
     }
     return syncRequest(path, 'GET', '', key)
       .then(function (res) {
+        if (myGen !== syncGen) return { ok: false, err: 'superseded' };
         if (!res.ok) throw new Error('http ' + res.status);
         var remote = res.data;
         var remoteDoc = remote && remote.doc ? remote.doc
           : (remote && remote.kind === 'flow' ? remote : null);
-        if (opts && opts.liveCheck && remoteDoc && !syncDirty
-            && docSig(remoteDoc) === lastRemoteSig) {
-          return { ok: true, liveCheck: true };
+        var remoteVer = Number((remoteDoc && remoteDoc.ver)
+          || (remote && remote.ver)) || 0;
+        if (opts && opts.liveCheck && remoteDoc && !syncDirty) {
+          /* server ver is the cheap truth: unchanged ver means no
+             stringify, no merge, no render */
+          if (remoteVer && remoteVer === lastRemoteVer)
+            return { ok: true, liveCheck: true };
+          if (!remoteVer && docSig(remoteDoc) === lastRemoteSig)
+            return { ok: true, liveCheck: true };
         }
+        if (remoteVer) lastRemoteVer = Math.max(lastRemoteVer, remoteVer);
+        if (remoteDoc) lastBaseDoc = cloneJson(remoteDoc);
         var hasDoc = !!remoteDoc;
         var localEmpty = !store.tasks.length && !store.sessions.length
           && !courses().length && !store.drafts.length
@@ -8503,8 +9144,13 @@
             return res2;
           })
           .then(function (res2) {
+            if (myGen !== syncGen) return { ok: false, err: 'superseded' };
             if (!res2.ok) throw new Error('http ' + res2.status);
             var held = res2.data && res2.data.doc ? res2.data.doc : null;
+            var heldVer = Number((held && held.ver)
+              || (res2.data && res2.data.ver)) || 0;
+            if (heldVer) lastRemoteVer = Math.max(lastRemoteVer, heldVer);
+            if (held) lastBaseDoc = cloneJson(held);
             if (held) {
               /* the server's merged doc is the truth: adopt anything
                  the other device landed while we were posting */
@@ -8532,7 +9178,8 @@
         return { ok: false, err: err };
       })
       .then(function (v) {
-        syncing = false; syncAttempted = true;
+        if (myGen === syncGen) syncing = false;
+        syncAttempted = true;
         guard('settleAfterSync', settleExpiredLive);
         if (syncAgain) {
           var full = syncAgainFull;
@@ -8563,6 +9210,9 @@
       lastLoggedDay: studiedMinOn(calendarTodayKey()) > 0 ? calendarTodayKey() : null,
       studiedTodayMin: studiedMinOn(calendarTodayKey()),
       goalMin: goalMin(), streak: streak(),
+      quietFrom: prefs.quietFrom || '05:00',
+      quietTo: prefs.quietTo || '16:00',
+      goalMet: studiedMinOn(calendarTodayKey()) >= goalMin(),
       k: localStorage.getItem('wia.v3.flowkey') || ''
     };
     Object.keys(extra || {}).forEach(function (k) { facts[k] = extra[k]; });
@@ -8902,10 +9552,13 @@
     }
     if (parsed.settings || Array.isArray(parsed.tasks) || Array.isArray(parsed.drafts)) {
       var st = emptyStore(), today = todayKey(), tom = addDays(today, 1);
-      (parsed.tasks || []).forEach(function (t) {
+      (parsed.tasks || []).forEach(function (t, ti) {
         if (!t || !String(t.title || '').trim()) return;
         st.tasks.push(stamp({
-          id: uid('t'), title: String(t.title).trim(), tag: t.tag || 'General',
+          /* deterministic id: re-importing the same file dedupes
+             instead of doubling every row */
+          id: 'imp-t-' + contentHash([t.title, t.date || t.list || '', ti]).replace(/\./g, '-'),
+          title: String(t.title).trim(), tag: t.tag || 'General',
           date: t.date || (t.list === 'tomorrow' ? tom : today),
           notes: t.notes || '', done: !!(t.done || t.list === 'done'),
           doneDate: (t.done || t.list === 'done') ? today : null,
@@ -8914,18 +9567,19 @@
           remind: '', repeat: 'never', trackCourseId: '', trackItemId: '', created: now()
         }));
       });
-      (parsed.drafts || []).forEach(function (d) {
+      (parsed.drafts || []).forEach(function (d, di) {
         var title = typeof d === 'string' ? d : (d && (d.title || d.name));
         if (!title) return;
         st.drafts.push(stamp({
-          id: uid('d'), name: String(title).slice(0, 80), note: (d && d.note) || String(title),
+          id: 'imp-d-' + contentHash([title, di]).replace(/\./g, '-'),
+          name: String(title).slice(0, 80), note: (d && d.note) || String(title),
           cat: (d && d.cat) || 'Later', at: now(), src: null,
           link: (d && d.link) || '', pinned: false, archivedAt: null
         }));
       });
       if (parsed.journal) {
         st.items.daily.push(stamp({
-          id: uid('n'), title: 'Journal', sub: '', body: String(parsed.journal),
+          id: 'imp-journal', title: 'Journal', sub: '', body: String(parsed.journal),
           status: 'learning', progress: 0, type: 'note', date: today, created: now(), src: 'import'
         }));
       }
@@ -8966,8 +9620,17 @@
         qualityRatings: imp.qualityRatings,
         phoneReports: imp.phoneReports,
         weeklyReviews: imp.weeklyReviews,
-        achievements: imp.achievements, milestones: imp.milestones
+        achievements: imp.achievements, milestones: imp.milestones,
+        courseAlias: imp.courseAlias, dailySetAt: imp.dailySetAt,
+        appGone: imp.appGone, goalDay: imp.goalDay, goalAt: imp.goalAt,
+        goalMins: imp.goalMins, goalBy: imp.goalBy,
+        break: imp.break, breakU: imp.breakU,
+        breakPinged: imp.breakPinged, draftCatDel: imp.draftCatDel
       });
+      /* theme rides prefs; an imported theme only fills a gap,
+         never overwrites the theme he is using now */
+      if (got.prefs && got.prefs.pvTheme && !prefs.pvTheme)
+        prefs.pvTheme = got.prefs.pvTheme;
       if (got.prefs && typeof got.prefs === 'object') {
         Object.keys(got.prefs).forEach(function (k) {
           if (prefs[k] === undefined) prefs[k] = got.prefs[k];
@@ -9098,7 +9761,8 @@
           var vm = String((i && (i.url || i.link)) || '').match(/[?&]v=([\w-]+)/);
           if (vm && !byVid[vm[1]]) byVid[vm[1]] = i;
         });
-        var keptIds = {};
+        var keptIds = {}, usedOld = {};
+        var prevOrder = prevItems.map(function (i) { return i && i.id; }).join('|');
         course.items = videos.map(function (v, idx) {
           var title = (typeof v === 'string' ? v : (v.title || v.name || v.t || '')).trim() || ('Lesson ' + (idx + 1));
           var url = (typeof v === 'object' && v && (v.url || v.link)) || '';
@@ -9106,7 +9770,11 @@
           /* match by video id, then exact title — never by index:
              an inserted video used to inherit the done tick of
              whichever lesson previously sat at its position */
-          var old = (vm && byVid[vm[1]]) || byTitle[title] || null;
+          var old = (vm && byVid[vm[1]] && !usedOld[byVid[vm[1]].id]
+              ? byVid[vm[1]] : null)
+            || (byTitle[title] && !usedOld[byTitle[title].id]
+              ? byTitle[title] : null);
+          if (old) usedOld[old.id] = 1;
           var rec = { id: (old && old.id) || uid('v'), title: title, done: !!(old && old.done),
             url: url || (old && (old.url || old.link)) || '',
             notes: (old && Array.isArray(old.notes)) ? old.notes : [] };
@@ -9127,7 +9795,12 @@
         if (data.title && (!course.title || /course$/.test(course.title))) {
           course.title = data.title; touchCourseMeta(course);
         }
-        touchCourseOrder(course); save(); renderAll();
+        /* orderU only when the order actually changed: stamping it
+           on every pull beat a real reorder from the other device */
+        var newOrder = course.items.map(function (i) { return i && i.id; }).join('|');
+        if (newOrder !== prevOrder) touchCourseOrder(course);
+        else stamp(course);
+        save(); renderAll();
         toast('اتسحبت ' + course.items.length + ' دروس بالترتيب');
         return true;
       }).catch(function () { return false; });
@@ -9553,6 +10226,7 @@
       stop(); var a2 = findApp(el.dataset.appRemind);
       if (a2) {
         if (!a2.followUpDate || a2.followUpDate <= todayKey()) a2.followUpDate = addDays(todayKey(), 3);
+        a2.statusU = stampNow(); a2.localEdit = true;
         stamp(a2); save(); renderAll();
         toast('هنفكرك ' + fmtDay(a2.followUpDate));
       }
@@ -9667,7 +10341,7 @@
       var c5 = findCourse(el.dataset.bookAdd);
       var pagesInput = $('[data-book-pages="' + el.dataset.bookAdd + '"]');
       var pages = parseInt(pagesInput && pagesInput.value, 10);
-      if (!pages) { toast('اكتب قريت كام صفحة'); return; }
+      if (!pages || pages < 1) { toast('اكتب قريت كام صفحة'); return; }
       if (c5) {
         c5.pagesDone = Math.min(c5.pagesTotal || 99999, (c5.pagesDone || 0) + pages);
         reconcileTaskCourseLinks();
@@ -9726,6 +10400,9 @@
     }
     if ((el = e.target.closest('[data-draft-newcat]'))) {
       stop(); openNewDraftCatSheet(); return;
+    }
+    if ((el = e.target.closest('[data-draft-delcat]'))) {
+      stop(); deleteDraftCat(el.dataset.draftDelcat); return;
     }
     if ((el = e.target.closest('[data-draft-filter]'))) {
       stop(); draftFilter = el.dataset.draftFilter; renderDrafts();
@@ -10600,20 +11277,40 @@
     bindChips('tdRep', function (v) { repeat = v; });
     bindChips('tdPri', function (v) { prio = v; });
 
+    var taskSnap = { title: t.title, notes: t.notes || '', date: t.date,
+      time: t.time || '', est: t.est || 25, tag: t.tag || '',
+      prio: prio, repeat: repeat, remind: remind };
     function collect() {
       curTask();
-      t.title = $('#tdTitle').value.trim() || t.title;
-      t.notes = $('#tdNotes').value;
-      t.date = $('#tdDate').value || t.date || todayKey();
-      t.time = $('#tdTime').value || '';
-      t.est = parseInt($('#tdEst').value, 10) || t.est || 25;
-      t.tag = $('#tdTag').value.trim() || t.tag || 'General';
-      t.prio = prio; t.repeat = repeat; t.remind = remind;
-      if ((remind === 'start' || remind === '15m' || remind === '1h') && !t.time) {
+      var next = {
+        title: $('#tdTitle').value.trim() || t.title,
+        notes: $('#tdNotes').value,
+        date: $('#tdDate').value || t.date || todayKey(),
+        time: $('#tdTime').value || '',
+        est: parseInt($('#tdEst').value, 10) || t.est || 25,
+        tag: $('#tdTag').value.trim() || t.tag || 'General',
+        prio: prio, repeat: repeat, remind: remind
+      };
+      if ((remind === 'start' || remind === '15m' || remind === '1h') && !next.time) {
         var at = new Date(now() + 3600000);
-        t.time = pad(at.getHours()) + ':' + pad(at.getMinutes());
+        next.time = pad(at.getHours()) + ':' + pad(at.getMinutes());
       }
-      stamp(t);
+      /* snapshot-diff like desktop: opening and saving untouched
+         must not stamp the task newer than a real edit made on
+         the other device meanwhile; schedU only on schedule change */
+      var changed = false, schedChanged = false;
+      Object.keys(next).forEach(function (k) {
+        if (next[k] !== taskSnap[k]) {
+          changed = true;
+          if (k === 'date' || k === 'est' || k === 'prio' || k === 'time')
+            schedChanged = true;
+        }
+        t[k] = next[k];
+      });
+      if (schedChanged) t.schedU = stampNow();
+      if (changed) stamp(t);
+      taskSnap = next;
+      return changed;
     }
     function reminderLine() {
       var at = reminderAt(t);
@@ -10828,6 +11525,7 @@
       a.followUpDate = addDays(todayKey(), 3);
       var f = $('#aeFollow'); if (f) f.value = a.followUpDate;
       var s = $('#aeRemindState'); if (s) s.textContent = 'Follow-up ' + fmtDay(a.followUpDate).slice(4);
+      a.statusU = stampNow(); a.localEdit = true;
       stamp(a); save(); toast('هنفكرك ' + fmtDay(a.followUpDate));
     };
     $('#aeDraft').onclick = function () {
@@ -10838,6 +11536,11 @@
     $('#aeDelete').onclick = function () {
       closeSheets(); deleteApp(curApp());
     };
+    var appSnap = { status: picked, followUpDate: a.followUpDate || '',
+      company: appCompany(a), role: appRole(a), source: appSource(a),
+      method: String(a.method || ''), appliedDate: a.appliedDate || '',
+      url: a.url || '', email: a.email || '', emailFrom: a.emailFrom || '',
+      notes: a.notes || '' };
     $('#aeSave').onclick = function () {
       curApp();
       var wasStatus = appStatus(a);
@@ -10855,12 +11558,27 @@
       a.email = $('#aeEmail').value.trim();
       a.emailFrom = $('#aeFrom').value.trim();
       a.notes = $('#aeNotes').value.trim();
-      a.statusU = stampNow();
-      a.localEdit = true;
+      /* statusU only when status/follow-up actually changed, and
+         localEdit only on a real change — an untouched save must
+         not beat the tracker or the other device */
+      var appChanged = a.status !== appSnap.status
+        || (a.followUpDate || '') !== appSnap.followUpDate
+        || a.company !== appSnap.company || a.role !== appSnap.role
+        || a.source !== appSnap.source || a.method !== appSnap.method
+        || (a.appliedDate || '') !== appSnap.appliedDate
+        || (a.url || '') !== appSnap.url || a.email !== appSnap.email
+        || a.emailFrom !== appSnap.emailFrom || a.notes !== appSnap.notes;
+      if (a.status !== appSnap.status
+          || (a.followUpDate || '') !== appSnap.followUpDate)
+        a.statusU = stampNow();
+      if (appChanged) a.localEdit = true;
       a.log = a.log || [];
-      if (appStatus(a) !== wasStatus) a.log.push({ at: now(), text: 'Status set to ' + a.status });
-      else a.log.push({ at: now(), text: 'Details edited' });
-      stamp(a); save(); renderAll(); closeSheets(); toast('اتحفظت');
+      if (appChanged) {
+        if (appStatus(a) !== wasStatus) a.log.push({ at: now(), text: 'Status set to ' + a.status });
+        else a.log.push({ at: now(), text: 'Details edited' });
+        stamp(a);
+      }
+      save(); renderAll(); closeSheets(); toast('اتحفظت');
     };
   }
 
@@ -10955,16 +11673,24 @@
       if (c) {
         $$('#ddCat button').forEach(function (b) { b.classList.toggle('on', b === c); });
         curDraft();
-        d.cat = c.dataset.ddCat;
+        if (d.cat !== c.dataset.ddCat) {
+          d.cat = c.dataset.ddCat;
+          stamp(d); save(); renderDrafts();
+        }
         var badge = $('#ddBadge'); if (badge) badge.textContent = d.cat;
       }
     };
+    var draftSnap = { name: title, note: note, link: link };
     $('#ddSave').onclick = function () {
       curDraft();
-      d.name = $('#ddTitle').value.trim() || (isUrl(d.name) ? title : d.name);
-      d.note = $('#ddNote').value;
-      d.link = $('#ddLink').value.trim();
-      stamp(d); save(); renderAll(); closeSheets(); toast('اتحفظت');
+      var nextName = $('#ddTitle').value.trim() || (isUrl(d.name) ? title : d.name);
+      var nextNote = $('#ddNote').value;
+      var nextLink = $('#ddLink').value.trim();
+      var changed = nextName !== draftSnap.name
+        || nextNote !== draftSnap.note || nextLink !== draftSnap.link;
+      d.name = nextName; d.note = nextNote; d.link = nextLink;
+      if (changed) stamp(d);
+      save(); renderAll(); closeSheets(); toast('اتحفظت');
     };
     $('#ddPin').onclick = function () { curDraft(); d.pinned = !d.pinned; d.pinU = stampNow(); stamp(d); save(); renderAll(); closeSheets(); };
     $('#ddToTask').onclick = function () {
@@ -11709,9 +12435,16 @@
     clearTimeout(updToastTimer);
     updToastTimer = setTimeout(updHideToast, 6500);
   }
+  function updBlocked() {
+    if (store.live) return true; /* running OR paused: never reload over it */
+    if (document.querySelector('.sheet.on, .scrim.on')) return true;
+    var ae = document.activeElement;
+    if (ae && /INPUT|TEXTAREA|SELECT/.test(ae.tagName || '')) return true;
+    return false;
+  }
   function showUpdatePopup(u) {
     if (!u) return false;
-    if (store.live && !store.live.paused) { updPending = u; return false; }
+    if (updBlocked()) { updPending = u; return false; }
     updPending = null;
     updCurrent = u;
     updBusy = false;
@@ -11767,8 +12500,9 @@
     if (!u || updBusy) return;
     /* a session may have started/resumed while the popup sat
        open: never reload/install over a running session */
-    if (store.live && !store.live.paused) {
+    if (updBlocked()) {
       updPending = u;
+      updEnsureDom().wrap.classList.remove('show');
       toast('في سيشن شغالة — التحديث هيظهر بعد ما تخلص');
       return;
     }
@@ -11799,6 +12533,17 @@
         updProgressHandle = h || null;
       }).catch(function () {});
       otaApplying = true;
+      /* a hung apply must not wedge updates forever */
+      setTimeout(function () {
+        if (!otaApplying) return;
+        otaApplying = false;
+        updBusy = false;
+        els.go.disabled = false;
+        els.later.disabled = false;
+        els.lbl.textContent = 'Update now';
+        updProgHide();
+        els.note.textContent = 'That took too long — you’re still on the current version. Try again.';
+      }, 90000);
       updater.apply({
         manifest: JSON.stringify(u.manifest),
         baseUrl: 'https://yousefmuhammad7.github.io/flow-clean/'
@@ -11898,7 +12643,7 @@
   }
   /* A pending popup waits out a running focus session. */
   setInterval(function () {
-    if (updPending && !(store.live && !store.live.paused)) {
+    if (updPending && !updBlocked()) {
       var u = updPending;
       updPending = null;
       if (!updSnoozed(u)) showUpdatePopup(u);
@@ -11908,13 +12653,15 @@
   function checkUpdate(manual) {
     if (typeof fetch !== 'function' || otaApplying) return;
     if (!manual && updLastCheck && now() - updLastCheck < 10 * 60 * 1000) return;
-    updLastCheck = now();
+    /* throttle stamps only on a successful check: one failed fetch
+       used to silence update checks for ten minutes */
     var current = (window.FLOW_VERSION || {}).app || '';
     fetch('https://yousefmuhammad7.github.io/flow-clean/ota.json?ts=' + now(), { cache: 'no-store' })
       .then(function (r) { return r.json(); })
       .then(function (manifest) {
         var latest = manifest && manifest.version;
         if (!latest) { if (manual) toast('ما عرفناش نتحقق دلوقتي'); return; }
+        updLastCheck = now();
         var updater = capPlugin('WebUpdater');
         var infoP = (updater && updater.info)
           ? updater.info().catch(function () { return null; })
@@ -11975,7 +12722,7 @@
           if (!manual && updSnoozed(u)) return;
           if (u.kind === 'web' && !manual
               && localStorage.getItem('wia.ota.failed') === latest) return;
-          if (store.live && !store.live.paused) {
+          if (updBlocked()) {
             updPending = u;
             if (manual) toast('في تحديث ' + u.version + ' — هيظهر بعد ما تخلص السيشن');
             return;
@@ -12187,6 +12934,26 @@
           suggestedMin: suggestedMin(), suggestedDayMin: suggestedDayMin(),
           mood: mood() };
       },
+      commitSession: commitSession, startBreak: startBreak,
+      clearBreak: clearBreak, settleBreak: settleBreak,
+      activeBreak: activeBreak, deleteDraftCat: deleteDraftCat,
+      _test: { syncMerge: syncMerge, syncDoc: syncDoc,
+        mergeTask: mergeTask, mergeCourse: mergeCourse,
+        mergeDailyItem: mergeDailyItem, mergeDraft: mergeDraft,
+        mergeAppItem: mergeAppItem, mergeSession: mergeSession,
+        commitSession: commitSession, liveRuns: liveRuns,
+        overlapSecs: overlapSecs, studiedSecsOn: studiedSecsOn,
+        ensureRotation: ensureRotation, gradeNote: gradeNote,
+        achievements: achievements, settleFreezes: settleFreezes,
+        restoreFromText: restoreFromText, trackerSig: trackerSig,
+        contentHash: contentHash, clampRemoteStamps: clampRemoteStamps,
+        draftCats: draftCats, deleteDraftCat: deleteDraftCat,
+        startBreak: startBreak,
+        settleBreak: settleBreak, clearBreak: clearBreak,
+        writeWidgetSummary: writeWidgetSummary,
+        consumeNativeFocusAction: consumeNativeFocusAction,
+        nativeFocusStart: nativeFocusStart, endFocus: endFocus,
+        liveElapsedSecs: liveElapsedSecs, docSig: docSig },
       version: (window.FLOW_VERSION || {}).app || ''
     };
     guard('taskCourseLink', function () {
@@ -12194,6 +12961,7 @@
     guard('socManual', ensureSocManual);
     guard('rotation', dropSeededRotation);
     guard('rotation', ensureRotation);
+    guard('freezes', function () { if (settleFreezes()) save(); });
     guard('tomorrowPlan', ensureTomorrowPlan);
     guard('smallSteps', ensureSmallSteps);
     guard('repeats', ensureRepeats);
@@ -12413,10 +13181,21 @@
        promptly, not on the next minute tick. liveCheck skips the
        merge/re-post when the cloud live state is not newer. Not
        gated on visibility — the phone timer runs in background. */
+    var pollTick = 0;
     setInterval(function () {
-      if (store.live || !document.hidden) guard('syncLive', function () {
+      pollTick++;
+      /* the socket pushes changes instantly; polling the full doc
+         every 1.2s on top of it was pure waste. Socket healthy ->
+         30s safety poll. Socket down -> fast poll only while a
+         session is live, gentle poll while visible. */
+      var healthy = socketHealthy();
+      var due = healthy ? (pollTick % 25 === 0)
+        : store.live ? true
+        : (!document.hidden && pollTick % 5 === 0);
+      if (due) guard('syncLive', function () {
         syncNow({ liveCheck: true });
       });
+      guard('breakTick', settleBreak);
     }, 1200);
     setInterval(function () {
       if (++syncTicks % 2 === 0 && !document.hidden) guard('syncTick', syncNow);
@@ -12431,6 +13210,7 @@
         /* midnight: studied-today / goal / streak start the new
            natural day; tasks keep their 06:00 day untouched */
         lastCalendarDay = calendarTodayKey();
+        guard('freezesDay', function () { if (settleFreezes()) save(); });
         renderAll(); scheduleNotifications(); guard('widgetMidnight', writeWidgetSummary);
       }
       if (store.live) { renderFocusUI(); if (syncTicks % 2 === 0) guard('widgetLive', writeWidgetSummary); }
@@ -12494,6 +13274,26 @@
           suggestedMin: suggestedMin(), suggestedDayMin: suggestedDayMin(),
           mood: mood() };
       },
+      commitSession: commitSession, startBreak: startBreak,
+      clearBreak: clearBreak, settleBreak: settleBreak,
+      activeBreak: activeBreak, deleteDraftCat: deleteDraftCat,
+      _test: { syncMerge: syncMerge, syncDoc: syncDoc,
+        mergeTask: mergeTask, mergeCourse: mergeCourse,
+        mergeDailyItem: mergeDailyItem, mergeDraft: mergeDraft,
+        mergeAppItem: mergeAppItem, mergeSession: mergeSession,
+        commitSession: commitSession, liveRuns: liveRuns,
+        overlapSecs: overlapSecs, studiedSecsOn: studiedSecsOn,
+        ensureRotation: ensureRotation, gradeNote: gradeNote,
+        achievements: achievements, settleFreezes: settleFreezes,
+        restoreFromText: restoreFromText, trackerSig: trackerSig,
+        contentHash: contentHash, clampRemoteStamps: clampRemoteStamps,
+        draftCats: draftCats, deleteDraftCat: deleteDraftCat,
+        startBreak: startBreak,
+        settleBreak: settleBreak, clearBreak: clearBreak,
+        writeWidgetSummary: writeWidgetSummary,
+        consumeNativeFocusAction: consumeNativeFocusAction,
+        nativeFocusStart: nativeFocusStart, endFocus: endFocus,
+        liveElapsedSecs: liveElapsedSecs, docSig: docSig },
       version: (window.FLOW_VERSION || {}).app || ''
     };
   }

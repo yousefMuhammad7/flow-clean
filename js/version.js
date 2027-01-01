@@ -1,6 +1,6 @@
 /* Single source of truth for the app version. Bump here only;
    the Capacitor build reads this file for versionName. */
-window.FLOW_VERSION = { app: '2.3.219', date: '2027-01-01' };
+window.FLOW_VERSION = { app: '2.3.220', date: '2027-01-01' };
 
 /* In-app changelog (Settings → About → What's new). Single data
    array, oldest first: when you bump FLOW_VERSION above, append
@@ -63,6 +63,13 @@ window.FLOW_CHANGELOG = [
   ] },
   { version: '2.3.219', date: '2027-01-01', items: [
     'Session audit, second pass: a brand-new session is never silently deleted by a merge, the daily-goal stamp no longer double-counts the just-finished session, and finishing on the laptop stamps the goal like the phone.'
+  ] },
+  { version: '2.3.220', date: '2027-01-01', items: [
+    'Deep audit fix: breaks are now one synced break across phone, laptop, widget and bubble — starting a session anywhere clears it everywhere, and the end ping lands once.',
+    'Study time is credited by wall-clock runs, so pausing across midnight credits each day correctly; overlapping segments can no longer double-count.',
+    'Merge hardening: equal-stamp edits converge the same way on both devices, cleared fields stay cleared, duplicate lesson titles survive, explicit deletions are honoured, and future clock stamps are clamped.',
+    'Freezes and achievements are real now: a freeze is earned every 7-day streak milestone and spent automatically on a missed day; earned badges are kept forever.',
+    'Quieter and fresher: hourly pings stop once the goal is met, the laptop respects quiet hours, stale bubble/widget actions are dropped, and sync polls far less while the live socket is healthy.'
   ] }
 ];
 window.appVersion = function () { return window.FLOW_VERSION.app; };
