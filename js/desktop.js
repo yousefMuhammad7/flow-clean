@@ -249,14 +249,17 @@
     save(); pushSync(); render();
   }
   function pauseResume() { var l = S().live; if (!l) return;
-    if (l.paused) { l.pausedAccum = (l.pausedAccum || 0) + (Date.now() - l.pausedAt);
+    if (l.paused) { l.pausedAccum = (l.pausedAccum || 0) + Math.max(0, Date.now() - l.pausedAt);
       l.paused = false; l.pausedAt = 0; justStartedAt = Date.now(); }
     else { l.paused = true; l.pausedAt = Date.now(); }
     S().liveU = Math.max(stampNow(), (Number(S().liveU) || 0) + 1); save(); pushSync(); render(); }
   function endFocus(natural) { var l = S().live; if (!l) return;
     if (l.id && S().liveEnded && S().liveEnded[l.id]) {
       S().live = null; save(); render(); return; }
-    var secs = liveElapsed();
+    /* cap at the planned length, same as the phone: an expired
+       session discovered hours later is not hours of study */
+    var secs = Math.min(liveElapsed(),
+      Number(l.totalMs) > 0 ? Math.round(Number(l.totalMs) / 1000) : liveElapsed());
     if (secs >= 20 && !S().sessions.some(function (x) {
       return x.id === 's-' + l.id; })) {
       /* split at midnight: studied time is the natural day's,

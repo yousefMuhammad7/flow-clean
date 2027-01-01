@@ -1,6 +1,6 @@
 /* Single source of truth for the app version. Bump here only;
    the Capacitor build reads this file for versionName. */
-window.FLOW_VERSION = { app: '2.3.217', date: '2026-12-29' };
+window.FLOW_VERSION = { app: '2.3.218', date: '2027-01-01' };
 
 /* In-app changelog (Settings → About → What's new). Single data
    array, oldest first: when you bump FLOW_VERSION above, append
@@ -55,6 +55,11 @@ window.FLOW_CHANGELOG = [
   { version: '2.3.217', date: '2026-12-29', items: [
     'Fixed: the APK download offer no longer disappears when the web version races ahead of the APK — it is decided by the native build alone, so the new capsule bubble actually reaches the phone.',
     'After a native update the old bubble service is stopped once and the new one started, so the old shape cannot linger.'
+  ] },
+  { version: '2.3.218', date: '2027-01-01', items: [
+    'Fixed: opening the phone no longer stops a session running on the laptop — a stale timer action from an earlier session or break is never replayed onto the current one.',
+    'Session audit: replaced sessions are banked and marked ended, credited time is capped at the planned length, ending twice cannot double-count, and a shrunk session length stays shrunk across devices.',
+    'The phone settles an expired session only after its first sync, so a pause or extension from the laptop is never overwritten by a stale copy.'
   ] }
 ];
 window.appVersion = function () { return window.FLOW_VERSION.app; };

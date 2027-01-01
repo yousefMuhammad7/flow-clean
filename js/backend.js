@@ -427,6 +427,7 @@
      so the fast poll can tell "nothing new" from "course
      progress arrived but the live session did not change". */
   var syncDirty = true, syncDirtyGen = 0, storeRev = 0, lastRemoteSig = '';
+  var syncAttempted = false; /* first sync finished (ok or not) */
   /* Hybrid logical clock for every merge stamp: a device whose
      clock runs ahead used to win every merge for as long as it was
      ahead, and an edit made after merging its stamps still lost
@@ -5234,6 +5235,15 @@
   function startFocus(task, mins) {
     mins = Math.max(1, Math.round(mins || suggestedMin()));
     recordSuggestionChoice(mins);
+    /* replacing a live session must bank it and tombstone its id:
+       overwriting silently lost its time, and with no liveEnded
+       mark the other device's copy won the next merge and
+       bank-and-killed this new session (audit 2027-01-01) */
+    if (store.live) {
+      commitSession(store.live, liveElapsedSecs());
+      store.liveEnded = store.liveEnded || {};
+      if (store.live.id) store.liveEnded[store.live.id] = stampNow();
+    }
     store.live = {
       id: uid('live'), taskId: task ? task.id : '', title: task ? task.title : 'Free focus',
       startedAt: now(), totalMs: mins * 60000, paused: false, pausedAccum: 0, pausedAt: 0,
@@ -5257,7 +5267,7 @@
   }
   function resumeFocus() {
     if (!store.live || !store.live.paused) return;
-    store.live.pausedAccum = (store.live.pausedAccum || 0) + (now() - store.live.pausedAt);
+    store.live.pausedAccum = (store.live.pausedAccum || 0) + Math.max(0, now() - store.live.pausedAt);
     store.live.paused = false; store.live.pausedAt = 0; touchLive();
     save(); syncLiveNow(); nativeFocusAction('resume'); syncShield(true); renderFocusUI(); renderAll(); pushBubblePlan(); guard('breakCancel', function(){ cancelOneNative(7301); }); guard('notifsNow', scheduleNotifications);
   }
@@ -5297,12 +5307,17 @@
     else toast(natural ? 'خلصت السيشن — عاش' : 'وقّفنا السيشن');
   }
   function commitSession(live, secs) {
+    /* never credit more than the planned length: a session that
+       expired while every device was closed is not hours of study */
+    if (Number(live.totalMs) > 0)
+      secs = Math.min(secs, Math.round(Number(live.totalMs) / 1000));
     if (secs < 20) return;
     /* bank the final segment, then credit each task its own share;
        a plain single-task session keeps the exact old shape */
     if (!Array.isArray(live.segments)) live.segments = [];
     var segFrom = Number(live.segStartElapsed) || 0;
     if (secs > segFrom) live.segments.push({ taskId: live.taskId || '', from: segFrom, to: secs });
+    live.segStartElapsed = Math.max(segFrom, secs);
     var segs = live.segments.filter(function (g) { return g.to > g.from; });
     if (!segs.length) segs = [{ taskId: live.taskId || '', from: 0, to: secs }];
     var idx = 0;
@@ -5320,10 +5335,14 @@
           cursor.getDate() + 1, 0, 0, 0);
         var untilBoundary = Math.floor((boundary.getTime() - cursor.getTime()) / 1000);
         var chunk = Math.min(remaining, Math.max(1, untilBoundary));
-        store.sessions.push(stamp({
-          id: 's-' + live.id + (idx ? '-' + idx : ''), taskId: g.taskId || '',
-          date: key, start: cursor.getTime(), secs: chunk, manual: false
-        }));
+        var rowId = 's-' + live.id + (idx ? '-' + idx : '');
+        /* idempotent: ending the same session twice (both devices,
+           or a resurrected copy) must not double-count its rows */
+        if (!store.sessions.some(function (x) { return x.id === rowId; }))
+          store.sessions.push(stamp({
+            id: rowId, taskId: g.taskId || '',
+            date: key, start: cursor.getTime(), secs: chunk, manual: false
+          }));
         remaining -= chunk; idx++;
         cursor = new Date(cursor.getTime() + chunk * 1000);
       }
@@ -5355,7 +5374,17 @@
   }
   function nativeFocusSync() { nativeFocusStart(); }
   function consumeNativeFocusAction() {
-    var fl = capPlugin('FocusLive'); if (!fl || !store.live) return;
+    var fl = capPlugin('FocusLive'); if (!fl) return;
+    if (!store.live) {
+      /* drain a queued action with no session to bind to, or it
+         replays onto the next session adopted from the laptop */
+      guard('consumeDrain', function () {
+        fl.consumeAction().then(function () {
+          if (fl.clearAction) fl.clearAction();
+        }).catch(function () {});
+      });
+      return;
+    }
     var snapId = store.live.id, snapU = Number(store.liveU) || 0;
     guard('consumeAction', function () {
       fl.consumeAction().then(function (r) {
@@ -5367,7 +5396,31 @@
           consumeNativeFocusAction();
           return;
         }
-        if (r.action === 'end' || r.action === 'stop') { endFocus(false); return; }
+        /* A pending native action from BEFORE this session started
+           belongs to an earlier session or a break timer, never to
+           this one. Re-anchoring the service for a session adopted
+           from the laptop does not clear pendingAction (only a
+           fresh in-app start does), so opening the phone used to
+           replay that stale pause/stop onto the laptop's running
+           session, stamp a newer liveU and sync the stop back to
+           the laptop (his report 2027-01-01). The plugin reports
+           pendingAt; an action tapped after this session started
+           (notification/float/watch pause, resume, stop, ±5) still
+           applies exactly as before. */
+        var liveStartedAt = Number(store.live.startedAt) || 0;
+        var pendingAt = Number(r.pendingAt) || 0;
+        var pauseStartedAt = Number(r.pauseStartedAt) || 0;
+        if ((pendingAt && pendingAt < liveStartedAt)
+            || (!pendingAt && pauseStartedAt && pauseStartedAt < liveStartedAt
+              && r.svcPaused && !store.live.paused)) {
+          if (fl.clearAction) fl.clearAction();
+          nativeFocusSync();
+          return;
+        }
+        if (r.action === 'end' || r.action === 'stop') {
+          if (fl.clearAction) fl.clearAction();
+          endFocus(false); return;
+        }
         /* adopt the native final state, whatever sequence of
            pause/resume happened on notification/float/watch */
         var changed = false;
@@ -5389,7 +5442,8 @@
           /* resume+pause happened natively: newest pause wins */
           store.live.pausedAt = r.pauseStartedAt; changed = true;
         } else if (typeof r.svcPaused === 'boolean' && r.svcPaused !== !!store.live.paused
-            && (r.action || r.pauseStartedAt || r.nativePausedMs)) {
+            && (r.action || r.nativePausedMs
+              || (pauseStartedAt && pauseStartedAt >= liveStartedAt))) {
           /* only a real notification/float/watch action may flip the
              store from native state. A bare svcPaused mismatch with
              no pending action is the stale timer service that had
@@ -5447,6 +5501,11 @@
      own timer in desktop.js. */
   function settleExpiredLive() {
     if (!isNative() || !store.live || store.live.paused) return false;
+    /* never settle the phone's stale copy before the first sync:
+       the laptop may have paused/extended this session, and
+       settling first ended it there (audit 2027-01-01). The sync
+       adoption path settles again once the truth is in. */
+    if (!syncAttempted && localStorage.getItem('wia.v3.flowkey')) return false;
     if (liveLeftSecs() > 0) return false;
     var endsAt = store.live.startedAt + store.live.totalMs +
       (store.live.pausedAccum || 0);
@@ -7104,6 +7163,8 @@
              is cancelled for real, not only its notification */
           var cancelAt = Number(text) || 0;
           if (store.live && Math.abs((store.live.startedAt || 0) - cancelAt) < 15000) {
+            store.liveEnded = store.liveEnded || {};
+            if (store.live.id) store.liveEnded[store.live.id] = stampNow();
             store.live = null; touchLive(); changed = true;
           }
         } else if (kind === 'session-native') {
@@ -7119,8 +7180,12 @@
               Math.abs((store.live.startedAt || 0) - sStart) < 5000 &&
               store.live.totalMs === sMins * 60000;
             if (!already && sStart + sMins * 60000 > now() - 60000) {
-              if (store.live && liveElapsedSecs() >= 20)
-                commitSession(store.live, liveElapsedSecs());
+              if (store.live) {
+                if (liveElapsedSecs() >= 20)
+                  commitSession(store.live, liveElapsedSecs());
+                store.liveEnded = store.liveEnded || {};
+                if (store.live.id) store.liveEnded[store.live.id] = stampNow();
+              }
               store.live = {
                 id: uid('live'), taskId: sd.taskId || '',
                 title: sd.title || 'Free focus',
@@ -7940,20 +8005,40 @@
         function (g) { return (g.taskId || '') + '|' + g.from + '|' + g.to; });
       mergedLive.doneTaskIds = Array.from(new Set([]
         .concat(liveOlder.doneTaskIds || [], liveNewer.doneTaskIds || [])));
-      mergedLive.totalMs = Math.max(Number(localLive.totalMs) || 0,
-        Number(remoteLive.totalMs) || 0);
+      /* the newer state's length wins: max() resurrected a length
+         he had deliberately shrunk (−5 on the bubble, a shorter
+         duration on the laptop) whenever the stale copy merged */
+      mergedLive.totalMs = Number(liveNewer.totalMs)
+        || Number(liveOlder.totalMs) || 0;
       store.live = mergedLive;
       store.liveU = Math.max(Number(store.liveU) || 0, Number(remote.liveU) || 0);
     } else if (localLive && remoteLive) {
       /* started on both devices: the earlier session is the real
          one; bank the other's elapsed as its own session row with
-         a deterministic id instead of dropping it */
-      var keepLive = (Number(localLive.startedAt) || 0)
-        <= (Number(remoteLive.startedAt) || 0) ? localLive : remoteLive;
+         a deterministic id instead of dropping it. Exception: a
+         session that already ran past its planned end while its
+         device was closed is finished, not "earlier" — it must
+         not beat (and bank-and-drop) a newer session the other
+         device started after it expired. */
+      var liveExpired = function (l) {
+        return !l.paused && Number(l.totalMs) > 0
+          && now() - (Number(l.startedAt) || 0) - (Number(l.pausedAccum) || 0)
+            >= Number(l.totalMs);
+      };
+      var keepLive;
+      if (liveExpired(localLive) !== liveExpired(remoteLive))
+        keepLive = liveExpired(localLive) ? remoteLive : localLive;
+      else
+        keepLive = (Number(localLive.startedAt) || 0)
+          <= (Number(remoteLive.startedAt) || 0) ? localLive : remoteLive;
       var dropLive = keepLive === localLive ? remoteLive : localLive;
       var dropSecs = Math.max(0, Math.floor(((dropLive.paused
         ? dropLive.pausedAt : now()) - dropLive.startedAt
         - (dropLive.pausedAccum || 0)) / 1000));
+      /* never bank more than the session was planned for: a stale
+         copy discovered hours later is not hours of study */
+      if (Number(dropLive.totalMs) > 0)
+        dropSecs = Math.min(dropSecs, Math.round(Number(dropLive.totalMs) / 1000));
       if (dropSecs >= 60 && !store.sessions.some(function (x) {
         return x.id === 's-' + dropLive.id;
       })) {
@@ -8329,7 +8414,7 @@
   }
   function syncNow(opts) {
     var key = localStorage.getItem('wia.v3.flowkey');
-    if (!key) return Promise.resolve({ ok: false, err: 'nokey' });
+    if (!key) { syncAttempted = true; return Promise.resolve({ ok: false, err: 'nokey' }); }
     guard('syncWsConnect', connectSyncSocket);
     if (syncing && now() - syncStartedAt > 25000) syncing = false;
     if (syncing) {
@@ -8337,7 +8422,7 @@
       if (!opts || !opts.liveCheck) syncAgainFull = true;
       return Promise.resolve({ ok: false, err: 'busy' });
     }
-    if (!navigator.onLine) return Promise.resolve({ ok: false, err: 'offline' });
+    if (!navigator.onLine) { syncAttempted = true; return Promise.resolve({ ok: false, err: 'offline' }); }
     syncing = true; syncStartedAt = now();
     var path = '/sync?k=' + encodeURIComponent(key);
     function applyRemote(doc) {
@@ -8347,9 +8432,16 @@
       flushSave(); renderAll(); guard('widgetSync', writeWidgetSummary); guard('notifsSync', scheduleNotifications);
       var liveAfter = store.live ? store.live.id + ':' + (store.liveU || 0) : '';
       if (liveAfter !== liveBefore) {
-        if (store.live && !settleExpiredLive()) { nativeFocusSync(); ensureFocusTick(); }
+        if (store.live && !settleExpiredLive()) {
+          nativeFocusSync(); ensureFocusTick();
+          /* a session adopted from the laptop arms the shield and
+             cancels any break ping, same as an in-app start */
+          guard('shieldSyncAdopt', function () { syncShield(true); });
+          if (!store.live.paused) guard('breakCancelAdopt', function () { cancelOneNative(7301); });
+        }
         else if (!store.live) { var fl2 = capPlugin('FocusLive');
-          if (fl2 && fl2.stop) guard('focusStopSync', function () { fl2.stop(); }); }
+          if (fl2 && fl2.stop) guard('focusStopSync', function () { fl2.stop(); });
+          guard('shieldSyncEnd', function () { syncShield(true); }); }
         renderFocusUI(); pushBubblePlan();
       }
     }
@@ -8423,7 +8515,8 @@
         return { ok: false, err: err };
       })
       .then(function (v) {
-        syncing = false;
+        syncing = false; syncAttempted = true;
+        guard('settleAfterSync', settleExpiredLive);
         if (syncAgain) {
           var full = syncAgainFull;
           syncAgain = false; syncAgainFull = false;
@@ -11655,6 +11748,13 @@
   function updGo() {
     var u = updCurrent;
     if (!u || updBusy) return;
+    /* a session may have started/resumed while the popup sat
+       open: never reload/install over a running session */
+    if (store.live && !store.live.paused) {
+      updPending = u;
+      toast('في سيشن شغالة — التحديث هيظهر بعد ما تخلص');
+      return;
+    }
     var els = updEnsureDom();
     var updater = capPlugin('WebUpdater');
     if (u.kind === 'web') {
@@ -12123,6 +12223,7 @@
     if (prefs.bubbleOn !== false) syncBubbleNative(true, true);
     consumeNativeFocusAction();
     guard('settleExpired', settleExpiredLive);
+    if (store.live) ensureFocusTick();
     consumeShareIn();
     guard('sw', function () {
       /* No service worker inside the APK: live updates swap the
@@ -12234,6 +12335,7 @@
           /* waking up: if 06:00 passed while the app was away, the
              new day's tasks drop now so he finds them ready */
           guard('settleExpiredResume', settleExpiredLive);
+          if (store.live) ensureFocusTick();
           guard('shieldResume', function () { syncShield(true); });
           guard('rotationResume', ensureRotation);
           ensureTomorrowPlan();
