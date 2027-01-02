@@ -1,6 +1,6 @@
 /* Single source of truth for the app version. Bump here only;
    the Capacitor build reads this file for versionName. */
-window.FLOW_VERSION = { app: '2.3.221', date: '2027-01-02' };
+window.FLOW_VERSION = { app: '2.3.222', date: '2027-01-02' };
 
 /* In-app changelog (Settings → About → What's new). Single data
    array, oldest first: when you bump FLOW_VERSION above, append
@@ -74,6 +74,9 @@ window.FLOW_CHANGELOG = [
   { version: '2.3.221', date: '2027-01-02', items: [
     'Daily three in parallel, fixed: finish one of Book/CCNA/MCSA and tomorrow the two unfinished roll in beside a fresh task from the finished source, automatically.',
     'Finishing a daily task no longer refills its slot the same day, and Bring new tasks now only works once all of today’s daily tasks are finished — then it brings the next three at once.'
+  ] },
+  { version: '2.3.222', date: '2027-01-02', items: [
+    'The update popup now appears while a session is paused — your minutes are already recorded at pause, and the paused session carries through the update exactly. It still never interrupts a running session.'
   ] }
 ];
 window.appVersion = function () { return window.FLOW_VERSION.app; };

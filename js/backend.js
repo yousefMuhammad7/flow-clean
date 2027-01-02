@@ -5689,6 +5689,8 @@
     if (!store.live || store.live.paused) return;
     store.live.paused = true; store.live.pausedAt = now(); closeRun(store.live, store.live.pausedAt); touchLive();
     save(); syncLiveNow(); nativeFocusAction('pause'); syncShield(true); renderFocusUI(); renderAll(); pushBubblePlan(); guard('notifsNow', scheduleNotifications);
+    /* minutes are recorded at pause: a waiting update may show now */
+    guard('updOnPause', maybeShowPendingUpdate);
   }
   function resumeFocus() {
     if (!store.live || !store.live.paused) return;
@@ -12496,7 +12498,11 @@
     updToastTimer = setTimeout(updHideToast, 6500);
   }
   function updBlocked() {
-    if (store.live) return true; /* running OR paused: never reload over it */
+    /* his call 2027-01-02: a PAUSED session no longer blocks the
+       popup — the minutes are already recorded at pause, and the
+       paused state is persisted, so it survives the OTA reload
+       exactly. Only a session actively RUNNING defers it. */
+    if (store.live && !store.live.paused) return true;
     if (document.querySelector('.sheet.on, .scrim.on')) return true;
     var ae = document.activeElement;
     if (ae && /INPUT|TEXTAREA|SELECT/.test(ae.tagName || '')) return true;
@@ -12559,13 +12565,18 @@
     var u = updCurrent;
     if (!u || updBusy) return;
     /* a session may have started/resumed while the popup sat
-       open: never reload/install over a running session */
+       open: never reload/install over a RUNNING session (paused
+       is fine — its minutes are already recorded) */
     if (updBlocked()) {
       updPending = u;
       updEnsureDom().wrap.classList.remove('show');
       toast('في سيشن شغالة — التحديث هيظهر بعد ما تخلص');
       return;
     }
+    /* persist everything NOW (incl. a paused session, exactly as
+       it stands) before the reload/install, so nothing in memory
+       is lost when the new bundle boots */
+    flushSave();
     var els = updEnsureDom();
     var updater = capPlugin('WebUpdater');
     if (u.kind === 'web') {
@@ -12701,14 +12712,18 @@
     else window.open(apk.url, '_blank');
     els.note.textContent = 'Downloading in your browser — tap the finished file to install.';
   }
-  /* A pending popup waits out a running focus session. */
-  setInterval(function () {
+  /* A pending popup waits out a RUNNING focus session (and an
+     open sheet / typing). Pausing releases it at once — his call
+     2027-01-02 — so pauseFocus calls this directly; the interval
+     covers the sheet/typing cases. */
+  function maybeShowPendingUpdate() {
     if (updPending && !updBlocked()) {
       var u = updPending;
       updPending = null;
       if (!updSnoozed(u)) showUpdatePopup(u);
     }
-  }, 15000);
+  }
+  setInterval(maybeShowPendingUpdate, 15000);
 
   function checkUpdate(manual) {
     if (typeof fetch !== 'function' || otaApplying) return;
@@ -13013,7 +13028,10 @@
         writeWidgetSummary: writeWidgetSummary,
         consumeNativeFocusAction: consumeNativeFocusAction,
         nativeFocusStart: nativeFocusStart, endFocus: endFocus,
-        liveElapsedSecs: liveElapsedSecs, docSig: docSig },
+        liveElapsedSecs: liveElapsedSecs, liveLeftSecs: liveLeftSecs,
+        updBlocked: updBlocked, pauseFocus: pauseFocus,
+        resumeFocus: resumeFocus, flushSave: flushSave,
+        docSig: docSig },
       version: (window.FLOW_VERSION || {}).app || ''
     };
     guard('taskCourseLink', function () {
@@ -13353,7 +13371,10 @@
         writeWidgetSummary: writeWidgetSummary,
         consumeNativeFocusAction: consumeNativeFocusAction,
         nativeFocusStart: nativeFocusStart, endFocus: endFocus,
-        liveElapsedSecs: liveElapsedSecs, docSig: docSig },
+        liveElapsedSecs: liveElapsedSecs, liveLeftSecs: liveLeftSecs,
+        updBlocked: updBlocked, pauseFocus: pauseFocus,
+        resumeFocus: resumeFocus, flushSave: flushSave,
+        docSig: docSig },
       version: (window.FLOW_VERSION || {}).app || ''
     };
   }

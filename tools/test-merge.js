@@ -634,6 +634,72 @@ section('E daily three parallel');
   }
 }
 
+/* ── G: update popup gating (his call 2027-01-02) ──────────
+   Paused session: popup may show, minutes already recorded.
+   Running session: popup still deferred. Paused state must
+   survive the OTA reload exactly and resume without
+   double-counting the paused wall time. */
+section('G update popup vs paused session');
+{
+  const c = makeClient();
+  const now = Date.now();
+  c.store.tasks = [{ id: 'task-g', title: 'CCNA — Lesson 2',
+    date: keyOf(new Date()), done: false, subs: [] }];
+  c.store.live = { id: 'live-G', taskId: 'task-g',
+    title: 'CCNA — Lesson 2', startedAt: now - 10 * 60000,
+    totalMs: 25 * 60000, paused: false, pausedAccum: 0, pausedAt: 0,
+    segments: [], segStartElapsed: 0,
+    runs: [{ from: now - 10 * 60000, to: 0 }] };
+  ok(c.T.liveElapsedSecs() === 600 && c.T.liveLeftSecs() === 900,
+    'running: 10:00 elapsed, 15:00 left');
+  ok(c.T.updBlocked() === true,
+    'popup blocked while session is RUNNING');
+  c.T.pauseFocus();
+  ok(c.store.live.paused === true, 'pauseFocus pauses the session');
+  ok(c.T.updBlocked() === false,
+    'popup allowed while session is PAUSED');
+  /* other deferrals still hold over a paused session */
+  c.ctx.document.activeElement = { tagName: 'INPUT' };
+  ok(c.T.updBlocked() === true, 'typing still defers the popup');
+  c.ctx.document.activeElement = null;
+  const realQS = c.ctx.document.querySelector;
+  c.ctx.document.querySelector = () => ({});
+  ok(c.T.updBlocked() === true, 'open sheet still defers the popup');
+  c.ctx.document.querySelector = realQS;
+  ok(c.T.updBlocked() === false, 'paused + idle: popup free to show');
+
+  /* simulated OTA reload: new client booting from the exact
+     persisted localStorage the update reload would read */
+  c.T.flushSave();
+  const seed = Object.fromEntries(c.map);
+  const d = makeClient(seed);
+  ok(d.store.live && d.store.live.id === 'live-G'
+    && d.store.live.paused === true
+    && d.store.live.taskId === 'task-g',
+    'after reload: same session, still paused, task link intact');
+  ok(d.T.liveElapsedSecs() === 600 && d.T.liveLeftSecs() === 900,
+    'after reload: elapsed/remaining exactly preserved');
+  ok(d.T.updBlocked() === false,
+    'after reload: paused session still does not block updates');
+
+  /* five minutes of paused wall time, then resume: the paused
+     stretch must not be credited (no double count) */
+  /* wall clock moves on 5:00 while paused: start and pause
+     points both sit 5:00 further in the past */
+  d.store.live.startedAt -= 5 * 60000;
+  d.store.live.pausedAt -= 5 * 60000;
+  d.store.live.runs.forEach(r => { r.from -= 5 * 60000;
+    if (r.to) r.to -= 5 * 60000; });
+  d.T.resumeFocus();
+  ok(d.store.live.paused === false, 'resume after update works');
+  ok(Math.abs(d.T.liveElapsedSecs() - 600) <= 1
+    && Math.abs(d.T.liveLeftSecs() - 900) <= 1,
+    'resume counts correctly: paused 5:00 not credited ('
+    + d.T.liveElapsedSecs() + 's elapsed)');
+  ok(d.T.updBlocked() === true,
+    'resumed (running) session blocks the popup again');
+}
+
 sectionA().then(() => {
   console.log('\n' + passed + ' passed, ' + failed + ' failed');
   process.exit(failed ? 1 : 0);

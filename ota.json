@@ -1,7 +1,7 @@
 {
- "version": "2.3.221",
+ "version": "2.3.222",
  "minNativeVersionCode": 237,
- "whatsNew": "What's new: the daily three run in parallel \u2014 finish one and tomorrow it refills automatically beside the two you carried over; Bring new tasks brings the next three once all of today's are done.",
+ "whatsNew": "What's new: the update popup now shows while a session is paused \u2014 your minutes are already recorded at pause, and the paused session survives the update exactly. It still never interrupts a running session.",
  "apk": {
   "version": "2.3.219",
   "versionCode": 267,
@@ -198,8 +198,8 @@
   },
   {
    "path": "js/backend.js",
-   "sha256": "e8d095f980301fca9addcc6f838eed733383aa55ea687bffae20b36d8f625fd3",
-   "size": 709432
+   "sha256": "e7f094125a945fd6a9e97a8af67e448fd39795bb622587a7947ddc972ceda59e",
+   "size": 710564
   },
   {
    "path": "js/desktop.js",
@@ -213,8 +213,8 @@
   },
   {
    "path": "js/version.js",
-   "sha256": "aed0b00eeb1ccc00c7b0db215da292041f8a84f78b40d8661b68918ed57a169c",
-   "size": 5989
+   "sha256": "05d8e06d651aafd58bb0cb6d3e33be109f47400478b585a25c4f1ca0725d6007",
+   "size": 6262
   },
   {
    "path": "say-it/icon-192.png",
