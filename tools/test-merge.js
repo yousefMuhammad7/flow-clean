@@ -420,6 +420,220 @@ section('C settings tie-break');
     'equal-stamp setting converges (' + a.store.settings.sessionMin + ')');
 }
 
+
+/* ── E: daily three in parallel (corrected 2027-01-02) ─────
+   3 slots Book/CCNA/MCSA. Finish 1, day closes -> next day the
+   2 unfinished roll in untouched AND the finished source drops
+   its next task automatically. Finish 1 today -> no same-day
+   refill. Bring new tasks only once ALL of today's are done. */
+section('E daily three parallel');
+{
+  const today = keyOf(new Date(Date.now() - 6 * 3600000));
+  const shift = (key, n) => {
+    const q = key.split('-');
+    return keyOf(new Date(+q[0], +q[1] - 1, +q[2] + n));
+  };
+  const yesterday = shift(today, -1);
+  function dailyClient() {
+    const c = makeClient();
+    const lessons = p => [1, 2, 3, 4].map(i => ({
+      id: p + i, title: 'Lesson ' + i, done: false, u: 1 }));
+    c.store.items.courses = [
+      { id: 'book1', title: 'Book', type: 'book', dailyTrack: 0,
+        created: 1, u: 1, metaU: 1, pagesDone: 0, pagesTotal: 100,
+        bookPace: 8, items: [] },
+      { id: 'ccna1', title: 'CCNA', dailyTrack: 1, created: 2,
+        u: 1, metaU: 1, items: lessons('cl') },
+      { id: 'mcsa1', title: 'MCSA', dailyTrack: 2, created: 3,
+        u: 1, metaU: 1, items: lessons('ml') }
+    ];
+    c.store.dailySetAt = Date.now() - DAY;
+    c.store.threeSrcMarked = 1;
+    c.store.tasks = [];
+    return c;
+  }
+  function rot(id, course, item, title, date, done, doneDate) {
+    return { id, title, tag: course === 'book1' ? 'Book'
+        : course.toUpperCase().replace('1', ''),
+      date, notes: '', done: !!done, doneDate: doneDate || null,
+      doneAt: done ? Date.now() - DAY : null, subs: [], prio: 'medium',
+      est: 25, repeat: 'never', src: 'daily-rotation',
+      trackCourseId: course, trackItemId: item || '',
+      created: Date.now() - DAY, u: Date.now() - DAY };
+  }
+  /* B.store() fresh each time: syncMerge may replace the store
+     object, and the captured c.store would go stale */
+  const openRot = c => c.B.store().tasks.filter(
+    t => t.src === 'daily-rotation' && !t.done && !t.parked);
+  const byCourse = (c, id) => openRot(c).find(t => t.trackCourseId === id);
+
+  /* his scenario: 3 yesterday, 1 finished, day closed */
+  {
+    const c = dailyClient();
+    c.store.items.courses[1].items[0].done = true;
+    c.store.tasks = [
+      rot('rot-book1-p1', 'book1', '', 'Book — pages 1–8', yesterday),
+      rot('rot-ccna1-cl1', 'ccna1', 'cl1', 'CCNA — Lesson 1',
+        yesterday, true, yesterday),
+      rot('rot-mcsa1-ml1', 'mcsa1', 'ml1', 'MCSA — Lesson 1', yesterday),
+      { id: 'manual1', title: 'Manual thing', date: yesterday,
+        done: false, u: 7, est: 10, prio: 'low' }
+    ];
+    c.T.ensureRotation();
+    const open = openRot(c);
+    ok(open.length === 3,
+      'next day: 2 rolled + 1 new = 3 open (' + open.length + ')');
+    ok(byCourse(c, 'book1').id === 'rot-book1-p1'
+      && byCourse(c, 'book1').date === yesterday
+      && byCourse(c, 'mcsa1').id === 'rot-mcsa1-ml1'
+      && byCourse(c, 'mcsa1').date === yesterday,
+      'unfinished two roll in untouched (same id, same date)');
+    const fresh = byCourse(c, 'ccna1');
+    ok(fresh && fresh.id === 'rot-ccna1-cl2' && fresh.date === today,
+      'finished source drops its next lesson today');
+    const manual = c.store.tasks.find(t => t.id === 'manual1');
+    ok(manual && manual.date === yesterday && !manual.done,
+      'manual task never touched');
+    c.T.ensureRotation();
+    ok(openRot(c).length === 3
+      && new Set(openRot(c).map(t => t.id)).size === 3,
+      'second automatic pass creates no duplicate');
+  }
+
+  /* finished 2 days ago, app opened late: refill once */
+  {
+    const c = dailyClient();
+    const twoAgo = shift(today, -2);
+    c.store.items.courses[1].items[0].done = true;
+    c.store.tasks = [
+      rot('rot-book1-p1', 'book1', '', 'Book — pages 1–8', today),
+      rot('rot-ccna1-cl1', 'ccna1', 'cl1', 'CCNA — Lesson 1',
+        twoAgo, true, twoAgo),
+      rot('rot-mcsa1-ml1', 'mcsa1', 'ml1', 'MCSA — Lesson 1', today)
+    ];
+    c.T.ensureRotation(); c.T.ensureRotation();
+    ok(openRot(c).length === 3
+      && byCourse(c, 'ccna1').id === 'rot-ccna1-cl2',
+      'slot finished 2 days ago refills exactly once');
+  }
+
+  /* slot missing entirely fills even beside open slots */
+  {
+    const c = dailyClient();
+    c.store.tasks = [
+      rot('rot-book1-p1', 'book1', '', 'Book — pages 1–8', today),
+      rot('rot-mcsa1-ml1', 'mcsa1', 'ml1', 'MCSA — Lesson 1', today)
+    ];
+    c.T.ensureRotation();
+    ok(openRot(c).length === 3 && byCourse(c, 'ccna1'),
+      'missing slot fills automatically');
+  }
+
+  /* finish 1 today: no early refill, Bring refused */
+  {
+    const c = dailyClient();
+    c.store.items.courses[1].items[0].done = true;
+    c.store.tasks = [
+      rot('rot-book1-p1', 'book1', '', 'Book — pages 1–8', today),
+      rot('rot-ccna1-cl1', 'ccna1', 'cl1', 'CCNA — Lesson 1',
+        today, true, today),
+      rot('rot-mcsa1-ml1', 'mcsa1', 'ml1', 'MCSA — Lesson 1', today)
+    ];
+    c.T.ensureRotation();
+    ok(openRot(c).length === 2 && !byCourse(c, 'ccna1'),
+      'finished today: slot stays empty today');
+    const brought = c.B.bringDailyTasks();
+    ok(brought === 0 && openRot(c).length === 2,
+      'Bring with daily tasks still open fills nothing');
+  }
+
+  /* postponed slot: no twin, Bring refused */
+  {
+    const c = dailyClient();
+    const tomorrow = shift(today, 1);
+    c.store.tasks = [
+      rot('rot-book1-p1', 'book1', '', 'Book — pages 1–8', today),
+      rot('rot-ccna1-cl1', 'ccna1', 'cl1', 'CCNA — Lesson 1', tomorrow),
+      rot('rot-mcsa1-ml1', 'mcsa1', 'ml1', 'MCSA — Lesson 1', today)
+    ];
+    c.store.tasks[1].schedU = Date.now();
+    c.T.ensureRotation();
+    ok(openRot(c).length === 3
+      && byCourse(c, 'ccna1').date === tomorrow,
+      'postponed daily task keeps his date, no twin created');
+    ok(c.B.bringDailyTasks() === 0 && openRot(c).length === 3,
+      'Bring refused while a daily task is postponed open');
+  }
+
+  /* finish ALL today + Bring = 3 new; cycle repeats */
+  {
+    const c = dailyClient();
+    c.store.items.courses[0].pagesDone = 8;
+    c.store.items.courses[1].items[0].done = true;
+    c.store.items.courses[2].items[0].done = true;
+    c.store.tasks = [
+      rot('rot-book1-p1', 'book1', '', 'Book — pages 1–8',
+        today, true, today),
+      rot('rot-ccna1-cl1', 'ccna1', 'cl1', 'CCNA — Lesson 1',
+        today, true, today),
+      rot('rot-mcsa1-ml1', 'mcsa1', 'ml1', 'MCSA — Lesson 1',
+        today, true, today)
+    ];
+    c.T.ensureRotation();
+    ok(openRot(c).length === 0,
+      'all finished today: automatic pass refills nothing');
+    ok(c.B.bringDailyTasks() === 3 && openRot(c).length === 3
+      && byCourse(c, 'ccna1').id === 'rot-ccna1-cl2'
+      && byCourse(c, 'mcsa1').id === 'rot-mcsa1-ml2'
+      && byCourse(c, 'book1').id === 'rot-book1-p9',
+      'finish all + Bring = 3 new next lessons same day');
+    /* finish one of the new set: Bring refused again */
+    const ccna = byCourse(c, 'ccna1');
+    ccna.done = true; ccna.doneDate = today; ccna.doneAt = Date.now();
+    c.store.items.courses[1].items[1].done = true;
+    ok(c.B.bringDailyTasks() === 0 && openRot(c).length === 2,
+      'one of new set finished: Bring refused until all done');
+    openRot(c).forEach(t => {
+      t.done = true; t.doneDate = today; t.doneAt = Date.now();
+    });
+    c.store.items.courses[0].pagesDone = 16;
+    c.store.items.courses[2].items[1].done = true;
+    ok(c.B.bringDailyTasks() === 3 && openRot(c).length === 3
+      && byCourse(c, 'ccna1').id === 'rot-ccna1-cl3',
+      'finish all again + Bring = next 3 again');
+  }
+
+  /* two clients roll over independently, then sync: no dupes */
+  {
+    const a = dailyClient();
+    a.store.items.courses[1].items[0].done = true;
+    a.store.items.courses[1].items[0].u = Date.now() - DAY;
+    a.store.tasks = [
+      rot('rot-book1-p1', 'book1', '', 'Book — pages 1–8', yesterday),
+      rot('rot-ccna1-cl1', 'ccna1', 'cl1', 'CCNA — Lesson 1',
+        yesterday, true, yesterday),
+      rot('rot-mcsa1-ml1', 'mcsa1', 'ml1', 'MCSA — Lesson 1', yesterday)
+    ];
+    const b = makeClient();
+    b.T.syncMerge(clone(a.T.syncDoc()));
+    a.T.ensureRotation();
+    b.T.ensureRotation();
+    const docA = clone(a.T.syncDoc()), docB = clone(b.T.syncDoc());
+    a.T.syncMerge(clone(docB));
+    b.T.syncMerge(clone(docA));
+    a.T.ensureRotation(); b.T.ensureRotation();
+    [a, b].forEach((c, i) => {
+      const open = openRot(c);
+      ok(open.length === 3
+        && new Set(open.map(t => t.id)).size === 3
+        && open.some(t => t.id === 'rot-ccna1-cl2')
+        && !open.some(t => t.id === 'rot-ccna1-cl1'),
+        'client ' + (i ? 'B' : 'A')
+          + ' after sync: exactly 3, no duplicate/resurrection');
+    });
+  }
+}
+
 sectionA().then(() => {
   console.log('\n' + passed + ' passed, ' + failed + ' failed');
   process.exit(failed ? 1 : 0);

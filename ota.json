@@ -1,7 +1,7 @@
 {
- "version": "2.3.220",
+ "version": "2.3.221",
  "minNativeVersionCode": 237,
- "whatsNew": "What's new: opening the phone no longer stops a session running on the laptop, plus a full session-logic audit fix across both devices.",
+ "whatsNew": "What's new: the daily three run in parallel \u2014 finish one and tomorrow it refills automatically beside the two you carried over; Bring new tasks brings the next three once all of today's are done.",
  "apk": {
   "version": "2.3.219",
   "versionCode": 267,
@@ -198,13 +198,13 @@
   },
   {
    "path": "js/backend.js",
-   "sha256": "58818a32bae1d02970022998f64ec5e31e2f44bed5efd43e2ebd32c0fb192f84",
-   "size": 706500
+   "sha256": "e8d095f980301fca9addcc6f838eed733383aa55ea687bffae20b36d8f625fd3",
+   "size": 709432
   },
   {
    "path": "js/desktop.js",
-   "sha256": "6426333cd2ddfbc0a15338632acc0a353032282b28b5d774a1e880ce6abd5c1c",
-   "size": 278340
+   "sha256": "769a7e0e43a2438b201d0a9d87e201484eefa0775ff374fad3a7b186f24de435",
+   "size": 278801
   },
   {
    "path": "js/soc-manual.js",
@@ -213,8 +213,8 @@
   },
   {
    "path": "js/version.js",
-   "sha256": "ad62799ed91013326f0ac2db4a49ae411c574dacdc51ba6d187db5dd9c75c1c0",
-   "size": 5565
+   "sha256": "aed0b00eeb1ccc00c7b0db215da292041f8a84f78b40d8661b68918ed57a169c",
+   "size": 5989
   },
   {
    "path": "say-it/icon-192.png",

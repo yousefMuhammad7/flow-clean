@@ -1,6 +1,6 @@
 /* Single source of truth for the app version. Bump here only;
    the Capacitor build reads this file for versionName. */
-window.FLOW_VERSION = { app: '2.3.220', date: '2027-01-01' };
+window.FLOW_VERSION = { app: '2.3.221', date: '2027-01-02' };
 
 /* In-app changelog (Settings → About → What's new). Single data
    array, oldest first: when you bump FLOW_VERSION above, append
@@ -70,6 +70,10 @@ window.FLOW_CHANGELOG = [
     'Merge hardening: equal-stamp edits converge the same way on both devices, cleared fields stay cleared, duplicate lesson titles survive, explicit deletions are honoured, and future clock stamps are clamped.',
     'Freezes and achievements are real now: a freeze is earned every 7-day streak milestone and spent automatically on a missed day; earned badges are kept forever.',
     'Quieter and fresher: hourly pings stop once the goal is met, the laptop respects quiet hours, stale bubble/widget actions are dropped, and sync polls far less while the live socket is healthy.'
+  ] },
+  { version: '2.3.221', date: '2027-01-02', items: [
+    'Daily three in parallel, fixed: finish one of Book/CCNA/MCSA and tomorrow the two unfinished roll in beside a fresh task from the finished source, automatically.',
+    'Finishing a daily task no longer refills its slot the same day, and Bring new tasks now only works once all of today’s daily tasks are finished — then it brings the next three at once.'
   ] }
 ];
 window.appVersion = function () { return window.FLOW_VERSION.app; };

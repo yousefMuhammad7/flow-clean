@@ -955,14 +955,23 @@
   }
   function freezesLeft() { return Math.max(0, Number(store.freezes) || 0); }
   function openTasksOn(key) {
-    return store.tasks.filter(function (t) { return t.date === key && !t.done && !t.parked; });
+    /* an unfinished daily-rotation task rolls into today by
+       display, never by rewriting its date: rewriting stamped a
+       fresh rotU that could beat a postpone made on the other
+       device. It is part of today's parallel three, not Missed. */
+    return store.tasks.filter(function (t) {
+      if (t.done || t.parked) return false;
+      if (t.date === key) return true;
+      return key === todayKey() && t.src === 'daily-rotation' &&
+        t.date && t.date < key;
+    });
   }
   function doneTasksOn(key) {
     return store.tasks.filter(function (t) { return t.done && (t.doneDate === key || (!t.doneDate && t.date === key)); });
   }
   function missedTasks() {
     var today = todayKey();
-    return store.tasks.filter(function (t) { return !t.done && !t.parked && t.date && t.date < today; })
+    return store.tasks.filter(function (t) { return !t.done && !t.parked && t.date && t.date < today && t.src !== 'daily-rotation'; })
       .sort(function (a, b) { return a.date !== b.date ? (a.date < b.date ? -1 : 1) : taskOrder(a, b); });
   }
   function prioRank(t) {
@@ -2343,9 +2352,9 @@
        (his word 2026-12-21), not as a wide button under the list;
        its hint says whether a daily slot is actually empty */
     var bringHint = $('#bringDailyHint');
-    if (bringHint) bringHint.textContent = openDaily >= 3
-      ? 'Daily set complete'
-      : store.dailySetAt ? 'Fills empty daily slots' : 'Book · CCNA · MCSA';
+    if (bringHint) bringHint.textContent = openDaily > 0
+      ? "After you finish today's tasks"
+      : store.dailySetAt ? 'New set ready' : 'Book · CCNA · MCSA';
     if (list) list.innerHTML = (open.length
       ? open.map(function (t, i) { return taskRow(t, { now: i === 0 }); }).join('')
       : emptyRow('No tasks for today — capture one above') +
@@ -4391,7 +4400,11 @@
     if (qaCard) qaCard.dataset.noteId = card ? card.id : '';
     renderWordMemory();
     /* rotation: today's rotation tasks + sources */
-    var rotTasks = store.tasks.filter(function (t) { return t.date === today && t.src === 'daily-rotation'; });
+    var rotTasks = store.tasks.filter(function (t) {
+      return t.src === 'daily-rotation' &&
+        ((!t.done && t.date && t.date <= today) ||
+         (t.done && (t.doneDate === today || (!t.doneDate && t.date === today))));
+    });
     var rotHead = $('#rotCount');
     var marked = courses().filter(function (c) { return c.dailyTrack != null; });
     if (rotHead) rotHead.textContent = rotTasks.length + ' TODAY · BOOK · CCNA · MCSA';
@@ -4621,22 +4634,20 @@
      (Effective Threat Investigation), one CCNA, one MCSA — never
      a smart pick among whatever is marked, and no other course
      takes a slot.
-     Mechanism, re-tuned with him 2026-12-21 (a 2-3 day trial, to
-     adjust again if it does not feel right): the set is HIS to
-     refill. His scenario: 3 daily tasks (Book/MCSA/CCNA), he
-     finishes MCSA and CCNA, adds two Network course tasks and
-     finishes them, only the Book is left — he sleeps, wakes, and
-     simply continues the Book. Nothing new drops by itself at
-     06:00 or on waking: a finished slot is NOT refilled
-     automatically. If he finishes the Book too, he asks for new
-     tasks («هات تاسكات جديدة» button) and only then the missing
-     slots advance to their next items. If he does not finish it,
-     it stays his task, rolled to today, until he manually brings
-     new tasks — bringing them fills only the empty slots and
-     never duplicates or replaces the one still open. Extra
-     course tasks he adds himself (Network etc.) are manual and
-     never touched. The first set ever still drops automatically
-     so a fresh start is not empty.
+     Mechanism, corrected by him 2027-01-02 (supersedes the
+     2026-12-21 no-auto-refill trial): the three run in parallel.
+     He had 3, finished 1, the day closed — next day the 2
+     unfinished roll into the new day untouched AND a new task
+     from the finished source drops automatically. So a slot
+     finished on a PREVIOUS day refills by itself on rollover
+     (once, however many days later he opens the app; a slot
+     missing entirely fills too). Finishing a slot TODAY never
+     refills it the same day. «Bring new tasks» is only for when
+     he finishes ALL of today's daily tasks: then it fills every
+     slot with its next lesson the same day, and the cycle can
+     repeat. While any daily task is still open, Bring fills
+     nothing early — the empty slot refills tomorrow. Extra
+     course tasks he adds himself are manual and never touched.
      Sizing/order stay smart against his state: the open slots
      share the day's analysed minutes by weight, light days
      shrink and put the lightest first, push days give the heavy
@@ -4775,21 +4786,40 @@
           if (!todayTask && t === openOld) return;
           tomb('del', t.id); t._drop = 1; changed = true;
         });
+        var openMine = mine.filter(function (t) { return !t.done && !t.parked; });
+        var openFuture = openMine.filter(function (t) {
+          return t.date && t.date > today;
+        }).sort(function (a, b) { return (a.created || 0) - (b.created || 0); })[0] || null;
+        /* a manual row naming this slot's lesson occupies the slot
+           (duplicate sweep already kept it over the rotation row);
+           never create a rotation twin beside it, never mutate it */
+        var occupant = slotKeep[slot] || null;
+        var latestDoneDay = '';
+        mine.forEach(function (t) {
+          if (!t.done) return;
+          var d = t.doneDate || t.date || '';
+          if (d > latestDoneDay) latestDoneDay = d;
+        });
         var item = nextLesson(c);
         var title = c.type === 'book' && !item
           ? c.title + ' — pages ' + ((c.pagesDone || 0) + 1) + '–' +
             Math.min(c.pagesTotal || 9999, (c.pagesDone || 0) + (c.bookPace || 8))
           : item && itemTitle(item) ? c.title + ' — ' + itemTitle(item) : null;
-        /* manual bring after finishing today's slot task (he
-           finished the Book too and asks for new tasks) creates
-           the next item the same day; automatic passes never do */
-        var task = (manualBring && todayTask && todayTask.done && !openOld)
-          ? null : (todayTask || openOld);
+        /* the slot's current row: an open one (due, rolled, or
+           postponed into the future) always wins and is never
+           replaced; a done-today row blocks same-day refill on
+           automatic passes but not on a manual bring (which only
+           runs once every daily task is finished) */
+        var task = occupant || openFuture ||
+          ((manualBring && todayTask && todayTask.done && !openOld)
+            ? null : (todayTask || openOld));
         var load = contentLoad({ title: (task && task.title) || title || c.title,
           tag: c.title, est: (task && task.est) || (item && Number(item.est)) || 25 });
         var stuckDays = openOld && openOld.date ? daysAgo(openOld.date) || 0 : 0;
         return { slot: slot, c: c, item: item, title: title, task: task,
           todayTask: todayTask, openOld: openOld, load: load,
+          neverHad: !mine.length, latestDoneDay: latestDoneDay,
+          manualOccupant: !!(occupant && occupant.src !== 'daily-rotation'),
           stuckDays: stuckDays,
           weight: (load.heavy ? 1.35 : load.light ? 0.75 : 1) *
             (load.long ? 1.2 : 1) * (stuckDays >= 3 ? 0.6 : 1) };
@@ -4818,7 +4848,8 @@
              bring re-sizes; a task he scheduled himself
              (schedU newer than rotU) is never touched at all. */
           var manualSched = (Number(t.schedU) || 0) > (Number(t.rotU) || 0);
-          if (!manualBring || manualSched) return;
+          if (!manualBring || manualSched || x.manualOccupant ||
+              (t.date && t.date > today)) return;
           var dirty = t.date !== today || t.est !== est || t.prio !== x.prio;
           t.date = today; t.est = est; t.prio = x.prio;
           /* the open slot task stays — unless the course has
@@ -4841,12 +4872,25 @@
         return;
       }
       if (!x.title) return;
-      /* no automatic refill: a finished slot stays empty until he
-         manually brings new tasks; only the first set ever drops
-         by itself */
-      if (!manualBring && hadDailySet) return;
+      /* automatic refill, corrected 2027-01-02: a slot finished
+         on a previous day (or missing entirely) refills on
+         rollover; a slot finished TODAY waits until tomorrow.
+         Manual bring only reaches here with every daily task
+         finished, so it may refill same-day. */
+      if (!manualBring && hadDailySet && !x.neverHad &&
+          !(x.latestDoneDay && x.latestDoneDay < today)) return;
+      var newId = 'rot-' + x.c.id + '-' +
+        (x.item ? x.item.id : 'p' + ((x.c.pagesDone || 0) + 1));
+      /* never duplicate an id: if this lesson's row already
+         exists done, the course has not advanced past it */
+      if (store.tasks.some(function (t) { return t.id === newId; })) return;
+      /* a row he deleted today stays deleted today; tomorrow
+         the slot refills. An explicit manual bring overrides. */
+      var delAt = store.del && Number(store.del[newId]) || 0;
+      if (!manualBring && delAt &&
+          logicalDayKeyOf(new Date(delAt)) === today) return;
       store.tasks.push(stamp({
-        id: 'rot-' + x.c.id + '-' + (x.item ? x.item.id : 'p' + ((x.c.pagesDone || 0) + 1)),
+        id: newId,
         title: x.title, tag: x.c.title, date: today, notes: '',
         done: false, doneDate: null, subs: [], prio: x.prio, est: est,
         repeat: 'never', src: 'daily-rotation', trackCourseId: x.c.id,
@@ -4855,28 +4899,41 @@
       changed = true;
     });
     /* a set exists once any daily task has ever landed; from then
-       on refills are manual only (trial mechanism 2026-12-21) */
+       on a finished-today slot waits for tomorrow (2027-01-02) */
     if (!store.dailySetAt && store.tasks.some(function (t) {
       return t.src === 'daily-rotation';
     })) { store.dailySetAt = now(); changed = true; }
     if (changed) save();
     return changed;
   }
-  /* «هات تاسكات جديدة»: fill only the empty slots (finished or
-     missing) with their next items; the still-open one (his Book
-     in the scenario) stays exactly as it is */
+  /* «هات تاسكات جديدة» (corrected 2027-01-02): only for when
+     he finishes ALL of today's daily tasks — then every slot
+     fills with its next lesson the same day. While any daily
+     task is still open it fills nothing early; the empty slot
+     refills automatically tomorrow. An automatic pass runs
+     first so a slot finished yesterday / missing entirely is
+     already in before the gate is judged. */
   function bringDailyTasks() {
-    var before = store.tasks.filter(function (t) {
-      return t.src === 'daily-rotation' && !t.done;
-    }).length;
+    function openDaily() {
+      return store.tasks.filter(function (t) {
+        return t.src === 'daily-rotation' && !t.done && !t.parked;
+      }).length;
+    }
+    var before = openDaily();
+    ensureRotation();
+    var afterAuto = openDaily();
+    if (afterAuto > 0) {
+      save(); renderAll();
+      toast(afterAuto > before ? 'New tasks are in — good luck'
+        : "Finish today's daily tasks first — the empty slot refills tomorrow");
+      return afterAuto - before;
+    }
     ensureRotation({ manual: true });
-    var after = store.tasks.filter(function (t) {
-      return t.src === 'daily-rotation' && !t.done;
-    }).length;
+    var after = openDaily();
     save(); renderAll();
-    toast(after > before ? 'New tasks are in — good luck'
+    toast(after > 0 ? 'New tasks are in — good luck'
       : 'Daily tasks are complete, nothing missing');
-    return after - before;
+    return after;
   }
 
   /* ════════════════ SOC Field Manual → Daily ════════════════
@@ -7221,8 +7278,9 @@
     var menuState = store.live
       ? (store.live.paused ? 'paused' : 'running')
       : (open.length ? 'idle' : 'finished');
-    /* «هات تاسكات جديدة» is real only when a daily slot is empty:
-       fewer open rotation tasks than the slots that exist. */
+    /* «هات تاسكات جديدة» is real only when every daily task is
+       finished (2027-01-02): an empty slot beside open ones
+       refills tomorrow by itself, never early by hand. */
     var slotSet = {}, openSlotSet = {};
     courses().forEach(function (c) {
       var s = rotationSlot(c);
@@ -7341,7 +7399,9 @@
     return {
       say: say, why: why, doneCount: done, openCount: open.length,
       state: menuState,
-      canNew: emptySlots > 0, emptySlots: emptySlots, emptySlotNames: emptySlotNames,
+      canNew: emptySlots > 0 && !store.tasks.some(function (t) {
+        return t.src === 'daily-rotation' && !t.done && !t.parked;
+      }), emptySlots: emptySlots, emptySlotNames: emptySlotNames,
       elapsedMin: store.live ? Math.floor(liveElapsedSecs() / 60) : 0,
       totalMin: store.live ? Math.round(store.live.totalMs / 60000) : 0,
       trace: trace.slice(-40),

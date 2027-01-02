@@ -231,9 +231,15 @@
   function sessionMin() { var st = S().settings || {};
     return Math.max(5, Math.min(180, Number(st.sessionMin) || Number(st.goalMin) || 45)); }
   function todayTasks() { var t = todayKey();
-    return S().tasks.filter(function (x) { return x.date === t && !x.parked; }); }
+    /* unfinished daily-rotation tasks roll into today by display
+       (2027-01-02), same as the phone; their dates stay untouched */
+    return S().tasks.filter(function (x) {
+      if (x.parked) return false;
+      if (x.date === t) return true;
+      return x.src === 'daily-rotation' && !x.done && x.date && x.date < t;
+    }); }
   function missedTasks() { var t = todayKey();
-    return S().tasks.filter(function (x) { return x.date && x.date < t && !x.done && !x.parked; }); }
+    return S().tasks.filter(function (x) { return x.date && x.date < t && !x.done && !x.parked && x.src !== 'daily-rotation'; }); }
   function coursePct(c) {
     /* the phone's own numbers, not a desktop recomputation — one
        pct / done / next on both screens (2026-12-21) */
@@ -2231,14 +2237,15 @@
       '<span><b>S</b> statistics</span>' +
       '<span>Mini window = the only browser way to stay on top of other tabs/apps</span></div>';
   }
-  /* «هات تاسكات جديدة» (trial mechanism 2026-12-21): shown when
-     a daily slot is empty; fills only empty slots via backend */
+  /* «هات تاسكات جديدة» (corrected 2027-01-02): shown only when
+     every daily task is finished; fills all slots via backend.
+     An empty slot beside open ones refills tomorrow by itself. */
   function bringBtn() {
     var st = S();
     var openDaily = (st.tasks || []).filter(function (t) {
-      return t.src === 'daily-rotation' && !t.done && t.date <= todayKey();
+      return t.src === 'daily-rotation' && !t.done && !t.parked;
     }).length;
-    if (!st.dailySetAt || openDaily >= 3) return '';
+    if (!st.dailySetAt || openDaily > 0) return '';
     return '<button type="button" class="d-bring" data-bring-daily ' +
       'style="width:100%;margin-top:10px;padding:9px;border-radius:10px;' +
       'border:1px solid var(--line);background:var(--card);color:var(--ink);' +
@@ -2785,7 +2792,11 @@
       else if ((sr.interval || 0) >= 21) piles.Mastered++;
       else if (sr.reps) piles.Learning++; });
     var rot = S().items.courses.filter(function (c) { return c.dailyTrack != null; });
-    var rotTasks = S().tasks.filter(function (t) { return t.date === today && t.src === 'daily-rotation'; });
+    var rotTasks = S().tasks.filter(function (t) {
+      return t.src === 'daily-rotation' &&
+        ((!t.done && t.date && t.date <= today) ||
+         (t.done && (t.doneDate === today || (!t.doneDate && t.date === today))));
+    });
     var goal = goalMin();
     var sessionsToday = sessionsOn(calendarTodayKey());
     var dueNotes = S().items.daily.filter(function (d) {
